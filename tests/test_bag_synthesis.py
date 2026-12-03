@@ -532,7 +532,7 @@ def test_property_panel_reports_a_failed_add(mixer, monkeypatch):
 def test_object_properties_shows_a_value_bag_the_scanner_cannot_frame(mixer):
     """A value bag whose size-word overshoot runs past the body end (members
     of linked symbols / templates on pages carry 26..37) is invisible
-    to the heuristic scanner: the stored key must still show in the sheet."""
+    to the heuristic scanner: the record's own properties are its strict value bag."""
     doc = mixer
     i = _new(doc, "line")
     po = doc.parsed.page.objects[i]
@@ -542,7 +542,8 @@ def test_object_properties_shows_a_value_bag_the_scanner_cannot_frame(mixer):
     assert doc.ensure_property(i, "VISIBLE", "Tag1 = 1")
     po = doc.parsed.page.objects[i]
     assert dict(W.value_bag(po))["VISIBLE"] == "Tag1 = 1"
-    assert "VISIBLE" not in po.raw_properties()  # the scanner misses it
+    assert "VISIBLE" not in {k for b in po.bags for k, _v in b.pairs}  # the scanner misses it
+    assert po.raw_properties()["VISIBLE"] == "Tag1 = 1"
     assert doc.object_properties(i)["VISIBLE"] == "Tag1 = 1"
 
 

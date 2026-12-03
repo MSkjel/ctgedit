@@ -839,3 +839,53 @@ def test_properties_panel_labels_the_on_colour_phases(fx_page):
     }
     assert {"Colour", "Flash to"} <= texts and not {"ON", "OFF"} & texts
     assert {"ON colour", "ON colour when", "Type"} <= labels
+
+
+def test_properties_panel_shows_a_ranged_expression_with_its_specify_range(fx_page):
+    """The panel shows a ranged expression (fill level, movement, rotation, scaling, a
+    Threshold's or a Gradient's colour) as the sheet does: the expression, and Specify
+    range with its Minimum and Maximum, which compose the stored (expr)^(min,max)."""
+    from ctgedit.ui.objprops.expression import ExpressionField
+    from ctgedit.ui.panels.properties import PropertyPanel
+
+    doc = _doc(fx_page)
+    i = _rect(doc)
+    assert doc.ensure_property(i, "FIL", "(Lvl)^(0,200)")
+    assert doc.ensure_property(i, "MVX", "Pos")
+    assert doc.set_fill_keys(i, [("COLMODE", str(F.THRESHOLD)), ("COL_EXP", "(Temp)^(-10,50)")])
+    _app()
+    panel = PropertyPanel()
+
+    def field(key):
+        panel.set_target(doc, [i])
+        return next(w for w in panel.widget().findChildren(ExpressionField) if w.property("propKey") == key)
+
+    fil = field("FIL")
+    rf = fil.range_field
+    assert fil.inner_text() == "Lvl" and rf.specified()
+    assert (rf.minimum.text(), rf.maximum.text()) == ("0", "200")
+    rf.maximum.setText("300")
+    rf.maximum.editingFinished.emit()
+    assert doc.object_properties(i)["FIL"] == "(Lvl)^(0,300)"
+    field("FIL").range_field.check.setChecked(False)
+    assert doc.object_properties(i)["FIL"] == "Lvl"
+
+    # ticking it fills in the default range, and stores it
+    mvx = field("MVX")
+    assert not mvx.range_field.specified()
+    mvx.range_field.check.setChecked(True)
+    assert doc.object_properties(i)["MVX"] == "(Pos)^(%s,%s)" % (
+        mvx.range_field.minimum.placeholderText(),
+        mvx.range_field.maximum.placeholderText(),
+    )
+
+    # an incomplete range is not stored
+    mvx = field("MVX")
+    before = doc.object_properties(i)["MVX"]
+    mvx.range_field.minimum.setText("")
+    mvx.range_field.minimum.editingFinished.emit()
+    assert doc.object_properties(i)["MVX"] == before
+
+    col = field("COL_EXP")
+    assert col.inner_text() == "Temp" and col.range_field.specified()
+    assert (col.range_field.minimum.text(), col.range_field.maximum.text()) == ("-10", "50")

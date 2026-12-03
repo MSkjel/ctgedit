@@ -22,7 +22,7 @@ def _idx(doc, name):
 def test_a_blank_genie_parameter_caption_draws_nothing(qapp, fx_page):
     """A member whose caption is a '%Param%' token with the instance's value blank draws
     nothing (CtDraw), not the raw token. FxParts' FxOrder1 binds MixedCase and Title only
-    (its %lower% and %UPPER% members are blank); FxManyParams binds Tag, P01, P05 and P41
+    (its %buttonText %, %lower% and %UPPER% members are blank); FxManyParams binds Tag, P01, P05 and P41
     (P02 .. P04 in its second member are blank)."""
     from ctgedit.editing import EditableDocument
     from ctgedit.io import reader
@@ -40,10 +40,10 @@ def test_a_blank_genie_parameter_caption_draws_nothing(qapp, fx_page):
         for i in page.subtree(order) + page.subtree(many)
         if page.objects[i].kind.name == "TEXT"
     }
-    assert not [t for t in shown.values() if "%lower" in t or "%UPPER" in t or "%P0" in t or "%Title" in t]
-    # the two unbound members of FxOrder1 draw nothing; the bound ones their values
+    assert not [t for t in shown.values() if "%" in t]
+    # the three unbound members of FxOrder1 draw nothing; the bound ones their values
     order_texts = [shown[i] for i in page.subtree(order) if i in shown]
-    assert order_texts.count("") == 2 and "mixed" in order_texts and "Order" in order_texts
+    assert order_texts.count("") == 3 and "mixed" in order_texts and "Order" in order_texts
     assert "first    fifth" in shown.values()
 
 

@@ -1546,9 +1546,7 @@ def button_auto_width(po: PageObject) -> bool:
     absent or 0 (atoi(WIDTH) == 0)."""
     from .cnum import c_atoi
 
-    value_bag = _lazy("writer").value_bag
-    vb = value_bag(po)
-    props = dict(vb) if vb else po.raw_properties()
+    props = po.raw_properties()
     # C atoi, as CtDraw reads it: '12px' is 12, a non-number is 0 (auto)
     return c_atoi(props.get("WIDTH")) == 0
 
@@ -1558,9 +1556,7 @@ def refit_button(po: PageObject) -> bool:
     if po.type_code != BUTTON_TC or not button_auto_width(po):
         return False
     textmetrics = _lazy("textmetrics")
-    value_bag = _lazy("writer").value_bag
-    vb = value_bag(po)
-    props = dict(vb) if vb else po.raw_properties()
+    props = po.raw_properties()
     cap = props.get("TEXT") or ""
     if cap.startswith("#"):
         return False

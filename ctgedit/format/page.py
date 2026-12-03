@@ -998,29 +998,24 @@ class PageObject:
         return "Type(0x%X)" % self.type_code
 
     def properties(self) -> Dict[str, DecodedValue]:
-        """The known property bags as a decoded key -> value dict."""
-        out: Dict[str, DecodedValue] = {}
-        for bag in self.bags:
-            if not bag.is_property:
-                continue
-            for k, v in bag.pairs:
-                out[k] = decode_value(k, v)
-        return out
+        """:meth:`raw_properties` decoded, key -> value."""
+        return {k: decode_value(k, v) for k, v in self.raw_properties().items()}
 
     def raw_properties(self) -> Dict[str, str]:
-        """All discovered key->value pairs (raw strings), including substitutions (a fresh
-        dict each call; the merge is memoised on the bags tuple, which is never changed in
-        place)."""
-        d = self.__dict__
-        m = d.get("_raw_props_memo")
-        if m is not None and m[0] is self.bags:
-            return dict(m[1])
+        """The record's own properties (raw strings, a fresh dict each call): its level-0
+        value bag, what CtDraw composed and the compiler and the runtime read. A genie
+        member's later levels are the parameter history of the genies around it, never
+        its own. A record the strict walk cannot frame: what the bag scanner found."""
+        from .writer import value_bag
+
+        vb = value_bag(self)
+        if vb is not None:
+            return dict(vb)
         out: Dict[str, str] = {}
         for bag in self.bags:
             for k, v in bag.pairs:
                 out[k] = v
-        d["_raw_props_memo"] = (self.bags, out)
-        return dict(out)
+        return out
 
 
 def parse_text_extras(payload: bytes, prefix_end: int) -> Tuple[List[str], Optional[str]]:

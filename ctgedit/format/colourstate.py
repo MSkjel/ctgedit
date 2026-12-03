@@ -411,10 +411,7 @@ def is_dynamic(
     if (tc >= 0x1000 and tc != 0xFFFF) or tc in ALWAYS_DYNAMIC_TCS or input_child:
         return True
     if values is None:
-        from .writer import value_bag
-
-        vb = value_bag(po)
-        values = dict(vb) if vb is not None else po.raw_properties()
+        values = po.raw_properties()
     ai_on = c_atoi(values.get("AI_ON", "")) != 0
     for k in dynamic_keys(values):
         if k == "OrphanedFrom":

@@ -6425,9 +6425,18 @@ def place_page_placeholders(
 
 
 def placeholder_params(po: PageObject) -> Dict[str, str]:
-    """The parameter values a PLACEHOLDER genie record keeps (its binding level as stored,
-    a template over a value: raw_properties' order), without its '_*' bags and its AN."""
-    props = po.raw_properties()
+    """The parameter values a PLACEHOLDER genie record keeps: its binding level (level 1)
+    as stored, a template over a value, without its '_*' keys and its AN."""
+    try:
+        ents = decode(po).entries or []
+    except Exception:  # noqa: BLE001 -- swallow-ok: a record the strict walk cannot read binds nothing
+        return {}
+    if len(ents) < 2:
+        return {}
+    props: Dict[str, str] = {}
+    for bag in (ents[1][1], ents[1][2]):
+        for k, v in bag.pairs:
+            props[k] = v
     return {k: v for k, v in props.items() if not str(k).startswith(("_", "!")) and str(k).upper() != "AN"}
 
 

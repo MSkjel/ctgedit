@@ -166,36 +166,37 @@ PAGE_RECORD_ROWS = [
 #: the text an area field shows for no area (Page Properties > General)
 panel_ALL_AREAS = "<All areas>"
 # Animation families: (group title, [(prop key, row label, kind)...]) where
-# kind is 'expr' (an expression field), 'command', 'number' (a number field: the range
-# table of objprops.fields), or '' (plain text). The labels follow Object Properties.
+# kind is 'expr' (an expression field), 'range' (an expression field with Specify range),
+# 'command', 'number' (a number field: the range table of objprops.fields), or '' (plain
+# text). The labels follow Object Properties.
 FAMILY_VISIBILITY = [("VISIBLE", "Hidden when", "expr")]
 FAMILY_FILL_LEVEL = [
-    ("FIL", "Level expression", "expr"),
+    ("FIL", "Level expression", "range"),
     # FILMODE = CtDraw's direction radio: a combo row
     # FILCOL = the unfilled part (a colour row)
     ("FILMINPC", "Fill at minimum", "number"),
     ("FILMAXPC", "Fill at maximum", "number"),
 ]
 FAMILY_MOVE = [
-    ("MVX", "Horizontal movement", "expr"),
+    ("MVX", "Horizontal movement", "range"),
     ("MVXMINPT", "Min offset", "number"),
     ("MVXMAXPT", "Max offset", "number"),
-    ("MVY", "Vertical movement", "expr"),
+    ("MVY", "Vertical movement", "range"),
     ("MVYMINPT", "Min offset", "number"),
     ("MVYMAXPT", "Max offset", "number"),
 ]
 FAMILY_ROTATE = [
-    ("ROT", "Rotation", "expr"),
+    ("ROT", "Rotation", "range"),
     # ROTMINPC / ROTMAXPC hold DEGREES despite the 'PC' suffix (CtDraw's
     # Rotational tab 'Angle at minimum / maximum')
     ("ROTMINPC", "Min angle", "number"),
     ("ROTMAXPC", "Max angle", "number"),
 ]
 FAMILY_SCALE = [
-    ("SZX", "Horizontal scaling", "expr"),
+    ("SZX", "Horizontal scaling", "range"),
     ("SZXMINPC", "Min size", "number"),
     ("SZXMAXPC", "Max size", "number"),
-    ("SZY", "Vertical scaling", "expr"),
+    ("SZY", "Vertical scaling", "range"),
     ("SZYMINPC", "Min size", "number"),
     ("SZYMAXPC", "Max size", "number"),
 ]
@@ -258,7 +259,7 @@ EXPR_KEYS = {
         FAMILY_DISPLAY,
     )
     for k, _l, kind in fam
-    if kind == "expr"
+    if kind in ("expr", "range")
 } | {"COL_A", "COL_B", "COL_C", "COL_D", "COL_E", "COL_ARR", "COL_EXP", "MVXSL", "MVYSL", "ROTSL", "TXT_STR"}
 COMMAND_KEYS = {"CMD", "ACTION", "DOWN_CMD", "REPEAT_CMD", "DBLCLK_CMD"}
 #: raw key -> its row label (status messages name the setting, not the key)

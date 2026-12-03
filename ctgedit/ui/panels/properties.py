@@ -1721,7 +1721,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         # is stored, even empty (Add animation writes it empty: the user types the tag next)
         driver, last = {}, None
         for k, _label, kind in rows:
-            if kind in ("expr", "command"):
+            if kind in ("expr", "range", "command"):
                 last = k
             elif last is not None:
                 driver[k] = last
@@ -1749,6 +1749,8 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                     ed.setToolTip(ROW_TIPS[key])
             lab = self._scrub(label, ed) if isinstance(ed, NumberField) else label
             form.addRow(lab, ed)
+            if kind == "range":
+                self._range_rows(form, ed)
         if extra is not None:
             extra(form)
         if link and page_id:
@@ -2263,7 +2265,12 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                 form.addRow(label, self._prop_edit(index, k, props.get(k, ""), "expr"))
         for k, label in (("COL_ARR", "Array expression"), ("COL_EXP", "Colour expression")):
             if k in props:
-                form.addRow(label, self._prop_edit(index, k, props[k], "expr"))
+                # (a Threshold's and a Gradient's expression has a Specify range)
+                ranged = k == "COL_EXP" and mode in FC.RANGED
+                ed = self._prop_edit(index, k, props[k], "range" if ranged else "expr")
+                form.addRow(label, ed)
+                if ranged:
+                    self._range_rows(form, ed)
         form.addRow(self._link("Edit in Object Properties…", index, "fill_color"))
         lay.addWidget(box)
 
@@ -3724,14 +3731,58 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         return ed
 
     def _prop_edit(self, index: int, key: str, value, kind="") -> QtWidgets.QLineEdit:
-        """A row editing raw key ``key``: an ExpressionField for 'expr' /
-        'command' (True = 'expr'), else a plain line edit."""
+        """A row editing raw key ``key``: an ExpressionField for 'expr' / 'command' (True =
+        'expr'), one with Specify range for 'range' (its range_field is a row of its own,
+        the stored value ``(expr)^(min,max)``), else a plain line edit."""
         if kind is True:
             kind = "expr"
-        ed = self._expr_line(value, kind) if kind in ("expr", "command") else self._line(value)
+        if kind == "range":
+            from ..objprops.range_field import RangeField
+
+            ed = self._expr_line("", "expr")
+            ed.attach_range(RangeField())
+            ed.set_value(str(value))
+            ed.setProperty("orig", ed.text())
+            ed.setCursorPosition(0)
+            rf = ed.range_field
+            commit = lambda *_a, e=ed, i=index, k=key: self._on_ranged_prop(i, k, e)  # noqa: E731
+            rf.check.toggled.connect(commit)
+            rf.minimum.editingFinished.connect(commit)
+            rf.maximum.editingFinished.connect(commit)
+        elif kind in ("expr", "command"):
+            ed = self._expr_line(value, kind)
+        else:
+            ed = self._line(value)
         ed.setProperty("propKey", key)
-        ed.editingFinished.connect(lambda e=ed, i=index, k=key: self._on_object_prop(i, k, e))
+        if kind == "range":
+            ed.editingFinished.connect(lambda e=ed, i=index, k=key: self._on_ranged_prop(i, k, e))
+        else:
+            ed.editingFinished.connect(lambda e=ed, i=index, k=key: self._on_object_prop(i, k, e))
         return ed
+
+    @staticmethod
+    def _range_rows(form: QtWidgets.QFormLayout, ed) -> None:
+        """A ranged expression's Specify range as rows under it: the box, then its Minimum
+        and Maximum (the field's RangeField keeps their logic; its one line is too wide
+        for the panel)."""
+        rf = ed.range_field
+        rf.setParent(form.parentWidget())
+        rf.hide()
+        form.addRow("", rf.check)
+        for label, num in (("Minimum", rf.minimum), ("Maximum", rf.maximum)):
+            num.setMaximumWidth(16777215)  # (QWIDGETSIZE_MAX)
+            form.addRow(label, num)
+
+    def _on_ranged_prop(self, index: int, key: str, ed) -> None:
+        """Store a ranged expression row once its range is whole (Specify range ticked
+        with a Minimum and a Maximum, or clear)."""
+        if self._building:
+            return
+        problem = ed.range_problem()
+        if problem:
+            self.statusMessage.emit(problem)
+            return
+        self._on_object_prop(index, key, ed)
 
     def _number(self, lo: int, hi: int, suffix: str, value: int) -> NumberField:
         """A NumberField with the panel's step rule (opt/props_arrow_live)."""

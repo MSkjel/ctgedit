@@ -1558,19 +1558,8 @@ class PropertyEdits:
         return bool(self._body_edit(label, index, mutate))
 
     def object_properties(self, index: int) -> dict[str, str]:
-        po = self.parsed.page.objects[index]
-        props = po.raw_properties()
-        # the heuristic bag scanner cannot frame a value bag whose size-word
-        # overshoot runs past the body end (members of linked symbols and
-        # templates: overshoot 26..37), so a key stored there would look lost:
-        # add what the strict value bag e0.b1 holds, never overriding a value
-        vb = writer.value_bag(po)
-        if vb:
-            have = {k.lower() for k in props}
-            for k, v in vb:
-                if k.lower() not in have:
-                    props[k] = v
-        return props
+        """The object's own properties (PageObject.raw_properties)."""
+        return self.parsed.page.objects[index].raw_properties()
 
     # Touch 0x1010 / Keyboard 0x100B carry CMD/ACTION input bags with
     # substitution-style trailers; they are input definitions, not genie

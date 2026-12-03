@@ -60,21 +60,12 @@ Rect = Tuple[int, int, int, int]
 
 
 def props_of(po) -> Dict[str, str]:
-    """The record's own property map (CtDraw reads it without ASCII case)
-    with UPPER-case keys: the level-0 VALUE bag (strict walk);
-        never the %TEMPLATE% / declaration bags."""
-    try:
-        from . import genie_place as _gp
-
-        r = _gp.decode(po)
-        if r.entries:
-            out: Dict[str, str] = {}
-            for k, v in r.entries[0][1].pairs:
-                out.setdefault(k.upper(), v)
-            return out
-    except Exception:  # noqa: BLE001 -- swallow-ok: a record the strict walk cannot read: the fallback below
-        pass
-    return {str(k).upper(): v for k, v in (po.raw_properties() or {}).items()}
+    """The record's own properties (PageObject.raw_properties) with UPPER-case keys:
+    CtDraw reads them without ASCII case, the first spelling wins."""
+    out: Dict[str, str] = {}
+    for k, v in po.raw_properties().items():
+        out.setdefault(str(k).upper(), v)
+    return out
 
 
 def settings(props: Dict[str, str]) -> Dict[str, object]:
