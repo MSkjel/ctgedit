@@ -1576,18 +1576,23 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         """The objects (their extents) the active smart-guide lines come from:
         every target object with an edge or centre on such a line, at most
         SMART_GUIDE_OUTLINE_MAX. The page's own lines name no object."""
+        lines = tuple(self._sg_active if lines is None else lines)
+        rects = getattr(self, "_sg_rects", ())
+        key = (lines, self.SMART_GUIDE_OUTLINE_MAX)
+        memo = self.__dict__.get("_sg_partners_memo")
+        if memo is not None and memo[0] is rects and memo[1] == key:
+            return list(memo[2])
         out: list[QtCore.QRectF] = []
-        for axis, coord in self._sg_active if lines is None else lines:
-            for r in getattr(self, "_sg_rects", ()):
-                vals = (
-                    (r.left(), r.center().x(), r.right())
-                    if axis == "v"
-                    else (r.top(), r.center().y(), r.bottom())
-                )
-                if any(abs(v - coord) < 0.01 for v in vals) and r not in out:
+        for axis, coord in lines:
+            edges = getattr(self, "_sg_edges_x" if axis == "v" else "_sg_edges_y", ())
+            for r, (a, b, c) in zip(rects, edges):
+                if (abs(a - coord) < 0.01 or abs(b - coord) < 0.01 or abs(c - coord) < 0.01) and r not in out:
                     out.append(r)
                     if len(out) >= self.SMART_GUIDE_OUTLINE_MAX:
-                        return out
+                        break
+            if len(out) >= self.SMART_GUIDE_OUTLINE_MAX:
+                break
+        self._sg_partners_memo = (rects, key, tuple(out))
         return out
 
     # ---- grid / guideline snap of a MOVE --------------

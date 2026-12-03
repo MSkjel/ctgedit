@@ -1105,19 +1105,18 @@ def set_gradient(
 # StrikeOut 0x80; its 'effects' low nibble = 3D text effect (0 Normal,
 # 1 Raised, 2 Lowered, 3 Shadowed, 4 Embossed).
 
-_TEXTABLE = frozenset({0x09, 0x0A, 0x0D}) | frozenset(range(0x20, 0x100))
+_TEXTABLE = b"\t\n\r" + bytes(range(0x20, 0x100))
 
 
 def _lpstr_ending_at(body: bytes, end: int) -> Optional[int]:
     """Start offset of the lpstr whose payload ends exactly at ``end``."""
-    for ln in range(0, min(2048, end - 2) + 1):
-        start = end - 2 - ln
-        if start < 0:
-            return None
-        if struct.unpack_from("<H", body, start)[0] == ln and all(
-            b in _TEXTABLE for b in body[start + 2 : end]
-        ):
-            return start
+    # (a length up to 2048 has a high byte of 0 to 8, not a text byte: the one length that
+    # can end at ``end`` is the whole run of text bytes before it)
+    tail = body[max(0, end - 2049) : end]
+    length = len(tail) - len(tail.rstrip(_TEXTABLE))
+    start = end - length - 2
+    if start >= 0 and length <= 2048 and struct.unpack_from("<H", body, start)[0] == length:
+        return start
     return None
 
 

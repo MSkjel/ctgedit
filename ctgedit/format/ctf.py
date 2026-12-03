@@ -2122,11 +2122,11 @@ def render_background(
                     pass
                 elif tc == 0x09 and _draw_metafile(api, dib.dc, _metafile_bits(c), r0.rect1):
                     pass
-                elif tc in (0x0A, 0x10) and look.attribs in (0, 1) and _vertices(c, _total(r0)):
+                elif tc in (0x0A, 0x10) and look.attribs in (0, 1) and (vertices := _vertices(c, _total(r0))):
                     tail = c.cls[-9:]
                     pt.polygon(
                         look,
-                        _vertices(c, _total(r0)),
+                        vertices,
                         _depth(look, r0.rect1),
                         tail[0],
                         struct.unpack_from("<I", tail, 1)[0],
@@ -2145,8 +2145,8 @@ def render_background(
                         struct.unpack_from("<I", tail, 13)[0],
                         struct.unpack_from("<2h", tail, 8),
                     )
-                elif tc == 0x0B and _vertices(c, _total(r0)):
-                    pt.pipe(look, _vertices(c, _total(r0)))
+                elif tc == 0x0B and (vertices := _vertices(c, _total(r0))):
+                    pt.pipe(look, vertices)
                 elif unsupported is not None:
                     unsupported.append(i)
             finally:

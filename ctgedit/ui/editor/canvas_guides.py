@@ -62,6 +62,9 @@ class SmartGuides:
         scans). On a page the boxes are the top-level objects' Extents (rect1,
         the coordinates the Properties panel shows), so an alignment lands on
         whole page pixels; without a page model the item bounds are used."""
+        self._sg_partners_memo = None
+        self._sg_edges_x = []
+        self._sg_edges_y = []
         self._sg_targets_x = []
         self._sg_targets_y = []
         self._sg_extra_x = []
@@ -78,7 +81,11 @@ class SmartGuides:
         own = self.selection_start_boxes() if sets else []
         for s in sets:
             s = s.without(own)
-            self._sg_rects += [QtCore.QRectF(r) for r in s.rects]
+            for r in s.rects:
+                self._sg_rects.append(QtCore.QRectF(r))
+                center = r.center()
+                self._sg_edges_x.append((r.left(), center.x(), r.right()))
+                self._sg_edges_y.append((r.top(), center.y(), r.bottom()))
             self._sg_extra_x += s.xs
             self._sg_extra_y += s.ys
         self._sg_targets_x += self._sg_extra_x
@@ -90,12 +97,14 @@ class SmartGuides:
             if box is not None:
                 self._sg_bbox = QtCore.QRectF(box)
             moving = {min(u) for u in self._units if u} | sel
-            for i, r in self._sg_page_boxes(sc, page):
+            for i, r, xs, ys in self._sg_page_boxes(sc, page):
                 if i in moving:
                     continue
                 self._sg_rects.append(QtCore.QRectF(r))
-                self._sg_targets_x += [r.left(), r.center().x(), r.right()]
-                self._sg_targets_y += [r.top(), r.center().y(), r.bottom()]
+                self._sg_edges_x.append(xs)
+                self._sg_edges_y.append(ys)
+                self._sg_targets_x.extend(xs)
+                self._sg_targets_y.extend(ys)
         else:
             for i in sel:
                 item = sc._items.get(i)
@@ -109,8 +118,13 @@ class SmartGuides:
                 if r.isNull():
                     continue
                 self._sg_rects.append(r)
-                self._sg_targets_x += [r.left(), r.center().x(), r.right()]
-                self._sg_targets_y += [r.top(), r.center().y(), r.bottom()]
+                center = r.center()
+                xs = r.left(), center.x(), r.right()
+                ys = r.top(), center.y(), r.bottom()
+                self._sg_edges_x.append(xs)
+                self._sg_edges_y.append(ys)
+                self._sg_targets_x.extend(xs)
+                self._sg_targets_y.extend(ys)
         pw = getattr(sc, "_page_w", 0)
         ph = getattr(sc, "_page_h", 0)
         if pw and ph:
@@ -118,9 +132,9 @@ class SmartGuides:
             self._sg_targets_y += [0.0, ph / 2.0, float(ph)]
 
     def _sg_page_boxes(self, sc, page) -> tuple:
-        """(root, Extents box) of every drawn, shown top-level object a drag can line up
-        with, kept between drags while nothing they depend on changed (the same key as the
-        selectable units)."""
+        """(root, Extents box, its x guides, its y guides) of every drawn, shown top-level
+        object a drag can line up with, kept between drags while nothing they depend on
+        changed (the same key as the selectable units)."""
         items = sc._items
         hidden = getattr(sc, "_hidden_roots", set()) or set()
         outer = self._units_key()
@@ -145,7 +159,9 @@ class SmartGuides:
             g = page.objects[i].geometry
             if g is None or (g.extent_x <= 0 and g.extent_y <= 0):
                 continue
-            out.append((i, QtCore.QRectF(g.x, g.y, max(0, g.extent_x), max(0, g.extent_y))))
+            r = QtCore.QRectF(g.x, g.y, max(0, g.extent_x), max(0, g.extent_y))
+            center = r.center()
+            out.append((i, r, (r.left(), center.x(), r.right()), (r.top(), center.y(), r.bottom())))
         out = tuple(out)
         if key is not None:
             self.__dict__["_sg_boxes_memo"] = (refs, key, out)

@@ -86,7 +86,7 @@ class CanvasSelection:
         """The units the selection box being dragged would take (its live preview)."""
         return [list(u) for u in self._box_preview]
 
-    def _selectable_units(self) -> list:
+    def _selectable_units(self, reading: bool = False) -> list:
         """(root, unit, extent box) of every unit a click could select now, in drawing
         order: not locked, not hidden, not the template's anchor, as the Select filter
         allows. Kept while nothing it depends on changed."""
@@ -110,11 +110,14 @@ class CanvasSelection:
                 and len(memo[0]) == len(refs)
                 and all(a is b for a, b in zip(memo[0], refs))
             ):
-                return list(memo[2])
+                if reading and memo[3] is None:
+                    memo[3] = self._reading_order(memo[2])
+                return list(memo[3] if reading else memo[2])
         out = self._selectable_units_now(page, items, hidden)
+        ordered = self._reading_order(out) if reading else None
         if key is not None:
-            self._selectable_memo = (refs, key, tuple(out))
-        return out
+            self._selectable_memo = [refs, key, tuple(out), tuple(ordered) if reading else None]
+        return ordered if reading else out
 
     def _selectable_units_now(self, page, items, hidden) -> list:
         out = []
@@ -167,11 +170,9 @@ class CanvasSelection:
         reading (sel/tab_order) or drawing order; from nothing, the first / last. False
         when there is nothing to select, or past the last / before the first: the keyboard
         then goes on to the next panel with that object still selected."""
-        entries = self._selectable_units()
+        entries = self._selectable_units(reading=self.TAB_ORDER != "drawing")
         if not entries:
             return False
-        if self.TAB_ORDER != "drawing":
-            entries = self._reading_order(entries)
         roots = [e[0] for e in entries]
         cur = self.key_root()
         if cur in roots:

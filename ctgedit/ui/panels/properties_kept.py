@@ -3,12 +3,102 @@
 from __future__ import annotations
 
 import contextlib
-from .properties_parts import FIELD_CLASSES, FieldKeys, panel_is_field
+from dataclasses import dataclass, replace
 from PySide6 import QtCore, QtWidgets
+
+from ...model.document import ObjectKind
+from .properties_parts import (
+    FIELD_CLASSES,
+    FieldKeys,
+    PanelSection,
+    collapsed_sections,
+    geometry_reference,
+    lock_aspect,
+    panel_is_field,
+)
+
+
+@dataclass
+class ObjectTarget:
+    """The object a form's Geometry, Appearance and Text sections edit (another one when
+    :meth:`KeptForms._take_controls` hands them on)."""
+
+    index: int
+
+
+@dataclass
+class ObjectControls:
+    """A form's Geometry, Appearance and Text sections, which an object of the same
+    :attr:`signature` can take."""
+
+    signature: tuple
+    target: ObjectTarget
+    geometry: PanelSection
+    appearance: PanelSection
+    text: PanelSection | None
+
+    def sections(self):
+        yield self.geometry
+        yield self.appearance
+        if self.text is not None:
+            yield self.text
 
 
 class KeptForms:
     """The object forms the Properties panel keeps (mixed into PropertyPanel)."""
+
+    def _control_key(self, index, obj):
+        """What the object's Geometry, Appearance and Text sections are made from besides
+        its geometry, colours and caption: objects with the same key can share them. None
+        when they are not shared (read only, a group, another kind of object)."""
+        if (
+            self._ro_reason
+            or obj.raw.get("_type_code") == 0x08
+            or obj.kind
+            not in (
+                ObjectKind.RECTANGLE,
+                ObjectKind.ELLIPSE,
+                ObjectKind.POLYGON,
+                ObjectKind.TEXT,
+                ObjectKind.NUMBER,
+            )
+        ):
+            return None
+        return (
+            obj.kind,
+            replace(obj.style, text="", line_colour=None, fill_colour=None, text_colour=None),
+            bool(obj.style.text) or obj.kind in (ObjectKind.TEXT, ObjectKind.NUMBER),
+            self._class_has(index, "effects"),
+            obj.kind is ObjectKind.RECTANGLE and self._has_corner_radius(index),
+            geometry_reference(),
+            lock_aspect(),
+        )
+
+    def _take_controls(self, signature, lay):
+        """The sections of a kept form of ``signature``, moved into ``lay``, and that form
+        dropped with its other sections; None when no kept form fits. Only when the kept
+        forms are full and no search is shown, and not from a form whose sections are
+        folded otherwise than they are now."""
+        if signature is None or len(self._kept_forms) < self.KEPT_FORMS or self.search.text():
+            return None
+        folded = collapsed_sections()
+        for key, (old, state) in self._kept_forms.items():
+            controls = getattr(old, "_controls", None)
+            if controls is None or controls.signature != signature or old.property("ctgSearched"):
+                continue
+            if any(sec.folded() != (sec.title() in folded) for sec in controls.sections()):
+                continue
+            self._kept_forms.pop(key)
+            old._controls = None
+            self._geom = state[0]
+            self._geom_ref = geometry_reference()
+            try:
+                for sec in controls.sections():
+                    lay.addWidget(sec)
+                return controls
+            finally:
+                self._drop_root(old)
+        return None
 
     def _kept_state(self, key):
         """What every kept form depends on besides its selection: the document and its
@@ -47,9 +137,14 @@ class KeptForms:
             and was == self._kept_state(self._built_key)
         )
         if keep:
+            from ..style.theme import is_invalid
+
             with contextlib.suppress(RuntimeError):
                 for cls in FIELD_CLASSES:
-                    if any(panel_is_field(w) and FieldKeys.modified(w) for w in root.findChildren(cls)):
+                    if any(
+                        panel_is_field(w) and (FieldKeys.modified(w) or is_invalid(w))
+                        for w in root.findChildren(cls)
+                    ):
                         keep = False
                         break
         if not keep:

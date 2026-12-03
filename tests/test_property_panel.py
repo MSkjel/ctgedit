@@ -96,6 +96,96 @@ def _form_rows(box):
     return rows
 
 
+def test_recycled_shape_controls_show_and_edit_the_new_object(shapes):
+    """With the kept forms full, a rectangle's form takes a kept one's sections: they show
+    and edit the new rectangle, never the one they were made for."""
+    from PySide6 import QtWidgets
+
+    panel, doc = _panel_doc(shapes)
+    ids = [
+        doc.create_object("rectangle", (10 + 30 * n, 20, 30 + 30 * n, 60), None, colour=0x112200 + n)
+        for n in range(panel.KEPT_FORMS + 2)
+    ]
+    panel.show()
+    panel.set_target(doc, [ids[0]])
+    first = panel.section("Appearance")
+    x = panel._geom["x"]
+    for i in ids[1:]:
+        panel.set_target(doc, [i])
+    QtWidgets.QApplication.processEvents()
+    assert first is panel.section("Appearance") and first.isVisible()
+    assert panel._geom["x"] is x and x.isVisible()
+    g = doc.page.objects[ids[-1]].geometry
+    assert x.orig() == panel._shown_geometry(g.x, g.y, g.extent_x, g.extent_y)[0]
+    fields = _form_rows(first)
+    assert fields["Fill colour"].swatch.pair()[0] == 0x112200 + len(ids) - 1
+    opened = []
+    panel.editPage.connect(lambda index, page: opened.append((index, page)))
+    first._open_page()
+    assert opened == [(ids[-1], "general")]
+    before = doc.page.objects[ids[0]].geometry.x
+    last = g.x
+    x.setValue(x.value() + 5)
+    x.commit()
+    assert doc.page.objects[ids[-1]].geometry.x == last + 5
+    assert doc.page.objects[ids[0]].geometry.x == before
+    fields["Filled"].click()
+    assert not doc.page.objects[ids[-1]].style.filled
+    assert doc.page.objects[ids[0]].style.filled
+    panel.close()
+
+
+def test_recycled_caption_has_a_fresh_edit_baseline_and_target(shapes):
+    """A text's caption taken from a kept form starts from the new text, with nothing to
+    undo, and a commit changes the new text."""
+    from ctgedit.ui.editor.caption_edit import CaptionEdit
+
+    panel, doc = _panel_doc(shapes)
+    ids = [
+        doc.create_object("text", (10, 20 + n * 30, 160, 40 + n * 30), None, text=f"Item {n}")
+        for n in range(panel.KEPT_FORMS + 2)
+    ]
+    panel.set_target(doc, [ids[0]])
+    field = panel.section("Text").findChild(CaptionEdit)
+    for i in ids[1:]:
+        panel.set_target(doc, [i])
+    assert panel.section("Text").findChild(CaptionEdit) is field
+    assert field.text() == field.property("orig") == f"Item {len(ids) - 1}"
+    assert not field.document().isUndoAvailable()
+    field.setText("Changed")
+    field.editingFinished.emit()
+    assert doc.page.objects[ids[-1]].style.text == "Changed"
+    assert doc.page.objects[ids[0]].style.text == "Item 0"
+
+
+@pytest.mark.parametrize("condition", ["style", "read_only", "draft", "invalid"])
+def test_incompatible_or_unfinished_controls_are_not_recycled(shapes, condition):
+    """No sections are taken from a form of another style, for a read-only object, or from
+    one with a field typed in or not valid."""
+    from ctgedit.ui.style.theme import mark_invalid
+
+    panel, doc = _panel_doc(shapes)
+    panel.KEPT_FORMS = 1
+    a, b, c = [doc.create_object("rectangle", (x, 10, x + 30, 40), None) for x in (10, 50, 90)]
+    if condition == "style":
+        assert doc.set_line_width(c, 7)
+    if condition == "read_only":
+        panel.read_only_reason = lambda i: "Locked" if i == c else ""
+    panel.set_target(doc, [a])
+    original = panel.section("Appearance")
+    if condition == "draft":
+        panel._geom["x"].lineEdit().setText("211")
+    if condition == "invalid":
+        mark_invalid(panel._geom["x"], "Invalid value")
+    panel.set_target(doc, [b])
+    panel.set_target(doc, [c])
+    assert panel.section("Appearance") is not original
+    assert panel._geom["x"].isReadOnly() == (condition == "read_only")
+    assert (
+        _form_rows(panel.section("Appearance"))["Line width"].value() == doc.page.objects[c].style.line_width
+    )
+
+
 def test_page_rows_edit_the_page_record(shapes, fx_page, fx_project):
     """Page mode: Title / Description / Area / Scan time / Previous / Next
     page are the page's pages.DBF fields (staged, written on save), not

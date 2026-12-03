@@ -97,6 +97,13 @@ class CanvasPainting:
                 kept.append((r.translated(-off) if off is not None else r, unit))
             memo = (units, build, kept)
             self.__dict__["_outline_cull"] = memo
+        if not self._moving and self._nudge is None:
+            area = rect.adjusted(-m, -m, m, m)
+            return [
+                unit
+                for base, unit in memo[2]
+                if area.intersects(base) or (base.isEmpty() and rect.intersects(base.adjusted(-m, -m, m, m)))
+            ]
         out = []
         for base, unit in memo[2]:
             off = self._live_shift(unit[0])

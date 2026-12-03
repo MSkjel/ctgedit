@@ -588,3 +588,15 @@ def test_reader_import_stays_qt_free():
         cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     )
     assert out.stdout.strip() == "False", out.stderr
+
+
+@pytest.mark.parametrize("length", [0, 1, 255, 256, 511, 1024, 2048, 2049])
+def test_text_tail_length_word_and_alphabet(length):
+    """The length word before a run of text bytes is found for every length up to 2048,
+    and only there."""
+    from ctgedit.format.geometry import _lpstr_ending_at
+
+    text = (b"\t\r\n\x80A" * (length // 5 + 1))[:length]
+    data = b"prefix" + struct.pack("<H", length) + text
+    assert _lpstr_ending_at(data + b"next", len(data)) == (6 if length <= 2048 else None)
+    assert _lpstr_ending_at(b"\x04\0A\x01BC", 6) is None

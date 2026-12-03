@@ -85,7 +85,7 @@ from .properties_widgets import (
     styles_strip_tip,
 )
 from .properties_search import PanelSearch
-from .properties_kept import KeptForms
+from .properties_kept import KeptForms, ObjectControls, ObjectTarget
 from .properties_tool import ToolSection
 from .properties_page import PageForm
 
@@ -961,7 +961,10 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         """A section of the object form; ``page_id`` its Object Properties page."""
         open_page = None
         if index is not None and page_id:
-            open_page = lambda i=index, pid=page_id: self.editPage.emit(i, pid)  # noqa: E731
+
+            def open_page():
+                self.editPage.emit(index.index if isinstance(index, ObjectTarget) else index, page_id)
+
         return PanelSection(
             title,
             self,
@@ -1081,11 +1084,43 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             if sbox is not None:
                 lay.addWidget(sbox)
 
-        # Geometry -> set_object_rect on a commit
-        lay.addWidget(self._geometry_section(index, obj))
+        self._build_object_controls(lay, index, obj)
+        self._build_animation_sections(lay, index, props)
 
-        # Appearance: colour swatch + filled + line width/style, via the same
-        # byte-pinned setters as the ribbon SHAPE tab (kept in sync)
+    def _build_object_controls(self, lay, index, obj):
+        """The Geometry, Appearance and Text sections: a kept form's, showing this object
+        (:meth:`_take_controls`), when one fits; else new ones."""
+        signature = self._control_key(index, obj)
+        controls = self._take_controls(signature, lay)
+        if controls is None:
+            target = ObjectTarget(index)
+            geometry = self._geometry_section(target, obj)
+            lay.addWidget(geometry)
+            appearance = self._appearance_section(obj, target)
+            if appearance is not None:
+                lay.addWidget(appearance)
+            text = self._text_section(obj, target)
+            if text is not None:
+                lay.addWidget(text)
+            if signature is not None:
+                controls = ObjectControls(signature, target, geometry, appearance, text)
+        else:
+            controls.target.index = index
+            self._load_geometry(obj.geometry)
+            self._load_colours(controls.appearance, obj, index)
+            if controls.text is not None:
+                from ..editor.caption_edit import CaptionEdit
+
+                caption = controls.text.findChild(CaptionEdit)
+                value = str(obj.style.text or "")
+                caption.setText(value)
+                caption.setProperty("orig", value)
+        self._form_parent._controls = controls
+
+    def _appearance_section(self, obj, target):
+        """The Appearance section: the colours, Filled, line width and style, through the
+        setters the ribbon's Shape tab uses; None for a group, which has none of its own."""
+        index = target.index
         st = obj.style
         is_shape = obj.kind in (
             ObjectKind.LINE,
@@ -1094,17 +1129,13 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             ObjectKind.RECTANGLE,
             ObjectKind.ELLIPSE,
         )
-        self._build_appearance_sections(is_shape, obj, st, lay, index)
-        self._build_text_sections(obj, props, st, lay, index)
-
-    def _build_appearance_sections(self, is_shape, obj, st, lay, index):
         is_closed = obj.kind in (ObjectKind.RECTANGLE, ObjectKind.ELLIPSE, ObjectKind.POLYGON)
         # a group / genie / symbol group has no appearance of its own: CtDraw's Group class
         # has no Appearance > General page (objprops.registry); its section is not shown
         group = obj.raw.get("_type_code") == 0x08
         made_in, self._form_parent = self._form_parent, (None if group else self._form_parent)
         try:
-            abox = self._section("Appearance", index, "general")
+            abox = self._section("Appearance", target, "general")
         finally:
             self._form_parent = made_in
         aform = abox.form()
@@ -1115,59 +1146,72 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                 strip.setProperty("propKey", "styles")
                 aform.addRow(strip)
         is_caption = obj.kind in (ObjectKind.TEXT, ObjectKind.NUMBER, ObjectKind.BUTTON)
-        if is_caption:
-            colour = st.text_colour
-        elif is_closed:
-            colour = self._fill_slot_colour(index)
-        else:
-            colour = st.fill_colour if st.filled else st.line_colour
-        cbtn = self._swatch_button(colour)
-        stored = self._slot_pair(index, "fill" if is_closed else None)
-        if stored is not None and (stored[0] != stored[1] or (stored[0] >> 24) == 0xFF):
-            self._set_swatch(cbtn, stored[0], stored[1])  # flashing / Transparent
-        cbtn.clicked.connect(lambda _=False, i=index, b=cbtn: self._on_object_colour(i, b))
-        # a closed shape's line and fill colours are separate slots (help 1172124);
-        # a text's / button's colour is its caption ('Foreground')
+        cbtn = self._swatch_button(None)
+        cbtn.clicked.connect(lambda _=False: self._on_object_colour(target.index, cbtn))
         aform.addRow("Foreground" if is_caption else ("Fill colour" if is_closed else "Colour"), cbtn)
+        abox.primary_swatch = cbtn
+        abox.line_swatch = None
         if is_closed:
-            lbtn = self._swatch_button(st.line_colour)
-            stored = self._slot_pair(index, "line")
-            if stored is not None and (stored[0] != stored[1] or (stored[0] >> 24) == 0xFF):
-                self._set_swatch(lbtn, stored[0], stored[1])
-            lbtn.clicked.connect(lambda _=False, i=index, b=lbtn: self._on_line_colour(i, b))
+            lbtn = self._swatch_button(None)
+            lbtn.clicked.connect(lambda _=False: self._on_line_colour(target.index, lbtn))
             aform.addRow("Line colour", lbtn)
+            abox.line_swatch = lbtn
+        self._load_colours(abox, obj, index)
         if is_closed:
             filled = QtWidgets.QCheckBox()
             filled.setChecked(bool(st.filled))
-            filled.toggled.connect(lambda v, i=index: self._on_filled(i, v))
+            filled.toggled.connect(lambda v: self._on_filled(target.index, v))
             aform.addRow("Filled", filled)
         if is_shape:
             wsp = self._number(1, 32, " px", max(1, st.line_width or 1))
             wsp.setProperty("propKey", "line_width")
-            wsp.valueCommitted.connect(lambda v, i=index: self._on_line_width(i, v))
+            wsp.valueCommitted.connect(lambda v: self._on_line_width(target.index, v))
             aform.addRow(self._scrub("Line width", wsp), wsp)
             scb = QtWidgets.QComboBox()
             scb.addItems(LINE_STYLES)
             scb.setCurrentIndex(st.line_style if 0 <= st.line_style < 5 else 0)
-            scb.activated.connect(lambda v, i=index: self._on_line_style(i, v))
+            scb.activated.connect(lambda v: self._on_line_style(target.index, v))
             scb.setProperty("propKey", "line_style")
             aform.addRow("Line style", scb)
         if obj.kind is ObjectKind.RECTANGLE and self._has_corner_radius(index):
             rad = self._number(0, 32, " px", int(st.corner_radius or 0))
             rad.setProperty("propKey", "corner_radius")
             rad.setToolTip("0 = square corners. Rounded corners have no border or extra line")
-            rad.valueCommitted.connect(lambda v, i=index: self._on_corner_radius(i, v))
+            rad.valueCommitted.connect(lambda v: self._on_corner_radius(target.index, v))
             aform.addRow(self._scrub("Corner radius", rad), rad)
         if is_shape and self._class_has(index, "effects"):
-            self._add_effect_rows(aform, index, st)
-        if not group:
-            lay.addWidget(abox)
+            self._add_effect_rows(aform, target, st)
+        return None if group else abox
 
-    def _build_text_sections(self, obj, props, st, lay, index):
+    def _load_colours(self, box, obj, index):
+        """The object's colours on the Appearance section's swatches: a closed shape's line
+        and fill colours are separate slots (help 1172124), a text's or a button's colour is
+        its caption's (Foreground)."""
+
+        def show(button, value, slot):
+            stored = self._slot_pair(index, slot)
+            if stored is not None and (stored[0] != stored[1] or (stored[0] >> 24) == 0xFF):
+                self._set_swatch(button, *stored)
+            else:
+                self._set_swatch(button, value)
+
+        st = obj.style
+        if box.line_swatch is not None:
+            show(box.primary_swatch, self._fill_slot_colour(index), "fill")
+            show(box.line_swatch, st.line_colour, "line")
+        elif obj.kind in (ObjectKind.TEXT, ObjectKind.NUMBER, ObjectKind.BUTTON):
+            show(box.primary_swatch, st.text_colour, None)
+        else:
+            show(box.primary_swatch, st.fill_colour if st.filled else st.line_colour, None)
+
+    def _text_section(self, obj, target):
+        """The Text section (caption, font, size, style); None for an object without text."""
+        index = target.index
+        st = obj.style
         # Text: caption + editable font / size / style (matches the ribbon TEXT tab)
         is_text = obj.kind in (ObjectKind.TEXT, ObjectKind.NUMBER)
         if is_text or obj.style.text:
-            tbox = self._section("Text", index, "general")
+            tbox = self._section("Text", target, "general")
             tform = tbox.form()
             # several lines: Enter starts a new one (CtDraw's text entry)
             from ..editor.caption_edit import CaptionEdit
@@ -1175,7 +1219,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             ted = CaptionEdit(str(obj.style.text or ""))
             ted.setProperty("orig", str(obj.style.text or ""))
             ted.setProperty("propKey", "caption")
-            ted.editingFinished.connect(lambda e=ted, i=index: self._on_text(i, e))
+            ted.editingFinished.connect(lambda e=ted: self._on_text(target.index, e))
             tform.addRow("Caption", ted)
             if is_text:
                 fc = QtWidgets.QFontComboBox()
@@ -1188,22 +1232,22 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                 fc.setProperty("propKey", "font")
                 # a typed name applies once, when it is done (Enter / leaving the field) or
                 # chosen from the list: never at each key
-                fc.activated.connect(lambda pos, i=index, c=fc: self._on_font_typed(i, c, c.itemText(pos)))
+                fc.activated.connect(lambda pos, c=fc: self._on_font_typed(target.index, c, c.itemText(pos)))
                 fc.lineEdit().editingFinished.connect(
-                    lambda i=index, c=fc: self._on_font_typed(i, c, c.currentText())
+                    lambda c=fc: self._on_font_typed(target.index, c, c.currentText())
                 )
                 self._watch_font_typing(fc)
                 tform.addRow("Font", fc)
                 szc = self._number(4, 96, " pt", st.font_size or 10)
                 szc.setProperty("propKey", "font_size")
-                szc.valueCommitted.connect(lambda v, i=index: self._on_font_size(i, v))
+                szc.valueCommitted.connect(lambda v: self._on_font_size(target.index, v))
                 tform.addRow(self._scrub("Size", szc), szc)
                 justify = getattr(st.justify, "value", st.justify) or "left"
                 style_row = self._style_row(
                     {f: bool(getattr(st, f)) for f in ("bold", "italic", "underline", "strikeout")},
                     justify,
-                    lambda fl, v, i=index: self._on_font_flag(i, fl, v),
-                    lambda j, i=index: self._on_justify(i, j),
+                    lambda fl, v: self._on_font_flag(target.index, fl, v),
+                    lambda j: self._on_justify(target.index, j),
                 )
                 tform.addRow("Style", style_row)
                 if self._class_has(index, "effects"):
@@ -1216,12 +1260,17 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                     eff.setToolTip(
                         "A 3D look for the text (Appearance > 3D Effects has its colours and depth)"
                     )
-                    eff.activated.connect(lambda _p, i=index, c=eff: self._on_text_effect(i, c.currentData()))
+                    eff.activated.connect(
+                        lambda _p, c=eff: self._on_text_effect(target.index, c.currentData())
+                    )
                     tform.addRow("Effect", eff)
             else:
                 tform.addRow("Font", self._ro_label(st.font or ""))
-            lay.addWidget(tbox)
+            return tbox
+        return None
 
+    def _build_animation_sections(self, lay, index, props):
+        """The animation families the object has, and its other properties."""
         # Animation families (driven by which raw keys are present)
         self._add_family(
             lay, index, props, "Visibility", FAMILY_VISIBILITY, page_id="visibility", remove="visibility"
@@ -1578,8 +1627,12 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             form.addRow(h)
         return rows
 
-    def _geometry_section(self, index: int, obj) -> PanelSection:
-        g = obj.geometry
+    def _load_geometry(self, g):
+        """The X, Y, W and H fields show ``g``, from the chosen reference point."""
+        for k, v in zip(("x", "y", "w", "h"), self._shown_geometry(g.x, g.y, g.extent_x, g.extent_y)):
+            self._geom[k].load(int(v))
+
+    def _geometry_section(self, target, obj) -> PanelSection:
         gbox = self._section("Geometry")
         gform = gbox.form()
         tips = {
@@ -1589,9 +1642,10 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             "h": "The height",
         }
         self._geometry_rows(gform, self._geom, tips=tips)
-        for k, v in zip(("x", "y", "w", "h"), self._shown_geometry(g.x, g.y, g.extent_x, g.extent_y)):
-            self._geom[k].load(int(v))
-            self._geom[k].valueCommitted.connect(lambda _v, i=index, key=k: self._on_geometry(i, key))
+        self._load_geometry(obj.geometry)
+        # (a commit sets the object's rect: set_object_rect)
+        for k in ("x", "y", "w", "h"):
+            self._geom[k].valueCommitted.connect(lambda _v, key=k: self._on_geometry(target.index, key))
         if obj.kind is ObjectKind.LINE:
             length, angle = self._line_measure(obj)
             gform.addRow("Length", self._ro_label("%d px" % round(length)))
@@ -2665,7 +2719,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             return
         self._apply(lambda: self._doc.set_corner_radius(index, int(value)), "Could not set the corner radius")
 
-    def _add_effect_rows(self, form, index: int, st) -> None:
+    def _add_effect_rows(self, form, target, st) -> None:
         """'3D effect' (None, Shadowed, Raised, Lowered, Embossed) and 'Depth' (Automatic
         or 0 to 32 px): set_effect, read as Appearance > 3D Effects reads them."""
         fl = st.style_flags
@@ -2678,7 +2732,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         eff.setCurrentIndex(max(0, eff.findData(cur)))
         eff.setProperty("propKey", "effect")
         eff.setToolTip("A 3D edge or a shadow (Appearance > 3D Effects has its colours)")
-        eff.activated.connect(lambda _p, i=index, c=eff: self._on_effect(i, c.currentData()))
+        eff.activated.connect(lambda _p, c=eff: self._on_effect(target.index, c.currentData()))
         form.addRow("3D effect", eff)
         if cur:
             depth = fl[5] - 256 if fl[5] >= 128 else fl[5]
@@ -2686,7 +2740,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             dsp.setSpecialValueText("Automatic")
             dsp.setProperty("propKey", "effect_depth")
             dsp.setToolTip("How far the 3D edge or the shadow reaches. Automatic: from the object's size")
-            dsp.valueCommitted.connect(lambda v, i=index: self._on_effect_depth(i, v))
+            dsp.valueCommitted.connect(lambda v: self._on_effect_depth(target.index, v))
             form.addRow(self._scrub("Depth", dsp), dsp)
 
     def _on_effect(self, index: int, effect) -> None:

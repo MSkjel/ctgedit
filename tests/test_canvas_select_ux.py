@@ -807,8 +807,10 @@ def test_the_kept_selectable_units_follow_locks_hiding_filters_and_moves(many):
     moved = next(e[2] for e in v._selectable_units() if e[0] == r)
     assert moved.left() == box.left() + 30
     # the smart guides' kept boxes too
-    sg = dict(v._sg_page_boxes(v.scene(), v.scene()._page))
-    assert sg[r].left() == box.left() + 30
+    bounds, xs, ys = next(row[1:] for row in v._sg_page_boxes(v.scene(), v.scene()._page) if row[0] == r)
+    assert bounds == moved
+    assert xs == (moved.left(), moved.center().x(), moved.right())
+    assert ys == (moved.top(), moved.center().y(), moved.bottom())
 
 
 def test_the_indexed_smart_guide_lookup_matches_the_scan():
