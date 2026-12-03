@@ -425,26 +425,54 @@ def replace_spans(text: str, spans: Sequence[Tuple[int, int]], replacement: str)
     return "".join(out)
 
 
-def replaced(text: str, opts: FindOptions, replacement: str) -> Optional[str]:
-    r"""``text`` with every match replaced; None when it has none. A regular expression's
-    replacement may name its groups (\1, \g<name>); a group that is not there leaves the
-    replacement as it was typed."""
+def replaced_parts(
+    text: str, opts: FindOptions, replacement: str
+) -> Optional[Tuple[str, List[Tuple[int, int]], List[Tuple[int, int]]]]:
+    r"""``text`` with every match replaced, the characters each replacement takes out (spans
+    in ``text``) and the ones it puts in (spans in the result), less what the match and its
+    replacement have the same at their ends (LOOP_1 to LOOP_2: the 1 and the 2); None when
+    there is no match. A regular expression's replacement may name its groups (\1,
+    \g<name>); a group that is not there leaves the replacement as it was typed."""
     if opts.regex:
-        ms = _regex_matches(text, opts.text, opts.match)
-        if not ms:
-            return None
-        out, last = [], 0
-        for m in ms:
-            out.append(text[last : m.start()])
+        pieces = []
+        for m in _regex_matches(text, opts.text, opts.match):
             try:
-                out.append(m.expand(replacement))
+                pieces.append((m.span(), m.expand(replacement)))
             except re.error, IndexError:
-                out.append(replacement)
-            last = m.end()
-        out.append(text[last:])
-        return "".join(out)
-    spans = match_spans(text, opts.text, opts.match, opts.regex)
-    return replace_spans(text, spans, replacement) if spans else None
+                pieces.append((m.span(), replacement))
+    else:
+        pieces = [(s, replacement) for s in match_spans(text, opts.text, opts.match)]
+    if not pieces:
+        return None
+    out: List[str] = []
+    gone: List[Tuple[int, int]] = []
+    put: List[Tuple[int, int]] = []
+    last = at = 0
+    for (a, b), new in pieces:
+        out.append(text[last:a])
+        at += a - last
+        old = text[a:b]
+        head = 0
+        while head < min(len(old), len(new)) and old[head] == new[head]:
+            head += 1
+        tail = 0
+        while tail < min(len(old), len(new)) - head and old[-1 - tail] == new[-1 - tail]:
+            tail += 1
+        if head < len(old) - tail:
+            gone.append((a + head, b - tail))
+        if head < len(new) - tail:
+            put.append((at + head, at + len(new) - tail))
+        out.append(new)
+        at += len(new)
+        last = b
+    out.append(text[last:])
+    return "".join(out), gone, put
+
+
+def replaced(text: str, opts: FindOptions, replacement: str) -> Optional[str]:
+    """``text`` with every match replaced; None when it has none (:func:`replaced_parts`)."""
+    parts = replaced_parts(text, opts, replacement)
+    return None if parts is None else parts[0]
 
 
 # --------------------------------------------------------------------------- reading

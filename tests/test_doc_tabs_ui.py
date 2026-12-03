@@ -9,7 +9,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
-from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
+from PySide6 import QtCore, QtGui, QtTest, QtWidgets  # noqa: E402
 from qtkit import app as _app
 
 #: the small page and the large one (FxMain)
@@ -468,3 +468,66 @@ def test_a_moved_page_takes_its_windows_and_their_callbacks_follow(win, fx_insta
     dlg.accept()
     _pump()
     assert seen == [win2]
+
+
+def _wheel(target, dy):
+    """A wheel turn over ``target`` as the mouse sends it: Qt hands a real one on to the parent
+    while a widget ignores it, up to the window or a widget with WA_NoMousePropagation (one
+    made by a test, as sendEvent does, stops at the first)."""
+    w = target
+    pos = QtCore.QPointF(target.width() / 2, target.height() / 2)
+    gpos = QtCore.QPointF(target.mapToGlobal(pos.toPoint()))
+    while w is not None:
+        ev = QtGui.QWheelEvent(
+            pos,
+            gpos,
+            QtCore.QPoint(),
+            QtCore.QPoint(0, dy),
+            QtCore.Qt.NoButton,
+            QtCore.Qt.NoModifier,
+            QtCore.Qt.NoScrollPhase,
+            False,
+        )
+        ev.ignore()
+        QtWidgets.QApplication.sendEvent(w, ev)
+        if ev.isAccepted() or w.isWindow() or w.testAttribute(QtCore.Qt.WA_NoMousePropagation):
+            break
+        pos = QtCore.QPointF(w.mapToParent(pos.toPoint()))
+        w = w.parentWidget()
+    _pump()
+
+
+def test_the_start_page_keeps_the_wheel_and_clicks_from_the_canvas(win, fx_install):
+    from ctgedit.ui.prefs.settings import app_settings
+
+    pages = [_copy(fx_install, "R%02d" % k) for k in range(12)]
+    app_settings().setValue("mru", pages)
+    win.show()
+    win._update_start_page()
+    sp = win.start_page
+    sp.refresh()
+    _pump()
+    assert not sp.isHidden() and len(sp._cards) == 12
+    view = win.view
+    bar = sp.findChild(QtWidgets.QScrollArea).verticalScrollBar()
+    assert bar.maximum() > 0
+
+    def canvas():
+        return (
+            view.transform(),
+            view.horizontalScrollBar().value(),
+            view.verticalScrollBar().value(),
+            sp.pos(),
+        )
+
+    before = canvas()
+    # over a card the list scrolls, and past its ends the canvas under it does not
+    _wheel(sp._cards[0], -120)
+    assert bar.value() > 0
+    for target in (sp._cards[0], sp, sp._recent_label):
+        for dy in (120, 120, 120, -120 * 40, 120):
+            _wheel(target, dy)
+        assert canvas() == before, target
+    # a click on the page's background does not reach the canvas either
+    QtTest.QTest.mouseClick(sp, QtCore.Qt.LeftButton, pos=QtCore.QPoint(sp.width() - 5, 5))
+    assert canvas() == before

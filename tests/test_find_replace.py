@@ -858,3 +858,65 @@ def test_the_dialog_filters(fx_install):
         ]
     finally:
         again.close()
+
+
+def test_replaced_parts_mark_what_each_replacement_takes_out_and_puts_in():
+    """Only the characters that differ are marked: the ends a match shares with its
+    replacement are not (LOOP_1 to LOOP_2: the 1 and the 2), with the result's own offsets."""
+    from ctgedit.features import find_replace as FR
+
+    o = FR.FindOptions(text="LOOP_1", match=FR.MATCH_WORD)
+    out, gone, put = FR.replaced_parts("LOOP_1_SP + LOOP_1 + loop_1.PV", o, "LOOP_22")
+    assert out == "LOOP_1_SP + LOOP_22 + LOOP_22.PV"
+    assert [("LOOP_1_SP + LOOP_1 + loop_1.PV")[a:b] for a, b in gone] == ["1", "loop_1"]
+    assert [out[a:b] for a, b in put] == ["22", "LOOP_22"]
+    # taken out entirely: nothing put in; the same text: nothing marked
+    assert FR.replaced_parts("A + PUMP", FR.FindOptions(text=" + PUMP"), "") == ("A", [(1, 8)], [])
+    assert FR.replaced_parts("PUMP", FR.FindOptions(text="PUMP"), "PUMP") == ("PUMP", [], [])
+    # a regular expression's groups; no match: None
+    r = FR.FindOptions(text=r"TIC_(\d+)", regex=True)
+    out, gone, put = FR.replaced_parts("TIC_7 * 2", r, r"TT_\1")
+    assert out == "TT_7 * 2" and gone == [(1, 3)] and [out[a:b] for a, b in put] == ["T"]
+    assert FR.replaced_parts("X", r, "Y") is None
+    assert FR.replaced("TIC_7", r, r"TT_\1") == "TT_7"
+
+
+def test_a_row_shows_its_marks_on_one_line_and_where_they_are():
+    from ctgedit.ui.dialog.find_marks import shown
+
+    assert shown("  A\n\tB  ", [(3, 6)]) == ("A B", [(1, 3)])
+    long = "x" * 300 + "TAG" + "y" * 300
+    text, spans = shown(long, [(300, 303)])
+    assert len(text) == 160 and text.startswith("…") and text.endswith("…")
+    assert [text[a:b] for a, b in spans] == ["TAG"]
+    text, spans = shown("TAG" + "y" * 300, [(0, 3)])
+    assert text.startswith("TAG") and spans == [(0, 3)] and len(text) == 160
+
+
+def test_dialog_marks_the_matches_and_the_changes(fx_install):
+    """Find marks each match in the Text column; Replace marks what each replacement takes
+    out there and what it puts in in Becomes."""
+    _app()
+    from ctgedit.ui.dialog import find_marks as FM
+    from ctgedit.ui.dialog.find_dialog import BECOMES, TEXT, FindReplaceDialog
+
+    doc = _doc(fx_install, "FxParts")
+    dlg = FindReplaceDialog(doc, replace_mode=False)
+    dlg._ed_find.setText("FX_T201_SP")
+    rows = dlg.find_all()
+    assert rows
+    items = [dlg._list.topLevelItem(k) for k in range(dlg._list.topLevelItemCount())]
+    for it in items:
+        kind, spans = it.data(TEXT, FM.MARKS_ROLE)
+        assert kind == FM.MATCH and spans
+        assert all(it.text(TEXT)[a:b].upper() == "FX_T201_SP" for a, b in spans)
+    dlg.set_replace_mode(True)
+    dlg._ed_repl.setText("FX_T203_SP")
+    for it, h in zip(items, rows):
+        if h.reason:
+            continue
+        kind, spans = it.data(TEXT, FM.MARKS_ROLE)
+        assert kind == FM.GONE and [it.text(TEXT)[a:b] for a, b in spans] == ["1"] * len(spans)
+        kind, spans = it.data(BECOMES, FM.MARKS_ROLE)
+        assert kind == FM.PUT and [it.text(BECOMES)[a:b] for a, b in spans] == ["3"] * len(spans)
+    dlg.close()

@@ -108,6 +108,8 @@ class StartPage(QtWidgets.QWidget):
         super().__init__(viewport)
         self.setObjectName("StartPage")
         self.setAttribute(QtCore.Qt.WA_StyledBackground, True)
+        # (the canvas under it takes no wheel turn or click made over it)
+        self.setAttribute(QtCore.Qt.WA_NoMousePropagation, True)
         self.setStyleSheet(_qss())
         outer = QtWidgets.QVBoxLayout(self)
         outer.setContentsMargins(_sp(5), _sp(5), _sp(5), _sp(5))
@@ -150,6 +152,9 @@ class StartPage(QtWidgets.QWidget):
     def _theme_changed(self) -> None:
         # ui/style/theme calls this on a theme change: the colours are COLORS tokens
         self.setStyleSheet(_qss())
+
+    def contextMenuEvent(self, ev) -> None:  # noqa: N802 (Qt API)
+        ev.accept()  # (not the canvas's menu)
 
     def eventFilter(self, obj, ev):
         if obj is self.parentWidget() and ev.type() == QtCore.QEvent.Resize:

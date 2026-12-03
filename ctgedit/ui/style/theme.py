@@ -584,6 +584,9 @@ FIXED = {
     "change_new": (60, 190, 90, 255),  # new since the save: a green wash
     "change_edit": (232, 160, 40, 255),  # changed: an amber outline
     "change_gone": (228, 80, 70, 255),  # removed: a dashed red ghost
+    # Find and Replace's result list (ui/dialog/find_marks.py): a match; Replace marks what goes
+    # and what comes with change_gone and change_new
+    "find_match": (245, 197, 66, 255),
     # the canvas's marks over the page art (ui/editor/canvas.py)
     "handle_fill": (255, 255, 255, 255),  # a sizing handle, a node, the rotation grip
     "marquee_touch": (80, 200, 120, 255),  # a Touch selection box (Enclose: the selection)

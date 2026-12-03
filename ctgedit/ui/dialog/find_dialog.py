@@ -18,7 +18,8 @@ from ...features import find_replace as FR
 from ..jobs.run_stats import RunStats
 from ..prefs.settings import app_settings
 
-#: the result list's column that shows the field after the replacement
+#: the result list's columns: the field's text, and the field after the replacement
+TEXT = 3
 BECOMES = 4
 
 _SCOPE_LABELS = [
@@ -370,7 +371,12 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._list.setColumnCount(5)
         # Becomes: the field after the replacement, as Replace with is typed (Replace only)
         self._list.setHeaderLabels(["Page", "Object", "Field", "Text", "Becomes"])
-        self._ed_repl.textChanged.connect(self._update_becomes)
+        self._ed_repl.textChanged.connect(self._update_marks)
+        from .find_marks import MarkedTextDelegate
+
+        self._marks = MarkedTextDelegate(self._list)
+        self._list.setItemDelegateForColumn(TEXT, self._marks)
+        self._list.setItemDelegateForColumn(BECOMES, self._marks)
         self._list.setRootIsDecorated(False)
         self._list.setUniformRowHeights(True)
         self._list.setAlternatingRowColors(True)
@@ -499,6 +505,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             if w is not None:
                 w.setVisible(self._replace_mode)
         self._list.setColumnHidden(BECOMES, not self._replace_mode)
+        self._update_marks()
         self._ed_find.setFocus()
         self._ed_find.selectAll()
 
@@ -1051,11 +1058,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 fld = h.label
                 if h.params and h.kind != FR.K_PARAM:
                     fld += " (genie parameter %s)" % ", ".join(h.params)
-                text = " ".join(str(h.value).split())
-                if len(text) > 160:
-                    text = text[:157] + "…"
                 pname = ("%s (closed)" % h.page) if isinstance(h, ClosedHit) else page_name(h.doc)
-                item = QtWidgets.QTreeWidgetItem([pname, obj, fld, text, ""])
+                # (the text and its marks: _update_marks)
+                item = QtWidgets.QTreeWidgetItem([pname, obj, fld, "", ""])
                 if isinstance(h, ClosedHit):
                     item.setToolTip(0, h.path)
                 item.setData(0, QtCore.Qt.UserRole, n)
@@ -1070,7 +1075,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
                     item.setToolTip(c, tip)
                 items.append(item)
             self._list.addTopLevelItems(items)
-            self._update_becomes()
+            self._update_marks()
             from ..tables import refit
 
             refit(self._list)
@@ -1099,25 +1104,33 @@ class FindReplaceDialog(QtWidgets.QDialog):
             self._helper.say((msg + ". " + self._closed_note).strip())
         self._update_buttons()
 
-    def becomes(self, h, opts=None) -> str:
-        """What hit ``h``'s field turns into with the Replace with text ('' for a row that
-        cannot be replaced, or when nothing is typed). ``opts`` = :meth:`options` when the
-        caller has them (a row each)."""
+    def becomes_parts(self, h, opts=None):
+        """What hit ``h``'s field turns into with the Replace with text, with what it takes
+        out and puts in (:func:`FR.replaced_parts`); None for a row that cannot be replaced,
+        or when nothing is typed. ``opts`` = :meth:`options` when the caller has them (a row
+        each)."""
         if h.reason or not self._replace_mode:
-            return ""
+            return None
         repl = self._ed_repl.text()
         if not repl and not self._ed_find.text():
-            return ""
+            return None
         try:
-            out = FR.replaced(str(h.value), opts if opts is not None else self.options(), repl)
+            return FR.replaced_parts(str(h.value), opts if opts is not None else self.options(), repl)
         except Exception:  # noqa: BLE001  # swallow-ok: a preview only; Replace reports its own error
-            return ""
-        return out if out is not None else ""
+            return None
 
-    def _update_becomes(self, *_a) -> None:
-        """The Becomes column follows the Replace with text (no new search)."""
-        if self._list.isColumnHidden(BECOMES):
-            return
+    def becomes(self, h, opts=None) -> str:
+        """What hit ``h``'s field turns into ('' when :meth:`becomes_parts` has nothing)."""
+        parts = self.becomes_parts(h, opts)
+        return parts[0] if parts is not None else ""
+
+    def _update_marks(self, *_a) -> None:
+        """The Text column with its matches marked; in Replace, what each replacement takes
+        out, and the Becomes column with what it puts in, following the Replace with text
+        (no new search)."""
+        from . import find_marks as FM
+
+        replace = not self._list.isColumnHidden(BECOMES)
         opts = None
         for k in range(self._list.topLevelItemCount()):
             item = self._list.topLevelItem(k)
@@ -1126,12 +1139,31 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 continue
             if opts is None:
                 opts = self.options()  # (read once: the widgets do not change here)
-            full = self.becomes(self._hits[int(n)], opts)
-            text = " ".join(full.split())
-            if len(text) > 160:
-                text = text[:157] + "…"
-            item.setText(BECOMES, text)
-            item.setToolTip(BECOMES, full)
+            h = self._hits[int(n)]
+            value = str(h.value)
+            parts = self.becomes_parts(h, opts) if replace else None
+            if parts is not None:
+                full, gone, put = parts
+                text, spans = FM.shown(value, gone)
+                marks = (FM.GONE, spans)
+                after, after_spans = FM.shown(full, put)
+                item.setText(BECOMES, after)
+                item.setData(BECOMES, FM.MARKS_ROLE, (FM.PUT, after_spans))
+                item.setToolTip(BECOMES, full)
+            else:
+                try:
+                    found = FR.match_spans(value, opts.text, opts.match, opts.regex)
+                except Exception:  # noqa: BLE001  # swallow-ok: marks only; the row stands without them
+                    found = []
+                text, spans = FM.shown(value, found)
+                marks = (FM.MATCH, spans)
+                if replace:
+                    item.setText(BECOMES, "")
+                    item.setData(BECOMES, FM.MARKS_ROLE, None)
+                    item.setToolTip(BECOMES, "")
+            if item.text(TEXT) != text:
+                item.setText(TEXT, text)
+            item.setData(TEXT, FM.MARKS_ROLE, marks)
 
     def find_all(self) -> list:
         """List every match (the Find All button); returns the hits."""
