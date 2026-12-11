@@ -45,6 +45,10 @@ BACKUP_SUFFIX = ".ctgedit-bak"
 
 def set_run_project(project_dir: str) -> str:
     """Point ``[CtEdit] Run`` in citect.ini at the root project of ``project_dir``."""
+    from ..infra import install
+
+    if install.is_shared():
+        raise RuntimeError(install.SHARED_NOT_LOCAL)
     from ..format.projects import master_projects
     from ..io.citect_config import live_user_dir
 

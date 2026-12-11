@@ -218,6 +218,10 @@ SETTINGS_KEYS = {
     "opt/codepage": "auto",
     "opt/composite_genies": "members",
     "opt/library_folders": "",
+    # read at a start (infra/install.SHARE_ENV)
+    "opt/shared_install": "",
+    # 'from>to|from>to', read at a start (infra/install.MAP_ENV)
+    "opt/path_maps": "",
     "opt/open_zoom": "last",
     # Settings > Pages and libraries 'On start:' (doc_tabs.STARTUP)
     "opt/startup": "session",
@@ -1192,6 +1196,40 @@ def apply_library_folders() -> bool:
     else:
         os.environ.pop("CTG_LIB_PATH", None)
     return True
+
+
+def shared_install() -> str:
+    """Settings > Pages and libraries > Shared install: the folder holding Config and User of
+    another computer's install ('' = this computer's own)."""
+    try:
+        return str(app_settings().value("opt/shared_install", "", type=str) or "").strip()
+    except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as none
+        return ""
+
+
+def path_maps_text() -> str:
+    """Settings > Pages and libraries > Path mappings: 'from>to|from>to' ('' = none)."""
+    try:
+        return str(app_settings().value("opt/path_maps", "", type=str) or "").strip()
+    except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as none
+        return ""
+
+
+def apply_shared_install_at_start() -> None:
+    """Before anything looks for the install (app.main): opt/shared_install as
+    CTG_SCADA_SHARE and opt/path_maps as CTG_PATH_MAP, each unless the environment names one
+    already (a deployment's choice wins). Takes effect at a start (helper processes inherit
+    them)."""
+    from ...infra import install
+
+    if os.environ.get(install.SHARE_ENV) is None:
+        v = shared_install()
+        if v:
+            os.environ[install.SHARE_ENV] = v
+    if os.environ.get(install.MAP_ENV) is None:
+        v = path_maps_text()
+        if v:
+            os.environ[install.MAP_ENV] = v
 
 
 def apply_codepage_at_start() -> None:

@@ -54,12 +54,18 @@ BLOCKED_KEYS = ("citect", "aveva", "schneider electric")
 #: the environment a hermetic test runs in (None = removed)
 FORCED_ENV = {
     "CTG_SCADA_ROOT": FAKE_ROOT,
+    # (a shared install of the developer's settings or environment is not the test's)
+    "CTG_SCADA_SHARE": None,
     "CTG_SCADA_BIN": None,
     "CTG_AVEVA_HELP": None,
     "CICODESIM_SCADA_BIN": None,
     "CICODESIM_FUNC0": None,
     "CICODESIM_CICODE_USER": None,
     "CICODESIM_INI": "",
+    "CICODESIM_INSTALL": None,
+    "CICODESIM_PATH_MAP": None,
+    # (path mappings of the developer's settings or environment are not the test's)
+    "CTG_PATH_MAP": None,
     "CTG_NO_STUDIO": "1",
     "CTG_NO_RUNTIME": "1",
     "CTG_NO_SIM_ENGINE": "1",

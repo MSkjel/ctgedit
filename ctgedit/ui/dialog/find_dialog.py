@@ -18,9 +18,10 @@ from ...features import find_replace as FR
 from ..jobs.run_stats import RunStats
 from ..prefs.settings import app_settings
 
-#: the result list's columns: the field's text, and the field after the replacement
-TEXT = 3
-BECOMES = 4
+#: the result list's columns
+PROJECT = 1
+TEXT = 4
+BECOMES = 5
 
 _SCOPE_LABELS = [
     (FR.SCOPE_TEXT, "Text", "Captions of texts and buttons, and display value texts"),
@@ -82,6 +83,12 @@ def page_name(doc) -> str:
         return name
     page = getattr(doc, "page", None)
     return getattr(page, "name", "") or os.path.splitext(os.path.basename(getattr(doc, "path", "") or ""))[0]
+
+
+def page_project(doc) -> str:
+    """The project a document's page is in (its folder's name), '' for a page never saved."""
+    path = getattr(doc, "path", "") or ""
+    return os.path.basename(os.path.dirname(os.path.abspath(path))) if path else ""
 
 
 def object_label(doc, i: int) -> str:
@@ -368,9 +375,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._show_options(bool(shown))
 
         self._list = QtWidgets.QTreeWidget()
-        self._list.setColumnCount(5)
+        self._list.setColumnCount(6)
         # Becomes: the field after the replacement, as Replace with is typed (Replace only)
-        self._list.setHeaderLabels(["Page", "Object", "Field", "Text", "Becomes"])
+        self._list.setHeaderLabels(["Page", "Project", "Object", "Field", "Text", "Becomes"])
         self._ed_repl.textChanged.connect(self._update_marks)
         from .find_marks import MarkedTextDelegate
 
@@ -1058,20 +1065,29 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 fld = h.label
                 if h.params and h.kind != FR.K_PARAM:
                     fld += " (genie parameter %s)" % ", ".join(h.params)
-                pname = ("%s (closed)" % h.page) if isinstance(h, ClosedHit) else page_name(h.doc)
+                closed = isinstance(h, ClosedHit)
+                pname = ("%s (closed)" % h.page) if closed else page_name(h.doc)
+                path = h.path if closed else (getattr(h.doc, "path", "") or "")
+                proj = (
+                    (h.project or os.path.basename(os.path.dirname(path))) if closed else page_project(h.doc)
+                )
                 # (the text and its marks: _update_marks)
-                item = QtWidgets.QTreeWidgetItem([pname, obj, fld, "", ""])
-                if isinstance(h, ClosedHit):
+                item = QtWidgets.QTreeWidgetItem([pname, proj, obj, fld, "", ""])
+                if closed:
                     item.setToolTip(0, h.path)
+                if path:
+                    item.setToolTip(PROJECT, os.path.dirname(os.path.abspath(path)))
                 item.setData(0, QtCore.Qt.UserRole, n)
                 tip = str(h.value)
                 if h.reason:
-                    for c in range(4):
+                    for c in range(TEXT + 1):
                         item.setForeground(c, grey)
                     tip = "Cannot be replaced: " + h.reason
                 elif h.params and h.kind != FR.K_PARAM:
                     tip = "Replacing it changes genie parameter %s." % ", ".join(h.params)
-                for c in range(1, 4) if isinstance(h, ClosedHit) else range(4):
+                for c in range(TEXT + 1):
+                    if c == PROJECT or (c == 0 and closed):
+                        continue  # (their own tips: the folder, the page's file)
                     item.setToolTip(c, tip)
                 items.append(item)
             self._list.addTopLevelItems(items)

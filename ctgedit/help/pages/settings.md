@@ -194,9 +194,38 @@ Shortcuts.
 - **Run**: ask whether to compile before Run, and when to show compile results.
 - **Files and folders**: what to do when another program changes an open page, how to tell you
   (see [Notices over the page](opening-and-saving.md#notices-over-the-page)), following
-  libraries changed by other programs, extra library folders, a shared styles file (see
-  [Named styles](colours.md#named-styles)), searching all projects for libraries, the text code
-  page, and whether unstorable characters are saved as ?.
+  libraries changed by other programs, extra library folders, a shared install, a shared styles
+  file (see [Named styles](colours.md#named-styles)), searching all projects for libraries, the
+  text code page, and whether unstorable characters are saved as ?.
+
+### Shared install
+
+Use this on a computer without Plant SCADA, to work on the projects of another computer's
+install through a file share. Pick the shared folder that holds its `Config` and `User` folders
+(for example `\\server\AVEVA Plant SCADA 2023 R2`, or a mapped drive). Restart to use it.
+
+- Its citect.ini and project list name the other computer's folders. Folders inside its install
+  folder are read as the same folders under the share.
+- Projects the other computer keeps in other folders, such as `D:\Projects`, need a row in
+  [Path mappings](#path-mappings).
+- citect.ini is never changed. Change it on the computer Plant SCADA is installed on.
+- Compile, the runtime and the Graphics Builder need Plant SCADA on this computer, so they are
+  off.
+- The Cicode simulator reads the same projects through the same folders.
+- Leave it empty to use this computer's own install.
+
+### Path mappings
+
+The install's files can name folders as another computer sees them. Each row reads a folder
+they name (for example `D:\Projects`) as a folder this computer reaches (for example
+`\\server\Projects`). The row whose folder is the longest match wins; capitals do not
+matter. Restart to use them.
+
+- **Check Projects** reads the install's project list with the rows and shows where each
+  project is found, and which are not found.
+- Pages and libraries are read and saved through the mapped folders. The project list keeps
+  its paths as they are, for the computer that runs the project.
+- The Cicode simulator is started with the same rows.
 - **Find in closed pages** and **Update Pages**: how many helper processes to use. See
   [Helper processes](update-pages.md#helper-processes).
 - **Progress figures**: show elapsed time, time left and counts, and how the estimate behaves.
@@ -249,7 +278,8 @@ and SQL databases (off by default; see [DLLs and databases](simulate.md#dlls-and
 - Logs, recovery copies and backups: `%LOCALAPPDATA%\ctgedit` (Help > Open Log Folder).
 - Nothing is written into pages or projects.
 
-Environment variables for support: `CTG_LIB_PATH` (extra library folders), `CTG_SCADA_BIN` (the
+Environment variables for support: `CTG_LIB_PATH` (extra library folders), `CTG_SCADA_SHARE`
+(the shared install), `CTG_PATH_MAP` (the path mappings), `CTG_SCADA_BIN` (the
 Plant SCADA `Bin` folder), `CTG_CODEPAGE` (the code page), `CTG_SETTINGS_INI` (an INI file
 instead of the registry) and `CTG_DATA_DIR` (the data folder).
 

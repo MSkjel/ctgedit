@@ -598,6 +598,9 @@ class FakeServer:
             # the load notes (compile errors, functions not compiled from source ...)
             body["notes"] = list(getattr(self, "load_notes", []) or [])
             body["options"].update(getattr(self, "outside", None) or {})
+        # the install request it was started with
+        req = getattr(self, "install_request", None)
+        body["installation"] = {"request": req if req is not None else C.install_request()}
         # the build identity (engine/PROTOCOL.md 'Versions')
         body.update(
             {
@@ -1732,6 +1735,13 @@ def main(argv) -> int:
     )
     if "--start-page" in argv:
         srv.start_page = argv[argv.index("--start-page") + 1]
+    # the install request of its arguments, as the engine takes them
+    maps = [argv[k + 1].split(">", 1) for k, a in enumerate(argv) if a == "--map" and k + 1 < len(argv)]
+    srv.install_request = {
+        "folder": argv[argv.index("--install") + 1] if "--install" in argv else None,
+        "ini": os.environ.get("CICODESIM_INI"),
+        "maps": maps,
+    }
     if "--revision" in argv:
         # an engine of another protocol revision (engine/PROTOCOL.md 'Versions')
         srv.revision = int(argv[argv.index("--revision") + 1])

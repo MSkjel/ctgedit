@@ -52,17 +52,12 @@ def registered_names(project_dir: str) -> Optional[set]:
 
 
 def master_projects(user_dir: str) -> Dict[str, str]:
-    """MASTER.DBF: lower-case name -> project path."""
-    path = find_ci(user_dir, "MASTER.DBF")
-    if path is None:
-        return {}
-    out: Dict[str, str] = {}
-    for row in read_dbf_rows(path):
-        name = row.get("NAME", "")
-        p = row.get("PATH", "")
-        if name and p and name.lower() not in out:  # the first row wins
-            out[name.lower()] = os.path.normpath(p)
-    return out
+    """MASTER.DBF: lower-case name -> the project's folder, read through the install's path
+    mappings (infra/install.Install.registered: a blank PATH is User\\NAME, a relative one
+    is inside User)."""
+    from ..infra import install
+
+    return install.current().master_projects(user_dir)
 
 
 def included_project_names(project_dir: str) -> List[str]:
@@ -97,9 +92,13 @@ def sibling_install_user_dirs(user_dir: str) -> List[str]:
 
 
 def resolve_project_dirs(
-    name: str, user_dirs: List[str], _masters: Optional[Dict[str, Dict[str, str]]] = None
+    name: str, user_dirs: List[str], _masters: Optional[Dict[str, Dict[str, str]]] = None, inst=None
 ) -> List[str]:
-    """Project name -> every existing folder across installs."""
+    """Project name -> every existing folder across installs (per install the registered
+    folder, else User\\name)."""
+    from ..infra import install
+
+    inst = inst or install.current()
     low = name.lower()
     masters = _masters if _masters is not None else {}
     out: List[str] = []
@@ -107,7 +106,7 @@ def resolve_project_dirs(
     for ud in user_dirs:
         reg = masters.get(ud)
         if reg is None:
-            reg = masters[ud] = master_projects(ud)
+            reg = masters[ud] = inst.master_projects(ud)
         cands = []
         p = reg.get(low)
         if p:
@@ -129,23 +128,26 @@ def resolve_project_dirs(
 IMPLICIT_INCLUDE_PROJECTS = ("Include", "System")
 
 
-def include_search_dirs(project_dir: str) -> List[str]:
-    """The included project folders of ``project_dir``, recursively, in order."""
+def include_search_dirs(project_dir: str, inst=None) -> List[str]:
+    """The included project folders of ``project_dir``, recursively, in order (the User
+    folders searched: infra/install.Install.user_dirs_for)."""
+    from ..infra import install
+
     project_dir = os.path.abspath(project_dir)
-    # (a batch run reads it once a project: infra/runmemo)
-    memo = _runmemo.table("projects.include_search_dirs")
+    # (a batch run reads it once a project: infra/runmemo; only for the process's install)
+    memo = _runmemo.table("projects.include_search_dirs") if inst is None else None
     if memo is not None:
         hit = memo.get(os.path.normcase(project_dir))
         if hit is not None:
             return list(hit)
-    user_dir = os.path.dirname(project_dir)
-    user_dirs = [user_dir] + sibling_install_user_dirs(user_dir)
+    inst = inst or install.current()
+    user_dirs = inst.user_dirs_for(project_dir)
     masters: Dict[str, Dict[str, str]] = {}
     out: List[str] = []
     seen = {os.path.normcase(project_dir)}
 
     def add(name: str) -> None:
-        for p in resolve_project_dirs(name, user_dirs, masters):
+        for p in resolve_project_dirs(name, user_dirs, masters, inst):
             key = path_key(p)
             if key in seen:
                 continue

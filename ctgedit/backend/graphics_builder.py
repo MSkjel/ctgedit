@@ -151,6 +151,10 @@ class GraphicsBuilder:
         self.close()
 
     def open(self) -> "GraphicsBuilder":
+        from ..infra import install
+
+        if install.is_shared():
+            raise GraphicsBuilderError(install.SHARED_NOT_LOCAL)
         import pythoncom
         import win32com.client
 

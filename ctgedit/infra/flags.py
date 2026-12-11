@@ -54,6 +54,21 @@ FLAGS: Dict[str, Tuple[str, str]] = {
     ),
     "CTG_CTSIM_PATH": ("config", "the simulator engine (ctsim.exe) to start instead of the bundled one"),
     "CTG_CODEPAGE": ("config", "the code page page text is decoded with (default 1252)"),
+    "CTG_SCADA_SHARE": (
+        "config",
+        "another computer's Plant SCADA data folder through a share (the folder holding "
+        "Config and User): the install every lookup uses; its paths are moved under the "
+        "share, citect.ini is never written, compile, the runtime and COM are off. "
+        "Default: Settings > Pages and libraries > Shared install; CTG_SCADA_ROOT wins "
+        "(infra/install.py)",
+    ),
+    "CTG_PATH_MAP": (
+        "config",
+        "path mappings 'from>to|from>to': folders an install's files name (citect.ini USER=, "
+        "MASTER.DBF paths) read as folders this computer reaches; the simulator is started "
+        "with the same rules. Default: Settings > Pages and libraries > Path mappings "
+        "(infra/install.py)",
+    ),
     "CTG_SCADA_ROOT": (
         "test",
         "a fake Plant SCADA install (a folder with Config\\citect.ini, "

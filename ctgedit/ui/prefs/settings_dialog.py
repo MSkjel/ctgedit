@@ -2759,6 +2759,8 @@ class SettingsDialog(QtWidgets.QDialog):
         s.row("When another program changes an open page:", self._disk_reload, key="opt/disk_reload")
         self._add_rows(p, "Pages and libraries", "Files and folders", section=s)
         s.row("Extra library folders:", self._lib_row, key="opt/library_folders")
+        s.row("Shared install (restart needed):", self._share_row, key="opt/shared_install")
+        s.row("Path mappings (restart needed):", self._maps_row, key="opt/path_maps")
         s.row("Shared styles file:", self._shared_styles, key="styles/shared_file")
         self._flag_row(s, "library_siblings")
         s.row("Text code page (restart needed):", self._codepage, key="opt/codepage")
@@ -3142,7 +3144,14 @@ class SettingsDialog(QtWidgets.QDialog):
             on = True
         self._fast_initial = on
         self._fast_display.setChecked(on)
-        if ini:
+        from ...infra import install
+
+        if ini and install.is_shared():
+            self._fast_display.setEnabled(False)
+            self._fast_display.setToolTip(
+                "%s\n\nStored in %s. The install in use is a shared folder: change it there." % (tip, ini)
+            )
+        elif ini:
             self._fast_display.setToolTip("%s\n\nStored in %s." % (tip, ini))
         else:
             self._fast_display.setEnabled(False)
@@ -3535,6 +3544,38 @@ class SettingsDialog(QtWidgets.QDialog):
         add.clicked.connect(self._add_library_folder)
         self._lib_row.addWidget(self._lib_folders, 1)
         self._lib_row.addWidget(add)
+        from .settings import shared_install
+
+        self._share_row = QtWidgets.QHBoxLayout()
+        self._share_folder = QtWidgets.QLineEdit(shared_install())
+        self._share_folder.setPlaceholderText("None: this computer's install")
+        self._share_folder.setMinimumWidth(140)
+        self._share_folder.setToolTip(
+            "The Plant SCADA data folder of another computer, through a file share: the folder "
+            "that holds Config and User. Compile, the runtime and the Graphics Builder are off, "
+            "and citect.ini is never changed"
+        )
+        pick = QtWidgets.QPushButton("Browse…")
+        pick.setAutoDefault(False)
+        pick.clicked.connect(self._pick_shared_install)
+        self._share_row.addWidget(self._share_folder, 1)
+        self._share_row.addWidget(pick)
+        from .settings import path_maps_text
+
+        self._maps_row = QtWidgets.QHBoxLayout()
+        self._path_maps = QtWidgets.QLineEdit(path_maps_text())
+        self._path_maps.setReadOnly(True)
+        self._path_maps.setPlaceholderText("None")
+        self._path_maps.setMinimumWidth(140)
+        self._path_maps.setToolTip(
+            "Folders the install's files name, read as folders this computer reaches. For "
+            "projects registered on another computer's drive, such as D:\\Projects on a server"
+        )
+        edit = QtWidgets.QPushButton("Edit…")
+        edit.setAutoDefault(False)
+        edit.clicked.connect(self._edit_path_maps)
+        self._maps_row.addWidget(self._path_maps, 1)
+        self._maps_row.addWidget(edit)
         # Edit > Styles: a team's styles file, listed read-only (ui/panels/styles_gallery)
         from ..panels.styles_gallery import SharedStylesRow
 
@@ -3969,6 +4010,20 @@ class SettingsDialog(QtWidgets.QDialog):
             parts.append(os.path.normpath(path))
         self._lib_folders.setText(";".join(parts))
 
+    def _edit_path_maps(self) -> None:
+        from ..dialog.path_maps import edit_path_maps
+
+        text = edit_path_maps(self, self._path_maps.text(), self._share_folder.text())
+        if text is not None:
+            self._path_maps.setText(text)
+
+    def _pick_shared_install(self) -> None:
+        path = QtWidgets.QFileDialog.getExistingDirectory(
+            self, "Shared Install", self._share_folder.text().strip()
+        )
+        if path:
+            self._share_folder.setText(os.path.normpath(path))
+
     def _show_canvas(self, get) -> None:
         """The Canvas tab's choices from ``get(key, default)``."""
         self._wheel.setCurrentIndex(1 if get("opt/wheel_scrolls", False) in (True, "true") else 0)
@@ -3987,6 +4042,8 @@ class SettingsDialog(QtWidgets.QDialog):
         except TypeError, ValueError:  # swallow-ok: a garbled setting shows its default
             self._undo_mb.setValue(384)
         self._lib_folders.setText(str(get("opt/library_folders", "") or ""))
+        self._share_folder.setText(str(get("opt/shared_install", "") or ""))
+        self._path_maps.setText(str(get("opt/path_maps", "") or ""))
         self._codepage.setCurrentIndex(max(0, self._codepage.findData(get("opt/codepage", "auto"))))
         try:
             self._find_procs.setValue(int(get("opt/find_processes", 0)))
@@ -4207,6 +4264,8 @@ class SettingsDialog(QtWidgets.QDialog):
                 p.strip() for p in self._lib_folders.text().split(";") if p.strip()
             ),
             "opt/codepage": self._codepage.currentData(),
+            "opt/shared_install": self._share_folder.text().strip(),
+            "opt/path_maps": self._path_maps.text().strip(),
             "styles/shared_file": self._shared_styles.value(),
             "ui/rich_tooltips": self._rich_tips.isChecked(),
         }

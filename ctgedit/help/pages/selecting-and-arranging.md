@@ -238,7 +238,8 @@ Edit > Find… ([[Ctrl+F]]) and Replace… ([[Ctrl+H]]) open one window that sta
      AN (`AN12`) or the group or genie it is in. A page a filter leaves out is never opened.
      For example, Find what `.+` (with .* on), Fields matching `^Tag$` and Genies and symbols
      matching `fx_pump` lists the Tag of every fx_pump genie.
-4. **Find All** lists matches, each marked in the Text column. When replacing, a **Becomes**
+4. **Find All** lists matches, each marked in the Text column. The Project column shows
+   the project each page is in (point at it for the folder). When replacing, a **Becomes**
    column shows each field after the replacement, as a diff does: what goes is marked red in
    Text, what comes in green in Becomes (`LOOP_1` to `LOOP_2` marks only the 1 and the 2).
    **Find Next** ([[F3]] while the window has the focus),

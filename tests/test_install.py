@@ -171,7 +171,9 @@ def test_the_engine_is_told_the_fake_install(fake):
     from ctgedit.sim import client
 
     env = client.server_environment()
-    assert _same(env["CICODESIM_INI"], os.path.join(fake, "Config", "citect.ini"))
+    assert "CICODESIM_INI" not in env
+    args = client.install_arguments()
+    assert args[0] == "--install" and _same(args[1], fake)
     assert _same(env["CICODESIM_SCADA_BIN"], os.path.join(fake, "Bin"))
     assert _same(env["CICODESIM_FUNC0"], os.path.join(fake, "Bin", "FUNC0.DBF"))
 

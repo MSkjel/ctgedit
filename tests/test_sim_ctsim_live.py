@@ -214,3 +214,61 @@ def test_an_uncompiled_project_says_why(tmp_path, monkeypatch):
     if "no server yet" in text:
         pytest.skip(text)
     assert "did not start" in text and "_LIBRARY.RDB" in text and "Prosj\u00e6kt" in text
+
+
+#: the server's own install folder, as its files name it
+SERVER = r"Q:\ServerOnly\AVEVA Plant SCADA 2023 R2"
+
+
+def test_a_shared_install_is_read_through_the_share(tmp_path, monkeypatch):
+    """Another computer's install through a share: its citect.ini and MASTER.DBF name the
+    server's paths. The engine, started with --install, finds the project, its includes and
+    their tags under the share, and says which install it reads."""
+    import fxinstall
+
+    loc, tried = _real_engine()
+    if loc is None:
+        pytest.skip("ctsim.exe is not built (looked in %s)" % ", ".join(tried))
+    monkeypatch.setenv(C.SERVERS_ENV, str(tmp_path / "servers"))
+    (tmp_path / "share").mkdir()
+    fx = fxinstall.install_copy(str(tmp_path / "share"))
+    # the copy as the server writes it: its own paths, not the share's
+    fxinstall._rewrite_master(os.path.join(fx.user, "MASTER.DBF"), SERVER + "\\User")
+    with open(fx.config, "rb") as fh:
+        text = fh.read().decode("cp1252")
+    with open(fx.config, "wb") as fh:
+        fh.write(text.replace("USER=%s" % fx.user, "USER=%s\\User" % SERVER).encode("cp1252"))
+    monkeypatch.delenv("CTG_SCADA_ROOT", raising=False)
+    monkeypatch.setenv("CTG_SCADA_SHARE", fx.root)
+    monkeypatch.setenv("CTG_LIB_SIBLINGS", "0")
+    for k in ("CTG_LIB_PATH", "CTG_SCADA_BIN", "CTG_AVEVA_HELP", "CTG_PATH_MAP"):
+        monkeypatch.delenv(k, raising=False)
+    from ctgedit.infra import caches, install
+
+    # (no install of this computer: the real Bin folders are not the test's to look at)
+    monkeypatch.setattr(install, "_BIN_GLOBS", ())
+    monkeypatch.setattr(install, "_TOOL_DIRS", ())
+    caches.clear("tests")
+    assert install.is_shared() and os.path.normcase(install.user_dir()) == os.path.normcase(fx.user)
+    s = C.open_session(fx.project(PROJECT), location=loc, start_timeout=120)
+    try:
+        inst = s.hello.get("installation") or {}
+        assert inst.get("mode") == "folder"
+        assert os.path.normcase(inst.get("user", "")) == os.path.normcase(fx.user)
+        assert [m[:2] for m in inst.get("maps", [])] == [[SERVER, fx.root]]
+        unit = [u["dir"] for u in s.hello.get("unit", [])]
+        assert len(unit) > 1, unit  # the project and what it includes
+        assert all(os.path.normcase(d).startswith(os.path.normcase(fx.root)) for d in unit), unit
+        rows, total = s.all_tags(limit=5000)
+        assert total >= 60 and "fx_sim_run" in {r["name"].lower() for r in rows}
+        # a second session joins it: the same install request
+        s2 = C.open_session(fx.project(PROJECT), location=loc, start=False)
+        assert s2.attached
+        s2.close()
+        # with other path mappings it does not
+        monkeypatch.setenv("CTG_PATH_MAP", r"D:\Projects>\\srv\Projects")
+        caches.clear("tests")
+        with pytest.raises(C.ServerUnavailable):
+            C.open_session(fx.project(PROJECT), location=loc, start=False)
+    finally:
+        s.close()

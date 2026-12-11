@@ -639,6 +639,47 @@ def test_dialog_becomes_column_previews_the_replacement(fx_install):
     dlg.close()
 
 
+def test_dialog_rows_name_the_project(fx_install):
+    """Find All's list has a Project column: the project folder of each hit's page, open
+    or closed (the folder in its tip)."""
+    _app()
+    import os
+
+    from ctgedit.ui.dialog.find_dialog import PROJECT, ClosedHit, FindReplaceDialog
+
+    doc = _doc(fx_install, "FxParts")
+    dlg = FindReplaceDialog(doc)
+    assert dlg._list.headerItem().text(PROJECT) == "Project"
+    dlg._ed_find.setText("FX_T201_SP")
+    rows = dlg.find_all()
+    assert rows
+    folder = os.path.dirname(os.path.abspath(doc.path))
+    for k in range(dlg._list.topLevelItemCount()):
+        it = dlg._list.topLevelItem(k)
+        assert it.text(PROJECT) == os.path.basename(folder)
+        assert os.path.normcase(it.toolTip(PROJECT)) == os.path.normcase(folder)
+    # a closed page's row: the project its finder named
+    other = os.path.join(os.path.dirname(folder), "FxLib", "Closed.ctg")
+    row = {
+        "page": other,
+        "name": "Closed",
+        "project": "FxLib",
+        "index": 0,
+        "object": "Text AN1",
+        "scope": rows[0].scope,
+        "kind": rows[0].kind,
+        "key": rows[0].key,
+        "value": "FX_T201_SP",
+        "label": rows[0].label,
+    }
+    dlg._hits = list(rows) + [ClosedHit(row, len(rows))]
+    dlg._fill()
+    last = dlg._list.topLevelItem(dlg._list.topLevelItemCount() - 1)
+    assert last.text(0) == "Closed (closed)" and last.text(PROJECT) == "FxLib"
+    assert last.toolTip(0) == other
+    dlg.close()
+
+
 def test_the_dialog_comes_back_with_what_was_searched_last(fx_install):
     """Find / Replace remembers the last find and replace texts: the window is made again
     each time it opens, and starts from them (the find text selected, so typing replaces

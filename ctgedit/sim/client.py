@@ -97,7 +97,8 @@ EVENTS = (
 )
 #: the engine's protocol revision this client needs (engine/PROTOCOL.md 'Versions'): a
 #: server below it is not attached to, and a started one is refused (open_session)
-PROTOCOL_REVISION = 29
+#: (31: the install a server reads, its --install / --map and its 'installation')
+PROTOCOL_REVISION = 31
 
 #: what this viewer does for the server (hello): it sends the drawing of a page Cicode opens
 #: when the server asks (ctsim/modelWanted), it shows popup menus and Message / Input /
@@ -1316,13 +1317,78 @@ def stopping(pid: int) -> bool:
         return int(pid) in _STOPPING
 
 
+#: the engine's install variables: a server we start gets --install / --map instead
+ENGINE_INSTALL_ENV = ("CICODESIM_INSTALL", "CICODESIM_PATH_MAP", "CICODESIM_INI")
+
+
+def install_request() -> Dict[str, Any]:
+    """The install request this client starts a server with and joins one of (the engine's
+    'installation.request'): {folder, ini, maps: [[from, to]]}; ini '' = no install."""
+    from ..infra import install
+
+    req = install.current().request()
+    req["ini"] = "" if install.mode() == "none" else None
+    return req
+
+
+def install_arguments() -> List[str]:
+    """The serve arguments of :func:`install_request`: --install <folder>, --map from>to."""
+    from ..infra import install
+
+    req = install_request()
+    out: List[str] = []
+    if req["folder"]:
+        out += ["--install", req["folder"]]
+    for src, dst in req["maps"]:
+        out += ["--map", src + install.ARROW + dst]
+    return out
+
+
+def _path_same(a, b) -> bool:
+    if a is None or b is None:
+        return a is None and b is None
+    if not a or not b:
+        return not a and not b  # (an ini of '' = no install)
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def same_install(info, want: Optional[Dict[str, Any]] = None) -> bool:
+    """Does the server of ``info`` (a hello body or a discovery entry's data) read the install
+    ``want`` (default :func:`install_request`) asks for: the same folder and ini and the same
+    rules in any order? One without 'installation' (before revision 31) read the machine's
+    install with no rules."""
+    from ..infra import install
+
+    want = want if want is not None else install_request()
+    inst = info.get("installation") if isinstance(info, dict) else None
+    req = inst.get("request") if isinstance(inst, dict) else None
+    req = req if isinstance(req, dict) else {"folder": None, "ini": None, "maps": []}
+
+    def rules(maps) -> set:
+        out = set()
+        for r in maps or []:
+            if isinstance(r, (list, tuple)) and len(r) >= 2:
+                out.add((install.normal(str(r[0])).lower(), install.normal(str(r[1])).lower()))
+        return out
+
+    return (
+        _path_same(req.get("folder"), want.get("folder"))
+        and _path_same(req.get("ini"), want.get("ini"))
+        and rules(req.get("maps")) == rules(want.get("maps"))
+    )
+
+
 def server_environment() -> Dict[str, str]:
-    """The environment for a ctsim process this client starts."""
+    """The environment for a ctsim process this client starts (its install comes from
+    :func:`install_arguments`; the 'none' install is CICODESIM_INI = '')."""
     env = dict(os.environ)
     from ..infra import install
 
+    for k in ENGINE_INSTALL_ENV:
+        env.pop(k, None)
+    if install.mode() == "none":
+        env["CICODESIM_INI"] = ""
     if install.is_overridden():
-        env.setdefault("CICODESIM_INI", install.active_ini() or "")
         b = install.bin_dir()
         if b:
             env.setdefault("CICODESIM_SCADA_BIN", b)
@@ -1360,6 +1426,7 @@ class StartedServer:
         argv = loc.command("serve", "--project", project)
         if root:
             argv += ["--root", root]
+        argv += install_arguments()
         try:
             proc = subprocess.Popen(
                 argv,
@@ -2716,6 +2783,11 @@ def open_session(
                 rev,
                 PROTOCOL_REVISION,
             )
+            conn.close()
+            continue
+        if not same_install(hello):
+            # another install (a copy, a share, other path mappings): its projects are not ours
+            log.info("ctsim: skipped the server %s (it reads another install)", e.path or e.address)
             conn.close()
             continue
         have = _hello_root(hello, e, project)

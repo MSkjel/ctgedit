@@ -72,6 +72,7 @@ def _genie_topic(default: str):
 DIALOG_TOPICS = {
     "GenieSubstitutionDialog": _genie_topic("genies#genie-parameters"),
     "ReplaceGenieDialog": "genies#replace-a-genie",
+    "PathMappingsDialog": "settings#path-mappings",
     "SimSettingsDialog": "simulate#simulate-settings",
     "SimFormDialog": "simulate#dialogs-the-page-shows",
     "PermissionDialog": "simulate#dlls-and-databases",

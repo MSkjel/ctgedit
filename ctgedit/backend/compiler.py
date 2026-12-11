@@ -62,6 +62,9 @@ def scada_bin() -> str:
     """The Plant SCADA ``Bin`` folder (CTG_SCADA_BIN overrides; infra/install.bin_dir)."""
     from ..infra import install
 
+    if install.is_shared():
+        # (compile and the runtime read the server's own paths of the shared citect.ini)
+        raise CompileError(install.SHARED_NOT_LOCAL)
     b = install.bin_dir()
     if b:
         return b

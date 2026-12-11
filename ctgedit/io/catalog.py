@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..infra import install as _install
 from ..infra.paths import path_key
 
 from ..format.fileio import file_stamp, find_ci
@@ -19,7 +20,6 @@ from ..format.projects import (
     IMPLICIT_INCLUDE_PROJECTS,
     included_project_names,
     read_dbf_rows,
-    sibling_install_user_dirs,
 )
 from .citect_config import live_user_dir
 
@@ -281,7 +281,7 @@ class ProjectCatalog:
         if live and os.path.isdir(live):
             self.installs.append(InstallInfo(os.path.abspath(live), True))
             if other_installs:
-                for u in sibling_install_user_dirs(live):
+                for u in _install.current().other_user_dirs(live):
                     self.installs.append(InstallInfo(os.path.abspath(u), False))
         self._lock = threading.RLock()
         self._topo: Dict[str, Dict[str, ProjectInfo]] = {}
@@ -321,16 +321,9 @@ class ProjectCatalog:
                 return topo
             topo = {}
             ud = install.user_dir
-            master = find_ci(ud, "MASTER.DBF")
-            for row in read_dbf_rows(master) if master else []:
-                name, path = row.get("NAME", "").strip(), row.get("PATH", "").strip()
-                if not name or not path:
-                    continue
-                path = os.path.normpath(path)
-                if name.lower() in topo:
-                    continue
-                topo[name.lower()] = ProjectInfo(
-                    name, path, install, registered=True, exists=os.path.isdir(path)
+            for row in _install.current().registered(ud):
+                topo[row.name.lower()] = ProjectInfo(
+                    row.name, row.folder, install, registered=True, exists=os.path.isdir(row.folder)
                 )
             registered_dirs = {p.key for p in topo.values()}
             try:

@@ -74,6 +74,12 @@ def set_ini_value(section: str, key: str, value: str, ini: str | None = None) ->
     """Set ``[section] key`` in citect.ini."""
     from ..format.fileio import write_atomic
 
+    if install.is_shared():
+        # the shared citect.ini is the server's own: never changed from here
+        raise IniWriteError(
+            "citect.ini is not changed while the install in use is a shared folder. "
+            "Change it on the computer Plant SCADA is installed on."
+        )
     ini = ini or active_ini_path()
     if not ini:
         raise IniWriteError(

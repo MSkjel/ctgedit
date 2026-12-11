@@ -344,11 +344,15 @@ def _say(text: str, title: str = "ctgedit") -> None:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv if argv is None else argv)
-    # Settings > Pages and libraries: the text code page and the extra library folders, before
-    # anything reads a page (the helper processes inherit them)
+    # Settings > Pages and libraries, before anything reads a page
     try:
-        from .ui.prefs.settings import apply_codepage_at_start, apply_library_folders
+        from .ui.prefs.settings import (
+            apply_codepage_at_start,
+            apply_library_folders,
+            apply_shared_install_at_start,
+        )
 
+        apply_shared_install_at_start()
         apply_codepage_at_start()
         apply_library_folders()
     except Exception:  # noqa: BLE001 -- swallow-ok: the defaults then
