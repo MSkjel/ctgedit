@@ -209,7 +209,7 @@ def replace(req: dict, progress=None, skip_now=None) -> dict:
         if not any(h.replaceable for h in hits):
             out["read_only"] += len(hits)
             return None
-        rep = FR.replace_hits(doc, hits, opts, replacement, "replace all")
+        rep = FR.replace_hits(doc, hits, opts, replacement, "replace all", fresh=True)
         out["read_only"] += rep.read_only
         out["problems"].extend("%s: %s" % (batchjob.page_name(path), p) for p in rep.problems)
         return (doc, rep) if rep.replaced else None

@@ -554,9 +554,10 @@ def test_old_run_folders_of_ended_editors_are_swept():
     assert not os.path.exists(dead) and os.path.isdir(mine) and os.path.isdir(other)
 
 
-def test_the_choices_of_the_run_come_before_the_project_list(app, tmp_path):
-    """What the run updates, the backup and the helpers sit above the project list, and Tab goes
-    down the window in that order."""
+def test_the_projects_come_first_and_the_count_and_backup_stay_by_the_action(app, tmp_path):
+    """One order across the project tools: the root project and its include tree first, then
+    what the run updates, then Advanced. The count and the backup box sit outside the scrolling
+    form, beside Update Pages, and Tab goes down the window in that order."""
     user = tmp_install(tmp_path)
     dlg = _dlg(user, os.path.join(user, "Root"))
     try:
@@ -565,12 +566,44 @@ def test_the_choices_of_the_run_come_before_the_project_list(app, tmp_path):
         what = next(b for b in dlg.findChildren(QtWidgets.QGroupBox) if b.title() == "Update")
         projects = next(b for b in dlg.findChildren(QtWidgets.QGroupBox) if b.title() == "Projects")
         top = lambda w: w.mapTo(dlg, QtCore.QPoint(0, 0)).y()  # noqa: E731
-        assert top(what) < top(dlg._backup) < top(projects)
-        # (the spin box's editor is its child: the step after it is the project combo)
-        chain, w = [], dlg._backup
-        for _k in range(6):
+        assert top(projects) < top(what) < top(dlg._adv_toggle)
+        # (the count and the backup are not in the scrolling body: always in view)
+        body = dlg.findChild(QtWidgets.QScrollArea, "dialogBody")
+        for w in (dlg._count, dlg._backup, dlg._ok):
+            assert not body.isAncestorOf(w)
+        assert top(dlg._count) < top(dlg._ok) and abs(top(dlg._backup) - top(dlg._ok)) < 20
+        assert dlg._count.text() and dlg._count.isVisible()
+        chain, w = [], dlg._root
+        for _k in range(40):
             w = w.nextInFocusChain()
             chain.append(w)
-        assert dlg._root in chain
+        order = [chain.index(x) for x in (dlg._tree, dlg._adv_toggle, dlg._backup, dlg._ok)]
+        assert order == sorted(order)
     finally:
         dlg.deleteLater()
+
+
+def test_advanced_holds_the_helpers_folded_and_remembers_its_state(app, tmp_path):
+    from ctgedit.ui.prefs.settings import app_settings
+
+    user = tmp_install(tmp_path)
+    dlg = _dlg(user, os.path.join(user, "Root"))
+    try:
+        dlg.show()
+        app.processEvents()
+        assert not dlg._adv_toggle.isChecked() and not dlg._procs.isVisible()
+        assert dlg._adv_toggle.text() == "Advanced"
+        dlg._procs.setValue(3)
+        # (folded, it names a count that is not Automatic)
+        assert dlg._adv_toggle.text() == "Advanced: 3 helper processes"
+        dlg._adv_toggle.setChecked(True)
+        app.processEvents()
+        assert dlg._procs.isVisible() and dlg._adv_toggle.text() == "Advanced"
+        assert app_settings().value("updatepages/advanced_shown", False, type=bool)
+    finally:
+        dlg.deleteLater()
+    again = _dlg(user, os.path.join(user, "Root"))
+    try:
+        assert again._adv_toggle.isChecked() and not again._adv_box.isHidden()
+    finally:
+        again.deleteLater()

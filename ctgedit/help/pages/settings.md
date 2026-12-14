@@ -8,7 +8,8 @@ on the left to jump to it. The Simulate window's Settings button opens the Simul
 Changes apply at once. Typed paths and numbers apply when you leave the box. **Revert to Opening Values**
 puts back everything the window opened with; **Undo Last Change** puts back only the setting changed
 last, one step at a time. With Advanced > "Apply each change at once" off,
-you get OK, Cancel and Apply instead.
+you get OK, Cancel and Apply instead. The line above the buttons says which way the window
+works.
 
 Every setting's tool tip says what it does and what its default is.
 
@@ -222,7 +223,10 @@ they name (for example `D:\Projects`) as a folder this computer reaches (for exa
 matter. Restart to use them.
 
 - **Check Projects** reads the install's project list with the rows and shows where each
-  project is found, and which are not found.
+  project is found. A folder without a pages.DBF is named as not a project folder.
+- Two rows for the same folder with different folders on this computer cannot be kept.
+- When `CTG_SCADA_SHARE` or `CTG_PATH_MAP` is set where ctgedit is started, it is used
+  instead of the setting, and the setting's row says so.
 - Pages and libraries are read and saved through the mapped folders. The project list keeps
   its paths as they are, for the computer that runs the project.
 - The Cicode simulator is started with the same rows.
@@ -263,6 +267,8 @@ and SQL databases (off by default; see [DLLs and databases](simulate.md#dlls-and
 - **The settings window**: apply each change at once, and after what pause.
 
 ## Reset, export and import
+
+They are in the **Manage Settings** menu at the bottom left.
 
 - **Reset All Settings…** asks first, then resets every setting on every page, except fast
   display files, also the ones the search hides. **Undo Reset** then puts back the values from

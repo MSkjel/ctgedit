@@ -1349,6 +1349,14 @@ def g_focus_mode(p, fg):
     filled(p, accent(), "ellipse", 7.0, 7.0, 6.0, 6.0)
 
 
+def g_drawing_room(p, fg):
+    # (the window with its ribbon folded to a line and the page taking the rest)
+    width(p, 1.3)
+    p.drawRect(R(2.4, 3.4, 15.2, 13.2))
+    lines(p, [(2.4, 6.2, 17.6, 6.2)])
+    filled(p, accent(), "rect", 4.4, 8.2, 11.2, 6.4)
+
+
 def g_reset_layout(p, fg):
     width(p, 1.3)
     p.drawRect(R(2.4, 2.4, 11.6, 10.4))
@@ -1763,6 +1771,7 @@ ACTION_ICONS = {
     "act_preview_states": "eye",
     "act_click_map": "mouse",
     "act_focus_mode": "focus_mode",
+    "act_drawing_room": "drawing_room",
     "act_reset_ui": "reset_layout",
     "act_rot_cw": "rotate_cw",
     "act_rot_ccw": "rotate_ccw",

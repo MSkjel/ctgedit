@@ -565,6 +565,7 @@ class ViewState:
         "act_help",
         "act_reset_ui",
         "act_focus_mode",
+        "act_drawing_room",
         "act_status_bar",
         "act_show_tools",
         "act_selection_hud",
@@ -1015,6 +1016,7 @@ class ViewState:
 
     def _reset_ui_layout(self) -> None:
         """View > Reset UI Layout: back to the default surfaces."""
+        self._drop_drawing_room()  # (More Room for Drawing ends; its old layout is not put back)
         self.act_focus_mode.setChecked(False)
         self._toggle_focus_mode()
         if getattr(self.ribbon, "_collapsed", False):

@@ -694,6 +694,26 @@ def project_dirs(name: str, includes: bool) -> list:
         return []
 
 
+def folder_dirs(folder: str, includes: bool) -> list:
+    """As :func:`project_dirs`, for the project whose folder is ``folder`` (a folder the
+    install does not list: itself)."""
+    if not folder:
+        return []
+    try:
+        from ..io.catalog import catalog_for
+
+        cat = catalog_for()
+        p = cat.project_for_dir(folder)
+        if p is None:
+            return [folder]
+        if not includes:
+            return [p.dir]
+        return [x.dir for x in cat.closure(p) if not x.is_implicit and x.exists] or [p.dir]
+    except Exception:  # noqa: BLE001
+        _note_exc("pick_fields.folder_dirs")
+        return [folder]
+
+
 class ProjectScopeField(QtWidgets.QWidget):
     """The project picker of the dialogs that work on whole projects, with 'And the projects
     it includes'. ``remember``: the dialog's name its choice is kept under (scope/<name>/);
@@ -730,6 +750,8 @@ class ProjectScopeField(QtWidgets.QWidget):
         folder = os.path.dirname(os.path.abspath(current_path)) if current_path else ""
         if folder and not self.here and os.path.isdir(folder):
             self.here = os.path.basename(os.path.normpath(folder))
+            if self.combo.findText(self.here) >= 0:  # (a listed project of that name elsewhere)
+                self.here = "%s (%s)" % (self.here, folder)
             self.combo.insertItem(0, self.here, folder)
         self.includes = QtWidgets.QCheckBox(self.INCLUDES_TEXT)
         self.includes.setToolTip(
@@ -782,9 +804,8 @@ class ProjectScopeField(QtWidgets.QWidget):
     def project_dirs(self) -> list:
         """The chosen project's folder, and with 'And the projects it includes' theirs (a
         folder the install does not list: itself)."""
-        listed = project_dirs(self.project(), self.includes.isChecked())
-        own = self.project_dir()
-        return listed or ([own] if own else [])
+        # (by the chosen item's folder: a loose folder may share a listed project's name)
+        return folder_dirs(self.project_dir(), self.includes.isChecked())
 
 
 def genie_entries(path: str) -> list:

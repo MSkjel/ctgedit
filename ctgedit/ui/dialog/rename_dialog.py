@@ -109,7 +109,8 @@ def pattern_name(page, index: int, pattern: str, n: int) -> str:
 
 def replaced_name(name: str, find: str, repl: str, regex: bool, case: bool) -> str:
     """``name`` with ``find`` replaced by ``repl`` (a regular expression with ``regex``; its
-    groups as \\1). Raises ValueError for an expression that does not compile."""
+    groups as \\1). Raises ValueError for an expression that does not compile or a group
+    the replacement names that it does not have."""
     if not find:
         return name
     flags = 0 if case else re.IGNORECASE
@@ -118,6 +119,8 @@ def replaced_name(name: str, find: str, repl: str, regex: bool, case: bool) -> s
             return re.sub(find, repl, name, flags=flags).strip()
         except re.error as e:
             raise ValueError("Not a regular expression: %s." % e) from None
+        except IndexError as e:  # (\g<name> of a group it does not have)
+            raise ValueError("The replacement cannot be filled in: %s." % e) from None
     return re.sub(re.escape(find), lambda _m: repl, name, flags=flags).strip()
 
 
@@ -491,6 +494,9 @@ class RenameObjectsDialog(QtWidgets.QDialog):
 
     def _preview(self, *_args) -> None:
         self._typing.stop()
+        # (nothing from an earlier preview is applied when this one fails)
+        self._pairs = []
+        self._ok.setEnabled(False)
         from ..style.theme import COLORS
         from PySide6 import QtGui
 

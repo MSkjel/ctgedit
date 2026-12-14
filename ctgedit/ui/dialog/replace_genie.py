@@ -58,7 +58,14 @@ class ReplaceGenieDialog(QtWidgets.QDialog):
         self._old_params: List[str] = []
         self._new_decl: "OrderedDict[str, str]" = OrderedDict()
 
-        lay = QtWidgets.QVBoxLayout(self)
+        outer = QtWidgets.QVBoxLayout(self)
+        # (a short screen scrolls the body: Replace, Cancel and Help stay in view)
+        body = QtWidgets.QWidget()
+        lay = QtWidgets.QVBoxLayout(body)
+        lay.setContentsMargins(0, 0, 0, 0)
+        from ..fit_scroll import FitScroll
+
+        outer.addWidget(FitScroll(body, lines=12), 1)
         form = QtWidgets.QFormLayout()
         # the genies to replace: tick one or several (all become the one new genie), placed
         # here or not (those not placed here are replaced on the project's pages)
@@ -155,7 +162,7 @@ class ReplaceGenieDialog(QtWidgets.QDialog):
         self.ok.setText("Replace")
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
-        lay.addWidget(self.buttons)
+        outer.addWidget(self.buttons)
 
         self.checklist.changed.connect(self._old_changed)
         for rb in (self.rb_selected, self.rb_every, self.rb_project):

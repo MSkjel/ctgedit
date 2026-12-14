@@ -346,8 +346,9 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
         k = self._cmb_lib.findText(text, QtCore.Qt.MatchFixedString)
         if k >= 0 and self._cmb_lib.itemData(k):
             return str(self._cmb_lib.itemData(k))
-        if not os.path.dirname(text):
-            text = os.path.join(self.project_dir(), text)
+        if not os.path.isabs(text):
+            # (a name or a relative path: in the chosen project)
+            text = os.path.normpath(os.path.join(self.project_dir(), text))
         if not os.path.splitext(text)[1].lower().lstrip(".") in self._exts:
             text += "." + self._exts[0]
         return text
@@ -361,7 +362,8 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
         self._list.blockSignals(True)
         self._list.clear()
         lib = self._library_path()
-        if lib and os.path.exists(lib):
+        self._read_error = _library_read_problem(lib) if lib and os.path.exists(lib) else ""
+        if lib and os.path.exists(lib) and not self._read_error:
             try:
                 from ...format.pagesummary import read_element_summaries
 
@@ -381,7 +383,11 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
         if not self._list.count():
             # (an empty library says so, rather than an empty list beside an empty preview)
             note = QtWidgets.QListWidgetItem(
-                "This library has no elements yet." if lib and os.path.exists(lib) else "A new library."
+                "This library cannot be read."
+                if self._read_error
+                else "This library has no elements yet."
+                if lib and os.path.exists(lib)
+                else "A new library."
             )
             note.setFlags(QtCore.Qt.NoItemFlags)
             note.setForeground(QtGui.QBrush(QtGui.QColor(COLORS["text_dim"])))
@@ -483,6 +489,8 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
         name = self._ed_elem.text().strip()
         if not lib:
             return "Choose or type a library."
+        if getattr(self, "_read_error", ""):
+            return self._read_error
         if not os.path.exists(lib):
             err = check_library_name(os.path.splitext(os.path.basename(lib))[0])
             if err:
@@ -506,7 +514,7 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
             empty = not lib or (not name and why == check_element_name(""))
             lines.append((why if why.endswith(".") else why + ".", "text_dim" if empty else "danger"))
         if lib and not os.path.exists(lib) and not why:
-            lines.append(("A new library %s will be created." % os.path.basename(lib), "text_dim"))
+            lines.append(("A new library will be created: %s" % lib, "text_dim"))
         replacing = False
         if lib and name and not why and os.path.exists(lib):
             if any(n.lower() == name.lower() for n in self.element_names()):
@@ -928,3 +936,14 @@ class ElementUsersDialog(QtWidgets.QDialog):
         usage = self._on_refresh()
         if usage is not None:
             self.set_usage(usage)
+
+
+def _library_read_problem(path: str) -> str:
+    """Why the library file ``path`` cannot be read ('' = it can)."""
+    from ...format.element import LibraryFile
+
+    try:
+        LibraryFile.open(path).element_names()
+    except Exception as e:  # noqa: BLE001 -- swallow-ok: said in the dialog
+        return "%s cannot be read as a library (%s). Choose another library" % (os.path.basename(path), e)
+    return ""

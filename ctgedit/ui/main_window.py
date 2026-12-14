@@ -100,6 +100,7 @@ from .dialog.history_versions import VersionCommands
 from .editor.underlay import UnderlayCommands
 from .window.libwatch import LibraryWatch
 from .window.page_debug import PageDebugViews
+from .window.drawing_room import DrawingRoom
 
 
 # the commands by topic are mixins in ctgedit/ui/window; construction is here
@@ -153,6 +154,7 @@ class MainWindow(
     UnderlayCommands,
     LibraryWatch,
     PageDebugViews,
+    DrawingRoom,
     WindowState,
     QtWidgets.QMainWindow,
 ):
@@ -716,6 +718,11 @@ class MainWindow(
         self.act_page_history = self._act("Page History…", self.page_history, None, "page_history")
         self.act_focus_mode = self._act("Focus Mode", self._toggle_focus_mode, checkable=True)
         self.act_reset_ui = self._act("Reset UI Layout", self._reset_ui_layout)
+        # View > More Room for Drawing (window/drawing_room): beside Collapse the Ribbon's Ctrl+F1
+        self.act_drawing_room = self._act(
+            "More Room for Drawing", self._toggle_drawing_room, "Ctrl+Shift+F1", checkable=True
+        )
+        self.act_drawing_room.setProperty(_keymap.KEYWORDS_PROP, ["focus", "space", "hide panels", "canvas"])
         self.act_thumb = self._act(
             "Saved Thumbnail Behind the Page", self._toggle_thumb, None, "thumbnail", checkable=True
         )
@@ -1596,6 +1603,7 @@ class MainWindow(
         v.addAction(self.act_preview_states)
         v.addAction(self.act_click_map)
         v.addSeparator()
+        v.addAction(self.act_drawing_room)
         v.addAction(self.act_focus_mode)
         v.addAction(self.act_collapse_ribbon)
         v.addAction(self.act_reset_ui)

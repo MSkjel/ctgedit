@@ -58,7 +58,7 @@ def share(tmp_path, monkeypatch):
     _project(str(away), includes=["Lib"])
     _write_dbf(
         str(user / "MASTER.DBF"),
-        [("NAME", 64), ("PATH", 128)],
+        [("NAME", 64), ("PATH", 254)],
         [
             {"NAME": "Plant", "PATH": SERVER + r"\User\Plant"},
             {"NAME": "Lib", "PATH": SERVER + r"\User\Lib"},
@@ -276,4 +276,154 @@ def test_the_path_mappings_dialog_lists_where_each_project_is_found(share):
     assert dlg.problems() and not dlg.buttons.button(QtWidgets.QDialogButtonBox.Ok).isEnabled()
     dlg.table.item(0, 1).setText(r"\\srv\Projects")
     assert not dlg.problems() and dlg.text() == r"D:\Projects>\\srv\Projects"
+    dlg.close()
+
+
+def _dialog(text="", shared=""):
+    from qtkit import app as _app
+
+    _app()
+    from ctgedit.ui.dialog.path_maps import PathMappingsDialog
+
+    return PathMappingsDialog(text, shared)
+
+
+def _found(dlg):
+    from ctgedit.ui.dialog.path_maps import P_FOLDER
+
+    return {
+        dlg.projects.topLevelItem(k).text(0): dlg.projects.topLevelItem(k).text(P_FOLDER)
+        for k in range(dlg.projects.topLevelItemCount())
+    }
+
+
+def test_a_saved_entry_that_is_no_rule_is_kept_for_correction():
+    from PySide6 import QtWidgets
+
+    dlg = _dialog(r"D:\A>\\s\A|nonsense|E:\B>\\s\B")
+    assert dlg.table.rowCount() == 3
+    assert dlg.problems() == ["Row 2 needs both folders."]
+    assert not dlg.buttons.button(QtWidgets.QDialogButtonBox.Ok).isEnabled()
+    dlg.close()
+
+
+def test_a_problem_names_the_table_row_and_conflicting_rules_are_refused():
+    dlg = _dialog()
+    dlg._add("", "")
+    dlg._add(r"D:\x", "")
+    assert dlg.problems() == ["Row 2 needs both folders."]
+    dlg.table.item(1, 1).setText(r"\\s\x")
+    assert not dlg.problems()
+    # the same folder, written another way, read as two folders
+    dlg._add(r"d:/X/", r"\\t\x")
+    assert dlg.problems() == ["Rows 2 and 3 read the same folder as different folders. Keep one."]
+    dlg.table.item(2, 1).setText(r"\\S\X")
+    assert not dlg.problems()
+    # a folder inside another is a rule of its own
+    dlg._add(r"D:\x\y", r"\\t\y")
+    assert not dlg.problems()
+    dlg.close()
+
+
+def test_browse_with_no_selected_row_adds_one(monkeypatch, tmp_path):
+    from PySide6 import QtWidgets
+
+    dlg = _dialog(r"D:\A>\\s\A|E:\B>\\s\B")
+    dlg.table.setCurrentCell(0, 0)
+    dlg.table.clearSelection()
+    assert not dlg.b_remove.isEnabled()
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getExistingDirectory", lambda *a, **k: str(tmp_path))
+    dlg._browse()
+    assert dlg.table.rowCount() == 3
+    assert dlg.table.item(0, 1).text() == r"\\s\A"
+    assert dlg.table.item(2, 1).text() == os.path.normpath(str(tmp_path))
+    assert dlg._selected_rows() == [2]
+    dlg.close()
+
+
+def test_changed_rows_clear_the_last_check(share):
+    dlg = _dialog("", share["root"])
+    dlg.check_projects()
+    assert _found(dlg)
+    dlg._add(r"D:\x", r"\\s\x")
+    assert not _found(dlg) and "changed" in dlg.summary.text()
+    dlg.close()
+
+
+def test_an_empty_folder_is_not_a_project(share, tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    dlg = _dialog("%s>%s" % (share["away"], empty), share["root"])
+    dlg.check_projects()
+    assert _found(dlg)["Away"].startswith("Not a project folder")
+    assert dlg.summary.text() == "1 of 4 projects was not found."
+    dlg.close()
+
+
+def test_a_missing_or_garbled_project_list_is_said(share):
+    master = os.path.join(share["user"], "MASTER.DBF")
+    os.replace(master, master + ".away")
+    dlg = _dialog("", share["root"])
+    dlg.check_projects()
+    assert dlg.summary.text().startswith("There is no project list")
+    with open(master, "wb") as fh:
+        fh.write(b"abc")
+    dlg.check_projects()
+    assert "could not be read" in dlg.summary.text()
+    dlg.close()
+
+
+def test_the_summary_counts():
+    from ctgedit.ui.dialog.path_maps import _summary
+
+    assert _summary(1, 0, "U") == "The project was found."
+    assert _summary(1, 1, "U") == "The project was not found."
+    assert _summary(3, 0, "U") == "All 3 projects were found."
+    assert _summary(3, 2, "U") == "2 of 3 projects were not found."
+    assert "no projects" in _summary(0, 0, "U")
+
+
+def test_a_cleared_shared_install_checks_this_computers(share, monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        install,
+        "resolve_machine",
+        lambda maps: seen.append(maps) or install.Install("real", None, None, None, maps),
+    )
+    dlg = _dialog("", "")
+    assert dlg.resolved().mode == "real" and seen
+    assert dlg._shared == "" and install.is_shared()
+    dlg.close()
+
+
+def test_the_launch_environment_wins_and_the_settings_say_so(monkeypatch):
+    from ctgedit.ui.prefs import settings as S
+
+    monkeypatch.setenv(install.SHARE_ENV, r"\\deploy\scada")
+    monkeypatch.delenv(install.MAP_ENV, raising=False)
+    monkeypatch.setattr(S, "_LAUNCH_INSTALL_ENV", None)
+    S.app_settings().setValue("opt/path_maps", r"D:\P>\\srv\P")
+    try:
+        S.apply_shared_install_at_start()
+        assert S.install_env_override(install.SHARE_ENV) == r"\\deploy\scada"
+        # the setting's rules were applied: they are not the environment's
+        assert os.environ[install.MAP_ENV] == r"D:\P>\\srv\P"
+        assert S.install_env_override(install.MAP_ENV) is None
+    finally:
+        S.app_settings().remove("opt/path_maps")
+
+
+def test_63_a_cancelled_browse_changes_nothing(share, monkeypatch):
+    from PySide6 import QtWidgets
+
+    dlg = _dialog(r"D:\A>\\s\A", share["root"])
+    dlg.check_projects()
+    found = _found(dlg)
+    dlg.table.clearSelection()
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getExistingDirectory", lambda *a, **k: "")
+    dlg._browse()
+    assert dlg.table.rowCount() == 1 and _found(dlg) == found
+    # an edit that leaves the rules as they were keeps the check too
+    dlg.table.item(0, 1).setText(r"\\s\A ")
+    assert _found(dlg) == found
     dlg.close()

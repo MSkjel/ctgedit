@@ -24,14 +24,19 @@ def shown(
 ) -> Tuple[str, List[Tuple[int, int]]]:
     """``text`` as a row shows it, with ``spans`` moved to match: on one line (a run of white
     space as one space, none at the ends), at most ``limit`` characters, starting a little
-    before the first span when that would lie past the end."""
+    before the first span when that would lie past the end. An empty span marks nothing but
+    is kept in view (where a replacement only puts in or only takes out)."""
     marked = [False] * len(text)
     for a, b in spans:
         for k in range(max(0, a), min(b, len(text))):
             marked[k] = True
+    first_at = min((a for a, _b in spans), default=None)
     chars: List[str] = []
     flags: List[bool] = []
-    for c, m in zip(text, marked):
+    anchor = None
+    for k, (c, m) in enumerate(zip(text, marked)):
+        if k == first_at:
+            anchor = len(chars)
         if c.isspace():
             if not chars or chars[-1] == " ":
                 if chars:
@@ -43,9 +48,11 @@ def shown(
     while chars and chars[-1] == " ":
         chars.pop()
         flags.pop()
+    if first_at is not None and anchor is None:
+        anchor = len(chars)  # (at the end)
     start = 0
-    if len(chars) > limit and True in flags:
-        first = flags.index(True)
+    if len(chars) > limit and anchor is not None:
+        first = min(anchor, len(chars) - 1)
         if first >= limit - 1:
             start = max(0, first - LEAD)
     lead = "…" if start else ""

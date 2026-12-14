@@ -366,6 +366,17 @@ Select All Changed selects them.
 View > Panels > Changes lists each new, changed or removed object with what changed. Changes to
 the page itself are one **Page** row. Double-click a row to go to the object.
 
+## More room for drawing
+
+View > More Room for Drawing ([[Ctrl+Shift+F1]]) gives the page the room on a small screen. It
+hides the Objects, Library and Tags panels, collapses the ribbon to its tabs and fits the page.
+Properties stays.
+
+While it is on, View > Panels or [[Alt+1]], [[Alt+2]] and [[Alt+3]] still show Objects, Library
+and Tags. The mode stays on. Turn it off and the panels, their widths and the ribbon go back to
+how they were before. Any other panel you opened or closed meanwhile stays as you left it. The mode
+is kept when you close ctgedit. View > Reset UI Layout ends it and shows every panel.
+
 ## Focus Mode and resetting the layout
 
 View > Focus Mode hides the menu bar ([[Alt]] shows it). View > Reset UI Layout restores the

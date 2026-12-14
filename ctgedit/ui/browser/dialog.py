@@ -259,6 +259,8 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         self.ask_delete_element = None
         self.ask_element_name = None
         self.deleted: List[str] = []  # what this dialog deleted / renamed
+        self.moved: List[tuple] = []  # (old path, new path) of the pages it moved
+        self.ask_move_page = None
         self._scope: Optional[Scope] = None
         self._kind = self.kinds[0]
         self._want_select: Optional[str] = self.start_path
@@ -619,6 +621,7 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         self.msg = None
         self.btn_browse = None
         self.btn_delete = None
+        self.btn_move = None
         if self.mode == MODE_NEW:
             self._new_build_bar(bar)
         elif self.mode == MODE_SAVE_AS:
@@ -681,6 +684,13 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
                 set_help(self.btn_delete, "opening-and-saving#delete-a-page-or-library-element")
                 bl.addWidget(self.btn_delete)
                 self.btn_delete.setVisible(not self._ok_text)
+                self.btn_move = QtWidgets.QPushButton("Move…")
+                self.btn_move.setToolTip("Move the selected page to another project")
+                self.btn_move.setAutoDefault(False)
+                self.btn_move.clicked.connect(self.move_current)
+                set_help(self.btn_move, "opening-and-saving#move-a-page-to-another-project")
+                bl.addWidget(self.btn_move)
+                self.btn_move.setVisible(not self._ok_text)
                 bl.addStretch(1)
                 bl.addWidget(self.btn_browse)
                 bl.addSpacing(12)
@@ -1584,6 +1594,8 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         ok = e is not None
         if self.btn_delete is not None:
             self.btn_delete.setEnabled(ok)
+        if self.btn_move is not None:
+            self.btn_move.setEnabled(ok and e.kind == "page")
         if ok and self.mode == MODE_PICK_TEMPLATE:
             ok = e.kind == "template" and self._on_chain(e)
         elif ok and self.mode == MODE_PICK_ELEMENT:
@@ -1708,6 +1720,8 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
             menu.addSeparator()
             if e.is_element or e.kind == "page":
                 menu.addAction("Rename…", self.rename_current)
+            if e.kind == "page":
+                menu.addAction("Move…", self.move_current)
             menu.addAction("Delete…", self.delete_current)
         return menu
 
@@ -1770,6 +1784,23 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
             self._after_lifecycle(e)
         return done
 
+    def move_current(self) -> Optional[str]:
+        """Move the selected page to another project; its new path, or None."""
+        from .. import lifecycle
+
+        e = self.current_entry()
+        if e is None or e.kind != "page":
+            return None
+        new = lifecycle.move_page(
+            self, e.path, before=self.before_delete, ask=self.ask_move_page, catalog=self.catalog
+        )
+        if new:
+            self.deleted.append(e.path)
+            self.moved.append((e.path, new))
+            self._want_select = None
+            self._after_lifecycle(e)
+        return new
+
     def rename_current(self) -> Optional[str]:
         """Rename the selected page (Rename Pages, with it ticked) or library element; the
         new name, or None."""
@@ -1806,7 +1837,8 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         dlg.exec()
         new = next((n for _d, o, n in dlg.renamed if o.lower() == name.lower()), None)
         if dlg.renamed:
-            self.deleted.extend(os.path.join(d, o + ".ctg") for d, o, _n in dlg.renamed)
+            olds = (os.path.join(d, o + ".ctg") for d, o, _n in dlg.renamed)
+            self.deleted.extend(p for p in olds if not os.path.exists(p))  # (a swap keeps both)
             self._want_select = None
             self._after_lifecycle(e)
             if new:

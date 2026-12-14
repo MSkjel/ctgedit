@@ -154,7 +154,7 @@ class CardDelegate(QtWidgets.QStyledItemDelegate):
                 p.drawText(
                     QtCore.QRect(well.left(), well.bottom() - note_h, well.width(), note_h),
                     QtCore.Qt.AlignCenter,
-                    "No preview",
+                    "No saved thumbnail",
                 )
             else:
                 p.setPen(QtGui.QColor(COLORS["text_dim"]))

@@ -266,6 +266,8 @@ SETTINGS_KEYS = {
     # its sub box 'Also compose their nested genies again where they differ from their
     # libraries' (genieusage.chain_plan compose_all): slow, so off by default
     "updatepages/chain_compose_all": False,
+    # Update Pages: its Advanced section (the helper processes) shown
+    "updatepages/advanced_shown": False,
     "opt/genie_save_pages": "ask",
     # after a symbol save, what uses it (symbol_save_pages: ask / always / never)
     "opt/symbol_save_pages": "ask",
@@ -393,6 +395,11 @@ SETTINGS_KEYS = {
     "view/zoom_window_factor": 4,
     "win/geometry": None,
     "win/state": None,
+    # View > More Room for Drawing (ui/window/drawing_room): on, the layout and the ribbon's
+    # collapsed state from before it
+    "win/drawing_room": False,
+    "win/drawing_room_state": None,
+    "win/drawing_room_ribbon": False,
     # Settings > Keyboard: the keymap preset ('ctgedit' | 'builder' | 'design')
     "ui/prefs/keymap": "ctgedit",
     # the first run's status hint naming Ctrl+K and Ctrl+/ was shown
@@ -1215,13 +1222,30 @@ def path_maps_text() -> str:
         return ""
 
 
+#: CTG_SCADA_SHARE / CTG_PATH_MAP as the launch environment set them, before the settings were
+#: applied (None until apply_shared_install_at_start runs)
+_LAUNCH_INSTALL_ENV: Optional[dict] = None
+
+
+def install_env_override(var: str) -> Optional[str]:
+    """The value the launch environment gives ``var`` (CTG_SCADA_SHARE or CTG_PATH_MAP): it
+    wins over the setting at a start. None when the setting is used."""
+    if _LAUNCH_INSTALL_ENV is None:
+        return os.environ.get(var)
+    return _LAUNCH_INSTALL_ENV.get(var)
+
+
 def apply_shared_install_at_start() -> None:
     """Before anything looks for the install (app.main): opt/shared_install as
     CTG_SCADA_SHARE and opt/path_maps as CTG_PATH_MAP, each unless the environment names one
     already (a deployment's choice wins). Takes effect at a start (helper processes inherit
     them)."""
+    global _LAUNCH_INSTALL_ENV
     from ...infra import install
 
+    _LAUNCH_INSTALL_ENV = {
+        k: os.environ[k] for k in (install.SHARE_ENV, install.MAP_ENV) if os.environ.get(k) is not None
+    }
     if os.environ.get(install.SHARE_ENV) is None:
         v = shared_install()
         if v:

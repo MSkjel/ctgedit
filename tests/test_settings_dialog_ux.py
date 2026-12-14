@@ -438,3 +438,14 @@ def test_a_refined_search_stays_on_a_page_that_still_matches(win):
     finally:
         dlg._tabs.search.setText("")
         dlg.close()
+
+
+def test_the_footer_says_when_changes_apply_and_keeps_reset_in_a_menu(win):
+    dlg = _dialog(win, show=False)
+    try:
+        live = dlg._btn_apply is None
+        assert ("as you edit" if live else "Apply or OK") in dlg._when_note.text()
+        names = [a.text() for a in dlg._btn_manage.menu().actions() if a.text()]
+        assert names == ["Export…", "Import…", "Reset All Settings…"]
+    finally:
+        dlg.deleteLater()

@@ -125,9 +125,10 @@ object too (`DspShow`), which the map cannot know.
 Tools > Check Project… runs Check Page on every page of a project (and, with **And the projects
 it includes**, of those too), as the pages are saved, in a separate process. It also compiles the
 Cicode of each page's properties (On page entry and the other events), the menu configuration's
-commands, the keyboard commands and the project's Cicode files. Click **Check** to start; **Stop**
-ends it. **Show** filters the list; double-click a row (or **Go To**) to open its page at the
-object.
+commands, the keyboard commands and the project's Cicode files. Click **Check** (at the bottom
+right) to start; **Stop** ends it. Until then the list says **Not checked yet**; a check that finds
+nothing says **No problems found**. **Show** filters the list; double-click a row (or **Go To**)
+to open its page at the object.
 
 ## Pack the project database
 

@@ -1584,28 +1584,28 @@ class UpdatePagesDialog(QtWidgets.QDialog):
 
         self.setWindowTitle("Update Pages")
         projects = self._list_projects(projects, start_dir)
-        # (the form scrolls when the window is too short for it: the notes and buttons never
-        # cover the project list; OK and Cancel stay in view below it)
+        # (one order across the project tools: the root project and the projects it includes
+        # first, then what the run changes, the helper tuning folded under Advanced; the form
+        # scrolls when the window is too short for it, while the count, the backup box and
+        # the buttons stay in view below it)
         lay, outer = theme.scroll_body(self)
-        intro = QtWidgets.QLabel(
-            "Update the pages that use genies, symbols or templates changed since the "
-            "pages were saved. Compile afterwards. Pages open in the Graphics Builder "
-            "are skipped."
-        )
-        intro.setWordWrap(True)
-        lay.addWidget(intro)
         box = self._build_projects_box(projects)
-        # (the choices that decide what the run writes come first, the project list after:
-        # under a tall list they would be seen only after scrolling)
+        lay.addWidget(box, 1)
         what = QtWidgets.QGroupBox("Update")
         wl = QtWidgets.QVBoxLayout(what)
+        wl.addWidget(
+            theme.note_label(
+                "Update the pages that use genies, symbols or templates changed since the "
+                "pages were saved. Compile afterwards. Pages open in the Graphics Builder "
+                "are skipped."
+            )
+        )
         self._make_update_checks()
         self._make_chain_checks(chain)
         self._lay_out_update_box(wl)
         lay.addWidget(what)
-        self._build_run_options(lay)
-        lay.addWidget(box, 1)
-        self._set_tab_order(what)
+        self._build_advanced(lay)
+        self._backup = self._make_backup_check()
         buttons = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
         )
@@ -1613,7 +1613,14 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         self._ok.setText("Update Pages")
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        outer.addWidget(buttons)
+        # (the count and the backup next to the action that edits the pages)
+        outer.addWidget(self._count)
+        foot = QtWidgets.QHBoxLayout()
+        foot.addWidget(self._backup)
+        foot.addStretch(1)
+        foot.addWidget(buttons)
+        outer.addLayout(foot)
+        self._set_tab_order(what, buttons)
         self._root.setCurrentIndex(self._start_index(start_dir, library_dir))
         self._tree.itemChanged.connect(lambda *_a: self._update_count())
         self._root.currentIndexChanged.connect(lambda _i: self._rebuild())
@@ -1689,8 +1696,8 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         row.addWidget(self._none)
         row.addStretch(1)
         bl.addLayout(row)
+        # (laid out by the caller, beside Update Pages)
         self._count = QtWidgets.QLabel()
-        bl.addWidget(self._count)
         return box
 
     def _make_update_checks(self) -> None:
@@ -1804,34 +1811,72 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         self._force.setChecked(False)
         wl.addWidget(self._force)
 
-    def _build_run_options(self, lay: QtWidgets.QVBoxLayout) -> None:
-        """Back up each page and the helper processes."""
-        self._backup = QtWidgets.QCheckBox("Back up each page before it is changed")
-        self._backup.setChecked(True)
-        # (the tips say where the backup goes and what Automatic does)
+    def _make_backup_check(self) -> QtWidgets.QCheckBox:
+        """Back up each page (beside Update Pages: always in view)."""
+        backup = QtWidgets.QCheckBox("Back up each page before it is changed")
+        backup.setChecked(True)
+        # (the tip says where the backup goes)
         from ...infra import backups
 
-        self._backup.setToolTip(
+        backup.setToolTip(
             "A copy of each page and its project database rows goes to "
             "%s. Tools > Restore Backup puts them back" % backups.backups_root()
         )
-        lay.addWidget(self._backup)
-        pform = QtWidgets.QFormLayout()
+        return backup
+
+    #: the setting of the Advanced section shown (folded by default)
+    ADVANCED_KEY = "updatepages/advanced_shown"
+
+    def _build_advanced(self, lay: QtWidgets.QVBoxLayout) -> None:
+        """Advanced, folded by default (remembered, as Find's Options): the helper
+        processes. Folded, its title names a count that is not Automatic."""
         from ..prefs.job_options import processes_box
 
+        self._adv_toggle = QtWidgets.QToolButton()
+        self._adv_toggle.setObjectName("UpdatePagesAdvancedToggle")
+        self._adv_toggle.setCheckable(True)
+        self._adv_toggle.setAutoRaise(True)
+        self._adv_toggle.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
+        self._adv_toggle.setToolTip("How many helper processes update the pages")
+        self._adv_box = QtWidgets.QWidget()
+        pform = QtWidgets.QFormLayout(self._adv_box)
+        pform.setContentsMargins(_sp(5), 0, 0, 0)
         self._procs = processes_box("opt/update_processes")
         # (the value is stored by accept(): Cancel leaves the setting as it was)
         pform.addRow("Helper processes:", self._procs)
-        lay.addLayout(pform)
+        lay.addWidget(self._adv_toggle)
+        lay.addWidget(self._adv_box)
+        self._procs.valueChanged.connect(lambda _v: self._sync_advanced_text())
+        shown = app_settings().value(self.ADVANCED_KEY, False, type=bool)
+        self._adv_toggle.setChecked(bool(shown))
+        self._show_advanced(bool(shown), remember=False)
+        self._adv_toggle.toggled.connect(self._show_advanced)
 
-    def _set_tab_order(self, what: QtWidgets.QGroupBox) -> None:
-        """Tab goes down the window as it is laid out: the choices, then the projects."""
-        # (Tab goes down the window as it is laid out: the choices, then the projects)
-        chain = [w for w in what.findChildren(QtWidgets.QAbstractButton)] + [
-            self._backup,
-            self._procs,
-            self._root,
-        ]
+    def _show_advanced(self, on: bool, remember: bool = True) -> None:
+        self._adv_box.setVisible(bool(on))
+        self._adv_toggle.setArrowType(QtCore.Qt.DownArrow if on else QtCore.Qt.RightArrow)
+        if remember:
+            app_settings().setValue(self.ADVANCED_KEY, bool(on))
+        self._sync_advanced_text()
+
+    def _sync_advanced_text(self) -> None:
+        text = "Advanced"
+        n = int(self._procs.value())
+        if n and not self._adv_toggle.isChecked():
+            from ..names import plural
+
+            text += ": %s" % plural(n, "helper process", "helper processes")
+        self._adv_toggle.setText(text)
+
+    def _set_tab_order(self, what: QtWidgets.QGroupBox, buttons: QtWidgets.QDialogButtonBox) -> None:
+        """Tab goes down the window as it is laid out: the projects, the choices,
+        Advanced, the backup and the buttons."""
+        chain = (
+            [self._root, self._browse, self._tree, self._all, self._none]
+            + [w for w in what.findChildren(QtWidgets.QAbstractButton)]
+            + [self._adv_toggle, self._procs, self._backup]
+            + [self._ok, buttons.button(QtWidgets.QDialogButtonBox.Cancel)]
+        )
         for a_w, b_w in zip(chain, chain[1:]):
             QtWidgets.QWidget.setTabOrder(a_w, b_w)
 

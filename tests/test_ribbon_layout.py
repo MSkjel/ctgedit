@@ -408,3 +408,32 @@ def test_compact_density_hides_the_captions(monkeypatch):
     _pump()
     assert not g._caption_btn.isVisible()
     host.deleteLater()
+
+
+def _header(w):
+    hs = w.ribbon._tabs
+    return (w.header_search.state, w.header_search.companions_named(), hs.width(), hs.sizeHint().width())
+
+
+def test_a_contextual_tab_fits_the_header_as_a_resize_does(fx_page):
+    """A genie selected at a fixed width: the header is laid out as when the window is
+    resized to that width with the tab already there."""
+    from ctgedit.ui.style import theme
+
+    app = _app()
+    theme.apply_theme(app, "dark", 1.5)
+    w = _window(fx_page)
+    try:
+        for width in (1280, 1180, 1100):
+            w.ribbon.set_context_tabs([])
+            _resize(w, width, 720)
+            w.ribbon.set_context_tabs(["Genie"])
+            _pump()
+            first = _header(w)
+            _resize(w, 1024, 720)
+            _resize(w, width, 720)
+            assert _header(w) == first, width
+            assert first[2] >= first[3], "the tab names fit"
+    finally:
+        theme.apply_theme(app, "dark", 1.0)
+        _close(w)

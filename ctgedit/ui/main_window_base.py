@@ -334,6 +334,8 @@ DESCRIPTIONS = {
     "act_grid_setup": "Set the grid's pitch and origin, and turn its display and snap on or off.",
     "act_page_defaults": "Choose the style, size and template new pages start with.",
     "act_focus_mode": "Hide the menu bar to give the page the room. Alt shows it.",
+    "act_drawing_room": "Hide the Objects, Library and Tags panels and collapse the ribbon. "
+    "Turn it off to put them back as they were.",
     "act_reset_ui": "Put the panels, the ribbon and the toolbars back where they started.",
     "act_transparent_paste": "Choose the colour that is see-through in pasted pictures.",
     "act_print_setup": "Choose the printer, the paper and its orientation.",
@@ -543,6 +545,7 @@ class WindowState:
     act_close_others: Any  # set in main_window.py
     act_close_right: Any  # set in main_window.py
     act_close_saved: Any  # set in main_window.py
+    act_collapse_ribbon: Any  # set in main_window.py
     act_compose_nested: Any  # set in main_window.py
     act_copy: Any  # set in main_window.py
     act_copy_page_name: Any  # set in main_window.py
@@ -556,6 +559,7 @@ class WindowState:
     act_edit_template: Any  # set in main_window.py
     act_edit_text: Any  # set in main_window.py
     act_export_picture: Any  # set in main_window.py
+    act_drawing_room: Any  # set in main_window.py
     act_focus_mode: Any  # set in main_window.py
     act_font_dialog: Any  # set in main_window.py
     act_front: Any  # set in main_window.py

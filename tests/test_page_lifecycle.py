@@ -940,3 +940,60 @@ def test_a_failed_element_delete_keeps_its_tab_and_edits(monkeypatch):
         None, "C:/x/lib.ctl", "el", before=lambda *a: lambda: closed.append(1), ask=lambda *a: True
     )
     assert ok is True and closed == [1]
+
+
+def test_browser_moves_a_page_to_another_project(SA, tmp_path):
+    _app()
+    from ctgedit.io.catalog import ProjectCatalog
+    from ctgedit.io.project import Project
+    from ctgedit.ui.browser import PageBrowserDialog
+
+    a = _mini_project(SA, str(tmp_path / "A"), [HW, MASTER])
+    b = _mini_project(SA, str(tmp_path / "B"), [MASTER])
+    Project(b).delete_page_record(HW)
+    src = os.path.join(a, HW + ".ctg")
+    cat = ProjectCatalog(str(tmp_path / "no_install"))
+    dlg = PageBrowserDialog(PageBrowserDialog.OPEN, catalog=cat, start_path=src, kinds=("page",))
+    try:
+        assert dlg.btn_move is not None and dlg.btn_move.isEnabled()
+        dlg.ask_move_page = lambda _parent, _path, _targets: None  # Cancel
+        assert dlg.move_current() is None and os.path.exists(src)
+        dlg.ask_move_page = lambda _parent, _path, _targets: b
+        new = dlg.move_current()
+        assert new == os.path.join(b, HW + ".ctg") and os.path.exists(new)
+        assert not os.path.exists(src) and Project(a).page_record(HW) is None
+        assert Project(b).page_record(HW) is not None
+        assert dlg.moved == [(src, new)]
+        # a page of that name there already: refused, nothing changes
+        dlg.ask_move_page = lambda _parent, _path, _targets: a
+        warned = []
+        import ctgedit.ui.lifecycle as LC
+
+        old_warn, LC._warn = LC._warn, lambda _p, _t, text: warned.append(text)
+        try:
+            shutil.copy(new, os.path.join(a, HW + ".ctg"))
+            assert LC.move_page(None, new, ask=lambda *_a: a, catalog=cat) is None
+        finally:
+            LC._warn = old_warn
+        assert "already has a page" in warned[0] and os.path.exists(new)
+    finally:
+        dlg.deleteLater()
+
+
+def test_move_targets_leave_out_the_own_project_and_name_twins(tmp_path):
+    from types import SimpleNamespace as NS
+
+    from ctgedit.infra.paths import path_key
+    from ctgedit.ui.lifecycle import move_targets
+
+    def proj(name, d, **k):
+        d = str(tmp_path / d)
+        return NS(
+            name=name, dir=d, key=path_key(d), registered=True, has_pages_dbf=True, is_folder=False, **k
+        )
+
+    ps = [proj("A", "A"), proj("North", "N1"), proj("North", "N2"), proj("Lib", "L")]
+    ps[3].has_pages_dbf = False
+    cat = NS(projects=lambda: ps)
+    got = move_targets(str(tmp_path / "A" / "Page.ctg"), cat)
+    assert [t for t, _d in got] == ["North (%s)" % ps[1].dir, "North (%s)" % ps[2].dir]

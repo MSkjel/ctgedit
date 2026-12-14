@@ -715,6 +715,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                 if again is not None:
                     # this selection's form, shown before with the document as it is now
                     root, (self._geom, self._multi_geom, self._ro_reason) = again
+                    self._sync_kept(root.findChildren(PanelSection))
                     self._restyle(root)
                 else:
                     # (in the panel, hidden, before its rows: a form built on its own and
@@ -3221,43 +3222,30 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         lay.addWidget(tbox)
 
     def _arrange_row(self):
-        """The Arrange row: tool buttons hosting the window's own align, distribute, space
-        and same-size commands (the menus' QActions: their state, keys and tool tips), and
-        the window's 'Align to' menu when it has one. None without a window."""
+        """The Arrange row (properties_widgets.ArrangeStrip): tool buttons hosting the
+        window's own six align commands, and an 'Arrange' menu button with its distribute,
+        space and same-size commands and its 'Align to' menu when it has one (the menus'
+        QActions: their state, keys and tool tips). One line at any width: the align
+        buttons that do not fit go into the menu (a tenth button used to wrap onto a line
+        of its own). None without a window."""
         win = self.window()
         if win is self:
             return None
         acts = list(getattr(win, "align_actions", ()) or ())
+        more = []
         for name in ("act_dist_h", "act_dist_v", "act_space_equally", "act_same_size"):
             a = getattr(win, name, None)
             if isinstance(a, QtGui.QAction):
-                acts.append(a)
-        if not acts:
+                more.append(a)
+        align_to = getattr(win, "align_to_menu", None)
+        if not isinstance(align_to, QtWidgets.QMenu):
+            align_to = None
+        if not acts and not more and align_to is None:
             return None
-        row = QtWidgets.QWidget()
-        row.setObjectName("arrangeRow")
-        row.setProperty("propKey", "arrange")
-        from ..flow_layout import FlowLayout
+        from .properties_widgets import ArrangeStrip
 
-        h = FlowLayout(row, spacing=2)
-        h.setContentsMargins(0, _sp(0), 0, _sp(1))
-        for a in acts:
-            b = QtWidgets.QToolButton(row)
-            b.setObjectName("arrangeButton")
-            b.setDefaultAction(a)
-            b.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
-            b.setAutoRaise(True)
-            b.setFocusPolicy(QtCore.Qt.TabFocus)
-            h.addWidget(b)
-        # (Arrange > Align To: a menu of the window's, when it offers one)
-        menu = getattr(win, "align_to_menu", None)
-        if isinstance(menu, QtWidgets.QMenu):
-            b = QtWidgets.QToolButton(row)
-            b.setText("Align to")
-            b.setMenu(menu)
-            b.setPopupMode(QtWidgets.QToolButton.InstantPopup)
-            b.setProperty("ctgMenu", True)
-            h.addWidget(b)
+        row = ArrangeStrip(acts, more, align_to)
+        row.setProperty("propKey", "arrange")
         return row
 
     def _multi_geometry_section(self, doc, roots: list, chosen: list, box):
@@ -3783,6 +3771,9 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             self.statusMessage.emit(problem)
             return
         self._on_object_prop(index, key, ed)
+        rf = ed.range_field
+        if rf is not None and ed.text() == ed.property("orig"):
+            rf.mark_stored()
 
     def _number(self, lo: int, hi: int, suffix: str, value: int) -> NumberField:
         """A NumberField with the panel's step rule (opt/props_arrow_live)."""

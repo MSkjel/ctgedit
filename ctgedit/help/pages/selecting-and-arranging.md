@@ -254,6 +254,9 @@ After a Replace All, **Undo Replace All** beside the result line takes it all ba
 each open page, and the closed pages it saved, from their backup. A page you changed again since
 is left as it is, and named.
 
+**Stop** during a Replace All of a project stops after the closed page it is on. The pages
+saved so far stay saved, and Undo Replace All puts them back. The open pages are not changed.
+
 ## Rename pages
 
 Tools > Rename Pages… renames a project's pages, one or many at once. In the Open dialog,

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6 import QtCore, QtWidgets
+from typing import Optional
+
+from PySide6 import QtCore, QtGui, QtWidgets
 
 
 def _screen_size(widget: QtWidgets.QWidget) -> QtCore.QSize:
@@ -78,7 +80,11 @@ def ensure_visible(widget) -> None:
 
 
 class FitTabWidget(QtWidgets.QTabWidget):
-    """A tab widget wide enough to show every tab title."""
+    """A tab widget wide enough to show every tab title (and its mark: MarkTabBar)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTabBar(MarkTabBar(self))
 
     def _titles_width(self) -> int:
         bar = self.tabBar()
@@ -103,6 +109,98 @@ class FitTabWidget(QtWidgets.QTabWidget):
         if not need:
             return s
         return QtCore.QSize(max(s.width(), min(need, _screen_size(self).width())), s.height())
+
+
+class MarkTabBar(QtWidgets.QTabBar):
+    """A tab bar that draws a tab's mark (configured, or not available) right after the
+    tab's own title, inside the tab. A tab icon sits before the title, about as near to
+    the previous tab's title as to its own (the review saw a check mark between Slider
+    and Access): this mark is a few px from its own title and a whole tab gap from the next."""
+
+    #: the mark's size and its gap from the title (logical pixels; the glyph has 2 px of
+    #: room of its own)
+    SIZE = 14
+    GAP = 1
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        #: kind -> its icon
+        self._icons: dict = {}
+
+    def set_mark(self, index: int, kind: Optional[str], icon=None) -> None:
+        """Mark tab ``index`` (``kind`` names the mark; None clears it)."""
+        if not 0 <= index < self.count():
+            return
+        if kind and icon is not None:
+            self._icons[kind] = icon
+        kind = kind if kind and kind in self._icons else None
+        if self.tabData(index) == kind:
+            return
+        self.setTabData(index, kind)
+        # (the tab's width changes: setTabText lays the tabs out again)
+        self.setTabText(index, self.tabText(index))
+        self.update()
+
+    def mark(self, index: int) -> Optional[str]:
+        kind = self.tabData(index)
+        return kind if isinstance(kind, str) and kind in self._icons else None
+
+    def mark_rect(self, index: int) -> QtCore.QRect:
+        """Where tab ``index``'s mark is drawn (an empty rect: it has none)."""
+        if self.mark(index) is None:
+            return QtCore.QRect()
+        opt = QtWidgets.QStyleOptionTab()
+        self.initStyleOption(opt, index)
+        text = self.style().subElementRect(QtWidgets.QStyle.SE_TabBarTabText, opt, self)
+        if not text.isValid():
+            text = opt.rect
+        width = opt.fontMetrics.horizontalAdvance(
+            opt.text.replace("&&", "\0").replace("&", "").replace("\0", "&")
+        )
+        # the title is centred in its rect, which tabSizeHint made wider by the mark
+        right = text.center().x() + (width + 1) // 2
+        x = min(right + self.GAP, opt.rect.right() - self.SIZE)
+        y = opt.rect.center().y() - self.SIZE // 2 + 1
+        return QtCore.QRect(x, y, self.SIZE, self.SIZE)
+
+    def tabSizeHint(self, index: int) -> QtCore.QSize:  # noqa: N802 -- Qt API
+        # (QTabBar.minimumTabSizeHint calls this one: the mark is counted there too)
+        s = super().tabSizeHint(index)
+        if self.mark(index) is not None:
+            s.setWidth(s.width() + self.SIZE + self.GAP)
+        return s
+
+    def paintEvent(self, event) -> None:  # noqa: N802 -- Qt API
+        super().paintEvent(event)
+        marked = [i for i in range(self.count()) if self.mark(i) is not None]
+        if not marked:
+            return
+        p = QtGui.QPainter(self)
+        try:
+            for i in marked:
+                r = self.mark_rect(i)
+                if r.isValid() and r.intersects(event.rect()):
+                    mode = QtGui.QIcon.Normal if self.isTabEnabled(i) else QtGui.QIcon.Disabled
+                    self._icons[self.mark(i)].paint(p, r, QtCore.Qt.AlignCenter, mode)
+        finally:
+            p.end()
+
+
+def set_tab_mark(tabs, index: int, kind: Optional[str], icon=None) -> None:
+    """Mark tab ``index`` of QTabWidget ``tabs`` with ``icon`` right after its title
+    (``kind`` names the mark, e.g. 'configured'; None clears it). A tab widget without a
+    :class:`MarkTabBar` shows it as the tab's icon."""
+    bar = tabs.tabBar()
+    if isinstance(bar, MarkTabBar):
+        bar.set_mark(index, kind, icon)
+    else:
+        tabs.setTabIcon(index, icon if kind and icon is not None else QtGui.QIcon())
+
+
+def tab_mark(tabs, index: int) -> Optional[str]:
+    """The kind of tab ``index``'s mark (None: none)."""
+    bar = tabs.tabBar()
+    return bar.mark(index) if isinstance(bar, MarkTabBar) else None
 
 
 class CurrentStack(QtWidgets.QStackedWidget):

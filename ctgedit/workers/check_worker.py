@@ -20,20 +20,21 @@ TABLE_CICODE = {
 }
 
 
-def _row(path: str, doc, f) -> dict:
-    from ..format import geometry as G
-
-    an = -1
-    if f.index is not None:
-        objs = doc.parsed.page.objects
-        if 0 <= f.index < len(objs):
-            an = G.live_an(objs[f.index])
+def _row(path: str, ans: List[int], f) -> dict:
+    """A finding's row; ``ans``: the AN of each object of the page."""
+    an, an_at, an_count = -1, 0, 0
+    if f.index is not None and 0 <= f.index < len(ans):
+        an = ans[f.index]
+        # (a record and its part can share an AN: Go To finds the object by both)
+        an_at, an_count = ans[: f.index].count(an), ans.count(an)
     return {
         "page": path,
         "name": os.path.splitext(os.path.basename(path))[0],
         "project": os.path.basename(os.path.dirname(path)),
         "index": -1 if f.index is None else f.index,
         "an": an,
+        "an_at": an_at,
+        "an_count": an_count,
         "object": f.label or ("Page" if f.index is None else ""),
         "level": f.level,
         "code": f.code,
@@ -171,6 +172,7 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
     files (``req['engine']``: the simulator, '' = bundled)."""
     from ..editing import EditableDocument
     from ..features import page_checks as PC
+    from ..format import geometry as G
     from ..sim import client as C
     from ..sim.checks import CHECK_TIMEOUT_S, check_field, check_text
 
@@ -213,11 +215,12 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
                     break
                 findings.extend(PC.engine_findings(doc, f, result))
             ans["checked"] += 1
+            page_ans = [G.live_an(o) for o in doc.parsed.page.objects] if findings else []
             for f in findings:
                 if len(ans["rows"]) >= MAX_ROWS:
                     ans["more"] = True
                     return ans
-                ans["rows"].append(_row(path, doc, f))
+                ans["rows"].append(_row(path, page_ans, f))
         for d in req["projects"]:
             s = session(d)
             if s is None or (progress is not None and progress(len(pages), len(pages), "tables") is False):
@@ -282,7 +285,9 @@ def replace_in(doc, edits):
             continue  # (where it is not known: not changed)
         opts = reference_options(e["name"], int(e["an"]), e["field"], e["old"], int(e["column"]))
         hits = FR.find_hits(doc, opts)
-        total.add(FR.replace_hits(doc, hits, opts, r'\g<1>"%s"' % e["new"], label="replace references"))
+        total.add(
+            FR.replace_hits(doc, hits, opts, r'\g<1>"%s"' % e["new"], label="replace references", fresh=True)
+        )
     return total
 
 

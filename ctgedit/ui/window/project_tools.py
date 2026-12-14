@@ -75,7 +75,10 @@ class ProjectTools:
             key = folder_key(path) if path else ""
             if not key or dlg.renaming() or key in (os.path.normcase(d) for d in dlg.project_dirs()):
                 if key and not dlg.renaming():
-                    dlg.tick([os.path.splitext(os.path.basename(path))[0]])
+                    dlg.tick(
+                        [os.path.splitext(os.path.basename(path))[0]],
+                        project_dir=os.path.dirname(os.path.abspath(path)),
+                    )
                 self._raise_tool_window(dlg)
                 return
             dlg.close()

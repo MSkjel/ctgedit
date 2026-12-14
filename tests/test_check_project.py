@@ -306,3 +306,56 @@ def test_replace_references_changes_a_cicode_file_after_a_backup(fx_install, tmp
     # changed since the check: nothing is replaced, and it says so
     replaced, problems = CW.replace_in_files([edit], str(tmp_path / "again"))
     assert replaced == 0 and "no longer holds" in problems[0]
+
+
+def test_the_empty_list_tells_not_checked_from_no_problems(fx_install, monkeypatch):
+    """Before a check the empty list says how to start one; after a check with no findings it
+    says none were found, and a filter that hides every finding says so."""
+    _app()
+    from ctgedit.ui.dialog.check_project import CheckProjectDialog
+
+    dlg = CheckProjectDialog(None, fx_install.project("FxMain"))
+    try:
+        assert dlg.empty_text().startswith("Not checked yet. Click Check")
+        assert dlg._results.currentWidget() is dlg._empty
+        dlg.take({"rows": [], "checked": 3})
+        assert dlg.empty_text() == "No problems found."
+        row = {
+            "page": "x.ctg",
+            "name": "Fx",
+            "project": "FxMain",
+            "index": 0,
+            "an": 1,
+            "object": "Button AN 1",
+            "level": "warning",
+            "code": "x",
+            "message": "a finding",
+        }
+        dlg.take({"rows": [row], "checked": 1})
+        assert dlg.empty_text() == "" and dlg._results.currentWidget() is dlg._list
+        dlg._filter.setText("NoSuchThing")
+        dlg._filter.flush()
+        assert dlg.empty_text() == "No findings match the filter."
+        dlg._scope_changed()
+        assert dlg.empty_text().startswith("Not checked yet.")
+        dlg.take({"error": "boom"})
+        assert dlg.empty_text().startswith("The pages could not be checked.")
+    finally:
+        dlg.close()
+
+
+def test_check_sits_on_the_right_beside_close_and_go_to_on_the_left(fx_install):
+    _app()
+    from PySide6 import QtCore, QtWidgets
+
+    from ctgedit.ui.dialog.check_project import CheckProjectDialog
+
+    dlg = CheckProjectDialog(None, fx_install.project("FxMain"))
+    try:
+        dlg.show()
+        QtWidgets.QApplication.processEvents()
+        x = lambda w: w.mapTo(dlg, QtCore.QPoint(0, 0)).x()  # noqa: E731
+        assert x(dlg._b_goto) < dlg.width() // 2 < x(dlg._b_check)
+        assert dlg._b_check.isDefault() and not dlg._b_goto.autoDefault()
+    finally:
+        dlg.close()

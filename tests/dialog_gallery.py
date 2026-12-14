@@ -454,6 +454,11 @@ def _text_clipped(w: QtWidgets.QWidget) -> bool:
     return False
 
 
+#: controls whose parts Qt places itself (a line edit's icon buttons, a key or combo box's
+#: line edit)
+_INNER_OF = (QtWidgets.QLineEdit, QtWidgets.QAbstractSpinBox, QtWidgets.QComboBox, QtWidgets.QKeySequenceEdit)
+
+
 def layout_problems(dlg: QtWidgets.QWidget) -> List[str]:
     """What does not fit: text cut off, the window smaller than its layout needs, controls
     outside the window or over each other."""
@@ -478,6 +483,17 @@ def layout_problems(dlg: QtWidgets.QWidget) -> List[str]:
         r = QtCore.QRect(w.mapTo(dlg, QtCore.QPoint(0, 0)), w.size())
         if not box.contains(r, False) and r.intersected(box) != r:
             out.append("outside the window: %s" % name)
+        least = max(w.minimumHeight(), w.minimumSizeHint().height())
+        # (a control made smaller on purpose, or a part Qt sizes inside another control, is
+        # not squeezed)
+        inner = isinstance(w.parentWidget(), _INNER_OF)
+        if (
+            w.height() + 1 < least
+            and not inner
+            and w.maximumHeight() >= least
+            and w.sizePolicy().verticalPolicy() != QtWidgets.QSizePolicy.Ignored
+        ):
+            out.append("squeezed (%d of %d px high): %s" % (w.height(), least, name))
         leaves.append((w, r))
     out += button_order_problems(dlg)
     for k, (a, ra) in enumerate(leaves):
@@ -559,17 +575,15 @@ def _name(w) -> str:
     return "%s %r" % (type(w).__name__, (text or w.objectName() or "")[:40])
 
 
-#: the smallest screen a dialog must fit at 100 % text (a small laptop's), larger in step with
-#: the text size. The tests' offscreen screen is 800 x 600: a dialog it squeezed is given the
-#: room this screen would give
+#: the smallest screen a dialog must fit (a small laptop's), at every text size: a larger
+#: text is no sign of a larger screen. The tests' offscreen screen is 800 x 600: a dialog it
+#: squeezed is given the room this screen would give
 SCREEN = QtCore.QSize(1280, 720)
 
 
 def screen() -> QtCore.QSize:
-    """:data:`SCREEN` at the current text size."""
-    from ctgedit.ui.style.theme import ui_scale
-
-    return SCREEN * max(1.0, ui_scale())
+    """:data:`SCREEN`."""
+    return SCREEN
 
 
 def show(dlg: QtWidgets.QWidget) -> None:

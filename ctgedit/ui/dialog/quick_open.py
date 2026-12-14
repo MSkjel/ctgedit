@@ -16,6 +16,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...infra import caches as _caches
 from ...infra import logsetup
+from ...infra.textmatch import TextMatch
 from .. import search_rows as SR
 
 #: the prefixes and the kinds they keep (longest first when parsed)
@@ -193,9 +194,12 @@ def element_hits(project_dir: str, kind: str, scope: str = "project") -> list:
     return out
 
 
-def tag_hits(project_dir: str, text: str, limit: Optional[int] = None, built_only: bool = False) -> list:
+def tag_hits(
+    project_dir: str, text: str, limit: Optional[int] = None, built_only: bool = False, regex: bool = False
+) -> list:
     """Up to ``limit`` (None: the setting's) tags and equipment items whose name starts with
-    ``text`` (the tag index of the page folder's scope; built now when it is not yet, unless
+    ``text``, or (``regex``) whose name the regular expression ``text`` finds, by name (the
+    tag index of the page folder's scope; built now when it is not yet, unless
     ``built_only``)."""
     if not text:
         return []
@@ -208,7 +212,16 @@ def tag_hits(project_dir: str, text: str, limit: Optional[int] = None, built_onl
         idx = PR.cached_tag_index(project_dir) if built_only else PR.tag_index(project_dir)
         if idx is None:
             return []
-        for code in idx.search(text, limit=limit):
+        if regex:
+            # (an equipment item's text holds its tag's name too: the name decides)
+            m = TextMatch(text, True)
+            codes = [
+                c for c in idx.filter(idx.order(), text, columns=("name",), regex=True) if m(idx.name_of(c))
+            ]
+            codes = codes[:limit]
+        else:
+            codes = idx.search(text, limit=limit)
+        for code in codes:
             name, kind, typ, _equip, proj, comment = idx.cells(code)
             out.append(Hit("tag", name, ("%s  %s  %s" % (proj, typ, comment)).strip(), name))
     except Exception:  # noqa: BLE001
@@ -309,6 +322,27 @@ class Sources:
                 scored.append((m[0], KIND_ORDER["tag"], h.name.lower(), h, m[1]))
         scored.sort(key=lambda t: t[:3])
         return [(t[0], t[3], t[4]) for t in scored[:limit]]
+
+    def matching(
+        self, m, kinds=tuple(KIND_ORDER), limit: Optional[int] = None, tags_built_only: bool = False
+    ) -> list:
+        """The Hits whose name the matcher ``m`` (a regular expression) finds, by kind then
+        name, at most ``limit`` (None: the setting's rows). The tags come from the tag index
+        (an empty query would skip them)."""
+        self._ensure()
+        if limit is None:
+            limit = _limits()[0]
+        pool = []
+        if "page" in kinds:
+            pool += self._pages
+        pool += [h for h in self._elements if h.kind in kinds]
+        if "function" in kinds:
+            pool += self._functions
+        out = [h for h in pool if m(h.name)]
+        if "tag" in kinds and m.text:
+            out += tag_hits(self.project_dir, m.text, limit=limit, built_only=tags_built_only, regex=True)
+        out.sort(key=lambda h: (KIND_ORDER[h.kind], h.name.lower()))
+        return out[:limit]
 
 
 # --------------------------------------------------------------------------- the page's objects
@@ -413,20 +447,33 @@ class ObjectSource:
             self._key = key
         return self._rows
 
-    def hits(self, doc, text: str, limit: Optional[int] = None) -> list:
+    def hits(self, doc, text: str, limit: Optional[int] = None, matcher=None) -> list:
         """``(rank, Hit, positions, what matched)`` of the objects ``text`` finds: a number
         is an AN (that one first, then the ANs starting with it); text is found in the
-        name, the kind, the library element, the caption and the tags. At most ``limit``
-        (None: the setting's)."""
+        name, the kind, the library element, the caption and the tags. A regular expression
+        ``matcher`` finds them instead, in page order. At most ``limit`` (None: the
+        setting's)."""
         q = (text or "").strip()
         if limit is None:
             limit = _limits()[2]
+        rx = matcher if matcher is not None and q else None
         out = []
         for po in self.objects(doc):
             label = po.name or po.kind
             best = None
             why = ""
-            if is_digits(q):
+            if rx is not None:
+                for field, what in (
+                    (str(po.an) if po.an > 0 else "", ""),
+                    (label, ""),
+                    (po.element, "element"),
+                    (po.caption, "caption"),
+                ) + tuple((f, "tag") for f in po.fields):
+                    if field and rx(field):
+                        best = (0, [])
+                        why = "%s %s" % (what, field) if what else ""
+                        break
+            elif is_digits(q):
                 s = str(po.an) if po.an > 0 else ""
                 if s == q:
                     best = (0, [])
@@ -650,7 +697,7 @@ class QuickOpen(QtWidgets.QFrame):
     PREVIEW_W = 196
 
     def __init__(self, window, opener: Optional[Callable] = None):
-        super().__init__(window, QtCore.Qt.Popup)
+        super().__init__(window, QtCore.Qt.Popup | QtCore.Qt.FramelessWindowHint)
         self.setObjectName("QuickOpen")
         self._window = window
         self._opener = opener
@@ -825,8 +872,19 @@ class QuickOpen(QtWidgets.QFrame):
             if self.isVisible():
                 self._refill()
 
-    def _show_scope(self) -> None:
+    def _show_scope(self, mode: str = "") -> None:
+        if mode in ("objects", "goto"):
+            # (@ and : search the page shown, whatever the project scope)
+            doc = getattr(self._window, "doc", None)
+            page = getattr(getattr(doc, "page", None), "name", "") or "the page"
+            text = "Objects on %s" % page
+            self._scope_btn.setText(text)
+            self._scope_btn.setToolTip("@ and : search the objects of the page shown")
+            self._scope_btn.setAccessibleName("Scope: %s" % text)
+            self._scope_btn.setEnabled(False)
+            return
         s = self._sources.scope
+        self._scope_btn.setEnabled(True)
         self._scope_btn.setText(SCOPE_LABEL[s])
         self._scope_btn.setToolTip(SCOPE_TIP[s])
         self._scope_btn.setAccessibleName("Scope: %s" % SCOPE_LABEL[s])
@@ -841,7 +899,9 @@ class QuickOpen(QtWidgets.QFrame):
         mode = query_mode(text)
         doc = getattr(self._window, "doc", None)
         if mode == "objects":
-            return [(h, pos) for _s, h, pos in self._objects.hits(doc, text.lstrip()[1:])]
+            q = text.lstrip()[1:]
+            m = self._edit.matcher(q.strip()) if self._edit.regex else None
+            return [(h, pos) for _s, h, pos in self._objects.hits(doc, q, matcher=m)]
         if mode == "goto":
             return [(h, pos) for h, pos in goto_hits(self._window, self._objects, text)]
         if mode == "palette":
@@ -851,14 +911,7 @@ class QuickOpen(QtWidgets.QFrame):
             m = self._edit.matcher(q)
             if not m.ok:
                 return []
-            out = []
-            rows = _limits()[0]
-            for _s, h, _p in self._sources.hits("", kinds, limit=100000):
-                if m(h.name):
-                    out.append((h, []))
-                    if len(out) >= rows:
-                        break
-            return out
+            return [(h, []) for h in self._sources.matching(m, kinds)]
         if not q and kinds == tuple(KIND_ORDER):
             return [(h, []) for _hd, h in self._empty_rows()]
         return [(h, pos) for _s, h, pos in self._sources.hits(q, kinds)]
@@ -913,12 +966,52 @@ class QuickOpen(QtWidgets.QFrame):
             global_pos = QtCore.QPoint(g.center().x() - self.width() // 2, g.top() + 120)
         self.move(global_pos)
         self.show()
+        self._fit_screen(place=True)  # (shown: its frame is known)
         self._edit.setFocus()
+
+    def _screen_area(self) -> QtCore.QRect:
+        """The available area of the screen the popup is on (its window's when none)."""
+        scr = QtGui.QGuiApplication.screenAt(self.geometry().center())
+        if scr is None and self._window is not None:
+            scr = self._window.screen()
+        scr = scr or QtGui.QGuiApplication.primaryScreen()
+        return scr.availableGeometry() if scr is not None else QtCore.QRect()
+
+    def _fit_screen(self, place: bool = False) -> None:
+        """Keep the popup on its screen: narrower (no preview) and a shorter list when it
+        is bigger than the screen; ``place`` moves it inside, else the list is cut to the
+        room below it (the search line stays where it is)."""
+        a = self._screen_area()
+        if a.isEmpty():
+            return
+        edge = self.frameGeometry().width() - self.width()  # (a window frame, if any)
+        if self.frameGeometry().width() > a.width():
+            self._preview.setVisible(False)
+            self.setFixedWidth(min(self.WIDTH, a.width() - edge))
+        self.adjustSize()
+        f = self.frameGeometry()
+        room = a.height() if place else a.bottom() + 1 - max(f.top(), a.top())
+        over = f.height() - room
+        if over > 0:
+            lh = self._list.minimumHeight()
+            self._list.setFixedHeight(max(SR.RowDelegate.row_height(), lh - over))
+            self.layout().activate()  # (the old minimum height would stop the resize)
+            self.resize(self.width(), self.sizeHint().height())
+            f = self.frameGeometry()
+        if place:
+            x = max(a.left(), min(f.left(), a.right() + 1 - f.width()))
+            y = max(a.top(), min(f.top(), a.bottom() + 1 - f.height()))
+            self.move(x, y)
 
     def _refill(self) -> None:
         q = self._edit.text()
         mode = query_mode(q)
+        self._show_scope(mode)
         if mode == "palette":
+            # (no row to run while the palette takes over: Enter before it does is ignored)
+            self._hits = []
+            self._list.set_rows([])
+            self._current_changed()
             QtCore.QTimer.singleShot(0, self, self._hand_over)
             return
         rows: list = []
@@ -940,15 +1033,18 @@ class QuickOpen(QtWidgets.QFrame):
             rows = [SR.note(self._empty_text(q, mode, kinds, words))]
         self._list.set_rows(rows)
         self._fit_list()
+        if self.isVisible():
+            self._fit_screen()
         self._current_changed()
 
     def _empty_text(self, q, mode, kinds, words) -> str:
         if mode == "objects":
-            return (
-                "Open a page first: @ searches its objects"
-                if getattr(self._window, "doc", None) is None
-                else 'No object matches "%s"' % q.lstrip()[1:].strip()
-            )
+            words = q.lstrip()[1:].strip()
+            if getattr(self._window, "doc", None) is None:
+                return "Open a page first: @ searches its objects"
+            if self._edit.regex and words and not self._edit.matcher(words).ok:
+                return "Not a regular expression: %s" % self._edit.matcher(words).error
+            return 'No object matches "%s"' % words
         if mode == "goto":
             # (the palette's words: an AN typed that no object has is not 'type an AN')
             return goto_note(self._window, q.lstrip()[1:].strip())
@@ -1045,7 +1141,7 @@ class QuickOpen(QtWidgets.QFrame):
 
     def _run_current(self, mode: str = "default") -> None:
         h = self.current_hit()
-        if h is None:
+        if h is None or query_mode(self._edit.text()) == "palette":
             return
         listed = self.listed()
         self.hide()

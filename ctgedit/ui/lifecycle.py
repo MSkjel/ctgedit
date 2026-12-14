@@ -150,6 +150,27 @@ def delete_page(
     go, after = _ask_before(before, "page", path, "")
     if not go:
         return None
+    rep = _delete_page_now(parent, path, choice == PAGE_FILES, catalog, "Delete Page")
+    if rep is None:
+        return None
+    _after(after)  # (removed from the project: its tabs close now, not before)
+    _report_left_files(parent, "Delete Page", path, rep)
+    return rep
+
+
+def _report_left_files(parent, title: str, path: str, rep: dict) -> None:
+    if rep["errors"]:
+        _warn(
+            parent,
+            title,
+            "'%s' was removed from project '%s', but these files could not be deleted:\n\n%s"
+            "\n\nClose any program that has them open, then delete them in Explorer."
+            % (_page_stem(path), _project_name(path), "\n".join(rep["errors"])),
+        )
+
+
+def _delete_page_now(parent, path: str, files: bool, catalog, title: str) -> Optional[dict]:
+    """Back up, then delete page ``path``: its report, or None (said)."""
     from ..io.project import delete_page as _delete_page
     from ..io.updatepages import backup_page_for_delete
 
@@ -159,43 +180,132 @@ def delete_page(
         backup = backup_page_for_delete(path)
     except OSError as e:
         # (the project database is busy: another ctgedit process is writing it)
-        _warn(parent, "Delete Page", "Page '%s' was not deleted: %s" % (name, e))
+        _warn(parent, title, "Page '%s' was not deleted: %s" % (name, e))
         return None
     if backup is None and os.path.exists(path):
         _warn(
             parent,
-            "Delete Page",
+            title,
             "Page '%s' was not deleted: no backup of it could be made (in %s)."
             % (name, os.path.dirname(os.path.dirname(path))),
         )
         return None
     try:
-        rep = _delete_page(pdir, name, files=(choice == PAGE_FILES))
+        rep = _delete_page(pdir, name, files=files)
         rep["backup"] = backup
     except PermissionError as e:
         _warn(
             parent,
-            "Delete Page",
+            title,
             "Page '%s' could not be deleted: the project database is locked (%s).\n\n"
             "Close the database views in Plant SCADA Studio or wait for the compile to "
             "finish, then try again. Rows already removed stay removed." % (name, e),
         )
         return None
     except (OSError, ValueError) as e:
-        _warn(parent, "Delete Page", "Page '%s' could not be deleted: %s" % (name, e))
+        _warn(parent, title, "Page '%s' could not be deleted: %s" % (name, e))
         return None
     finally:
         touch_catalog(catalog, pdir)
-    _after(after)  # (removed from the project: its tabs close now, not before)
-    if rep["errors"]:
+    return rep
+
+
+# --------------------------------------------------------------------------- move a page
+def move_targets(path: str, catalog=None) -> List[tuple]:
+    """(label, folder) of the projects page ``path`` can move to: the registered projects
+    of the live install with a pages.DBF, not its own. Labels name the folder when two
+    projects share a name."""
+    from ..infra.paths import path_key
+
+    try:
+        if catalog is None:
+            from ..io.catalog import catalog_for
+
+            catalog = catalog_for()
+        projects = catalog.projects()
+    except Exception:  # noqa: BLE001
+        _note_exc("lifecycle.move_targets")
+        return []
+    own = path_key(os.path.dirname(os.path.abspath(path)))
+    ps = [p for p in projects if p.registered and p.has_pages_dbf and not p.is_folder and p.key != own]
+    names = [p.name.lower() for p in ps]
+    return [(p.name if names.count(p.name.lower()) == 1 else "%s (%s)" % (p.name, p.dir), p.dir) for p in ps]
+
+
+def ask_move_page(parent, path: str, targets: List[tuple]) -> Optional[str]:
+    """The project folder to move page ``path`` to, or None (cancelled)."""
+    name, proj = _page_stem(path), _project_name(path)
+    if not targets:
+        _warn(parent, "Move Page", "There is no other project to move '%s' to." % name)
+        return None
+    dlg = QtWidgets.QInputDialog(parent)
+    dlg.setWindowTitle("Move Page")
+    dlg.setLabelText(
+        "Move page '%s' from project '%s' to:\n\n"
+        "It is saved in the chosen project, then removed from '%s'. A backup is made first: "
+        "Tools > Restore Backup puts it back. Pages that open it by name find it only where "
+        "the new project is included. Compile both projects afterwards." % (name, proj, proj)
+    )
+    dlg.setComboBoxItems([t[0] for t in targets])
+    dlg.setComboBoxEditable(False)
+    dlg.setOkButtonText("Move")
+    if dlg.exec() != QtWidgets.QDialog.Accepted:
+        return None
+    label = dlg.textValue()
+    return next((d for t, d in targets if t == label), None)
+
+
+def move_page(
+    parent, path: str, *, before: Optional[BeforeHook] = None, ask: Optional[Callable] = None, catalog=None
+) -> Optional[str]:
+    """Move page ``path`` to another project: saved there (its pages.DBF row and keyboard
+    rows copied, as Save As does), then deleted here with a backup. The new path, or None."""
+    from ..editing import EditableDocument
+    from ..editing_base import check_page_name
+
+    target = (ask or ask_move_page)(parent, path, move_targets(path, catalog))
+    if not target:
+        return None
+    name = _page_stem(path)
+    dest = os.path.join(target, name + ".ctg")
+    if os.path.exists(dest):
         _warn(
             parent,
-            "Delete Page",
-            "'%s' was removed from project '%s', but these files could not be deleted:\n\n%s"
-            "\n\nClose any program that has them open, then delete them in Explorer."
-            % (name, _project_name(path), "\n".join(rep["errors"])),
+            "Move Page",
+            "Project '%s' already has a page '%s'. Rename one of them first." % (_project_name(dest), name),
         )
-    return rep
+        return None
+    try:
+        check_page_name(name, target)
+    except ValueError as e:
+        _warn(parent, "Move Page", "Page '%s' cannot be moved there: %s" % (name, e))
+        return None
+    go, after = _ask_before(before, "page", path, "")
+    if not go:
+        return None
+    try:
+        doc = EditableDocument.open(path)
+        doc.save(dest)
+    except Exception as e:  # noqa: BLE001
+        _note_exc("lifecycle.move_page", path=path, target=target)
+        _warn(parent, "Move Page", "Page '%s' was not moved: %s" % (name, e))
+        return None
+    finally:
+        touch_catalog(catalog, target)
+    rep = _delete_page_now(parent, path, True, catalog, "Move Page")
+    _after(after)  # (the old file is gone or kept: its tabs show a page that moved)
+    if rep is None:
+        _warn(
+            parent,
+            "Move Page",
+            "'%s' is now in project '%s' too, but is still in '%s'."
+            % (name, _project_name(dest), _project_name(path)),
+        )
+    else:
+        _report_left_files(parent, "Move Page", path, rep)
+    if doc.save_warning:
+        _warn(parent, "Move Page", doc.save_warning)
+    return dest
 
 
 # --------------------------------------------------------------------------- elements

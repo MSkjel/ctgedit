@@ -144,10 +144,13 @@ class RangeField(QtWidgets.QWidget):
             lay.addWidget(ed)
             ed.textChanged.connect(self._emit)
         lay.addStretch(1)
+        self.check.toggled.connect(self._toggled)
         self.check.toggled.connect(self._sync)
         self.check.toggled.connect(self._emit)
         self._raw = ("", "")
         self._trail = ""
+        #: the numbers typed before Specify range was cleared, back when it is ticked again
+        self._draft = ("", "")
         self._syncing = False
         self._read_only = False
         self._sync()
@@ -161,19 +164,29 @@ class RangeField(QtWidgets.QWidget):
         is remembered so an untouched value re-joins identically."""
         self._syncing = True
         try:
+            self._draft = ("", "")
             if r is None:
                 self._raw, self._trail = ("", ""), ""
                 self.check.setChecked(False)
-                self.minimum.setText("")
-                self.maximum.setText("")
+                texts = ("", "")
             else:
                 self._raw, self._trail = (r.lo, r.hi), r.trail
                 self.check.setChecked(True)
-                self.minimum.setText(r.lo.strip())
-                self.maximum.setText(r.hi.strip())
+                texts = (r.lo.strip(), r.hi.strip())
+            for ed, t in zip((self.minimum, self.maximum), texts):
+                # (a longer stored number is shown whole, never cut to the typing limit)
+                ed.setMaxLength(max(MAX_NUMBER, len(t)))
+                ed.setText(t)
         finally:
             self._syncing = False
+        self.mark_stored()
         self._sync()
+
+    def mark_stored(self) -> None:
+        """The numbers shown are the stored ones: Esc in a number puts them back."""
+        for ed in (self.minimum, self.maximum):
+            ed.setProperty("orig", ed.text())
+            ed.setModified(False)
 
     def numbers(self) -> Tuple[str, str, str]:
         """(min, max, trail) as they are written: the stored text when the
@@ -209,6 +222,23 @@ class RangeField(QtWidgets.QWidget):
         self._sync()
 
     # -- internals ----------------------------------------------------------------
+    def _toggled(self, on: bool) -> None:
+        """Cleared: the numbers go (the default shows) and are kept as a draft; ticked
+        again: the draft comes back."""
+        if self._syncing:
+            return
+        self._syncing = True
+        try:
+            if not on:
+                self._draft = (self.minimum.text(), self.maximum.text())
+                self.minimum.setText("")
+                self.maximum.setText("")
+            elif not self.minimum.text() and not self.maximum.text() and any(self._draft):
+                self.minimum.setText(self._draft[0])
+                self.maximum.setText(self._draft[1])
+        finally:
+            self._syncing = False
+
     def _sync(self, *_a) -> None:
         on = self.check.isChecked() and not self._read_only
         for ed in (self.minimum, self.maximum):

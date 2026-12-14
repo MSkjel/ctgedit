@@ -108,11 +108,18 @@ class PanelSearch:
             sec = owner if isinstance(owner, PanelSection) and owner.layout() is form else None
             title_hit = searching and sec is not None and m(sec.title().lower())
             hits = 0
+            # (a ranged expression's row and its Specify range rows: a hit on Minimum or
+            # Maximum keeps the expression row, which names what they bound)
+            owner_row, companions = -1, ()
             for r in range(form.rowCount()):
                 if sec is not None and r == 0:
                     continue  # (the header)
                 label = form.itemAt(r, L.LabelRole)
                 field_ = form.itemAt(r, L.FieldRole) or form.itemAt(r, L.SpanningRole)
+                w = field_.widget() if field_ is not None else None
+                rf = getattr(w, "range_field", None) if w is not None else None
+                if rf is not None:
+                    owner_row, companions = r, (rf.check, rf.minimum, rf.maximum)
                 if not searching:
                     self._mark_hit(field_, False)
                     if sec is None or not sec.folded():
@@ -123,6 +130,8 @@ class PanelSearch:
                 form.setRowVisible(r, bool(hit))
                 self._mark_hit(field_, bool(hit) and not title_hit)
                 hits += bool(hit)
+                if hit and owner_row >= 0 and w is not None and any(w is c for c in companions):
+                    form.setRowVisible(owner_row, True)
             if sec is not None:
                 if searching:
                     sec.setVisible(bool(hits))
@@ -149,8 +158,10 @@ class PanelSearch:
                 box.deleteLater()
 
     def _sheet_hits(self, m) -> list:
-        """(page id, 'Tab > Sub') of the selected object's Object Properties pages a search
-        finds: by the page's title, its fields' labels and its words."""
+        """(page id, 'Tab > Sub', field key or '') of the selected object's Object
+        Properties pages a search finds: by the page's title, its fields' labels and its
+        words. The key is the first field whose label or key the search finds (its link
+        opens the sheet with that field focused)."""
         if self._doc is None or len(self._indices) != 1:
             return []
         try:
@@ -171,8 +182,17 @@ class PanelSearch:
             hay = " ".join(words).lower()
             if m(hay):
                 title = "%s > %s" % (p.tab, p.sub)
-                if (p.id, title) not in out:
-                    out.append((p.id, title))
+                if any(h[0] == p.id and h[1] == title for h in out):
+                    continue
+                key = next(
+                    (
+                        k
+                        for k in p.keys
+                        if "*" not in k and (m(k.lower()) or m(labels.get(k.upper(), "").lower()))
+                    ),
+                    "",
+                )
+                out.append((p.id, title, key))
         return out
 
     def _show_search_box(self, root, m, any_hit: bool) -> None:
@@ -187,8 +207,16 @@ class PanelSearch:
         if hits:
             v.addWidget(self._dim_label("In Object Properties"))
             index = self._indices[0]
-            for page_id, title in hits:
-                v.addWidget(self._link(title, index, page_id))
+            from ..objprops.sheet import sheet_target
+
+            for page_id, title, key in hits:
+                b = self._link(title, index, sheet_target(page_id, key))
+                b.setProperty("pageId", page_id)
+                b.setProperty("fieldKey", key)
+                if key:
+                    label = sheet_labels().get(key.upper(), "") or key
+                    b.setToolTip("Open Object Properties on this page, at %s" % label)
+                v.addWidget(b)
         else:
             v.addWidget(self._dim_label("No property matches the search."))
         lay = root.layout()

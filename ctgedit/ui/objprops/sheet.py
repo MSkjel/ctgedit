@@ -13,7 +13,7 @@ from . import registry as R
 from .expression import ExpressionContext, ExpressionField
 from .fields import GREY_STYLES, SL_CONTINUOUS, SL_ON, Field, OptionalSpin, RadioChoice, Sub
 from .range_field import RangeField
-from .scroll import FitTabWidget, ensure_visible, scroll_page, unwrap_page
+from .scroll import FitTabWidget, ensure_visible, scroll_page, set_tab_mark, unwrap_page
 from ..panels import panel_options as _panels
 from ..style.theme import color, set_note_role
 from ...infra.logsetup import note_exception as _note_exc
@@ -78,6 +78,23 @@ _APPEARANCE_ATTRS = (
     "_col_hilight3d",
     "_col_lolight3d",
 )
+
+
+#: between a page id and a field key in a sheet target (show_page): 'access#COMMENT'
+#: opens Access > General with its Tool tip focused
+FIELD_SEP = "#"
+
+
+def sheet_target(page_id: str, key: str = "") -> str:
+    """What show_page takes to open page ``page_id`` with field ``key`` focused (the
+    Properties panel's search links pass it through PropertyPanel.editPage)."""
+    return "%s%s%s" % (page_id, FIELD_SEP, key) if key else page_id
+
+
+def split_target(target: str) -> tuple:
+    """(page id, field key or '') of a :func:`sheet_target`."""
+    page_id, _sep, key = str(target or "").partition(FIELD_SEP)
+    return page_id, key
 
 
 def _paint_icon(draw) -> QtGui.QIcon:
@@ -235,6 +252,14 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         self._partial = bool(reason and self._editable_keys)
         self._definition = definition
         self.expression_context = ExpressionContext.for_document(doc, tag_names or ())
+        #: the widget that had the keyboard when the sheet opened (the canvas, a panel's
+        #: link): it gets the keyboard back when the sheet closes (_give_focus_back)
+        self._opener = QtWidgets.QApplication.focusWidget()
+        self._opener_chain = []
+        w = self._opener
+        while w is not None:
+            self._opener_chain.append(w)
+            w = w.parentWidget()
 
         lay = QtWidgets.QVBoxLayout(self)
         self._ro_box = self._build_read_only_banner()
@@ -478,16 +503,89 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         return None
 
     def show_page(self, page_id: str) -> bool:
-        """Bring a page (and its outer tab) to the front."""
+        """Bring a page (and its outer tab) to the front, the keyboard on its first field,
+        or on field KEY for a :func:`sheet_target` 'page#KEY' (a property search hit)."""
+        page_id, key = split_target(page_id)
         self._build_page_id(page_id)
         for p, w, k in self._pages:
             if p.id == page_id:
                 self._tabs.setCurrentWidget(w)  # the page's outer tab
                 w.setCurrentIndex(k)
-                QtCore.QTimer.singleShot(0, self, self._focus_first_field)
+                if key:
+                    QtCore.QTimer.singleShot(
+                        0, self, lambda key=key: self.focus_field(key) or self._focus_first_field()
+                    )
+                else:
+                    QtCore.QTimer.singleShot(0, self, self._focus_first_field)
                 QtCore.QTimer.singleShot(0, self, self.fit_page_width)
                 return True
         return False
+
+    def field_focus_widget(self, key: str):
+        """The widget that takes the keyboard for field ``key`` of the pages built (None:
+        the sheet has no such field): the field itself, or its first input (a Cicode
+        field's text box, not its buttons)."""
+        w = self.field_widget(key) or self.field_widget(str(key).upper())
+        if not isinstance(w, QtWidgets.QWidget):
+            return None
+        if w.focusPolicy() & QtCore.Qt.TabFocus:
+            return w
+        inputs = (
+            QtWidgets.QLineEdit,
+            QtWidgets.QPlainTextEdit,
+            QtWidgets.QTextEdit,
+            QtWidgets.QAbstractSpinBox,
+            QtWidgets.QComboBox,
+        )
+        kids = [c for c in w.findChildren(QtWidgets.QWidget) if c.focusPolicy() & QtCore.Qt.TabFocus]
+        for c in kids:
+            if isinstance(c, inputs) and not isinstance(
+                c.parentWidget(), (QtWidgets.QAbstractSpinBox, QtWidgets.QComboBox)
+            ):
+                return c
+        return kids[0] if kids else w
+
+    def focus_field(self, key: str) -> bool:
+        """The keyboard on field ``key`` (its tab brought forward, scrolled into view).
+        False when the sheet has no such field, or it is disabled."""
+        w = self.field_focus_widget(key)
+        if w is None or not w.isEnabled():
+            return False
+        self._reveal(w)
+        return True
+
+    def done(self, result: int) -> None:  # noqa: D401 -- Qt API
+        # (a sheet the window closes while the user works elsewhere, its object deleted,
+        # leaves the keyboard where it is)
+        active = self.isActiveWindow()
+        super().done(result)
+        if active:
+            self._give_focus_back()
+        else:
+            self._opener_chain, self._opener = [], None
+
+    def _give_focus_back(self) -> None:
+        """The keyboard back where it was when the sheet opened (the Properties panel's
+        link, the canvas): the object the sheet was opened for keeps the focus. A widget
+        gone since (a panel rebuilt by Apply) hands it to the nearest of its parents
+        still shown that takes it. Nothing when another window is active."""
+        from shiboken6 import isValid
+
+        chain, self._opener_chain, self._opener = self._opener_chain, [], None
+        for w in chain:
+            try:
+                if not isValid(w) or not w.isVisible() or not w.isEnabled():
+                    continue
+                if not w.focusPolicy() & QtCore.Qt.TabFocus:
+                    continue
+                active = QtWidgets.QApplication.activeWindow()
+                if active is not None and active is not self and active is not w.window():
+                    return
+                w.window().activateWindow()
+                w.setFocus(QtCore.Qt.OtherFocusReason)
+                return
+            except RuntimeError:  # swallow-ok: a widget deleted while we looked
+                continue
 
     def fit_page_width(self) -> bool:
         """The sheet as wide as the page shown needs (its fields side by side, no sideways
@@ -1049,29 +1147,30 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         disabled = R.disabled_pages(configured, self.context.type_code)
         marked = set()
         check = check_icon()
+        # (the mark is drawn right after its own tab's title, inside the tab: scroll.MarkTabBar)
         for p, tw, k in self._pages:
             page = unwrap_page(tw.widget(k))  # greyed, its scroll bars still work
             cause = disabled.get(p.id)
             if cause:
-                tw.setTabIcon(k, blocked_icon())
-                tw.setTabToolTip(
-                    k,
+                why = (
                     cause[1:]
                     if cause.startswith("!")
                     else "Not available while %s is configured. Clear that "
-                    "property first." % R.page_title(cause),
+                    "property first." % R.page_title(cause)
                 )
+                set_tab_mark(tw, k, "blocked", blocked_icon())
+                tw.setTabToolTip(k, why)
                 page.setEnabled(False)
             else:
                 on = p.id in configured
-                tw.setTabIcon(k, check if on else QtGui.QIcon())
+                set_tab_mark(tw, k, "configured" if on else None, check)
                 tw.setTabToolTip(k, "Configured" if on else "")
                 page.setEnabled(True)
                 if on:
                     marked.add(id(tw))
         for i in range(self._tabs.count()):
             on = id(self._tabs.widget(i)) in marked
-            self._tabs.setTabIcon(i, check if on else QtGui.QIcon())
+            set_tab_mark(self._tabs, i, "configured" if on else None, check)
             self._tabs.setTabToolTip(i, "Configured" if on else "")
 
     def tab_marked(self, title: str, sub: Optional[str] = None) -> bool:

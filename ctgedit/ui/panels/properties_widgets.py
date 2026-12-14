@@ -371,3 +371,120 @@ def styles_strip_tip() -> str:
 # the process caches of this module (infra/caches.py: when each is emptied)
 _caches.register("properties.sheet_labels", sheet_labels, on=())
 _caches.register("properties.icons", ICON_CACHE, on=("tests",))
+
+
+class ArrangeStrip(QtWidgets.QWidget):
+    """The several-objects Arrange strip: a tool button for each of ``direct`` (the align
+    commands) and an 'Arrange' menu button with ``more`` (distribute, space equally, make
+    same size) and the ``align_to`` menu. Always one line: the direct buttons that do not
+    fit the panel's width (a narrow panel, large text) go into the Arrange menu, first in
+    it. The buttons and the menu host the window's own QActions: their state, shortcuts
+    and tool tips."""
+
+    def __init__(self, direct, more=(), align_to=None, parent=None):
+        super().__init__(parent)
+        self.setObjectName("arrangeRow")
+        self._direct = list(direct)
+        self._more = list(more)
+        self._align_to = align_to
+        self.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed)
+        h = QtWidgets.QHBoxLayout(self)
+        h.setContentsMargins(0, _sp(0), 0, _sp(1))
+        h.setSpacing(2)
+        self.buttons: list = []
+        for a in self._direct:
+            b = QtWidgets.QToolButton(self)
+            b.setObjectName("arrangeButton")
+            b.setDefaultAction(a)
+            b.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
+            b.setAutoRaise(True)
+            b.setFocusPolicy(QtCore.Qt.TabFocus)
+            h.addWidget(b)
+            self.buttons.append(b)
+        self.menu_button = None
+        self.menu = None
+        if self._more or align_to is not None or self._direct:
+            # (the menu shows each command's shortcut, and its tool tip on hover; Space or
+            # Enter on the button opens it, the arrow keys go through it)
+            menu = QtWidgets.QMenu("Arrange", self)
+            menu.setObjectName("arrangeMenu")
+            menu.setToolTipsVisible(True)
+            menu.aboutToShow.connect(self._fill_menu)
+            b = QtWidgets.QToolButton(self)
+            b.setObjectName("arrangeMenuButton")
+            b.setText("Arrange")
+            b.setToolTip("More arrange commands: distribute, space equally, make the same size")
+            b.setMenu(menu)
+            b.setPopupMode(QtWidgets.QToolButton.InstantPopup)
+            b.setToolButtonStyle(QtCore.Qt.ToolButtonTextOnly)
+            b.setAutoRaise(True)
+            b.setFocusPolicy(QtCore.Qt.TabFocus)
+            b.setProperty("ctgMenu", True)
+            h.addWidget(b)
+            self.menu_button, self.menu = b, menu
+        h.addStretch(1)
+        self._fill_menu()
+
+    def hidden_actions(self) -> list:
+        """The direct commands whose buttons do not fit (they are in the Arrange menu)."""
+        return [b.defaultAction() for b in self.buttons if b.isHidden()]
+
+    def menu_actions(self) -> list:
+        """The commands the Arrange menu holds now (its 'Align to' as its menu action)."""
+        return [a for a in self.menu.actions() if not a.isSeparator()] if self.menu is not None else []
+
+    def _fill_menu(self) -> None:
+        menu = self.menu
+        if menu is None:
+            return
+        menu.clear()
+        spill = self.hidden_actions()
+        for a in spill:
+            menu.addAction(a)
+        if spill and self._more:
+            menu.addSeparator()
+        for a in self._more:
+            menu.addAction(a)
+        if self._align_to is not None:
+            if spill or self._more:
+                menu.addSeparator()
+            menu.addMenu(self._align_to)
+        if self.menu_button is not None:
+            self.menu_button.setVisible(bool(menu.actions()))
+
+    def _fit(self) -> None:
+        """Show the direct buttons that fit beside the Arrange button, in order."""
+        lay = self.layout()
+        m = lay.contentsMargins()
+        avail = self.width() - m.left() - m.right()
+        gap = lay.spacing()
+        menu_w = self.menu_button.sizeHint().width() + gap if self.menu_button is not None else 0
+        need_all = sum(b.sizeHint().width() + gap for b in self.buttons)
+        if self._more or self._align_to is not None:
+            budget = avail - menu_w
+        else:
+            # (nothing else in the menu: it shows only when a button spills)
+            budget = avail if need_all - gap <= avail else avail - menu_w
+        used, fits = 0, True
+        for b in self.buttons:
+            w = b.sizeHint().width() + gap
+            fits = fits and used + w - gap <= budget
+            if fits:
+                used += w
+            b.setVisible(fits)
+        self._fill_menu()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 -- Qt API
+        super().resizeEvent(event)
+        self._fit()
+
+    def sizeHint(self) -> QtCore.QSize:  # noqa: N802 -- Qt API
+        s = super().sizeHint()
+        m = self.layout().contentsMargins()
+        h = max([b.sizeHint().height() for b in self.buttons + [self.menu_button] if b is not None] or [0])
+        return QtCore.QSize(s.width(), h + m.top() + m.bottom())
+
+    def minimumSizeHint(self) -> QtCore.QSize:  # noqa: N802 -- Qt API
+        s = self.sizeHint()
+        w = self.menu_button.sizeHint().width() if self.menu_button is not None else 0
+        return QtCore.QSize(w, s.height())

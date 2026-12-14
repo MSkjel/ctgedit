@@ -85,10 +85,30 @@ def page_name(doc) -> str:
     return getattr(page, "name", "") or os.path.splitext(os.path.basename(getattr(doc, "path", "") or ""))[0]
 
 
-def page_project(doc) -> str:
-    """The project a document's page is in (its folder's name), '' for a page never saved."""
+def page_project(doc, names: dict | None = None) -> str:
+    """The project a document's page is in, '' for a page never saved (:func:`project_label`)."""
     path = getattr(doc, "path", "") or ""
-    return os.path.basename(os.path.dirname(os.path.abspath(path))) if path else ""
+    return project_label(os.path.dirname(os.path.abspath(path)), names) if path else ""
+
+
+def project_label(folder: str, names: dict | None = None) -> str:
+    """The name the project list registers ``folder`` by, else the folder's name. ``names``:
+    the answers so far, by folder (one search's rows)."""
+    k = path_key(folder)
+    if names is not None and k in names:
+        return names[k]
+    name = os.path.basename(folder)
+    try:
+        from ...io.catalog import catalog_for
+
+        p = catalog_for().project_for_dir(folder)
+        if p is not None:
+            name = p.name
+    except Exception:  # noqa: BLE001
+        _note_exc("find_dialog.project_label", folder=folder)
+    if names is not None:
+        names[k] = name
+    return name
 
 
 def object_label(doc, i: int) -> str:
@@ -311,7 +331,11 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._opt_box.setObjectName("FindOptions")
         self._opt_toggle.toggled.connect(self._show_options)
         lay.addWidget(self._opt_toggle)
-        lay.addWidget(self._opt_box)
+        # (a short screen scrolls the options: they never squeeze the results or the buttons)
+        from ..fit_scroll import FitScroll
+
+        self._opt_scroll = FitScroll(self._opt_box)
+        lay.addWidget(self._opt_scroll)
         # Search in and Find Next left, Match and Include right, Filters below
         outer = QtWidgets.QVBoxLayout(self._opt_box)
         outer.setContentsMargins(_sp(3), _sp(2), _sp(3), _sp(3))
@@ -401,7 +425,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._status = note_label("")
         from ..jobs.helper_job import DialogJob
 
-        self._helper = DialogJob(self._status, "Stop searching the closed pages")
+        self._helper = DialogJob(self._status, self.STOP_SEARCH_TIP)
+        self._helper.stop_button.clicked.connect(self._stop_asked)
 
     def _filter_values(self) -> dict:
         """{FindOptions field: NameFilter} of the Filters rows."""
@@ -657,7 +682,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         from ..jobs.helper_job import HelperJob
 
         key = self._closed_search_key()
-        if key is None or key == self._closed_key:
+        if key is None or key == self._closed_key or self._replacing:
             return False
         self._helper.close()
         self._closed_key = key
@@ -896,7 +921,14 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._run()
 
     def _filter_problem(self) -> str:
-        """Why the first bad filter row is not a regular expression ('' = none)."""
+        """Why the Find box, or the first bad filter row, is not a regular expression ('' =
+        none)."""
+        text = self._ed_find.text()
+        rx = getattr(self, "_find_regex", None)
+        if text and rx is not None and rx.on:
+            bad = FR.regex_problem(text)
+            if bad:
+                return "Find what is not a valid regular expression (%s)" % bad
         return self._filter_list.problem()
 
     def _clear_stale(self) -> None:
@@ -908,7 +940,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         lst = getattr(self, "_list", None)
         if lst is None:
             return
-        busy = self._helper.running()
+        busy = self._helper.running() and not self._replacing
         if not (self._hits or lst.topLevelItemCount() or busy):
             return
         if busy:
@@ -920,8 +952,11 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._pos = -1
         lst.clear()
         self._set_closed_note("")
+        if self._replacing:
+            return  # (its progress stays on the status line)
         self._helper.say("Search again to update the results.")
 
+    STOP_SEARCH_TIP = "Stop searching the closed pages"
     _SETTINGS = "find/"
     #: the closed pages for each helper process at least (a helper's start costs about as
     #: much as searching this many pages): Settings > Pages and libraries > Long jobs
@@ -1003,7 +1038,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             if not has_text
             else "Tick something under Options > Search in."
             if not has_scope
-            else "Correct the filter first."
+            else "%s. Correct it first." % problem
         )
         for b in (self._b_all, self._b_next, self._b_rep, self._b_repall):
             enable(b, ok, why)
@@ -1049,6 +1084,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             self._list.clear()
             grey = self.palette().color(QtGui.QPalette.Disabled, QtGui.QPalette.Text)
             labels = {}
+            projects: dict = {}
             # (the rows go in at once: one by one, each would make the column fit read its
             # setting and queue a fit)
             items = []
@@ -1068,9 +1104,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 closed = isinstance(h, ClosedHit)
                 pname = ("%s (closed)" % h.page) if closed else page_name(h.doc)
                 path = h.path if closed else (getattr(h.doc, "path", "") or "")
-                proj = (
-                    (h.project or os.path.basename(os.path.dirname(path))) if closed else page_project(h.doc)
-                )
+                proj = project_label(os.path.dirname(os.path.abspath(path)), projects) if path else ""
                 # (the text and its marks: _update_marks)
                 item = QtWidgets.QTreeWidgetItem([pname, proj, obj, fld, "", ""])
                 if closed:
@@ -1091,6 +1125,10 @@ class FindReplaceDialog(QtWidgets.QDialog):
                     item.setToolTip(c, tip)
                 items.append(item)
             self._list.addTopLevelItems(items)
+            # one page: its name and project go in the status line, Text and Becomes get the width
+            one = len({h.path if isinstance(h, ClosedHit) else id(h.doc) for h in self._hits}) == 1
+            for c in (0, PROJECT):
+                self._list.setColumnHidden(c, one)
             self._update_marks()
             from ..tables import refit
 
@@ -1112,6 +1150,10 @@ class FindReplaceDialog(QtWidgets.QDialog):
             msg = "%d match%s" % (n, "" if n == 1 else "es")
             if pages > 1:
                 msg += " on %d pages" % pages
+            else:
+                msg += " on %s" % self._list.topLevelItem(0).text(0)
+                if self._list.topLevelItem(0).text(PROJECT):
+                    msg += " (project %s)" % self._list.topLevelItem(0).text(PROJECT)
             closed = len({h.path for h in self._hits if isinstance(h, ClosedHit)})
             if closed:
                 msg += " (%d closed)" % closed
@@ -1131,7 +1173,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
         if not repl and not self._ed_find.text():
             return None
         try:
-            return FR.replaced_parts(str(h.value), opts if opts is not None else self.options(), repl)
+            return FR.replaced_parts(
+                str(h.value), opts if opts is not None else self.options(), repl, points=True
+            )
         except Exception:  # noqa: BLE001  # swallow-ok: a preview only; Replace reports its own error
             return None
 
@@ -1182,8 +1226,12 @@ class FindReplaceDialog(QtWidgets.QDialog):
             item.setData(TEXT, FM.MARKS_ROLE, marks)
 
     def find_all(self) -> list:
-        """List every match (the Find All button); returns the hits."""
+        """List every match (the Find All button); returns the hits. The closed pages are read
+        again as far as Find's index does not hold them as they are now (one changed, or not
+        read in full last time)."""
         self._key = None
+        if not self._replacing:
+            self._closed_key = None
         self._run()
         return list(self._hits)
 
@@ -1240,7 +1288,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
         else:
             pos = self._pos + (-1 if backward else 1)
         wrapped = pos < 0 or pos >= n
-        self._go(pos % n)
+        if not self._go(pos % n):
+            return
         if wrapped and n > 1:
             self._helper.say(
                 "Search wrapped to the %s. %s" % ("end" if backward else "start", self._row_status())
@@ -1292,14 +1341,18 @@ class FindReplaceDialog(QtWidgets.QDialog):
             s += " This one cannot be replaced: " + h.reason
         return s
 
-    def _go(self, pos: int) -> None:
+    def _go(self, pos: int) -> bool:
+        """Select row ``pos`` and show its object; False when it could not be shown (the
+        status line says why)."""
         item = self._list.topLevelItem(pos)
         if item is None:
-            return
+            return False
         self._list.setCurrentItem(item)  # -> _on_row
         self._list.scrollToItem(item)
-        self.go_to()
+        if not self.go_to():
+            return False
         self._helper.say(self._row_status())
+        return True
 
     def _on_row(self, item, _prev) -> None:
         if item is not None:
@@ -1308,28 +1361,30 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 self._pos = self._list.indexOfTopLevelItem(item)
         self._update_buttons()
 
-    def go_to(self) -> None:
-        """Show the selected row's object on its page (Go To)."""
+    def go_to(self) -> bool:
+        """Show the selected row's object on its page (Go To); False when it could not be
+        shown (the status line says why)."""
         h = self.current_hit()
         if h is None:
-            return
+            return False
         if isinstance(h, ClosedHit):
             h = self._live_hit(h)
             if h is None:
-                self._helper.say(getattr(self, "_live_why", ""))
-                return
+                self._helper.say(getattr(self, "_live_why", ""), failed=True, log=False)
+                return False
         if h.po is None:
             self._last = (h.doc, None, -1)
             self._cursor = -1
             self.found.emit(h.doc, -1)
-            return
+            return True
         i = FR.resolve_hit(h.doc, h)
         if i is None:
             self._helper.say("That object is no longer on the page. Click Find All to search again.")
-            return
+            return False
         self._last = (h.doc, h.po, i)
         self._cursor = i
         self.found.emit(h.doc, i)
+        return True
 
     def open_properties(self) -> None:
         h = self.current_hit()
@@ -1357,7 +1412,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
                     what,
                     rep.replaced,
                     "" if rep.replaced == 1 else "s",
-                    " on %d pages (undo each page separately)" % pages if pages > 1 else "",
+                    " on %d pages" % pages if pages > 1 else "",
                 )
             )
             if rep.parameters:
@@ -1435,13 +1490,14 @@ class FindReplaceDialog(QtWidgets.QDialog):
             return
         docs = self._targets()
         opts = self.options()
-        if self._rb_project.isChecked() and not self._replace_closed_first(opts):
+        repl = self._ed_repl.text()
+        if self._rb_project.isChecked() and not self._replace_closed_first(opts, repl, docs):
             return
         with wait_cursor():
-            rep = FR.replace_all(docs, opts, self._ed_repl.text(), label="replace all")
+            rep = FR.replace_all(docs, opts, repl, label="replace all")
         if rep.docs:
             self.replaced.emit(list(rep.docs))
-        self._remember_replace(rep.docs, "", [])
+        self._remember_replace(rep.steps, "", [])
         self._key = None
         self._closed_key = None
         self._run()
@@ -1463,12 +1519,17 @@ class FindReplaceDialog(QtWidgets.QDialog):
                     key="edit:replace",
                 )
 
-    def _replace_closed_first(self, opts) -> bool:
+    def _replace_closed_first(self, opts, repl: str, docs: list) -> bool:
         """Replace All with 'All pages of the project': the closed pages first, in the
         background (asked first; each changed page backed up and saved); the open pages
-        follow when it is done. False = not now (cancelled, or it runs)."""
+        ``docs`` follow when it is done, with the same ``opts`` and ``repl``. False = not now
+        (cancelled, or it runs)."""
         if self._helper.running():
-            self._helper.say("Wait until the closed pages have been searched.")
+            self._helper.say(
+                "Wait until Replace All is done."
+                if self._replacing
+                else "Wait until the closed pages have been searched."
+            )
             return False
         folders = self.project_folders()
         closed = sorted({h.path for h in self._closed})
@@ -1505,7 +1566,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             "projects": folders,
             "skip": self._open_paths(),
             "options": FW.options_to_json(opts),
-            "replacement": self._ed_repl.text(),
+            "replacement": repl,
             "builder_open": in_builder,
             "backup": self._backup_folder,
         }
@@ -1519,28 +1580,66 @@ class FindReplaceDialog(QtWidgets.QDialog):
         )
         self._job_stats = RunStats.from_settings()
         self._job_stats.begin_phase("replace", len(closed))
+        # (what was confirmed: the open pages of the project now, the text typed now)
+        plan = {"opts": opts, "repl": repl, "docs": list(docs), "backup": self._backup_folder}
+        self._helper.stop_button.setToolTip(
+            "Stop replacing in the closed pages. The pages saved so far stay saved; Undo Replace "
+            "All puts them back. The open pages are not changed."
+        )
+        self._replacing = True
+        self._replace_stopped = False
         if not self._helper.run(
             job,
-            finished=lambda res: self._replaced_closed(res, opts),
+            finished=lambda res: self._replaced_closed(res, plan),
             failed="The closed pages could not be changed.",
             progress=lambda i, n, name: self._job_line(
                 "Replacing in the closed pages: %d of %d (%s)…" % (i + 1, n, name), i, n
             ),
         ):
+            self._replace_ended()
             self._helper.show_log(True)
         return False
 
-    def _replaced_closed(self, res: dict, opts) -> None:
+    #: a Replace All of the closed pages runs (its job is never dropped for a new search)
+    _replacing = False
+    #: Stop was asked during it (or the window closed): the open pages are left as they are
+    _replace_stopped = False
+
+    def _stop_asked(self) -> None:
+        if self._replacing:
+            self._replace_stopped = True
+
+    def _replace_ended(self) -> None:
+        self._replacing = False
+        self._helper.stop_button.setToolTip(self.STOP_SEARCH_TIP)
+
+    def _replaced_closed(self, res: dict, plan: dict) -> None:
+        self._replace_ended()
+        upd = list(res.get("updated") or [])
+        saved = list(res.get("saved") or [])
+        backup = plan["backup"] if upd else ""
         if res.get("error"):
+            # (the pages saved before it failed can still be put back)
+            self._remember_replace([], backup, saved)
             self._helper.say("Replace All in the closed pages failed: %s" % res["error"], failed=True)
             self._helper.show_log(True)
             return
-        with wait_cursor():
-            rep = FR.replace_all(self._targets(), opts, self._ed_repl.text(), label="replace all")
-        if rep.docs:
-            self.replaced.emit(list(rep.docs))
-        upd = list(res.get("updated") or [])
-        self._remember_replace(rep.docs, self._backup_folder if upd else "", upd)
+        stopped = bool(res.get("stopped") or self._replace_stopped)
+        if stopped:
+            rep = FR.ReplaceReport()
+        else:
+            # the open pages of the plan that are still open
+            try:
+                live = list(self._documents() or [])
+            except Exception:  # noqa: BLE001
+                _note_exc("find_dialog._replaced_closed")
+                live = []
+            docs = [d for d in plan["docs"] if any(d is x for x in live)]
+            with wait_cursor():
+                rep = FR.replace_all(docs, plan["opts"], plan["repl"], label="replace all")
+            if rep.docs:
+                self.replaced.emit(list(rep.docs))
+        self._remember_replace(rep.steps, backup, saved)
         closed = FR.ReplaceReport(
             replaced=int(res.get("replaced") or 0),
             parameters=int(res.get("parameters") or 0),
@@ -1563,8 +1662,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
             self._helper.show_log(True)
         if res.get("open_in_builder"):
             notes.append("Left (open in the Graphics Builder): %s." % ", ".join(res["open_in_builder"]))
-        if res.get("stopped"):
-            notes.append("Stopped before every closed page was done.")
+        if stopped:
+            notes.append("Stopped before every closed page was done. The open pages were not changed.")
         self._last_report = rep
         self._key = None
         self._closed_key = None
@@ -1572,12 +1671,14 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._helper.say(" ".join([self._report(rep, "Replace All")] + notes))
 
     # -- one way back from a Replace All ------------------------------------------------
-    def _remember_replace(self, docs, backup: str, saved: list) -> None:
-        """What Undo Replace All reverses: each open page's replace step (the command itself,
-        so a later edit there is never undone instead) and the closed pages (``saved``: page
-        names) saved after their backup in ``backup``."""
-        steps = [(d, d._undo[-1]) for d in docs or () if getattr(d, "_undo", None)]
-        self._undo_set = {"steps": steps, "backup": backup, "saved": list(saved)} if steps or saved else None
+    def _remember_replace(self, steps, backup: str, saved: list) -> None:
+        """What Undo Replace All reverses: each open page's replace step (``steps``: (document,
+        the command the replace made), so a later edit there is never undone instead) and the
+        closed pages saved after their backup in ``backup`` (``saved``: the worker's
+        {"project", "page", "tag"} of each)."""
+        steps = list(steps or ())
+        saved = list(saved or ()) if backup else []
+        self._undo_set = {"steps": steps, "backup": backup, "saved": saved} if steps or saved else None
         self._b_undo_all.setVisible(self._undo_set is not None)
 
     def undo_replace_all(self) -> None:
@@ -1588,8 +1689,16 @@ class FindReplaceDialog(QtWidgets.QDialog):
         if not u:
             return
         undone, kept = [], []
+        try:
+            live = list(self._documents() or [])
+        except Exception:  # noqa: BLE001
+            _note_exc("find_dialog.undo_replace_all")
+            live = []
         for doc, cmd in u["steps"]:
-            if doc._undo and doc._undo[-1] is cmd:
+            if not any(doc is d for d in live):
+                # (its tab was closed, or holds the page opened again: another document)
+                kept.append(page_name(doc))
+            elif doc._undo and doc._undo[-1] is cmd:
                 doc.undo()
                 undone.append(doc)
             else:
@@ -1599,16 +1708,21 @@ class FindReplaceDialog(QtWidgets.QDialog):
             from ...io import updatepages
             from ..jobs.helper_job import builder_open_pages
 
-            # (the saved pages by name, as the helper lists them; a page opened since is left:
-            # its tab could hold other changes)
-            open_now = {os.path.splitext(os.path.basename(p))[0].lower() for p in self._open_paths()}
-            names = [n for n in u["saved"] if n.lower() not in open_now]
-            kept += [n for n in u["saved"] if n.lower() in open_now]
+            # (a page opened since is left: its tab could hold other changes; one saved since
+            # is left by restore_backup)
+            open_now = {path_key(p) for p in self._open_paths()}
+
+            def is_open(s) -> bool:
+                return path_key(os.path.join(s["project"], s["page"] + ".ctg")) in open_now
+
+            todo = [s for s in u["saved"] if not is_open(s)]
+            kept += [s["page"] for s in u["saved"] if is_open(s)]
             with wait_cursor():
                 rr = updatepages.restore_backup(
-                    u["backup"], names, builder_open=builder_open_pages(), libraries=False
+                    u["backup"], builder_open=builder_open_pages(), libraries=False, saved=todo
                 )
             restored, failed = rr.restored, rr.failed
+            kept += rr.changed
         if undone:
             self.replaced.emit(undone)
         self._undo_set = None
@@ -1621,7 +1735,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             % (len(undone) + len(restored), "" if len(undone) + len(restored) == 1 else "s")
         ]
         if kept:
-            parts.append("Not undone (changed since, or open now): %s." % ", ".join(kept[:5]))
+            parts.append("Not undone (changed or closed since, or open now): %s." % ", ".join(kept[:5]))
         if failed:
             parts.append("Could not put back: %s." % "; ".join(failed[:3]))
             self._helper.show_log(True)
@@ -1630,6 +1744,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
     # -- the Options section -------------------------------------------------------------
     def _show_options(self, on: bool) -> None:
         self._opt_box.setVisible(bool(on))
+        self._opt_scroll.setVisible(bool(on))
         self._opt_toggle.setArrowType(QtCore.Qt.DownArrow if on else QtCore.Qt.RightArrow)
         app_settings().setValue("find/options_shown", bool(on))
         self._sync_options_text()
@@ -1645,6 +1760,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
         """Grow the window, within its screen, so the options don't squeeze the results."""
         self.layout().activate()
         want = self.layout().minimumSize().height()
+        if self._opt_scroll.isVisible():
+            want += self._opt_scroll.sizeHint().height() - self._opt_scroll.minimumSizeHint().height()
         screen = self.screen()
         if screen is not None:
             want = min(want, screen.availableGeometry().height() - _sp(10))
@@ -1680,5 +1797,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
 
     def done(self, r) -> None:
         self._save_texts()  # (the next Find / Replace starts from them)
-        self._helper.close()  # (a closed-pages search stops with the window)
+        # (a closed-pages search stops with the window; a Replace All stops, and what it saved
+        # stays for Undo Replace All)
+        if self._replacing:
+            self._replace_stopped = True
+        self._helper.close(wait=self._replacing)
         super().done(r)

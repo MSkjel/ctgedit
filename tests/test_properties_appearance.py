@@ -194,7 +194,10 @@ def test_several_objects_the_arrange_row_comes_first(win):
     assert order.index(row) < order.index(win.props.section("Selection"))
     hosted = [btn.defaultAction() for btn in row.findChildren(QtWidgets.QToolButton)]
     assert hosted[:6] == list(win.align_actions)
-    assert {win.act_dist_h, win.act_dist_v, win.act_space_equally, win.act_same_size} <= set(hosted)
+    # (the rest in the row's Arrange menu: one line at the default width)
+    assert {win.act_dist_h, win.act_dist_v, win.act_space_equally, win.act_same_size} <= set(
+        row.menu_actions()
+    )
     texts = [x.text() for x in root.findChildren(QtWidgets.QLabel)]
     assert not any("the Arrange menu" in t for t in texts)
     # the button runs the menu's own command: one undo step
@@ -388,7 +391,7 @@ def test_searching_tool_tip_shows_the_row_and_the_sheet_page(page):
     got = []
     panel.editPage.connect(lambda i, pid: got.append((i, pid)))
     next(b for b in links if b.text() == "Access > General").click()
-    assert got == [(r, "access")]
+    assert got == [(r, "access#COMMENT")]  # (the sheet opens there, at the Tool tip)
     # the text stays across a selection change (props/search_keep), the rebuilt form
     # is searched again; an empty search shows every row
     b2 = doc.create_object("rectangle", (200, 20, 260, 80), None)

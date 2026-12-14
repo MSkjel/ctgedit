@@ -541,7 +541,9 @@ def test_replace_all_in_closed_pages_names_the_backup_folder(win, tmp_path, monk
         dlg._ed_find.setText("zzz-not-on-the-page")
         dlg._backup_folder = str(folder)
         monkeypatch.setattr(FR, "replace_all", lambda *a, **k: FR.ReplaceReport())
-        dlg._replaced_closed({"updated": ["p1", "p2"], "replaced": 2}, dlg.options())
+        saved = [{"project": str(tmp_path / "P"), "page": n, "tag": "t"} for n in ("p1", "p2")]
+        plan = {"opts": dlg.options(), "repl": "", "docs": [], "backup": str(folder)}
+        dlg._replaced_closed({"updated": ["p1", "p2"], "saved": saved, "replaced": 2}, plan)
         text = dlg._status.text()
         assert str(folder) in text and "Restore Backup" in text
         assert not dlg._b_backup.isHidden()
@@ -559,9 +561,9 @@ def test_replace_all_in_closed_pages_names_the_backup_folder(win, tmp_path, monk
         monkeypatch.setattr(
             updatepages,
             "restore_backup",
-            lambda f, names, **k: (
-                put.append((f, list(names), k.get("libraries")))
-                or updatepages.RestoreReport(restored=list(names))
+            lambda f, **k: (
+                put.append((f, [x["page"] for x in k["saved"]], k.get("libraries")))
+                or updatepages.RestoreReport(restored=[x["page"] for x in k["saved"]])
             ),
         )
         assert not dlg._b_undo_all.isHidden() and "Undo Replace All" in text

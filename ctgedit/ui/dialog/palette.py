@@ -1675,6 +1675,7 @@ class HeaderSearch(QtWidgets.QWidget):
         self.button.hide()
         lay.addWidget(self.button)
         self._state = None
+        self._fitted_other = -1
         self._ignore_focus = False
         self._apply_look()
         from ..prefs import keymap
@@ -1810,6 +1811,7 @@ class HeaderSearch(QtWidgets.QWidget):
         room = host.width() if host is not None else 4000
         win = self._window.width() if self._window is not None else 4000
         other = self._other_width()
+        self._fitted_other = other
         text_w = self._companion_width(QtCore.Qt.ToolButtonTextBesideIcon)
         icon_w = self._companion_width(QtCore.Qt.ToolButtonIconOnly)
         wide, narrow, btn = px(self.WIDE), px(self.NARROW), px(28)
@@ -1859,7 +1861,12 @@ class HeaderSearch(QtWidgets.QWidget):
     # -- opening the palette ------------------------------------------------------------
     def eventFilter(self, obj, e) -> bool:  # noqa: N802 -- Qt naming
         t = e.type()
-        if obj is self.parentWidget() and t == QtCore.QEvent.Resize:
+        if obj is self.parentWidget() and (
+            t == QtCore.QEvent.Resize
+            # (a contextual tab came or went: the tab names want other room; fit's own
+            # measuring posts these too, so only a change of the rest counts)
+            or (t == QtCore.QEvent.LayoutRequest and self._other_width() != self._fitted_other)
+        ):
             QtCore.QTimer.singleShot(0, self, self.fit)  # (none once the bar is gone)
             return False
         if obj is self.field:

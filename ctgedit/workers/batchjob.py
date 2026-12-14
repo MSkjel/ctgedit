@@ -120,6 +120,8 @@ def batch_answer(fmt: str, backup: Optional[str] = None, **more) -> dict:
         "open_in_builder": [],
         "changed_meanwhile": [],
         "db_in_use": [],
+        # each saved page: {"project", "page", "tag"} (the .ctg's SHA-1 as saved)
+        "saved": [],
         "backup": backup,
     }
     out.update(more)
@@ -156,7 +158,12 @@ def edit_pages(
                 out.setdefault("open_in_builder", []).append(name)
                 continue
             doc.save(batch=True, backup=(backup, kind) if backup else None)
+            from ..format.fileio import content_tag
+
             out.setdefault("updated", []).append(name)
+            out.setdefault("saved", []).append(
+                {"project": os.path.dirname(os.path.abspath(path)), "page": name, "tag": content_tag(path)}
+            )
             done.append((name, result))
         except LockCancelled:
             # (Cancel while the page waited for a busy project: nothing was written)

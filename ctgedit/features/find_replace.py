@@ -258,6 +258,8 @@ class ReplaceReport:
     problems: List[str] = field(default_factory=list)  # fields not changed, and why
     notes: List[str] = field(default_factory=list)  # changed, with a caveat
     docs: List[object] = field(default_factory=list)  # documents changed
+    #: (document, the undo command the replace made there): what Undo Replace All reverses
+    steps: List[tuple] = field(default_factory=list)
 
     def add(self, other: "ReplaceReport") -> None:
         self.replaced += other.replaced
@@ -269,6 +271,7 @@ class ReplaceReport:
         for d in other.docs:
             if not any(d is x for x in self.docs):  # (documents compare by identity)
                 self.docs.append(d)
+        self.steps.extend(other.steps)
 
 
 # --------------------------------------------------------------------------- matching
@@ -371,17 +374,34 @@ def _regex_matches(text: str, needle: str, match: str):
         m = rx.fullmatch(text)
         return [m] if m is not None else []
     out = []
-    for m in rx.finditer(text):
+    pos = 0
+    while pos <= len(text):
+        m = rx.search(text, pos)
+        if m is None:
+            break
         j, k = m.span()
-        if k == j:
-            continue  # (an empty match replaces nothing)
-        if match == MATCH_WORD and (
-            (j > 0 and _word(text[j - 1]) and _word(text[j]))
-            or (k < len(text) and _word(text[k]) and _word(text[k - 1]))
+        if k == j or (
+            match == MATCH_WORD
+            and (
+                (j > 0 and _word(text[j - 1]) and _word(text[j]))
+                or (k < len(text) and _word(text[k]) and _word(text[k - 1]))
+            )
         ):
+            # (an empty match replaces nothing; a rejected one may hide a match after its start)
+            pos = j + 1
             continue
         out.append(m)
+        pos = k
     return out
+
+
+def regex_problem(needle: str) -> str:
+    """Why the Find box's regular expression does not compile ('' = it does)."""
+    try:
+        re.compile(needle, re.IGNORECASE)
+    except re.error as e:
+        return str(e)
+    return ""
 
 
 def match_spans(
@@ -426,13 +446,15 @@ def replace_spans(text: str, spans: Sequence[Tuple[int, int]], replacement: str)
 
 
 def replaced_parts(
-    text: str, opts: FindOptions, replacement: str
+    text: str, opts: FindOptions, replacement: str, points: bool = False
 ) -> Optional[Tuple[str, List[Tuple[int, int]], List[Tuple[int, int]]]]:
     r"""``text`` with every match replaced, the characters each replacement takes out (spans
     in ``text``) and the ones it puts in (spans in the result), less what the match and its
     replacement have the same at their ends (LOOP_1 to LOOP_2: the 1 and the 2); None when
     there is no match. A regular expression's replacement may name its groups (\1,
-    \g<name>); a group that is not there leaves the replacement as it was typed."""
+    \g<name>); a group that is not there leaves the replacement as it was typed. ``points``:
+    an empty span marks where a replacement only puts in (in ``text``) or only takes out (in
+    the result)."""
     if opts.regex:
         pieces = []
         for m in _regex_matches(text, opts.text, opts.match):
@@ -458,9 +480,9 @@ def replaced_parts(
         tail = 0
         while tail < min(len(old), len(new)) - head and old[-1 - tail] == new[-1 - tail]:
             tail += 1
-        if head < len(old) - tail:
+        if head < len(old) - tail or (points and head < len(new) - tail):
             gone.append((a + head, b - tail))
-        if head < len(new) - tail:
+        if head < len(new) - tail or (points and head < len(old) - tail):
             put.append((at + head, at + len(new) - tail))
         out.append(new)
         at += len(new)
@@ -634,7 +656,7 @@ def _own_fields(doc, index: int, po, genie_root: bool, captions: bool = True):
             if value:
                 out.append((SCOPE_NAME, K_META, k, value, "Metadata %s" % name))
             continue
-        if v.endswith(_USER):
+        if v.endswith(_USER) and up in _user_marked_keys():
             v = v[: -len(_USER)]
             if not v:
                 continue
@@ -1261,7 +1283,24 @@ def resolve_hit(doc, hit: Hit) -> Optional[int]:
     return G.successor_index(objs, hit.po, hit.index)
 
 
+#: the Properties limits of the Access > General fields (ui/objprops/fields: the pgdynobj widths)
+FIELD_LIMITS = {
+    "__AN_NAME__": 32,
+    "DESC": 128,
+    "COMMENT": 48,
+    "AREA": 16,
+    "PRIV": 16,
+    "DEVICE": 16,
+    "MSG_LOG": 32,
+}
+
+
 def _limit(kind: str, key: str) -> int:
+    lim = FIELD_LIMITS.get((key or "").upper())
+    if lim is not None:
+        return lim
+    if kind == K_NAME:
+        return FIELD_LIMITS["__AN_NAME__"]
     if kind == K_CAPTION or (key and _TEXT_KEY.match(key.upper())):
         return LIMIT_TEXT
     if kind == K_META:
@@ -1269,16 +1308,35 @@ def _limit(kind: str, key: str) -> int:
     return LIMIT_EXPR
 
 
+def _field_key(h: Hit) -> tuple:
+    return (id(h.po), h.kind, h.key.upper(), h.sub)
+
+
 def replace_hits(
-    doc, hits: Sequence[Hit], opts: FindOptions, replacement: str, label: str = "replace"
+    doc, hits: Sequence[Hit], opts: FindOptions, replacement: str, label: str = "replace", fresh: bool = False
 ) -> ReplaceReport:
-    """Replace the text in ``hits`` as one undo step."""
+    """Replace the text in ``hits`` as one undo step. Hits found before are checked against a
+    new search first (a field locked or changed since is not written); ``fresh``: they are
+    the page's hits as it is now."""
     from ..editing import UnencodableTextError, guard_text
 
     rep = ReplaceReport()
     hits = [h for h in hits if h.doc is doc]
     if not hits:
         return rep
+    if not fresh:
+        now = {_field_key(x): x for x in find_hits(doc, opts)}
+        checked = []
+        for h in hits:
+            # (the record where it is now: an update may have made it again)
+            i = resolve_hit(doc, h) if h.po is not None else -1
+            po = doc.parsed.page.objects[i] if i is not None and i >= 0 else h.po
+            x = now.get((id(po),) + _field_key(h)[1:]) if i is not None else None
+            if x is None:
+                rep.gone += 1
+            else:
+                checked.append(x)
+        hits = checked
     try:
         guard_text(replacement)
     except UnencodableTextError as exc:
@@ -1307,6 +1365,8 @@ def replace_hits(
                     entry[1].append(n)
             continue
         own.append((i, h))
+    undo = getattr(doc, "_undo", None)
+    top = undo[-1] if undo else None
     with doc.batch(label):
         # 1. the objects' own fields (body edits: no record index moves)
         done = set()
@@ -1330,7 +1390,10 @@ def replace_hits(
         # 3. the page's own properties
         if page:
             _replace_page(doc, page, opts, replacement, rep)
-    if rep.replaced:
+    undo = getattr(doc, "_undo", None)
+    if undo and undo[-1] is not top:
+        rep.steps.append((doc, undo[-1]))
+    if rep.replaced and (rep.steps or undo is None):
         rep.docs.append(doc)
     return rep
 
@@ -1356,7 +1419,7 @@ def _current(doc, i: int, h: Hit) -> Optional[str]:
         return None
     if h.kind == K_META:
         return v.partition("=")[2]
-    if v.endswith(_USER):
+    if v.endswith(_USER) and h.key.upper() in _user_marked_keys():
         v = v[: -len(_USER)]
     return v
 
@@ -1367,6 +1430,8 @@ def _replace_own(doc, i: int, h: Hit, opts: FindOptions, replacement: str, rep: 
     if new is None:
         rep.gone += 1
         return
+    if new == cur:
+        return  # (the same text: nothing to change)
     lim = _limit(h.kind, h.key)
     if len(new) > lim:
         rep.problems.append(
@@ -1411,6 +1476,8 @@ def _replace_params(
         new = replaced(params[k], opts, replacement) if k is not None else None
         if new is None:
             rep.gone += 1
+            continue
+        if new == params[k]:
             continue
         if len(new) > LIMIT_EXPR:
             rep.problems.append(
@@ -1467,6 +1534,8 @@ def _replace_page(doc, hits: List[Hit], opts: FindOptions, replacement: str, rep
             if new is None:
                 rep.gone += 1
                 continue
+            if new == (cur.get(h.key) or "").rstrip():
+                continue
             # (checked one by one: a value too long for its column must not
             # keep the page's other fields from changing)
             err = doc.page_record_problem(h.key, new)
@@ -1483,6 +1552,8 @@ def _replace_page(doc, hits: List[Hit], opts: FindOptions, replacement: str, rep
             new = replaced((keys[h.sub].get(h.key) or "").rstrip(), opts, replacement)
             if new is None:
                 rep.gone += 1
+                continue
+            if new == (keys[h.sub].get(h.key) or "").rstrip():
                 continue
             row = dict(keys[h.sub], **{h.key: new})
             err = doc.page_keyboard_problem(row)
@@ -1501,6 +1572,8 @@ def _replace_page(doc, hits: List[Hit], opts: FindOptions, replacement: str, rep
             new = replaced(cur_v, opts, replacement) if row is not None else None
             if new is None:
                 rep.gone += 1
+                continue
+            if new == cur_v:
                 continue
             parts = parts + [""] * (h.sub + 1 - len(parts))
             parts[h.sub] = new
@@ -1544,7 +1617,7 @@ def replace_all(
     rep = ReplaceReport()
     for d in docs:
         hits = find_hits(d, opts)
-        rep.add(replace_hits(d, hits, opts, replacement, label))
+        rep.add(replace_hits(d, hits, opts, replacement, label, fresh=True))
     return rep
 
 

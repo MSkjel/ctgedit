@@ -14,6 +14,7 @@ from .properties_parts import (
     collapsed_sections,
     geometry_reference,
     lock_aspect,
+    panel_fold_key,
     panel_is_field,
 )
 
@@ -86,12 +87,13 @@ class KeptForms:
             controls = getattr(old, "_controls", None)
             if controls is None or controls.signature != signature or old.property("ctgSearched"):
                 continue
-            if any(sec.folded() != (sec.title() in folded) for sec in controls.sections()):
+            if any(sec.folded() != (panel_fold_key(sec.title()) in folded) for sec in controls.sections()):
                 continue
             self._kept_forms.pop(key)
             old._controls = None
             self._geom = state[0]
             self._geom_ref = geometry_reference()
+            self._sync_kept(())
             try:
                 for sec in controls.sections():
                     lay.addWidget(sec)
@@ -99,6 +101,23 @@ class KeptForms:
             finally:
                 self._drop_root(old)
         return None
+
+    def _sync_kept(self, sections) -> None:
+        """A kept form shown again: its aspect lock and folded ``sections`` as the settings
+        say now (another form may have changed them)."""
+        chain = self._geom.get("chain") if self._geom else None
+        with contextlib.suppress(RuntimeError):
+            if chain is not None and chain.isChecked() != lock_aspect():
+                chain.blockSignals(True)
+                try:
+                    chain.setChecked(lock_aspect())
+                finally:
+                    chain.blockSignals(False)
+            folded = collapsed_sections()
+            for sec in sections:
+                want = panel_fold_key(sec.title()) in folded
+                if sec.folded() != want:
+                    sec.set_folded(want, remember=False)
 
     def _kept_state(self, key):
         """What every kept form depends on besides its selection: the document and its

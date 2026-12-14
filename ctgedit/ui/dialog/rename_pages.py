@@ -146,6 +146,8 @@ class RenamePagesDialog(QtWidgets.QDialog):
         #: (folder, original name, current name) of each page renamed here
         self.renamed: List[Pair] = []
         self._undo: List[Pair] = []
+        #: the choices of the rename Undo Rename puts back (links, names, link_dirs, scope)
+        self._undo_opts: dict = {}
         #: the last rename, {old lower case: new}
         self._last_names: Dict[str, str] = {}
 
@@ -196,7 +198,10 @@ class RenamePagesDialog(QtWidgets.QDialog):
         self._filter = SearchField("Filter pages", regex_key="Rename Pages filter", enter_filters=True)
         self._filter.setToolTip("Show only the pages whose name, title or project contains this")
         self._only_ticked = QtWidgets.QCheckBox("Only ticked")
-        self._only_ticked.setToolTip("Show only the pages ticked for renaming")
+        self._only_ticked.setToolTip(
+            "Show only the pages ticked for renaming. A page unticked here stays shown until "
+            "the filter changes, so a slip can be ticked again"
+        )
         show = QtWidgets.QHBoxLayout()
         show.addWidget(self._filter, 1)
         show.addWidget(self._only_ticked)
@@ -358,11 +363,12 @@ class RenamePagesDialog(QtWidgets.QDialog):
             if self._table.item(r, 0) is not None and self._table.item(r, 0).checkState() == QtCore.Qt.Checked
         ]
 
-    def tick(self, names: Sequence[str], on: bool = True) -> None:
-        """Tick (untick) the pages ``names`` (tests, scripting)."""
+    def tick(self, names: Sequence[str], on: bool = True, project_dir: str = "") -> None:
+        """Tick (untick) the pages ``names`` (of ``project_dir`` only, when given)."""
         want = {n.lower() for n in names}
-        for r, (_d, name, _t) in enumerate(self._pages):
-            if name.lower() in want:
+        home = path_key(project_dir) if project_dir else ""
+        for r, (d, name, _t) in enumerate(self._pages):
+            if name.lower() in want and (not home or path_key(d) == home):
                 self._table.item(r, 0).setCheckState(QtCore.Qt.Checked if on else QtCore.Qt.Unchecked)
 
     def _tick_all(self, on: bool) -> None:
@@ -374,6 +380,7 @@ class RenamePagesDialog(QtWidgets.QDialog):
                 self._table.item(r, 0).setCheckState(QtCore.Qt.Checked if on else QtCore.Qt.Unchecked)
         finally:
             self._table.blockSignals(False)
+        self._show_rows()
         self._preview()
 
     def _ticked(self, item) -> None:
@@ -406,6 +413,9 @@ class RenamePagesDialog(QtWidgets.QDialog):
 
     def _preview(self, *_a) -> None:
         self._typing.stop()
+        # (nothing from an earlier preview is renamed when this one fails)
+        self._pairs = []
+        self._ok.setEnabled(False)
         from ..style.theme import COLORS
 
         try:
@@ -429,7 +439,7 @@ class RenamePagesDialog(QtWidgets.QDialog):
             t.blockSignals(False)
         self._pairs = [p for p in pairs if p[2] != p[1]]
         changes = len(self._pairs)
-        ticked = len(pairs)
+        ticked = len(self._ticked_rows())
         self._count.setText("%d of %s ticked" % (ticked, plural(len(self._pages), "page")))
         if error:
             msg = error
@@ -465,7 +475,7 @@ class RenamePagesDialog(QtWidgets.QDialog):
         pairs = [(d, new, old) for d, old, new in self._undo]
         if not pairs or self._helper.running():
             return False
-        return self._run(pairs, undo=True)
+        return self._run(pairs, undo=True, opts=self._undo_opts)
 
     def renaming(self) -> bool:
         return self._helper.running()
@@ -484,7 +494,16 @@ class RenamePagesDialog(QtWidgets.QDialog):
         if busy:
             self._ok.setEnabled(False)
 
-    def _run(self, pairs: List[Pair], undo: bool = False) -> bool:
+    def _options(self) -> dict:
+        """What a rename takes from the dialog now (an undo takes its rename's)."""
+        return {
+            "links": self._links.isChecked(),
+            "names": self._names.isChecked(),
+            "link_dirs": self.project_dirs(),
+            "scope": (self._scope.project_dir(), self._scope.includes.isChecked()),
+        }
+
+    def _run(self, pairs: List[Pair], undo: bool = False, opts: Optional[dict] = None) -> bool:
         from ...infra.paths import data_dir
         from ...workers import rename_worker as RW
         from ..jobs.helper_job import HelperJob
@@ -501,19 +520,20 @@ class RenamePagesDialog(QtWidgets.QDialog):
             )
             return False
         held = [os.path.join(d, o + ".ctg") for d, o, _n in pairs]
+        opts = dict(opts or self._options())
         req = {
             "format": RW.FORMAT,
             "pairs": [list(p) for p in pairs],
-            "links": self._links.isChecked(),
-            "names": self._names.isChecked(),
-            "link_dirs": self.project_dirs(),
+            "links": opts["links"],
+            "names": opts["names"],
+            "link_dirs": list(opts["link_dirs"]),
         }
         job = HelperJob(self, RW.command, req, data_dir("rename"), label="Rename Pages")
         if self._hold is not None:
             self._hold(held)
         if not self._helper.run(
             job,
-            finished=lambda res: self._renamed(res, pairs, held, undo),
+            finished=lambda res: self._renamed(res, pairs, held, undo, opts),
             failed="The pages could not be renamed.",
             progress=lambda _i, _n, what: "Renaming pages (%s)…" % what,
         ):
@@ -524,7 +544,7 @@ class RenamePagesDialog(QtWidgets.QDialog):
         self._sync_busy()
         return True
 
-    def _renamed(self, res: dict, pairs: List[Pair], held: List[str], undo: bool) -> None:
+    def _renamed(self, res: dict, pairs: List[Pair], held: List[str], undo: bool, opts: dict) -> None:
         from .. import lifecycle
 
         done: List[Pair] = [(d, o, n) for d, o, n in res.get("done") or ()]
@@ -537,19 +557,26 @@ class RenamePagesDialog(QtWidgets.QDialog):
             )
         for d in {d for d, _o, _n in done}:
             lifecycle.touch_catalog(None, d)
+        # (each page's original name, from the names before this run: a swap or a cycle
+        # is not followed through itself)
+        before = {self._key(d, b): k for k, (d, _a, b) in enumerate(self.renamed)}
+        now, added = list(self.renamed), []
         for d, o, n in done:
-            k = next(
-                (i for i, (rd, _a, b) in enumerate(self.renamed) if self._key(rd, b) == self._key(d, o)),
-                None,
-            )
+            k = before.get(self._key(d, o))
             if k is None:
-                self.renamed.append((d, o, n))
+                added.append((d, o, n))
             else:
-                self.renamed[k] = (d, self.renamed[k][1], n)
-        self.renamed = [r for r in self.renamed if r[1] != r[2]]
+                now[k] = (d, now[k][1], n)
+        self.renamed = [r for r in now + added if r[1] != r[2]]
         renamed = {self._key(d, n) for d, _o, n in done}
-        self._undo = [] if undo else done
-        self._last_names = {} if undo else {o.lower(): n for _d, o, n in done}
+        if undo:
+            # (a page not put back can be tried again)
+            back = {self._key(d, n) for d, n, _o in done}
+            self._undo = [p for p in self._undo if self._key(p[0], p[2]) not in back]
+            self._last_names = {o.lower(): n for _d, o, n in self._undo} if self._last_names else {}
+        else:
+            self._undo, self._undo_opts = done, opts
+            self._last_names = {o.lower(): n for _d, o, n in done}
         kept = {self._key(d, o) for d, o, _n in pairs if self._key(d, o) not in renamed}
         self._load(ticked=renamed | kept)
         parts = []
@@ -591,6 +618,6 @@ class RenamePagesDialog(QtWidgets.QDialog):
     def check_references(self) -> None:
         """Check Project over the pages renamed, with their new names to give the references."""
         if self._check_references is not None and self._last_names:
-            self._check_references(
-                self._scope.project_dir(), self._scope.includes.isChecked(), dict(self._last_names)
-            )
+            # (the project of the rename, not the one shown now)
+            folder, includes = self._undo_opts.get("scope") or ("", False)
+            self._check_references(folder, includes, dict(self._last_names))

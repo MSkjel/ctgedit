@@ -1061,13 +1061,15 @@ def _backup_page(path: str, dest_root: str, kind: str = "update-pages") -> None:
     from ..infra import backups
 
     pdir = os.path.dirname(os.path.abspath(path))
-    proj = os.path.basename(pdir)
-    d = os.path.join(dest_root, proj)
     stem = os.path.splitext(path)[0]
     name = os.path.basename(stem)
-    out = os.path.join(d, name + ".pgrows.json")
-    if os.path.exists(out) or os.path.exists(os.path.join(d, name + ".ctg")):
-        return  # already backed up in this run
+    have = _project_backup_folder(dest_root, pdir, create=False)
+    if have is not None:
+        d = os.path.join(dest_root, have)
+        if os.path.exists(os.path.join(d, name + ".pgrows.json")) or os.path.exists(
+            os.path.join(d, name + ".ctg")
+        ):
+            return  # already backed up in this run
     try:
         from . import pgregister
 
@@ -1077,6 +1079,9 @@ def _backup_page(path: str, dest_root: str, kind: str = "update-pages") -> None:
     except Exception as e:  # noqa: BLE001 -- the page files are the backup that matters
         _note_exc("updatepages._backup_page", project=pdir, page=name)
         rows = {"_error": "the project database rows could not be read: %s" % e}
+    proj = _project_backup_folder(dest_root, pdir)
+    d = os.path.join(dest_root, proj)
+    out = os.path.join(d, name + ".pgrows.json")
     os.makedirs(d, exist_ok=True)
     files = []
     seen = set()
@@ -1102,6 +1107,51 @@ def _backup_page(path: str, dest_root: str, kind: str = "update-pages") -> None:
     except Exception:  # noqa: BLE001 -- the page files are the backup that matters
         _note_exc("updatepages._backup_page", project=pdir, page=name)
     backups.add_entry(dest_root, kind, entry)
+
+
+#: in a backup's project folder: the full path of the project it holds
+PROJECT_MARK = "project.txt"
+
+
+def _project_backup_folder(dest_root: str, pdir: str, create: bool = True) -> Optional[str]:
+    """The folder of ``dest_root`` that backs up the project ``pdir``: its name, or its name
+    and a number when another project of that name is backed up in the run already.
+    ``create`` False: the one there is already, else None (nothing is written)."""
+    from ..format import projectlock
+    from ..infra import backups
+
+    base = os.path.basename(pdir)
+    want = path_key(pdir)
+    if not create:
+        n = 1
+        while True:
+            name = base if n == 1 else "%s-%d" % (base, n)
+            try:
+                with open(os.path.join(dest_root, name, PROJECT_MARK), encoding="utf-8") as fh:
+                    if path_key(fh.read().strip()) == want:
+                        return name
+            except FileNotFoundError:
+                if not os.path.isdir(os.path.join(dest_root, name)):
+                    return None
+            n += 1
+    os.makedirs(dest_root, exist_ok=True)
+    with projectlock.file(os.path.join(dest_root, backups.MANIFEST)):
+        n = 1
+        while True:
+            name = base if n == 1 else "%s-%d" % (base, n)
+            d = os.path.join(dest_root, name)
+            mark = os.path.join(d, PROJECT_MARK)
+            try:
+                with open(mark, encoding="utf-8") as fh:
+                    if path_key(fh.read().strip()) == want:
+                        return name
+            except FileNotFoundError:
+                if not os.path.isdir(d) or not os.listdir(d):
+                    os.makedirs(d, exist_ok=True)
+                    with open(mark, "w", encoding="utf-8") as fh:
+                        fh.write(pdir)
+                    return name
+            n += 1
 
 
 def backup_page_for_delete(path: str) -> Optional[str]:
@@ -1131,6 +1181,7 @@ class RestoreReport:
     failed: List[str] = field(default_factory=list)  # "page: why"
     rows: Dict[str, dict] = field(default_factory=dict)  # page -> table report
     libraries: List[str] = field(default_factory=list)  # library files put back
+    changed: List[str] = field(default_factory=list)  # pages saved again since: left
 
 
 def restore_backup(
@@ -1138,12 +1189,19 @@ def restore_backup(
     pages: Optional[Iterable[str]] = None,
     builder_open: Iterable[Tuple[str, str]] = (),
     libraries: bool = True,
+    saved: Optional[Iterable[dict]] = None,
 ) -> RestoreReport:
-    """Tools > Restore Backup: put pages back as they were before an Update Pages run."""
+    """Tools > Restore Backup: put pages back as they were before an Update Pages run.
+    ``saved`` (a batch answer's "saved"): only these pages, by project folder and name, each
+    only while its .ctg is still the one the run saved (else it is left: ``changed``)."""
+    from ..format.fileio import content_tag
     from ..infra import backups
 
     rep = RestoreReport()
     want = {p.lower() for p in pages} if pages is not None else None
+    tags = None
+    if saved is not None:
+        tags = {(path_key(s["project"]), s["page"].lower()): s.get("tag") or "" for s in saved}
     in_builder = {(str(p).strip().lower(), str(n).strip().lower()) for p, n in builder_open}
     for e in backups.read_manifest(folder).get("entries") or []:
         if e.get("original"):
@@ -1161,6 +1219,8 @@ def restore_backup(
         name, pdir = e.get("page", ""), e.get("project", "")
         if not name or (want is not None and name.lower() not in want):
             continue
+        if tags is not None and (path_key(pdir), name.lower()) not in tags:
+            continue
         if (os.path.basename(pdir).lower(), name.lower()) in in_builder:
             rep.failed.append("%s: open in the Graphics Builder. Close it there and restore again." % name)
             continue
@@ -1173,7 +1233,11 @@ def restore_backup(
             # of the page and no register of the project runs in between
             from ..format import projectlock
 
-            with projectlock.page(os.path.join(pdir, name + ".ctg")), projectlock.project(pdir):
+            page = os.path.join(pdir, name + ".ctg")
+            with projectlock.page(page), projectlock.project(pdir):
+                if tags is not None and content_tag(page) != tags[(path_key(pdir), name.lower())]:
+                    rep.changed.append(name)
+                    continue
                 _restore_page(src, pdir, name, names, e, rep)
             rep.restored.append(name)
         except Exception as ex:  # noqa: BLE001 -- one page never stops the rest

@@ -758,3 +758,42 @@ def test_a_tab_switch_between_two_projects_takes_their_kept_lists(monkeypatch, p
     p.set_project_dir(main)
     p.ensure_loaded()
     assert loads[-1] == main and len(loads) == 3
+
+
+def test_copy_to_library_puts_a_relative_library_in_the_project(proj):
+    _app()
+    from ctgedit.ui.dialog.library_dialogs import CopyToLibraryDialog
+
+    dlg = CopyToLibraryDialog(proj, None, exts=("ctl",))
+    try:
+        dlg._cmb_lib.setEditText(os.path.join("subfolder", "NewLibrary"))
+        want = os.path.join(dlg.project_dir(), "subfolder", "NewLibrary.ctl")
+        assert os.path.normcase(dlg._library_path()) == os.path.normcase(want)
+        dlg._ed_elem.setText("elem")
+        dlg._update_hint()
+        assert "subfolder" in dlg._hint.text()
+        absolute = os.path.join(os.path.dirname(proj), "Else.ctl")
+        dlg._cmb_lib.setEditText(absolute)
+        assert dlg._library_path() == absolute
+    finally:
+        dlg.deleteLater()
+
+
+def test_copy_to_library_refuses_a_library_it_cannot_read(proj, tmp_path):
+    _app()
+    from PySide6 import QtWidgets
+    from ctgedit.ui.dialog.library_dialogs import CopyToLibraryDialog
+
+    bad = tmp_path / "Bad.ctl"
+    bad.write_bytes(b"abc")
+    dlg = CopyToLibraryDialog(proj, None, exts=("ctl",))
+    try:
+        dlg._cmb_lib.setEditText(str(bad))
+        dlg._ed_elem.setText("elem")
+        dlg._library_changed()
+        dlg._update_hint()
+        ok = dlg._buttons.button(QtWidgets.QDialogButtonBox.Ok)
+        assert not ok.isEnabled() and "cannot be read" in dlg._hint.text()
+        assert dlg._list.item(0).text() == "This library cannot be read."
+    finally:
+        dlg.deleteLater()

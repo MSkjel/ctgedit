@@ -305,6 +305,21 @@ def _content_height(lay: QtWidgets.QLayout, width: int) -> int:
     return max(h, lay.totalMinimumSize().height())
 
 
+def _wrapped_extra(dlg: QtWidgets.QWidget) -> int:
+    """What the dialog's wide word-wrapped notes need beyond the one line Qt's minimum
+    counts (else the layout takes it from a list above them)."""
+    extra = 0
+    half = dlg.width() // 2
+    for lab in dlg.findChildren(QtWidgets.QLabel):
+        try:
+            if not (lab.wordWrap() and lab.isVisibleTo(dlg) and lab.window() is dlg and lab.width() >= half):
+                continue
+            extra += max(0, lab.heightForWidth(lab.width()) - lab.minimumSizeHint().height())
+        except RuntimeError:
+            continue
+    return extra
+
+
 class _SizeRule(QtCore.QObject):
     """Keep a dialog to its resize rule as its content changes."""
 
@@ -350,6 +365,7 @@ class _SizeRule(QtCore.QObject):
                     dlg.setMaximumSize(dlg.maximumWidth(), h)
             else:
                 cur = dlg.minimumSize()
+                least = QtCore.QSize(least.width(), least.height() + _wrapped_extra(dlg))
                 want = cur.expandedTo(least).boundedTo(room)
                 if want != cur:
                     dlg.setMinimumSize(want)

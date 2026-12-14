@@ -2384,14 +2384,35 @@ class SettingsDialog(QtWidgets.QDialog):
 
         lay = QtWidgets.QVBoxLayout(self)
         lay.addWidget(self._tabs, 1)
+        # (when a change takes effect: said, not left to the buttons to tell)
+        from ..style.theme import note_label
+
+        self._when_note = note_label(
+            "Changes apply as you edit. Close keeps them. Undo Last Change puts back one, "
+            "Revert to Opening Values all of them."
+            if self._live
+            else "Changes apply when you click Apply or OK. Cancel drops what was not applied."
+        )
+        self._when_note.setWordWrap(True)
+        lay.addWidget(self._when_note)
         row = QtWidgets.QHBoxLayout()
+        # Export, Import and Reset All Settings: one menu, away from the everyday buttons
+        self._btn_manage = QtWidgets.QPushButton("Manage Settings")
+        self._btn_manage.setAutoDefault(False)
+        self._btn_manage.setToolTip("Export, import or reset the settings")
+        menu = QtWidgets.QMenu(self._btn_manage)
+        self._act_export = menu.addAction("Export…", self._export)
+        self._act_export.setToolTip("Save settings to a file: choose which")
+        self._act_import = menu.addAction("Import…", self._import)
+        self._act_import.setToolTip("Load settings saved with Export: choose which")
+        menu.addSeparator()
         # (every page's settings, not the page or the search shown: named so, and asked)
-        self._btn_defaults = QtWidgets.QPushButton("Reset All Settings…")
-        self._btn_defaults.setAutoDefault(False)
-        self._btn_defaults.setToolTip(
+        self._act_defaults = menu.addAction("Reset All Settings…", self._ask_reset_all)
+        self._act_defaults.setToolTip(
             "Put every setting on every page back to its default. Fast display files are left as they are"
         )
-        self._btn_defaults.clicked.connect(self._ask_reset_all)
+        menu.setToolTipsVisible(True)
+        self._btn_manage.setMenu(menu)
         # (after a reset: the values from just before it, one click away)
         self._btn_undo_reset = QtWidgets.QPushButton("Undo Reset")
         self._btn_undo_reset.setAutoDefault(False)
@@ -2400,16 +2421,8 @@ class SettingsDialog(QtWidgets.QDialog):
         self._btn_undo_reset.clicked.connect(self.undo_reset)
         self._before_reset = None
         self._after_reset = None
-        self._btn_export = QtWidgets.QPushButton("Export…")
-        self._btn_export.setAutoDefault(False)
-        self._btn_export.setToolTip("Save settings to a file: choose which")
-        self._btn_export.clicked.connect(self._export)
-        self._btn_import = QtWidgets.QPushButton("Import…")
-        self._btn_import.setAutoDefault(False)
-        self._btn_import.setToolTip("Load settings saved with Export: choose which")
-        self._btn_import.clicked.connect(self._import)
-        for b in (self._btn_defaults, self._btn_undo_reset, self._btn_export, self._btn_import):
-            row.addWidget(b)
+        row.addWidget(self._btn_manage)
+        row.addWidget(self._btn_undo_reset)
         row.addStretch(1)
         B = QtWidgets.QDialogButtonBox
         if self._live:
@@ -3560,7 +3573,14 @@ class SettingsDialog(QtWidgets.QDialog):
         pick.clicked.connect(self._pick_shared_install)
         self._share_row.addWidget(self._share_folder, 1)
         self._share_row.addWidget(pick)
-        from .settings import path_maps_text
+        from ...infra import install as _install
+        from .settings import install_env_override, path_maps_text
+
+        self._share_env = install_env_override(_install.SHARE_ENV)
+        if self._share_env is not None:
+            self._share_row.addWidget(
+                _env_note(_install.SHARE_ENV, self._share_env or "this computer's install")
+            )
 
         self._maps_row = QtWidgets.QHBoxLayout()
         self._path_maps = QtWidgets.QLineEdit(path_maps_text())
@@ -3576,6 +3596,9 @@ class SettingsDialog(QtWidgets.QDialog):
         edit.clicked.connect(self._edit_path_maps)
         self._maps_row.addWidget(self._path_maps, 1)
         self._maps_row.addWidget(edit)
+        self._maps_env = install_env_override(_install.MAP_ENV)
+        if self._maps_env is not None:
+            self._maps_row.addWidget(_env_note(_install.MAP_ENV, self._maps_env or "no rules"))
         # Edit > Styles: a team's styles file, listed read-only (ui/panels/styles_gallery)
         from ..panels.styles_gallery import SharedStylesRow
 
@@ -4013,7 +4036,9 @@ class SettingsDialog(QtWidgets.QDialog):
     def _edit_path_maps(self) -> None:
         from ..dialog.path_maps import edit_path_maps
 
-        text = edit_path_maps(self, self._path_maps.text(), self._share_folder.text())
+        # the shared install the next start uses: the environment's wins over the field
+        share = self._share_env if self._share_env is not None else self._share_folder.text()
+        text = edit_path_maps(self, self._path_maps.text(), share, maps_env=self._maps_env)
         if text is not None:
             self._path_maps.setText(text)
 
@@ -4540,3 +4565,14 @@ class SettingsDialog(QtWidgets.QDialog):
         from ..editor.canvas_options import editor_windows
 
         return editor_windows(w)
+
+
+def _env_note(var: str, value: str) -> QtWidgets.QLabel:
+    """A Settings row's note: the launch environment sets ``var``, so the field is not used."""
+    from ..style import theme
+
+    lab = theme.note_label("Set by %s" % var)
+    lab.setToolTip(
+        "%s where ctgedit is started gives %s. It is used at a start, not this setting." % (var, value)
+    )
+    return lab
