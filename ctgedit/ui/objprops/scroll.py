@@ -84,7 +84,12 @@ class FitTabWidget(QtWidgets.QTabWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setTabBar(MarkTabBar(self))
+        bar = MarkTabBar(self)
+        # (a window too narrow for the titles: every tab stays in view, its title shortened,
+        # never the last ones behind scroll arrows)
+        bar.setUsesScrollButtons(False)
+        bar.setElideMode(QtCore.Qt.ElideRight)
+        self.setTabBar(bar)
 
     def _titles_width(self) -> int:
         bar = self.tabBar()

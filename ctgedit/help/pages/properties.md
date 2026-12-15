@@ -334,6 +334,10 @@ Name / value pairs Cicode reads at runtime (DspAnGetMetadata). Names use letters
 (a genie's `%parameter%` is allowed); values are up to 255 characters. Situational Awareness panes
 keep their settings here.
 
+**Add** starts a row. In the Properties panel, an object's metadata shows in its own section, and
+Add animation… > **Metadata** opens this page for an object that has none yet. A placed genie keeps
+no metadata of its own: add it in the genie's definition.
+
 ## Alarm Indicator
 
 Groups and genies can show a border and flag while their equipment has an active alarm.

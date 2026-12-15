@@ -245,8 +245,8 @@ def test_add_animation_shows_and_focuses_its_section(tmp_path, monkeypatch, fx_p
     doc = _doc(tmp_path, fx_page(*HOST))
     panel = _panel(320)
     for label, key, _default in PP_parts.ADDABLE:
-        if key == PP_parts.DISPLAY_VALUE:
-            continue  # (a text's: below)
+        if key in (PP_parts.DISPLAY_VALUE, PP_parts.METADATA):
+            continue  # (a text's: below; Metadata opens Object Properties)
         r = doc.create_object("rectangle", (40, 40, 140, 90), None)
         _show(panel, doc, [r])
         _add(panel, r, label)

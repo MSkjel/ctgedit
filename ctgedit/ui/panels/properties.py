@@ -19,6 +19,7 @@ from .properties_parts import (
     AXIS_ROWS,
     COMMAND_KEYS,
     DISPLAY_VALUE,
+    METADATA,
     EXPRESSION_MIN_WIDTH,
     EXPR_KEYS,
     FAMILY_DISABLE,
@@ -1315,6 +1316,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             remove="disable",
         )
         self._add_display_value(lay, index, props)
+        self._add_metadata(lay, index)
 
         # Add animation… (its entries are worked out and listed when it is first used, not
         # with every selection)
@@ -1816,6 +1818,22 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         form.addRow(self._link("Edit in Object Properties…", index, "display_value"))
         lay.addWidget(box)
 
+    def _add_metadata(self, lay, index: int) -> None:
+        """The object's metadata rows (edited in Object Properties > Metadata)."""
+        try:
+            rows = self._doc.metadata(index)
+        except Exception:  # noqa: BLE001
+            _note_exc("properties._add_metadata")
+            return
+        if not rows:
+            return
+        box = self._section("Metadata", index, "metadata")
+        form = box.form()
+        for name, value in rows:
+            form.addRow(name, self._ro_label(value))
+        form.addRow(self._link("Edit in Object Properties…", index, "metadata"))
+        lay.addWidget(box)
+
     def _on_display_expression(self, index: int, ed) -> None:
         """A Numeric / String display's expression, written as the sheet's Display Value
         page writes it (doc.apply_text_display: TXT_STR with the format it had)."""
@@ -2021,6 +2039,11 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             if key == DISPLAY_VALUE:
                 if any(k in props for k in display_keys) or c_atoi(props.get("TXTMODE")) != DV.ON_OFF:
                     continue
+            elif key == METADATA:
+                if any(k.upper().startswith("METADATA_") for k in props):
+                    continue
+                if drops is not None and drops(index, "METADATA_0"):
+                    continue
             elif key == "COL_MAXON":
                 from ...format import fillcolour as FC
 
@@ -2034,7 +2057,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                     pass
             elif key != INPUT_KEYBOARD and key in props:
                 continue
-            if key not in (INPUT_TOUCH, INPUT_KEYBOARD, DISPLAY_VALUE):
+            if key not in (INPUT_TOUCH, INPUT_KEYBOARD, DISPLAY_VALUE, METADATA):
                 try:
                     if drops is not None and drops(index, key):
                         continue  # a placed genie root drops it on load
@@ -2964,6 +2987,9 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         if not data:
             return
         key, default = data
+        if key == METADATA:
+            self.editPage.emit(index, "metadata")
+            return
         target = ADDED_SECTION.get(key)
         if key in (INPUT_TOUCH, INPUT_KEYBOARD):
             self._pending_focus = target

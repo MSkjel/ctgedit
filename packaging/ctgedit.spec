@@ -23,7 +23,7 @@ import re
 import shutil
 import sys
 
-from PyInstaller.utils.hooks import collect_data_files
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 from PyInstaller.utils.win32.versioninfo import (
     FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct,
     VSVersionInfo)
@@ -89,7 +89,10 @@ a = Analysis(                                        # noqa: F821
                    "ctgedit.workers.find_worker",
                    # Replace Genie's worker (every page of some projects), and what the
                    # page-changing workers share
-                   "ctgedit.workers.genieswap_worker", "ctgedit.workers.batchjob"],
+                   "ctgedit.workers.genieswap_worker", "ctgedit.workers.batchjob"]
+    # every module of ctgedit: some load by name only (the Object Properties pages:
+    # objprops/modules.py), which the scanner cannot see
+    + collect_submodules("ctgedit"),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

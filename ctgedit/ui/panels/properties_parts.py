@@ -324,6 +324,8 @@ FILL_DIRECTIONS = ("Up", "Down", "Left", "Right")
 INPUT_TOUCH, INPUT_KEYBOARD = "@touch", "@keyboard"
 #: 'Display value': a text shows a value (Appearance > Display Value, Numeric)
 DISPLAY_VALUE = "@display"
+#: 'Add animation…' > Metadata: opens Object Properties on its Metadata page
+METADATA = "@metadata"
 # (movement / rotation / scaling also write CtDraw's companion defaults --
 # objprops.motion.COMPANIONS -- so the offsets / angles / sizes are set; a fill level
 # the keys the sheet's Fill > Level page writes with a new level: _on_add_animation)
@@ -340,6 +342,7 @@ ADDABLE = [
     ("Keyboard command", INPUT_KEYBOARD, ""),
     ("Disable", "DISABLED", ""),
     ("Display value", DISPLAY_VALUE, ""),
+    ("Metadata", METADATA, ""),
 ]
 #: the section each 'Add animation…' entry shows, and the field that takes the focus
 ADDED_SECTION = {
@@ -370,6 +373,7 @@ ADD_PAGES = {
     INPUT_KEYBOARD: "keyboard",
     "DISABLED": "disable",
     DISPLAY_VALUE: "display_value",
+    METADATA: "metadata",
 }
 # the panel's touch rows: (key, label)
 TOUCH_ROWS = [

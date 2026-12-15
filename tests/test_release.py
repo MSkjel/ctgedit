@@ -738,6 +738,8 @@ def test_packaging_files_agree_with_the_code():
 
     spec = read("packaging", "ctgedit.spec")
     assert 'collect_data_files("ctgedit")' in spec and "launcher.py" in spec
+    # (modules loaded by name, the Object Properties pages, ship too)
+    assert 'collect_submodules("ctgedit")' in spec
     assert "console=False" in spec and "write_build_info" in spec
     iss = read("packaging", "installer.iss")
     assert "AppMutex=%s" % APP_MUTEX in iss and APP_USER_MODEL_ID in iss

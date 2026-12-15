@@ -204,6 +204,13 @@ def run(pages: List[str], report: Optional[str] = None) -> int:
         "pages": [],
     }
     try:
+        # every Object Properties page's module is in the build (they load by name)
+        from .ui.objprops import modules as _pages
+
+        missing = [m for m in _pages.module_names() if _pages.load(m) is None]
+        if missing:
+            out["missing_modules"] = missing
+            raise RuntimeError("Object Properties modules not in the build: %s" % ", ".join(missing))
         from .ui.main_window import MainWindow
 
         win = MainWindow()

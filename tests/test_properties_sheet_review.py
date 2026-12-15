@@ -265,3 +265,59 @@ def test_the_arrange_strip_is_one_line_at_the_default_width(win, themed, scale):
     assert row.menu_button.text() == "Arrange" and row.menu_button.focusPolicy() & QtCore.Qt.TabFocus
     if scale == 1.0:
         assert on_buttons == list(w.align_actions)
+
+
+# ------------------------------------------------------------------ metadata
+def test_every_sheet_tab_stays_in_view_on_a_narrow_window(fx_page, themed):
+    """A window too narrow for the titles: the tabs narrow, the last (Metadata) is never
+    hidden behind scroll arrows."""
+    from ctgedit.editing import EditableDocument
+    from ctgedit.ui.objprops import ObjectPropertiesDialog
+
+    themed(1.5)
+    doc = EditableDocument.open(fx_page("FxShapes"))
+    dlg = ObjectPropertiesDialog(doc, RECT)
+    try:
+        dlg.show()
+        _pump()
+        bar = dlg._tabs.tabBar()
+        assert not bar.usesScrollButtons()
+        for width in (bar.width(), 520):
+            bar.resize(width, bar.height())
+            _pump()
+            last = bar.tabRect(bar.count() - 1)
+            assert bar.tabText(bar.count() - 1) == "Metadata" and last.right() < bar.width() + 1
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+def test_the_panel_lists_metadata_and_offers_to_add_it(win):
+    from ctgedit.ui.panels.properties_parts import METADATA
+
+    w = win
+    doc = w.doc
+    try:
+        assert not doc.metadata(RECT)
+        w._set_selection([RECT])
+        _pump()
+        p = w.props
+        assert any(key == METADATA for _label, key, _d in p._addable(RECT, dict(doc.object_properties(RECT))))
+        got = []
+        p.editPage.connect(lambda i, pid: got.append((i, pid)))
+        from ctgedit.ui.panels.properties_widgets import AddAnimationCombo
+
+        combo = p.widget().findChildren(AddAnimationCombo)[0]
+        combo.fill()
+        k = next(n for n in range(combo.count()) if combo.itemText(n) == "Metadata")
+        p._on_add_animation(RECT, combo, k)
+        assert got == [(RECT, "metadata")]
+        # with metadata: its section lists the rows, the add entry goes
+        doc.set_metadata(RECT, [("Room_EQ", "Plant.Area1")])
+        p.refresh()
+        _pump()
+        titles = [lab.text() for lab in p.widget().findChildren(QtWidgets.QLabel)]
+        assert "Room_EQ" in titles and "Plant.Area1" in titles
+        assert not any(key == METADATA for _l, key, _d in p._addable(RECT, dict(doc.object_properties(RECT))))
+    finally:
+        doc.dirty = False  # (no Save Changes question on close)
