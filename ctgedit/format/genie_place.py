@@ -1932,7 +1932,7 @@ def _recompose_unaligned(el: "Element", spans, bag_flags, keys, resolver) -> int
     which = {
         i
         for i, ((k0, e0, sub, _kp), b) in enumerate(zip(spans, bag_flags))
-        if b and sub is not None and not _aligns(sub.records, recs, k0, e0)
+        if b and sub is not None and not _copy_current(sub, recs, k0, e0)
     }
     if which:
         try:
@@ -2797,10 +2797,10 @@ def _recompose_nested_copies(
     for i, (k, end, sub, _keep) in enumerate(spans):
         if which is not None and i not in which:
             continue
-        if sub is None or _aligns(sub.records, recs, k, end) or not sub.records:
+        if sub is None or not sub.records or _copy_current(sub, recs, k, end):
             continue
         stale = recs[k:end]
-        m = match_instance(stale, sub.records)
+        m = _continuing(match_instance(stale, sub.records), stale, sub)
         # (a copy where only the root matches, every member of the genie redrawn, is
         # built in full from the current element below, with the copy's bindings)
         plans.append((i, m))
@@ -2968,6 +2968,40 @@ def _build_nested_copy(
         decs[j] = r
         out.append(to_po(encode(r)))
     return out, frozenset(dms)
+
+
+def _levels(po) -> Optional[int]:
+    e = decode(po).entries
+    return len(e) if e else None
+
+
+def _copy_current(sub, recs, k: int, end: int) -> bool:
+    """The copy ``k``..``end`` lines up with its element ``sub`` and none of its members
+    holds more substitution levels than its element record plus the copy's own (an older
+    update bound a member to another, deeper member's levels: composed again)."""
+    if not _aligns(sub.records, recs, k, end):
+        return False
+    stale = recs[k:end]
+    return all(j is not None for j in _continuing(range(len(stale)), stale, sub))
+
+
+def _continuing(m: Sequence[Optional[int]], stale, sub) -> List[Optional[int]]:
+    """``m`` without the matched members that hold more substitution levels than their
+    element record plus the copy's own: a member matched by a handle the child gave to
+    another, deeper member (or by its type alone) would keep that member's levels, and
+    they bind the wrong inputs. Those are composed again from the element."""
+    out = list(m)
+    root, el_root = (_levels(stale[0]) if stale else None), _levels(sub.records[0]) if sub.records else None
+    if root is None or el_root is None:
+        return out
+    extra = root - el_root
+    for j in range(1, len(out)):
+        if out[j] is None:
+            continue
+        have, want = _levels(stale[out[j]]), _levels(sub.records[j])
+        if have is not None and want is not None and have > want + extra:
+            out[j] = None
+    return out
 
 
 def _pad_levels(r: Rec, count: int, after: int) -> bool:
@@ -6092,6 +6126,13 @@ def match_instance(inst: Sequence[PageObject], el_records: Sequence[PageObject])
     def gbit(po) -> int:
         return po.subtype_size & 0x200
 
+    def depths(par) -> List[int]:
+        d = [0] * len(par)
+        for i in range(1, len(par)):
+            d[i] = d[par[i]] + 1 if par[i] is not None else 0
+        return d
+
+    edep, idep = depths(ep), depths(ipar)
     for s in range(1, len(inst)):
         kids.setdefault(ipar[s], []).append(s)
         by_key.setdefault((inst[s].an_str, inst[s].type_code, gbit(inst[s])), []).append(s)
@@ -6121,12 +6162,12 @@ def match_instance(inst: Sequence[PageObject], el_records: Sequence[PageObject])
                     s
                     for s in by_key.get(key, ())
                     if s not in taken
-                    and (
-                        ipar[s] is None
-                        or ipar[s] not in linked_parent
-                        or linked_parent[ipar[s]] == pk
-                        or (pk is not None and pm is None)
-                    )
+                    # (a member found by its handle elsewhere continues only at its own depth,
+                    # under no parent linked to another element parent: a handle the child gave
+                    # to another member is not a continuing member, and its old substitution
+                    # levels would bind the wrong inputs)
+                    and idep[s] == edep[k]
+                    and (ipar[s] is None or ipar[s] not in linked_parent or linked_parent[ipar[s]] == pk)
                 ),
                 None,
             )
@@ -6149,6 +6190,14 @@ def match_instance(inst: Sequence[PageObject], el_records: Sequence[PageObject])
         if hit is not None:
             out[k] = hit
             taken.add(hit)
+    # a member matched under another parent than its parent's match (its handle found in
+    # another branch, that branch linked only afterwards) is no continuing member: it is
+    # composed again from the child, not given that branch's substitution levels
+    for k in range(1, len(el_records)):
+        p = ep[k]
+        if out[k] is not None and p is not None and out[p] is not None and ipar[out[k]] != out[p]:
+            taken.discard(out[k])
+            out[k] = None
     return out
 
 
