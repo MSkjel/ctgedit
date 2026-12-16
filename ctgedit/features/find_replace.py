@@ -404,6 +404,22 @@ def regex_problem(needle: str) -> str:
     return ""
 
 
+def _fold_field(text: str) -> str:
+    """Preserve match offsets when lowercasing expands a character."""
+    low = text.lower()
+    if len(low) == len(text):
+        return low
+    return "".join(c.lower() if len(c.lower()) == 1 else c for c in text)
+
+
+def _field_test(opts: FindOptions):
+    text, how, rx = opts.text, opts.match, opts.regex
+    if not rx and how == MATCH_PART and text:
+        needle = text.lower()
+        return lambda value: bool(value) and needle in _fold_field(value)
+    return lambda value: bool(match_spans(value, text, how, rx))
+
+
 def match_spans(
     text: str, needle: str, match: str = MATCH_PART, regex: bool = False
 ) -> List[Tuple[int, int]]:
@@ -412,9 +428,7 @@ def match_spans(
         return [m.span() for m in _regex_matches(text, needle, match)] if needle else []
     if not needle or not text:
         return []
-    low, n = text.lower(), needle.lower()
-    if len(low) != len(text):  # a character whose lower case differs in length
-        low = "".join(c.lower() if len(c.lower()) == 1 else c for c in text)
+    low, n = _fold_field(text), needle.lower()
     if match == MATCH_WHOLE:
         return [(0, len(text))] if low == n else []
     out: List[Tuple[int, int]] = []
@@ -532,18 +546,24 @@ def _value_bag(po):
     return None if vb is None else list(vb)
 
 
+def _values_and_template(doc, index: int):
+    template_bag = getattr(doc, "_template_bag", None)
+    if template_bag is not None:
+        bag = template_bag(index)
+        if bag is not None:
+            return list(dict(bag.pairs).items()), True
+    elif _is_element_template(doc, index):
+        return list(doc.object_properties(index).items()), True
+    vb = _value_bag(doc.parsed.page.objects[index])
+    return (list(doc.object_properties(index).items()) if vb is None else vb), False
+
+
 def own_values(doc, index: int) -> List[Tuple[str, str]]:
     """The record's OWN property values, in stored order: its strict value
     bag e0.b1 (a genie member: the substituted values), a genie-element
     member's TEMPLATE bag (what CtDraw's genie editor edits), else -- a
     record the strict walk cannot frame -- the object's properties."""
-    po = doc.parsed.page.objects[index]
-    if _is_element_template(doc, index):
-        return list(doc.object_properties(index).items())
-    vb = _value_bag(po)
-    if vb is None:
-        return list(doc.object_properties(index).items())
-    return vb
+    return _values_and_template(doc, index)[0]
 
 
 def _get(pairs, key: str) -> Optional[str]:
@@ -561,7 +581,7 @@ def traced_params(po, key: str, levels: int) -> Optional[frozenset]:
     if k not in m:
         if "decoded" not in m:
             try:
-                m["decoded"] = GP.decode(po)
+                m["decoded"] = GP.decode(po, only_bag=2)
             except Exception:  # noqa: BLE001 -- swallow-ok: a record the strict walk cannot read
                 m["decoded"] = None
         m[k] = _traced_params(m["decoded"], key, levels)
@@ -613,7 +633,7 @@ def own_fields(doc, index: int) -> list:
 def _own_fields(doc, index: int, po, genie_root: bool, captions: bool = True):
     """(scope, kind, key, value, label) of every searchable own field (``captions`` False:
     a static text's caption is left out, not decoded)."""
-    vals = own_values(doc, index)
+    vals, template = _values_and_template(doc, index)
     out = []
     skip = set()
     tc = po.type_code
@@ -625,7 +645,7 @@ def _own_fields(doc, index: int, po, genie_root: bool, captions: bool = True):
             # ARRAY_0 mirror it (dspval.read)
             if captions:
                 try:
-                    cap = doc.text_caption(index)
+                    cap = None if template else doc.text_caption(index)
                 except Exception:  # noqa: BLE001
                     _note_exc("find_replace._own_fields", index=index)
                     cap = None
@@ -669,7 +689,7 @@ def _own_fields(doc, index: int, po, genie_root: bool, captions: bool = True):
             out.append((SCOPE_TEXT, K_KEY, k, v, field_label(k)))
         else:
             out.append((SCOPE_EXPR, K_KEY, k, v, field_label(k)))
-    if not has_name and not _is_element_template(doc, index):
+    if not has_name and not template:
         hdr = G.parse_geom_header(po.body_raw)
         if hdr is not None and hdr.name:
             # a name the header holds alone (a genie member's 'SizeReference')
@@ -749,7 +769,9 @@ def _user_marked_keys():
     return _user_marked
 
 
-def _member_route(pf, e, slot: int, kind: str, key: str, opts: FindOptions) -> Tuple[str, Tuple[str, ...]]:
+def _member_route(
+    pf, e, slot: int, kind: str, key: str, opts: FindOptions, matches, routes
+) -> Tuple[str, Tuple[str, ...]]:
     """How a hit in field ``slot`` of genie member ``e`` (an ObjectEntry of ``pf``) is
     replaced: (reason, parameters)."""
     USER_MARKED_KEYS = _user_marked_keys()
@@ -758,18 +780,23 @@ def _member_route(pf, e, slot: int, kind: str, key: str, opts: FindOptions) -> T
         # its members are a composition-cache snapshot (no %parameter%
         # tokens): only the genie's own parameter rows can change
         return ("", ()) if key.upper() in USER_MARKED_KEYS else (COMPOSITE_REASON, ())
-    params = pf.params(outer)
+    if outer not in routes:
+        params = pf.params(outer)
+        routes[outer] = (
+            tuple((n, n.lower()) for n in params),
+            frozenset(n for n, v in params.items() if matches(v)),
+        )
+    names, holds = routes[outer]
     tkey = "TXT_OFF" if kind == K_CAPTION else key
     traced = pf.traced(e, slot, tkey) if tkey else frozenset()
-    holds = tuple(n for n, v in params.items() if match_spans(v, opts.text, opts.match, opts.regex))
     if traced is None:
         # the strict walk cannot frame the record: a field is taken to follow
         # every parameter holding the text -- a NAME never (a member's name is
         # the definition's; CtDraw greys it)
-        uses = tuple(params) if kind != K_NAME else ()
+        uses = tuple(n for n, _ in names) if kind != K_NAME else ()
     else:
-        uses = tuple(n for n in params if n.lower() in traced)
-    cands = tuple(n for n in holds if n in uses)
+        uses = tuple(n for n, low in names if low in traced)
+    cands = tuple(n for n in uses if n in holds)
     if cands:
         return "", cands
     if key.upper() in USER_MARKED_KEYS:
@@ -967,7 +994,8 @@ def match_fields(pf, opts: FindOptions, page_rows=None) -> List[Match]:
         return []
     if opts.pages.on and not opts.pages.allows([pf.page_name]):
         return []
-    text, how, rx = opts.text, opts.match, opts.regex
+    matches = _field_test(opts)
+    routes = {}
     out: List[Match] = []
     if SCOPE_PAGE in opts.scopes and opts.genies.allows(()) and opts.objects.allows(()):
         rec, keys = page_rows() if page_rows is not None else (None, [])
@@ -998,18 +1026,18 @@ def match_fields(pf, opts: FindOptions, page_rows=None) -> List[Match]:
                 label = "Genie parameter %s" % name
                 if opts.fields.on and not opts.fields.allows((name, label)):
                     continue
-                if match_spans(value, text, how, rx):
+                if matches(value):
                     out.append((i, SCOPE_PARAM, K_PARAM, name, value, label, p_reason, i, (), 0))
         if not own_scopes:
             continue
         for slot, (scope, kind, key, value, label) in enumerate(pf.fields(e, with_text)):
             if scope not in opts.scopes or (opts.fields.on and not opts.fields.allows((key, label))):
                 continue
-            if not match_spans(value, text, how, rx):
+            if not matches(value):
                 continue
             why, params = reason, ()
             if not why and e.outer is not None:
-                why, params = _member_route(pf, e, slot, kind, key, opts)
+                why, params = _member_route(pf, e, slot, kind, key, opts, matches, routes)
             out.append((i, scope, kind, key, value, label, why, e.outer, params, 0))
     return out
 

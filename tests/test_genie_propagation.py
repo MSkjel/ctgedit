@@ -131,7 +131,7 @@ def test_closed_pages_setting(tmp_path, monkeypatch):
     assert genie_save_pages() == "never"
 
 
-def test_closed_pages_leave_a_page_opened_meanwhile(tmp_path, fx_install):
+def test_closed_pages_leave_a_page_opened_meanwhile(tmp_path, fx_install, monkeypatch):
     """Every page that uses the changed fxnest.n1 (FxParts, FxMembers, and FxGenies
     through its nested chain) is opened in an editor meanwhile (the skip file): each is
     left. Update Pages takes the registered pages (FxGenies); FxParts and FxMembers have
@@ -157,6 +157,10 @@ def test_closed_pages_leave_a_page_opened_meanwhile(tmp_path, fx_install):
     assert sorted(res["skipped_open"]) == want
     assert not res["updated"]
     assert {p: open(p, "rb").read() for p in users} == before
+    # The in-process worker leaves its cancellation hook installed.
+    from ctgedit.format import projectlock
+
+    monkeypatch.setattr(projectlock, "_CANCEL", [None])
     # cancelled before the first page: nothing is written either
     (tmp_path / "cancel").write_text("")
     res = GW.update_closed_pages(lib, NESTED[1], cancel_file=str(tmp_path / "cancel"))

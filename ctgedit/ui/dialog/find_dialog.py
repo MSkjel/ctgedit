@@ -233,6 +233,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._template_editable = template_editable or (lambda: False)
         self._break_lock = break_lock or (lambda: False)
         self._hits: list = []
+        self._preview_rows: list = []
         self._key = None
         # (a list shown follows the options a moment after the last change: _refresh_now)
         self._refresh = QtCore.QTimer(self)
@@ -950,6 +951,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             self._after_search = None
         self._hits = []
         self._pos = -1
+        self._preview_rows.clear()
         lst.clear()
         self._set_closed_note("")
         if self._replacing:
@@ -1081,10 +1083,12 @@ class FindReplaceDialog(QtWidgets.QDialog):
     def _fill(self) -> None:
         self._list.blockSignals(True)
         try:
+            self._preview_rows.clear()
             self._list.clear()
             grey = self.palette().color(QtGui.QPalette.Disabled, QtGui.QPalette.Text)
             labels = {}
             projects: dict = {}
+            folders = {}
             # (the rows go in at once: one by one, each would make the column fit read its
             # setting and queue a fit)
             items = []
@@ -1104,13 +1108,16 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 closed = isinstance(h, ClosedHit)
                 pname = ("%s (closed)" % h.page) if closed else page_name(h.doc)
                 path = h.path if closed else (getattr(h.doc, "path", "") or "")
-                proj = project_label(os.path.dirname(os.path.abspath(path)), projects) if path else ""
+                if path not in folders:
+                    folder = os.path.dirname(os.path.abspath(path)) if path else ""
+                    folders[path] = (folder, project_label(folder, projects) if folder else "")
+                folder, proj = folders[path]
                 # (the text and its marks: _update_marks)
                 item = QtWidgets.QTreeWidgetItem([pname, proj, obj, fld, "", ""])
                 if closed:
                     item.setToolTip(0, h.path)
                 if path:
-                    item.setToolTip(PROJECT, os.path.dirname(os.path.abspath(path)))
+                    item.setToolTip(PROJECT, folder)
                 item.setData(0, QtCore.Qt.UserRole, n)
                 tip = str(h.value)
                 if h.reason:
@@ -1124,12 +1131,14 @@ class FindReplaceDialog(QtWidgets.QDialog):
                         continue  # (their own tips: the folder, the page's file)
                     item.setToolTip(c, tip)
                 items.append(item)
+                if not h.reason:
+                    self._preview_rows.append((item, h))
+            self._mark_rows(zip(items, self._hits))
             self._list.addTopLevelItems(items)
             # one page: its name and project go in the status line, Text and Becomes get the width
             one = len({h.path if isinstance(h, ClosedHit) else id(h.doc) for h in self._hits}) == 1
             for c in (0, PROJECT):
                 self._list.setColumnHidden(c, one)
-            self._update_marks()
             from ..tables import refit
 
             refit(self._list)
@@ -1185,21 +1194,15 @@ class FindReplaceDialog(QtWidgets.QDialog):
         return parts[0] if parts is not None else ""
 
     def _update_marks(self, *_a) -> None:
-        """The Text column with its matches marked; in Replace, what each replacement takes
-        out, and the Becomes column with what it puts in, following the Replace with text
-        (no new search)."""
+        if self._preview_rows:
+            self._mark_rows(self._preview_rows)
+
+    def _mark_rows(self, rows) -> None:
         from . import find_marks as FM
 
         replace = not self._list.isColumnHidden(BECOMES)
-        opts = None
-        for k in range(self._list.topLevelItemCount()):
-            item = self._list.topLevelItem(k)
-            n = item.data(0, QtCore.Qt.UserRole)
-            if n is None or not 0 <= int(n) < len(self._hits):
-                continue
-            if opts is None:
-                opts = self.options()  # (read once: the widgets do not change here)
-            h = self._hits[int(n)]
+        opts = self.options()
+        for item, h in rows:
             value = str(h.value)
             parts = self.becomes_parts(h, opts) if replace else None
             if parts is not None:

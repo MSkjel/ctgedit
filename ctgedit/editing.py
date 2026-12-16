@@ -1313,24 +1313,45 @@ class ElementDocument(EditableDocument):
         """The element declares %parameters% of its own (a genie)."""
         from .format import genie_norm as GN
 
+        if self.parsed is None:
+            return False
+        # The wrapper can change independently of the members.
+        root = self.session.root if self.session is not None else None
+        state = (
+            getattr(self, "derive_serial", 0),
+            self.touch_serial,
+            self.edit_serial,
+            id(root),
+            id(self.parsed.page.objects),
+            len(self.parsed.page.objects),
+        )
+        cached = self.__dict__.get("_genie_classification")
+        if cached is not None and cached[0] == state:
+            return cached[1]
         try:
-            return GN.is_genie_element(self._tree())
+            result = GN.is_genie_element(self._tree())
         except Exception:  # noqa: BLE001
             _note_exc("editing.ElementDocument.is_genie_element")
             return False
+        self._genie_classification = (state, result)
+        return result
 
-    def _template_record(self, index: int) -> bool:
-        """``index`` carries a genie TEMPLATE bag (a genie-element member)."""
+    def _template_bag(self, index: int):
+        """An empty bag still counts as a template."""
         from .format.genie_place import decode
 
         po = self.parsed.page.objects[index]
         if not (po.subtype_size & 0x8) or not self.is_genie_element():
-            return False
+            return None
         try:
-            r = decode(po)
+            r = decode(po, only_bag=2)
         except Exception:  # noqa: BLE001 -- swallow-ok: a record the strict walk cannot read
-            return False
-        return bool(r.entries) and len(r.entries) >= 2
+            return None
+        return r.entries[0][2] if r.entries and len(r.entries) >= 2 else None
+
+    def _template_record(self, index: int) -> bool:
+        """``index`` carries a genie TEMPLATE bag (a genie-element member)."""
+        return self._template_bag(index) is not None
 
     def _inside_nested_genie(self, index: int) -> bool:
         """``index`` is a member of a genie NESTED in this element (an ancestor in the
@@ -1345,10 +1366,9 @@ class ElementDocument(EditableDocument):
         return False
 
     def object_properties(self, index: int) -> dict[str, str]:
-        if self._template_record(index):
-            from .format.genie_place import decode
-
-            return dict(decode(self.parsed.page.objects[index]).entries[0][2].pairs)
+        bag = self._template_bag(index)
+        if bag is not None:
+            return dict(bag.pairs)
         return super().object_properties(index)
 
     def text_caption(self, index: int) -> Optional[str]:

@@ -723,9 +723,9 @@ class StructureEdits:
 
     def _direct_children(self, index: int) -> List[int]:
         page = self.page
-        if page is None:
+        if page is None or not 0 <= index < len(page.objects):
             return []
-        return [j for j in page.subtree(index) if j != index and page.objects[j].parent == index]
+        return list(page.objects[index].members)
 
     def _container_fits(self, index: int, any_container: bool = False) -> bool:
         """A tc=8 container whose rect1/rect2 are the union of its direct

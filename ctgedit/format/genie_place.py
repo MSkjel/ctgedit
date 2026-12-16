@@ -151,10 +151,10 @@ _U16 = struct.Struct("<H").unpack_from
 _EMPTY_BAG = Bag(())
 
 
-def decode(po: PageObject, value_bag_only: bool = False) -> Rec:
+def decode(po: PageObject, value_bag_only: bool = False, *, only_bag: Optional[int] = None) -> Rec:
     """The strict record model. ``value_bag_only``: of the bags only entry 0's value bag
     (e0.b1) is decoded, every other bag is an empty Bag (walked as it is: it fails alike),
-    for a reader of that bag alone."""
+    for a reader of that bag alone. ``only_bag`` reads one column across all levels."""
     b = po.body_raw
     gh = G.parse_geom_header(b)
     ne = geom_name_len(b, 0)
@@ -168,7 +168,8 @@ def decode(po: PageObject, value_bag_only: bool = False) -> Rec:
     entries = None
     # (a skipped bag's strings are not decoded: the codec never fails on a single-byte
     # code page, so only the walk can, as it does here; a double-byte one decodes them)
-    skip = value_bag_only and not MULTIBYTE
+    column = 1 if value_bag_only else only_bag
+    skip = column is not None and not MULTIBYTE
     if dw & 8:
         n = struct.unpack_from("<H", b, o)[0]
         o += 2
@@ -180,7 +181,7 @@ def decode(po: PageObject, value_bag_only: bool = False) -> Rec:
             for _b in range(3):
                 size, cnt = _U16X2(b, o)
                 o += 4
-                if skip and (_e or _b != 1):
+                if skip and (_b != column or (value_bag_only and _e)):
                     for _p in range(cnt):
                         o += 2 + _U16(b, o)[0]
                         o += 2 + _U16(b, o)[0]
@@ -251,24 +252,20 @@ def decode(po: PageObject, value_bag_only: bool = False) -> Rec:
 
 def encode(r: Rec) -> bytes:
     """Payload bytes (prefix + body) in the saver's order."""
-    an = _senc(r.an)
-    out = bytearray(struct.pack("<HII", r.cf, r.tc, r.dw) + enc_lp(an))
-    out += r.res + struct.pack("<H", r.handle & 0xFFFF) + enc_lp(r.name)
-    out += r.raw_slots if r.slots is None else b"".join(P.encode_slot(m, x) for m, x in r.slots)
-    out += struct.pack("<2h", *r.anchor) + struct.pack("<4h", *r.rect1) + struct.pack("<4h", *r.rect2)
+    out = _encode_geometry_prefix(r)
     if r.dw & 1:
         out += enc_lp(r.link)
     if r.dw & 8:
         out += struct.pack("<H", len(r.entries) - 1)
         for e in r.entries:
             for bag in e:
-                # = Bag.size() + the pairs, each string encoded ONCE (in the
-                # order size() encodes them, so an unencodable one fails alike)
-                enc = [(_senc(k), _senc(v)) for k, v in bag.pairs]
-                size = 2 + sum(len(kb) + len(vb) + 4 for kb, vb in enc) + bag.ov
-                out += struct.pack("<HH", size & 0xFFFF, len(bag.pairs))
-                for kb, vb in enc:
-                    out += struct.pack("<H", len(kb)) + kb + struct.pack("<H", len(vb)) + vb
+                # Size includes the count and any stored overshoot.
+                start = len(out)
+                out += _BAG_HEADER.pack(0, len(bag.pairs))
+                for k, v in bag.pairs:
+                    out += enc_lp(k)
+                    out += enc_lp(v)
+                _SIZE_WORD.pack_into(out, start, (len(out) - start - 2 + bag.ov) & 0xFFFF)
     if r.dw & 0x40:
         out += r.s40
     if r.dw & 0x80:
@@ -278,6 +275,19 @@ def encode(r: Rec) -> bytes:
         out += r.style
     out += r.cls
     return bytes(out)
+
+
+_BAG_HEADER = struct.Struct("<HH")
+_SIZE_WORD = struct.Struct("<H")
+
+
+def _encode_geometry_prefix(r: Rec) -> bytearray:
+    an = _senc(r.an)
+    out = bytearray(struct.pack("<HII", r.cf, r.tc, r.dw) + enc_lp(an))
+    out += r.res + struct.pack("<H", r.handle & 0xFFFF) + enc_lp(r.name)
+    out += r.raw_slots if r.slots is None else b"".join(P.encode_slot(m, x) for m, x in r.slots)
+    out += struct.pack("<2h", *r.anchor) + struct.pack("<4h", *r.rect1) + struct.pack("<4h", *r.rect2)
+    return out
 
 
 def to_po(payload: bytes) -> PageObject:
@@ -318,6 +328,11 @@ def _shell_po(payload: bytes) -> PageObject:
 def _token(s: str, i: int):
     """the %token% starting at s[i] == '%' -> (token, next index).
     Inside a token '^%' is a literal '%'. Unterminated -> ('', len)."""
+    j = s.find("%", i + 1)
+    if j < 0:
+        return None, len(s)
+    if s[j - 1] != "^":
+        return s[i + 1 : j], j + 1
     j = i + 1
     out = []
     while j < len(s):
@@ -342,15 +357,20 @@ def substitute(template: str, values: Bag, decls: Bag, key: str = "", specials: 
     (len >= 10) is copied verbatim."""
     if len(key) >= 10 and key.endswith(".NonGenie"):
         return template
+    if "%" not in template:
+        return template[:0xFE]
     out = []
     n = 0
     i = 0
     while i < len(template) and n < 0xFE:
-        c = template[i]
-        if c != "%":
-            out.append(c)
-            n += 1
-            i += 1
+        if template[i] != "%":
+            end = template.find("%", i)
+            if end < 0:
+                end = len(template)
+            literal = template[i : min(end, i + 0xFE - n)]
+            out.append(literal)
+            n += len(literal)
+            i = end
             continue
         tok, j = _token(template, i)
         if not tok:
@@ -704,10 +724,7 @@ def template_refs(bag: Bag) -> List[str]:
         if _non_genie_key(_k):
             continue
         i = 0
-        while i < len(t):
-            if t[i] != "%":
-                i += 1
-                continue
+        while (i := t.find("%", i)) >= 0:
             tok, j = _token(t, i)
             if tok is None:
                 break
@@ -1983,6 +2000,8 @@ def _refresh_unchanged_copy(el: "Element", k: int, end: int, sub, resolver, keep
         el.nested_twins = {}
     for j in range(1, end - k):
         el.nested_twins.setdefault(k + j, sub.records[j])
+    if not any(recs[j].type_code == 0xFFFF for j in range(k, end)):
+        return 0  # Only DummyMarkers can move here.
     try:
         moved = _refresh_nested_geometry(
             el,
@@ -2098,10 +2117,9 @@ def _merge_copy_root(
 
 def _merge_copy_member(
     a, c, j: int, extra, after, kept, compose: bool, own_level: bool, page_form: bool, root_level
-):
+) -> None:
     """Member ``j`` of a nested copy (``a``) merged with its current element record
-    (``c``): its values, templates and binding levels. Its bytes before the merge."""
-    before = None
+    (``c``): its values, templates and binding levels."""
     if extra is not None and (kept is None or j in kept):
         # a member with fewer levels than its element record and the copy's own:
         # the levels of the genies between are missing (a record a host saved
@@ -2112,9 +2130,7 @@ def _merge_copy_member(
         # once n1 was saved gave the record its four levels, bound; and
         # chain4/param_gained: n1's copy of n0's copy of a genie that gained a
         # level took one more
-        before = encode(a)
         _pad_levels(a, len(c.entries) + extra, after)
-    before = before if before is not None else encode(a)
     a.entries[0][1] = merge_bag(a.entries[0][1], memory_values(c.entries), compose, sheet_values=True)
     a.entries[0][2] = merge_bag(a.entries[0][2], c.entries[0][2], compose, sheet_values=True)
     # the nested genie's own level: the sub element's last one, when the
@@ -2175,7 +2191,6 @@ def _merge_copy_member(
     # with them (kept, the Graphics Builder refuses the host); every other
     # stored section is kept as stored
     drop_stale_metadata(a)
-    return before
 
 
 def _merge_changed_copy(
@@ -2184,6 +2199,8 @@ def _merge_changed_copy(
     """The copy ``k``..``end`` of a nested genie that changed: its bags merged with its
     current element's, its geometry derived again (a copy whose geometry fails goes into
     ``unbuilt``). How many records changed."""
+    from .writer import object_payload
+
     recs = el.records
     patched = 0
     if not hasattr(el, "nested_twins"):
@@ -2210,7 +2227,9 @@ def _merge_changed_copy(
         decs[j] = a
         if a.entries is None or c.entries is None:
             continue
-        before = _merge_copy_member(a, c, j, extra, after, kept, compose, own_level, page_form, root_level)
+        # A multibyte character can have several encodings.
+        before = encode(a) if MULTIBYTE else object_payload(recs[k + j])
+        _merge_copy_member(a, c, j, extra, after, kept, compose, own_level, page_form, root_level)
         blob = encode(a)
         blobs[j] = blob  # (the geometry memo's key takes it)
         if blob != before:
@@ -2508,14 +2527,17 @@ def _nested_geometry(
             return {}
         q = parents[q]
     try:
-        rebuilt = [_shell_po(encode(x)) for x in _nested_build(recs, k, end, sub, resolver)]
+        rebuilt = _nested_build(recs, k, end, sub, resolver)
+        # Read back the implicit slot coefficients.
+        for r in rebuilt:
+            body = _shell_po(bytes(_encode_geometry_prefix(r))).body_raw
+            r.slots = [(m, s) for m, s, _, _ in P.read_slots(body)[0]]
     except Exception as exc:  # noqa: BLE001 -- the stored geometry stays; the caller says so
         _note_exc("genie_place._refresh_nested_geometry")
         raise _Unbuilt(str(exc)) from exc
     # each record decoded once; a stored member's decode is changed only by the last loop
     # that reads it
     decs = _DecodeOnce(recs, k, decs)
-    rebuilt = _DecodeOnce(rebuilt, 0)
     # a member with a Local of its own (slot 2 mode not 0) where the CURRENT element's
     # member has none keeps it, its Total and geometry following (LIVE,
     # CtDraw's load + save of a genie: a nested alarm genie's state set kept
@@ -2593,7 +2615,7 @@ def _restructured_geometry(recs, k: int, end: int, rebuilt, decs, keep, own, sub
     par = P.forest_parents(recs[k:end])
     new_slots: Dict[int, list] = {}
     links: Dict[int, tuple] = {}
-    root_link = P.link_of(rebuilt.records[rebuilt.base])
+    root_link = P.link_of(_shell_po(bytes(_encode_geometry_prefix(rebuilt[0]))))
     out = {}
     final: Dict[int, Rec] = {}
     for j in range(end - k):
@@ -2638,11 +2660,15 @@ def _restructured_geometry(recs, k: int, end: int, rebuilt, decs, keep, own, sub
     # pixels wider in CtDraw's save, its root and the group above it with it), by the
     # union rule _build_recs gives the rebuilt groups (geometry.group_union: a DummyMarker
     # in the Extent, a zero-size child out of the Bounds, input records out)
+    children = {}
+    for child, parent in enumerate(par):
+        if parent is not None:
+            children.setdefault(parent, []).append(child)
     for j in range(end - k - 1, -1, -1):
         r = final.get(j)
         if r is None or r.tc != GROUP_TC or not r.cf:
             continue
-        kids = [final[c] for c in range(j + 1, end - k) if par[c] == j and c in final]
+        kids = [final[c] for c in children.get(j, ()) if c in final]
         r1, r2 = G.group_union([(x.tc, x.rect1, x.rect2) for x in kids])
         if r1 is None or r2 is None or (tuple(r.rect1), tuple(r.rect2)) == (r1, r2):
             continue
@@ -2971,8 +2997,17 @@ def _build_nested_copy(
 
 
 def _levels(po) -> Optional[int]:
-    e = decode(po).entries
-    return len(e) if e else None
+    # The count alone cannot detect truncated bags or invalid multibyte strings.
+    if MULTIBYTE or CS.layout(po) is None:
+        entries = decode(po).entries
+        return len(entries) if entries else None
+    if not po.subtype_size & 8:
+        return None
+    b = po.body_raw
+    offset = G.parse_geom_header(b).end
+    if po.subtype_size & 1:
+        offset = CS.lp_end(b, offset)
+    return _U16(b, offset)[0] + 1
 
 
 def _copy_current(sub, recs, k: int, end: int) -> bool:
@@ -3260,7 +3295,7 @@ def _decl_view_of(lib_path, element, resolver, op, memo, stack):
     bad = set()
     for i, po in enumerate(recs):
         try:
-            r = decode(po)
+            r = decode(po, only_bag=0)
         except Exception:  # noqa: BLE001
             _note_exc("genie_place._decl_view_of")
             bad.add(i)

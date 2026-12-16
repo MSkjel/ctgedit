@@ -141,6 +141,12 @@ def _fold_level(L, eo, en):
     ]
 
 
+def _same_instance(left, right) -> bool:
+    return len(left) == len(right) and all(
+        a is b or writer.object_payload(a) == writer.object_payload(b) for a, b in zip(left, right)
+    )
+
+
 def _merge_whole(n, shells: bool):
     """The composed record ``n`` taken as it is (a fresh object for ``shells``)."""
     from ..format import genie_place as GP
@@ -2089,10 +2095,12 @@ class LibraryEdits:
             before = prev.get((lib.lower(), elem.lower()))
             if before is not None:
                 try:
-                    was = GP.refresh_instance(inst, res, page_name, used, element=before)
+                    was = GP.refresh_instance(inst, res, page_name, used, element=before, shells=True)
                     was = (
                         self._regrow_alarm_root(
-                            self._merge_instance(inst, was, keep_stored=True, element_records=before)
+                            self._merge_instance(
+                                inst, was, shells=True, keep_stored=True, element_records=before
+                            )
                         )
                         if was
                         else None
@@ -2102,9 +2110,7 @@ class LibraryEdits:
 
                     logsetup.note_exception("editing._genie_update_candidates/previous", page=self.path)
                     was = None
-                same = bool(was) and (
-                    [writer.object_payload(p) for p in was] == [writer.object_payload(p) for p in inst]
-                )
+                same = bool(was) and _same_instance(was, inst)
                 if not same:
                     self.genie_update_skipped += 1
                     left.add((lib.lower(), elem.lower()))
@@ -2202,7 +2208,16 @@ class LibraryEdits:
         for (lib, elem, idx, inst, before, cel), hs in zip(cands, all_hs):
             with _ls.error_scope() as errs:
                 try:
-                    new = GP.refresh_instance(inst, res, page_name, used, handles=hs, outside_handles=outside)
+                    new = GP.refresh_instance(
+                        inst,
+                        res,
+                        page_name,
+                        used,
+                        element=cel,
+                        shells=True,
+                        handles=hs,
+                        outside_handles=outside,
+                    )
                 except Exception:  # noqa: BLE001 -- swallow-ok: unresolvable / malformed: keep it
                     new = None
             if not new:
@@ -2214,10 +2229,10 @@ class LibraryEdits:
                 # element's current stamp (the next run composes it again)
                 left.add((lib.lower(), elem.lower()))
             new = self._regrow_alarm_root(
-                self._merge_instance(inst, new, keep_stored=True, element_records=cel)
+                self._merge_instance(inst, new, shells=True, keep_stored=True, element_records=cel)
             )
             new = self._instance_in_page_context(objs, idx[0], new)
-            same = [writer.object_payload(p) for p in new] == [writer.object_payload(p) for p in inst]
+            same = _same_instance(new, inst)
             if not same or before is None:
                 # the page's link table quotes the element's CURRENT stamp after this, also
                 # for an instance that already composes to the same records, as CtDraw's load +
