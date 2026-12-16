@@ -265,6 +265,151 @@ def test_align_dialog_top_and_centre_in_one_undo_step(win):
     assert _snap(doc) == s0
 
 
+def _genies(win, *placements):
+    indices = [
+        win.doc.place_library_element("fxgenie", "fx_value", "ctm", (x, y), {"Description": text})
+        for x, y, text in placements
+    ]
+    win._refresh()
+    win._set_selection(indices)
+    return indices
+
+
+def _hotspot(doc, i):
+    return G.get_local_transform(doc.parsed.page.objects[i])[1][4:]
+
+
+def test_align_genie_hot_spots_ignore_label_width_and_undo_together(win):
+    doc = win.doc
+    a, b = _genies(win, (80, 40, "Short"), (260, 140, "Long description " * 4))
+    assert _box(doc, a)[2] - _box(doc, a)[0] != _box(doc, b)[2] - _box(doc, b)[0]
+    dlg = _align_window(win)
+    assert not dlg.genie_hotspots.isChecked()
+    dlg.set_choice(horizontal="right")
+    _apply(dlg)
+    assert _box(doc, a)[2] == _box(doc, b)[2]
+    assert _hotspot(doc, a)[0] != _hotspot(doc, b)[0]
+    win.undo()
+    win._set_selection([a, b])
+    before = _snap(doc)
+    target = _hotspot(doc, b)
+    dlg.genie_hotspots.setChecked(True)
+    dlg.set_choice(vertical="bottom", horizontal="right")
+    _apply(dlg)
+    assert _hotspot(doc, a) == _hotspot(doc, b) == target
+    assert _box(doc, a)[2] != _box(doc, b)[2]
+    win.undo()
+    assert _snap(doc) == before
+
+
+def test_align_to_last_genie_keeps_other_objects_edges(win):
+    doc = win.doc
+    (rect,) = _rects(win, (35, 45, 95, 70))
+    a, b = _genies(win, (150, 30, "Brief"), (430, 180, "Long description " * 4))
+    win._set_selection([rect, a, b])
+    assert win.view.key_root() == b
+    target = _hotspot(doc, b)
+    dlg = _align_window(win)
+    dlg.align_to.setCurrentIndex(dlg.align_to.findData("last"))
+    dlg.genie_hotspots.setChecked(True)
+    dlg.set_choice(vertical="top", horizontal="right")
+    _apply(dlg)
+    assert _hotspot(doc, a) == _hotspot(doc, b) == target
+    assert (_box(doc, rect)[2], _box(doc, rect)[1]) == target
+
+
+def test_align_to_page_centres_a_rotated_genie_and_a_symbol(win):
+    doc = win.doc
+    (genie,) = _genies(win, (50, 100, "Long description " * 3))
+    doc.rotate_objects([genie], clockwise=True)
+    symbol = doc.place_library_element("fxsym", "fx_box", "ctl", (300, 20))
+    win._refresh()
+    win._set_selection([genie, symbol])
+    dlg = _align_window(win)
+    dlg.align_to.setCurrentIndex(dlg.align_to.findData("page"))
+    dlg.genie_hotspots.setChecked(True)
+    dlg.set_choice(vertical="vcentre", horizontal="hcentre")
+    _apply(dlg)
+    page = doc.page.appearance
+    target = page.width // 2, page.height // 2
+    assert tuple(map(round, _hotspot(doc, genie))) == target
+    left, top, right, bottom = doc.unit_box(symbol)
+    assert ((left + right) // 2, (top + bottom) // 2) == target
+
+
+def test_even_spacing_orders_by_genie_hot_spots(win):
+    doc = win.doc
+    a, b, c = _genies(win, (50, 40, "Long description " * 6), (90, 110, "B"), (450, 180, "C"))
+    left, right = _hotspot(doc, a), _hotspot(doc, c)
+    dlg = _align_window(win)
+    dlg.genie_hotspots.setChecked(True)
+    dlg.set_choice(horizontal="even")
+    _apply(dlg)
+    assert (_hotspot(doc, a), _hotspot(doc, c)) == (left, right)
+    assert _hotspot(doc, b)[0] == (left[0] + right[0]) / 2
+
+
+def test_align_preview_matches_apply_without_editing(win):
+    a, b, c = _rects(win, (60, 40, 100, 80), (150, 100, 190, 160), (440, 240, 500, 280))
+    doc = win.doc
+    before, steps = _snap(doc), len(doc._undo)
+    dlg = _align_window(win)
+    assert not win.view._align_preview
+    dlg.set_choice(vertical="top", horizontal="even")
+    preview = win.view._align_preview
+    assert set(preview) == {b, c}
+    offsets = {i: (line.dx(), line.dy()) for i, (_, line) in preview.items()}
+    assert offsets[b][0] and offsets[b][1]
+    boxes = {i: _box(doc, i) for i in offsets}
+    assert _snap(doc) == before and len(doc._undo) == steps
+    _apply(dlg)
+    for i, (dx, dy) in offsets.items():
+        l, t, r, bottom = boxes[i]
+        assert _box(doc, i) == (l + dx, t + dy, r + dx, bottom + dy)
+    assert not win.view._align_preview
+    assert len(doc._undo) == steps + 1
+    win.undo()
+    assert _snap(doc) == before
+
+
+def test_align_preview_tracks_selection_reference_and_cancel(win):
+    a, b, c = _rects(win, (60, 40, 100, 80), (150, 100, 190, 160), (440, 240, 500, 280))
+    before = _snap(win.doc)
+    dlg = _align_window(win)
+    dlg.set_choice(horizontal="left")
+    assert set(win.view._align_preview) == {b, c}
+    win._set_selection([a, c])
+    assert set(win.view._align_preview) == {c}
+    dlg.align_to.setCurrentIndex(dlg.align_to.findData("last"))
+    assert set(win.view._align_preview) == {a}
+    win._set_selection([b])
+    assert not win.view._align_preview
+    dlg.align_to.setCurrentIndex(dlg.align_to.findData("page"))
+    assert win.view._align_preview[b][1].dx() == -_box(win.doc, b)[0]
+    dlg.set_choice(horizontal="")
+    assert not win.view._align_preview
+    dlg.set_choice(vertical="bottom")
+    assert win.view._align_preview
+    dlg.reject()
+    assert not win.view._align_preview
+    assert _snap(win.doc) == before
+
+
+def test_align_preview_switches_to_genie_hot_spots(win):
+    a, b = _genies(win, (60, 40, "Short"), (300, 140, "Long description " * 4))
+    dlg = _align_window(win)
+    dlg.set_choice(horizontal="right")
+    edge = win.view._align_preview[a][1].dx()
+    dlg.genie_hotspots.setChecked(True)
+    path, line = win.view._align_preview[a]
+    assert line.dx() != edge
+    assert line.x1() == _hotspot(win.doc, a)[0]
+    assert line.x2() == _hotspot(win.doc, b)[0]
+    assert path == win.view._unit_outline(win.doc.subtree(a)).translated(line.dx(), line.dy())
+    dlg.genie_hotspots.setChecked(False)
+    assert win.view._align_preview[a][1].dx() == edge
+
+
 def test_align_dialog_cancel_leaves_no_trace(win):
     a, b, c = _rects(win, (100, 60, 140, 90), (220, 120, 300, 200), (160, 300, 180, 310))
     doc = win.doc

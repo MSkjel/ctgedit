@@ -930,7 +930,7 @@ class CanvasEdits:
         self.doc.align(sel, mode, reference=ref)
         self._refresh()
 
-    def align_reference(self, sel):
+    def align_reference(self, sel, *, genie_hotspots: bool = False):
         """The box Align lines the units of ``sel`` up with (Settings > Editing 'Align to'):
         None = the selection box (the default, as the Graphics Builder), the box of the
         object selected last (it stays where it is), or the page; False when there is
@@ -952,7 +952,7 @@ class CanvasEdits:
             key = self.view.key_root()
             key = doc.root_of(key) if key is not None and 0 <= key < n else None
             if key in roots:
-                return doc.unit_box(key)
+                return doc.unit_box(key, genie_hotspots=genie_hotspots)
         return None
 
     def _distribute(self, axis: str) -> None:

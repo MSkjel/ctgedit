@@ -62,12 +62,30 @@ class InplaceText(QtWidgets.QGraphicsTextItem):
     def __init__(self, view: "CanvasView", text: str, font: QtGui.QFont):
         super().__init__()
         self._view = view
+        self._hidden_labels = []
         self.setFont(font)
         self.setDefaultTextColor(fixed("edit_text"))
         self.document().setDocumentMargin(1)
         self.setPlainText(text)
         self.setTextInteractionFlags(QtCore.Qt.TextEditorInteraction)
         self.setZValue(1e7)
+
+    def hide_caption(self, item) -> None:
+        if isinstance(item, QtWidgets.QGraphicsSimpleTextItem):
+            if item.isVisible():
+                self._hidden_labels.append(item)
+                item.hide()
+            return
+        for child in item.childItems():
+            self.hide_caption(child)
+
+    def restore_caption(self) -> None:
+        for label in self._hidden_labels:
+            try:
+                label.show()
+            except RuntimeError:  # scene rebuilt
+                pass
+        self._hidden_labels.clear()
 
     def boundingRect(self) -> QtCore.QRectF:
         r = super().boundingRect()

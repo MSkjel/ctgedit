@@ -481,6 +481,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         a pan, a move, a resize, a selection box and a shape being drawn."""
         self._tool = "select"
         self._units: list[list[int]] = []  # each = one selection unit's indices
+        self._align_preview = {}
         self._selection: list[int] = []  # flat union of all units (for move)
         self._resolve_unit = lambda i: [i]  # canvas click -> top-level unit
         #: what the units a click can select depend on outside the scene (the window's
@@ -1037,6 +1038,10 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         # in the editor and the half-drawn preview would outlive it
         self._cancel_draw()
         item = InplaceText(self, text, font)
+        if target.get("kind") == "edit":
+            original = getattr(sc, "_items", {}).get(target.get("index"))
+            if original is not None:
+                item.hide_caption(original)
         item.setPos(pos)
         sc.addItem(item)
         self._inplace = item  # a Python reference keeps it alive
@@ -1061,6 +1066,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._inplace_follow = False
         if item is None:
             return None
+        item.restore_caption()
         try:
             text = item.toPlainText()
             if item.scene() is not None:
@@ -1334,6 +1340,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         super().setScene(scene)
         self._drop_burst()
         if scene is not old:
+            self.set_align_preview({})
             self.sceneSwapped.emit()
         if scene is not None and hasattr(scene, "set_aliased_text"):
             scene.set_aliased_text(getattr(self, "_aliased_text_on", False))
@@ -4734,6 +4741,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             self._paint_marks,
             self._paint_hover,
             self._paint_selection,
+            self._paint_align_preview,
             self._paint_draw_preview,
         ):
             painter.save()

@@ -350,6 +350,46 @@ class CanvasPainting:
         painter.setBrush(QtGui.QBrush(fixed("handle_fill")))
         painter.drawEllipse(p, r, r)
 
+    def set_align_preview(self, moves) -> None:
+        if not moves and not self._align_preview:
+            return
+        self._align_preview.clear()
+        for root, (unit, offset, spot) in moves.items():
+            outline = self._unit_outline(unit)
+            if outline is None:
+                continue
+            start = QtCore.QPointF(*spot) if spot is not None else outline.boundingRect().center()
+            self._align_preview[root] = (outline.translated(offset), QtCore.QLineF(start, start + offset))
+        self.viewport().update()
+
+    def _paint_align_preview(self, painter, rect, z, accent) -> None:
+        if not self._align_preview or self._moving or self._resizing or self._rotating or self._nudge:
+            return
+        pen = QtGui.QPen(accent)
+        pen.setCosmetic(True)
+        pen.setWidthF(mark_width(1.5))
+        painter.setPen(pen)
+        wash = QtGui.QColor(accent)
+        wash.setAlpha(48)
+        painter.setBrush(wash)
+        for outline, _ in self._align_preview.values():
+            painter.drawPath(outline)
+        painter.setRenderHint(QtGui.QPainter.Antialiasing)
+        painter.setBrush(accent)
+        head = QtGui.QPolygonF(
+            [QtCore.QPointF(), QtCore.QPointF(-7 / z, -3 / z), QtCore.QPointF(-7 / z, 3 / z)]
+        )
+        for _, line in self._align_preview.values():
+            painter.drawLine(line)
+            if line.length() * z < 9:
+                painter.drawEllipse(line.p2(), 2 / z, 2 / z)
+                continue
+            painter.save()
+            painter.translate(line.p2())
+            painter.rotate(-line.angle())
+            painter.drawPolygon(head)
+            painter.restore()
+
     def _paint_rotate_ghost(self, painter, z: float, accent) -> None:
         """The box turned by the quarter turns the grip is dragged to, about its centre."""
         from ..style.theme import canvas_colour

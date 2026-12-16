@@ -15,6 +15,7 @@ class AlignDialog(QtWidgets.QDialog):
     """Arrange > Align."""
 
     changed = QtCore.Signal(str, str)
+    previewChanged = QtCore.Signal()
     #: Apply / OK: align the selection now
     applyRequested = QtCore.Signal()
     #: the Align to box changed: 'selection', 'last' or 'page' (Settings > Editing keeps it)
@@ -70,6 +71,12 @@ class AlignDialog(QtWidgets.QDialog):
         ref.addWidget(self.align_to, 1)
         lay.addLayout(ref)
         self.align_to.currentIndexChanged.connect(self._reference_chosen)
+        self.genie_hotspots = QtWidgets.QCheckBox("Use genie &hot spots", self)
+        self.genie_hotspots.setToolTip(
+            "Align and space genies by their placement points, even when their text changes width."
+        )
+        self.genie_hotspots.toggled.connect(lambda: self.previewChanged.emit())
+        lay.addWidget(self.genie_hotspots)
         row = QtWidgets.QHBoxLayout()
         self._groups: dict[str, QtWidgets.QButtonGroup] = {}
         self._evens: list = []
@@ -177,6 +184,7 @@ class AlignDialog(QtWidgets.QDialog):
         self._buttons.button(QtWidgets.QDialogButtonBox.Ok).setEnabled(not why or not chosen)
         self._note.setText(why)
         self._note.setVisible(bool(why))
+        self.previewChanged.emit()
 
     def _apply(self) -> None:
         if self.problem() or not (self.vertical() or self.horizontal()):

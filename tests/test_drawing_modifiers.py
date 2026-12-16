@@ -380,6 +380,25 @@ def test_f2_types_a_multi_line_caption_in_place(win):
     assert _caption(doc.parsed.page.objects[i]) == "Old"
 
 
+@pytest.mark.parametrize("kind", ["text", "button"])
+def test_shorter_caption_hides_the_original_until_escape(win, kind):
+    i = _new(win, kind, (60, 60, 260, 94), text="A much longer caption")
+    face = win.scene._items[i]
+    labels = [
+        item for item in [face, *face.childItems()] if isinstance(item, QtWidgets.QGraphicsSimpleTextItem)
+    ]
+    assert labels and all(item.isVisible() for item in labels)
+    assert win.edit_text_in_place()
+    _type(win.view, "X")
+    assert win.view.text_edit_item().toPlainText() == "X"
+    assert all(not item.isVisible() for item in labels)
+    if kind == "button":
+        assert face.isVisible()
+    QTest.keyClick(win.view, QtCore.Qt.Key_Escape)
+    QtWidgets.QApplication.processEvents()
+    assert all(item.isVisible() for item in labels)
+
+
 def test_escape_cancels_the_in_place_edit(win):
     doc = win.doc
     i = _new(win, "text", (60, 60, 200, 82), text="Keep")

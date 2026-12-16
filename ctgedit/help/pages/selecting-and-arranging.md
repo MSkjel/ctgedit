@@ -181,9 +181,12 @@ past the page template.
   ([[Alt+Shift+M]]) and Align Bottom ([[Alt+Shift+Down]]). Settings > Editing can align to the
   last selected object or the page instead.
 - Arrange > Align… ([[Ctrl+Shift+A]]) does both directions at once, with **Even (centres)** spacing
-  for three or more objects. **Align to** at its top shows and changes what the objects line up
-  with: the selection, the object selected last, or the page. Nothing moves until **Apply** or
-  **OK**.
+  for three or more objects. Use **Align to** to choose the selection, the object selected last,
+  or the page. Arrows point to shaded outlines of the proposed positions. **Apply** moves the
+  objects and keeps the dialog open. **OK** moves them and closes it.
+- Select **Use genie hot spots** to line up genies by their placement points, even when their
+  labels have different widths. **Even (centres)** then spaces the hot spots equally. Other
+  objects still use their edges and centres.
 - Arrange > Distribute Horizontally ([[Alt+Shift+H]]) / Vertically ([[Alt+Shift+V]]) spaces
   centres equally.
 - Edit > Repeat ([[F4]]) repeats the last arrange command on the current selection.

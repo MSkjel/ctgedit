@@ -1045,9 +1045,9 @@ class StructureEdits:
             bbox = (min(l2, r2), min(t2, b2), max(l2, r2), max(t2, b2))
         return bbox
 
-    def unit_box(self, root: int) -> Tuple[int, int, int, int]:
+    def unit_box(self, root: int, *, genie_hotspots: bool = False) -> Tuple[int, int, int, int]:
         """The box Align uses for the unit (a genie and its members) of ``root``."""
-        return self._unit_bbox(self.subtree(self.root_of(root)))
+        return self._unit_bbox(self.subtree(self.root_of(root)), genie_hotspots=genie_hotspots)
 
     def _units_from(self, indices: Sequence[int]) -> List[List[int]]:
         """Group flat indices into distinct top-level subtrees, so a genie/group
@@ -1064,8 +1064,19 @@ class StructureEdits:
             units.append(self.subtree(r))
         return units
 
-    def _unit_bbox(self, unit: Sequence[int]) -> Tuple[int, int, int, int]:
+    def genie_hotspot(self, root: int) -> Optional[Tuple[int, int]]:
+        if not self.page.objects[root].is_genie:
+            return None
+        # Slot 1 places the library hot spot. The box anchor follows the text.
+        local = geom.get_local_transform(self.parsed.page.objects[root])
+        if local is None:
+            return None
+        return round(local[1][4]), round(local[1][5])
+
+    def _unit_bbox(self, unit: Sequence[int], *, genie_hotspots: bool = False) -> Tuple[int, int, int, int]:
         """A unit's extent: its root record's own box."""
+        if genie_hotspots and (point := self.genie_hotspot(unit[0])) is not None:
+            return (*point, *point)
         root = self._obj_bbox(unit[0])
         if root[2] - root[0] > 1 or root[3] - root[1] > 1:
             return root
@@ -1083,46 +1094,56 @@ class StructureEdits:
         return (l, t, r, b)
 
     def align(
-        self, indices: Sequence[int], mode: str, reference: Optional[Tuple[int, int, int, int]] = None
+        self,
+        indices: Sequence[int],
+        mode: str,
+        reference: Optional[Tuple[int, int, int, int]] = None,
+        *,
+        genie_hotspots: bool = False,
     ) -> None:
         """Align units to the selection box. Each top-level unit moves as one."""
+        moves = self.align_moves(indices, mode, reference, genie_hotspots=genie_hotspots)
+        self._apply_moves("align", moves)
+
+    def align_moves(self, indices, mode, reference=None, *, genie_hotspots=False):
         units = self._units_from(indices)
         if len(units) < (1 if reference is not None else 2):
-            return
-        boxes = [self._unit_bbox(u) for u in units]
-        if reference is not None:
-            ls, ts, rs, bs = ([int(reference[k])] for k in range(4))
+            return []
+        boxes = [self._unit_bbox(u, genie_hotspots=genie_hotspots) for u in units]
+        if reference is None:
+            ls, ts, rs, bs = zip(*boxes)
+            left, top, right, bottom = min(ls), min(ts), max(rs), max(bs)
         else:
-            ls = [bx[0] for bx in boxes]
-            ts = [bx[1] for bx in boxes]
-            rs = [bx[2] for bx in boxes]
-            bs = [bx[3] for bx in boxes]
+            left, top, right, bottom = map(int, reference)
         moves: List[Tuple[List[int], int, int]] = []
         for u, (l, t, r, b) in zip(units, boxes):
             dx = dy = 0
             if mode == "left":
-                dx = min(ls) - l
+                dx = left - l
             elif mode == "right":
-                dx = max(rs) - r
+                dx = right - r
             elif mode == "hcentre":
-                dx = (min(ls) + max(rs)) // 2 - (l + r) // 2
+                dx = (left + right) // 2 - (l + r) // 2
             elif mode == "top":
-                dy = min(ts) - t
+                dy = top - t
             elif mode == "bottom":
-                dy = max(bs) - b
+                dy = bottom - b
             elif mode == "vcentre":
-                dy = (min(ts) + max(bs)) // 2 - (t + b) // 2
+                dy = (top + bottom) // 2 - (t + b) // 2
             if dx or dy:
                 moves.append((u, dx, dy))
+        return moves
+
+    def _apply_moves(self, label, moves):
         if not moves:
             return
 
-        def shift(sign):
+        def shift():
             for u, dx, dy in moves:
-                self._translate_records(u, dx * sign, dy * sign)
+                self._translate_records(u, dx, dy)
             self._rerender_page()
 
-        self._apply("align", lambda: shift(1), self._moves_undo(moves))
+        self._apply(label, shift, self._moves_undo(moves))
 
     def _moves_undo(self, moves) -> Callable[[], None]:
         """The undo of moving units (align / distribute): their records' stored state back
@@ -1135,17 +1156,24 @@ class StructureEdits:
 
         return undo
 
-    def distribute(self, indices: Sequence[int], axis: str) -> None:
+    def distribute(self, indices: Sequence[int], axis: str, *, genie_hotspots: bool = False) -> None:
         """Space units evenly by their midpoints along 'h' or 'v'."""
+        moves = self.distribution_moves(indices, axis, genie_hotspots=genie_hotspots)
+        self._apply_moves("distribute", moves)
+
+    def distribution_moves(self, indices, axis, *, genie_hotspots=False):
         units = self._units_from(indices)
         if len(units) < 3:
-            return
-        boxes = [self._unit_bbox(u) for u in units]
+            return []
+        boxes = [self._unit_bbox(u, genie_hotspots=genie_hotspots) for u in units]
         lo, hi = (0, 2) if axis == "h" else (1, 3)
         mids = [(bx[lo] + bx[hi]) * 0.5 for bx in boxes]
 
         def order_key(k):
-            gh = geom.parse_geom_header(self.parsed.page.objects[units[k][0]].body_raw)
+            root = units[k][0]
+            if genie_hotspots and self.page.objects[root].is_genie:
+                return boxes[k][lo] + boxes[k][hi]
+            gh = geom.parse_geom_header(self.parsed.page.objects[root].body_raw)
             bnd = geom.norm_rect(gh.rect2) if gh is not None else None
             if bnd is None or (bnd[2] <= bnd[0] and bnd[3] <= bnd[1]):
                 bnd = boxes[k]  # no bounds of its own: the extent
@@ -1159,15 +1187,7 @@ class StructureEdits:
             d = int(math.floor(n * step + first - mids[k] + 0.4995))
             if d:
                 moves.append((units[k], d if axis == "h" else 0, d if axis == "v" else 0))
-        if not moves:
-            return
-
-        def shift(sign):
-            for u, dx, dy in moves:
-                self._translate_records(u, dx * sign, dy * sign)
-            self._rerender_page()
-
-        self._apply("distribute", lambda: shift(1), self._moves_undo(moves))
+        return moves
 
     def space_equally(self, indices: Sequence[int], axis: str, gap: Optional[int] = None) -> None:
         """Arrange > Space Equally: equal GAPS between the units' edges along ``axis``

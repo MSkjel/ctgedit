@@ -82,6 +82,8 @@ class ArrangeCommands:
         dlg = AlignDialog(self, units=self._align_units(self.doc, self._sel), units_of=self._align_units)
         dlg.set_reference(getattr(self, "_align_to", "selection"))
         dlg.referenceChosen.connect(self._align_to_chosen)
+        dlg.previewChanged.connect(lambda: self._preview_align(dlg))
+        dlg.finished.connect(lambda: self.view.set_align_preview({}))
         dlg.applyRequested.connect(lambda d=dlg: self._apply_align(d))
         self._show_modeless(dlg, "align", scope="selection")
         self._sync_selection_windows()
@@ -104,13 +106,43 @@ class ArrangeCommands:
         sel = self._filter_template([i for i in indices if 0 <= i < n], "align", quiet=True)
         return len({doc.root_of(i) for i in sel})
 
+    def _preview_align(self, dlg) -> None:
+        doc = self.doc
+        vertical, horizontal = dlg.vertical(), dlg.horizontal()
+        if doc is None or dlg.problem() or not (vertical or horizontal) or not dlg.isVisible():
+            self.view.set_align_preview({})
+            return
+        sel = self._filter_template(self._sel, "align", quiet=True)
+        hotspots = dlg.genie_hotspots.isChecked()
+        ref = self.align_reference(sel, genie_hotspots=hotspots)
+        moves = {}
+        if ref is not False:
+            for mode, axis in ((vertical, "v"), (horizontal, "h")):
+                if not mode:
+                    continue
+                if mode == "even":
+                    offsets = doc.distribution_moves(sel, axis, genie_hotspots=hotspots)
+                else:
+                    offsets = doc.align_moves(sel, mode, ref, genie_hotspots=hotspots)
+                for unit, dx, dy in offsets:
+                    root = unit[0]
+                    offset = QtCore.QPointF(dx, dy)
+                    if root in moves:
+                        _, previous, spot = moves[root]
+                        offset += previous
+                    else:
+                        spot = doc.genie_hotspot(root) if hotspots else None
+                    moves[root] = (unit, offset, spot)
+        self.view.set_align_preview(moves)
+
     def _apply_align(self, dlg) -> None:
         """Apply / OK of the Align window: the current selection, one undo
         step."""
         if self.doc is None:
             return
         sel = self._filter_template(self._sel, "align")
-        ref = self.align_reference(sel)
+        hotspots = dlg.genie_hotspots.isChecked()
+        ref = self.align_reference(sel, genie_hotspots=hotspots)
         if ref is False:
             # (Settings > Editing 'Align to: The page' aligns one object too)
             if getattr(self, "_align_to", "") == "page":
@@ -125,12 +157,14 @@ class ArrangeCommands:
         vertical, horizontal = dlg.vertical(), dlg.horizontal()
         if not vertical and not horizontal:
             return
-        self._apply_alignment(self.doc, sel, vertical, horizontal, reference=ref)
+        self._apply_alignment(self.doc, sel, vertical, horizontal, reference=ref, genie_hotspots=hotspots)
         self._refresh(rebuild_tree=False)
         self.statusBar().showMessage("Aligned %d objects." % len({self.doc.root_of(i) for i in sel}), 4000)
 
     @staticmethod
-    def _apply_alignment(doc, sel, vertical: str, horizontal: str, reference=None) -> None:
+    def _apply_alignment(
+        doc, sel, vertical: str, horizontal: str, reference=None, *, genie_hotspots=False
+    ) -> None:
         """One undo step: the vertical then the horizontal choice of the Align
         dialog ('even' = distribute by midpoints; the others line up with
         ``reference``, None = the selection box: Settings 'Align to')."""
@@ -139,9 +173,9 @@ class ArrangeCommands:
         with doc.batch("align"):
             for mode, axis in ((vertical, "v"), (horizontal, "h")):
                 if mode == "even":
-                    doc.distribute(sel, axis)
+                    doc.distribute(sel, axis, genie_hotspots=genie_hotspots)
                 elif mode:
-                    doc.align(sel, mode, reference=reference)
+                    doc.align(sel, mode, reference=reference, genie_hotspots=genie_hotspots)
 
     def _space_equally_dialog(self) -> None:
         """Arrange > Space Equally…: equal gaps between the objects' edges (modeless,
