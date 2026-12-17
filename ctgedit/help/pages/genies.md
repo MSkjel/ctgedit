@@ -29,8 +29,9 @@ the genie with the new values, as one undo step. Nested genies are rebuilt from 
 definitions, and every object keeps its AN.
 
 A genie inside another genie is set through the outer genie, so double-click opens the outermost
-one. For a genie inside a plain group, select it in the Objects panel and click **Genie
-Parameters…** in the Properties panel.
+one. A double-click on the canvas opens the group around a genie in a plain group. To set the
+genie, [[Ctrl]]+double-click it, double-click its row in the Objects panel, or select it there and
+choose Edit > Genie Parameters…
 
 Each field is made for what the genie does with its value:
 

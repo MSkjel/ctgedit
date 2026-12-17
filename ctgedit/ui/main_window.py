@@ -2226,7 +2226,12 @@ class MainWindow(
         if self.doc is None or not self._sel:
             self.statusBar().showMessage("Select a genie first.", 4000)
             return
-        self._on_object_activated(self._sel[0])
+        # (the genie the selection is or belongs to, also inside a group)
+        g = self.doc.page.outermost_genie(self._sel[0])
+        if g is not None:
+            self._edit_genie_at(g)
+        else:
+            self._on_object_activated(self._sel[0])
 
     def _show_messages(self) -> None:
         """View > Messages: the bell's list of this window's messages."""

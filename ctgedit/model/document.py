@@ -321,6 +321,17 @@ class Page:
             cur = self.objects[cur].parent
         return out
 
+    def outermost_genie(self, index: int) -> int | None:
+        """The placed genie object ``index`` is or belongs to: the outermost genie among it and
+        its ancestors (a genie in a plain group is its own), else None."""
+        if not 0 <= index < len(self.objects):
+            return None
+        out = index if self.objects[index].is_genie else None
+        for a in self.ancestors(index):
+            if self.objects[a].is_genie:
+                out = a
+        return out
+
     def nearest_genie(self, index: int) -> int | None:
         """The clicked object or its nearest genie ancestor, else None."""
         if not 0 <= index < len(self.objects):

@@ -20,7 +20,7 @@ class ObjectsPanelSync:
         """The Objects panel's requests and its right-click menu (after the commands are
         made: MainWindow.__init__)."""
         d = self.objects_dock
-        d.activated.connect(self._on_object_activated)
+        d.activated.connect(self._on_row_activated)
         d.revealRequested.connect(self._reveal_index)  # (a double-click: Scrolls to it)
         d.renameRequested.connect(self._on_rename_requested)
         d.lockToggled.connect(self._on_lock_toggled)

@@ -213,6 +213,18 @@ class RibbonContext:
             # are its commands, not members
             self.object_properties(top)
 
+    def _on_row_activated(self, index: int) -> None:
+        """A double-click on an Objects panel row: the genie that row is or belongs to (one
+        inside a group too), else the top-level unit, as on the canvas."""
+        if self.doc is None or not 0 <= index < len(self.doc.page.objects):
+            return
+        g = self.doc.page.outermost_genie(index)
+        if g is not None and g != self.doc.root_of(index):
+            self._on_dock_selection([g])
+            self._edit_genie(g, self.doc.page.objects[g])
+            return
+        self._on_object_activated(index)
+
     def _edit_genie_at(self, index: int) -> None:
         """The Properties panel's 'Edit genie parameters…': THAT genie's
         parameters -- not its top-level unit's, as a canvas double-click
@@ -241,6 +253,13 @@ class RibbonContext:
         of its top-level unit's. A genie member's (and a locked template
         record's) sheet is read-only with 'Edit Definition'."""
         if self.doc is None or not 0 <= index < len(self.doc.page.objects):
+            return
+        obj = self.doc.page.objects[index]
+        if obj.is_genie and self.doc.page.outermost_genie(index) == index:
+            # a genie in a plain group: its parameters, as a double-click on it alone opens
+            self._on_dock_selection([index])
+            self.objects_dock.set_selection(self._sel)
+            self._edit_genie(index, obj)
             return
         self._on_dock_selection([index])
         self.objects_dock.set_selection(self._sel)  # the tree shows the member
