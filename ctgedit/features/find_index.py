@@ -298,8 +298,9 @@ def rows_of(page: str, pf, matches) -> List[dict]:
             "reason": reason,
             "params": list(params),
             "sub": sub,
+            **({"matched_inputs": matched} if matched else {}),
         }
-        for i, scope, kind, key, value, label, reason, _g, params, sub in matches
+        for i, scope, kind, key, value, label, reason, _g, params, sub, matched in matches
     ]
 
 
@@ -404,6 +405,18 @@ class KeptSearch:
         held = [v for v in _KEPT.values() if v[2] is not None]
         for v in held[: max(0, len(held) - KEEP_FIELDS)]:
             v[2] = None
+
+    def input_names(self, page: str) -> Optional[set[str]]:
+        got, form = self._entry(page)
+        if got is None or not self._current(page, got[1]):
+            return None
+        if got[2] is not None:
+            return FR.input_names(got[2], self.opts)
+        if form is None:
+            form = _read(index_file(page))
+        if form is None:
+            return None
+        return FR.input_names(KeptFields(form), self.opts)
 
     def rows(self, page: str) -> Optional[List[dict]]:
         """The rows of ``page`` from its kept fields; None when it is not kept as it is now."""

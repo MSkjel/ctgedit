@@ -125,11 +125,96 @@ class FilterRow(QtWidgets.QWidget):
         }
 
 
+class InputBox(QtWidgets.QComboBox):
+    requested = QtCore.Signal()
+
+    def showPopup(self) -> None:  # noqa: N802
+        self.requested.emit()
+        super().showPopup()
+
+
+class ConditionRow(QtWidgets.QWidget):
+    changed = QtCore.Signal()
+    removeRequested = QtCore.Signal(object)
+
+    def __init__(self, condition: FR.GenieCondition):
+        super().__init__()
+        from ..style.theme import icon
+
+        lay = QtWidgets.QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(_sp(2))
+        self.field = InputBox()
+        self.field.setEditable(True)
+        self.field.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
+        self.field.completer().setCompletionMode(QtWidgets.QCompleter.PopupCompletion)
+        self.field.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.field.setMinimumContentsLength(8)
+        self.field.setAccessibleName("Genie input name")
+        self.field.lineEdit().setPlaceholderText("Input name")
+        self.field.setEditText(condition.field)
+        self.field.setToolTip(
+            "Choose or type an input name of the outermost placed Genie. Case does not matter."
+        )
+        self.operator = QtWidgets.QComboBox()
+        self.operator.setAccessibleName("Input comparison")
+        for key, label in FR.CONDITION_OPERATORS.items():
+            self.operator.addItem(label, key)
+        self.operator.setCurrentIndex(self.operator.findData(condition.operator))
+        self.edit = QtWidgets.QLineEdit(condition.value)
+        self.edit.setPlaceholderText("Value (case-insensitive)")
+        self.edit.setAccessibleName("Genie input value")
+        self.remove = QtWidgets.QToolButton()
+        self.remove.setIcon(icon("close"))
+        self.remove.setAutoRaise(True)
+        self.remove.setToolTip("Remove condition")
+        self.remove.setAccessibleName("Remove Genie condition")
+        lay.addWidget(self.field, 2)
+        lay.addWidget(self.operator)
+        lay.addWidget(self.edit, 3)
+        lay.addWidget(self.remove)
+        self._sync()
+        self.operator.currentIndexChanged.connect(self._sync)
+        self.edit.textChanged.connect(self._sync)
+        self.field.currentTextChanged.connect(lambda _text: self.changed.emit())
+        self.remove.clicked.connect(lambda: self.removeRequested.emit(self))
+
+    def _sync(self) -> None:
+        from ..style.theme import mark_invalid
+
+        op = self.operator.currentData()
+        self.edit.setVisible(op not in FR.VALUELESS)
+        self.edit.setPlaceholderText("Regular expression" if op == "regex" else "Value (case-insensitive)")
+        mark_invalid(self.edit, FR.regex_problem(self.edit.text()) if op == "regex" else "")
+        self.changed.emit()
+
+    def condition(self) -> FR.GenieCondition:
+        op = self.operator.currentData() or ""
+        return FR.GenieCondition(
+            self.field.currentText().strip(), op, "" if op in FR.VALUELESS else self.edit.text()
+        )
+
+    def suggest(self, names) -> None:
+        field = self.field
+        if field.count() == len(names) and all(field.itemText(i) == name for i, name in enumerate(names)):
+            return
+        text = field.currentText()
+        cursor = field.lineEdit().cursorPosition()
+        with QtCore.QSignalBlocker(field):
+            field.clear()
+            field.addItems(names)
+            field.setCurrentIndex(-1)
+            field.setEditText(text)
+            field.lineEdit().setCursorPosition(cursor)
+
+
 class FilterList(QtWidgets.QWidget):
     """The filter rows and Add Filter. A name passes when it matches one 'match' row of its
     kind (if any) and no 'do not match' row."""
 
     changed = QtCore.Signal()
+
+    inputsRequested = QtCore.Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -137,6 +222,22 @@ class FilterList(QtWidgets.QWidget):
         self._lay.setContentsMargins(0, 0, 0, 0)
         self._lay.setSpacing(_sp(1))
         self.rows: List[FilterRow] = []
+        self.conditions: list[ConditionRow] = []
+        self.header = QtWidgets.QWidget()
+        head = QtWidgets.QHBoxLayout(self.header)
+        head.setContentsMargins(0, 0, 0, 0)
+        self.condition_label = QtWidgets.QLabel()
+        head.addWidget(self.condition_label)
+        self.combine = QtWidgets.QComboBox()
+        self.combine.addItems(["all conditions", "any condition"])
+        self.combine.setAccessibleName("Match Genie conditions")
+        self.combine.currentIndexChanged.connect(lambda _i: self.changed.emit())
+        head.addWidget(self.combine)
+        head.addStretch()
+        self.input_note = QtWidgets.QLabel()
+        head.addWidget(self.input_note)
+        self.header.hide()
+        self._lay.addWidget(self.header)
         foot = QtWidgets.QHBoxLayout()
         self.add_button = QtWidgets.QPushButton("Add Filter")
         self.add_button.setAutoDefault(False)
@@ -145,11 +246,18 @@ class FilterList(QtWidgets.QWidget):
             "Search only some pages, fields, genies or objects, or leave some out, by their names"
         )
         self.add_button.clicked.connect(lambda: self.add().edit.setFocus())
-        self.note = QtWidgets.QLabel("None: every page, field and object is searched.")
+        self.add_condition_button = QtWidgets.QPushButton("Add Genie Condition")
+        self.add_condition_button.setAutoDefault(False)
+        self.add_condition_button.setToolTip(
+            "Only find fields on Genies whose inputs match these conditions."
+        )
+        self.add_condition_button.clicked.connect(lambda: self.add_condition().field.setFocus())
+        self.note = QtWidgets.QLabel("No filters applied.")
         from ..style.theme import set_note_role
 
         set_note_role(self.note)
         foot.addWidget(self.add_button)
+        foot.addWidget(self.add_condition_button)
         foot.addWidget(self.note, 1)
         foot.addStretch(0)
         self._lay.addLayout(foot)
@@ -174,12 +282,38 @@ class FilterList(QtWidgets.QWidget):
             self._sync()
             self.changed.emit()
 
+    def add_condition(self, field="", operator="contains", value="") -> ConditionRow:
+        row = ConditionRow(FR.GenieCondition(field, operator, value))
+        row.changed.connect(self.changed)
+        row.field.requested.connect(self.inputsRequested)
+        row.removeRequested.connect(self.remove_condition)
+        self.conditions.append(row)
+        self._lay.insertWidget(self._lay.count() - 1, row)
+        self._sync()
+        self.changed.emit()
+        self.inputsRequested.emit()
+        return row
+
+    def remove_condition(self, row) -> None:
+        self.conditions.remove(row)
+        row.setParent(None)
+        row.deleteLater()
+        self._sync()
+        self.changed.emit()
+
     def clear(self) -> None:
+        for row in list(self.conditions):
+            self.remove_condition(row)
+        self.combine.setCurrentIndex(0)
         for row in list(self.rows):
             self.remove(row)
 
     def _sync(self) -> None:
-        self.note.setVisible(not self.rows)
+        self.note.setVisible(not self.rows and not self.conditions)
+        self.header.setVisible(bool(self.conditions))
+        multiple = len(self.conditions) > 1
+        self.condition_label.setText("On the same Genie, match" if multiple else "Only on Genies where")
+        self.combine.setVisible(multiple)
 
     def values(self) -> Dict[str, FR.NameFilter]:
         """{FindOptions field: NameFilter} of the rows."""
@@ -194,7 +328,9 @@ class FilterList(QtWidgets.QWidget):
         }
 
     def problem(self) -> str:
-        """'<kind> filter is not a regular expression (why)' for the first bad row, else ''."""
+        for row in self.conditions:
+            if error := row.condition().problem():
+                return error.rstrip(".")
         for row in self.rows:
             err = row.problem()
             if err:
@@ -205,17 +341,42 @@ class FilterList(QtWidgets.QWidget):
         return ""
 
     def summary(self) -> List[str]:
-        return [s for s in (row.summary() for row in self.rows) if s]
+        notes = [s for s in (row.summary() for row in self.rows) if s]
+        if self.conditions:
+            joiner = " or " if self.combine.currentIndex() else " and "
+            parts = []
+            for row in self.conditions:
+                c = row.condition()
+                parts.append(" ".join((c.field or "input", row.operator.currentText(), c.value)).rstrip())
+            notes.append("Genie " + joiner.join(parts))
+        return notes
 
     def state(self) -> list:
-        return [row.state() for row in self.rows]
+        rows = [row.state() for row in self.rows]
+        for row in self.conditions:
+            c = row.condition()
+            rows.append(
+                {
+                    "kind": "condition",
+                    "field": c.field,
+                    "operator": c.operator,
+                    "value": c.value,
+                    "any": bool(self.combine.currentIndex()),
+                }
+            )
+        return rows
 
     def set_state(self, rows) -> None:
         self.blockSignals(True)
         try:
             self.clear()
             for r in rows or ():
-                if isinstance(r, dict) and r.get("kind") in _LABEL:
+                if isinstance(r, dict) and r.get("kind") == "condition":
+                    self.combine.setCurrentIndex(int(bool(r.get("any"))))
+                    self.add_condition(
+                        str(r.get("field", "")), str(r.get("operator", "")), str(r.get("value", ""))
+                    )
+                elif isinstance(r, dict) and r.get("kind") in _LABEL:
                     self.add(
                         r["kind"], str(r.get("text") or ""), bool(r.get("exclude")), bool(r.get("regex"))
                     )

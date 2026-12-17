@@ -26,6 +26,8 @@ def options_to_json(opts) -> dict:
         "template_editable": opts.template_editable,
         "break_lock": opts.break_lock,
         "regex": opts.regex,
+        "conditions": [[c.field, c.operator, c.value] for c in opts.conditions],
+        "match_any": opts.match_any,
         "filters": {k: [f.include, f.exclude] for k, f in _filters(opts).items()},
     }
 
@@ -35,7 +37,7 @@ def _filters(opts) -> dict:
 
 
 def options_from_json(d: dict):
-    from ..features.find_replace import FindOptions, NameFilter
+    from ..features.find_replace import FindOptions, GenieCondition, NameFilter
 
     filters = {
         k: NameFilter(str(v[0] or ""), str(v[1] or ""))
@@ -51,6 +53,8 @@ def options_from_json(d: dict):
         template_editable=bool(d.get("template_editable", False)),
         break_lock=bool(d.get("break_lock", False)),
         regex=bool(d.get("regex", False)),
+        conditions=tuple(GenieCondition(*row) for row in d.get("conditions", ())),
+        match_any=bool(d.get("match_any", False)),
         **filters,
     )
 
@@ -222,6 +226,32 @@ def replace(req: dict, progress=None, skip_now=None) -> dict:
     return out
 
 
+def input_names(req, progress=None, skip_now=None):
+    """Collect input suggestions without building a list of search results."""
+    from ..features import find_index as FI
+    from ..features import find_replace as FR
+
+    opts = options_from_json(req["options"])
+    kept = FI.KeptSearch(opts)
+    pages = pages_of(req["projects"])
+    skip = {path_key(p) for p in req.get("skip", ())}
+    names = set()
+    failed = 0
+    for i, path in enumerate(pages):
+        if progress and progress(i, len(pages), FR.page_name_of(path)) is False:
+            break
+        if path_key(path) in skip or (skip_now and skip_now(path)) or not FR.page_allowed(opts, path):
+            continue
+        try:
+            found = kept.input_names(path)
+            if found is None:
+                found = FR.input_names(FR.PageFields(open_page(path)), opts)
+            names.update(found)
+        except Exception:  # noqa: BLE001 -- swallow-ok: suggestions from the other pages still apply
+            failed += 1
+    return {"format": FORMAT, "names": sorted(names), "failed_pages": failed}
+
+
 def command(request: str, answer: str) -> List[str]:
     from ..infra import workers
 
@@ -234,6 +264,8 @@ def main(argv=None) -> int:
     from .batchjob import helper_main
 
     def dispatch(req, progress, skip_now):
+        if req.get("mode") == "input_names":
+            return input_names(req, progress, skip_now)
         return (
             replace(req, progress, skip_now)
             if req.get("mode") == "replace"

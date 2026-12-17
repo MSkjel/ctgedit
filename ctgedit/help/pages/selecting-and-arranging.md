@@ -241,6 +241,17 @@ Edit > Find… ([[Ctrl+F]]) and Replace… ([[Ctrl+H]]) open one window that sta
      AN (`AN12`) or the group or genie it is in. A page a filter leaves out is never opened.
      For example, Find what `.+` (with .* on), Fields matching `^Tag$` and Genies and symbols
      matching `fx_pump` lists the Tag of every fx_pump genie.
+   - **Add Genie Condition** checks another input on the same placed Genie. Choose or type
+     its name, pick a comparison and enter a value if needed. For example, to change `P101`
+     to `P201` in **Tag** only where **Area** contains `Water`, set **Find what** to
+     `P101`, **Replace with** to `P201`, and add a **Fields** filter matching `^Tag$`
+     with .* on. Add the condition **Area** **contains** `Water`. Check **Matched inputs**
+     and **Becomes** before replacing.
+     To list matching Genies without replacing text, keep **Genie parameters** selected and
+     leave **Find what** blank. An input name matches the whole name, and names and values
+     ignore case. With several conditions, choose **all conditions** or **any condition**. An
+     empty input exists. Only **does not exist** matches a missing input. Nested objects use
+     the outermost placed Genie's inputs.
 4. **Find All** lists matches, each marked in the Text column. The Project column shows
    the project each page is in (point at it for the folder). When replacing, a **Becomes**
    column shows each field after the replacement, as a diff does: what goes is marked red in

@@ -22,6 +22,7 @@ from ..prefs.settings import app_settings
 PROJECT = 1
 TEXT = 4
 BECOMES = 5
+MATCHED_INPUTS = 6
 
 _SCOPE_LABELS = [
     (FR.SCOPE_TEXT, "Text", "Captions of texts and buttons, and display value texts"),
@@ -137,6 +138,7 @@ class ClosedHit:
         self.value, self.label = row["value"], row["label"]
         self.reason = row.get("reason") or ""
         self.params = tuple(row.get("params") or ())
+        self.matched_inputs = row.get("matched_inputs", "")
         self.sub = int(row.get("sub") or 0)
         self.rank = rank
 
@@ -224,6 +226,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._open_page = open_page
         #: the closed pages' search running now (ui/jobs/helper_job), its options key
         self._closed_key = None
+        self._input_job = None
+        self._input_key = None
+        self._project_inputs = set()
         self._closed: list = []
         self._closed_note = ""
         self._after_search = None
@@ -253,7 +258,6 @@ class FindReplaceDialog(QtWidgets.QDialog):
         lay = QtWidgets.QVBoxLayout(self)
         form = QtWidgets.QFormLayout()
         self._ed_find = QtWidgets.QLineEdit()
-        self._ed_find.setPlaceholderText("Text to find (not case-sensitive)")
         self._ed_find.setAccessibleName("Find what")
         # the '.*' toggle every search box has (theme.RegexToggle): a regular expression, and
         # the replacement may name its groups
@@ -385,6 +389,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
 
         box, bl = _group("Filters")
         self._filter_list = FilterList()
+        self._filter_list.inputsRequested.connect(self._suggest_inputs)
+        self._filter_list.add_condition_button.clicked.connect(self._reveal_conditions)
         self._filter_list.changed.connect(self._sync_options_text)
         self._filter_list.changed.connect(self._filters_resized)
         bl.addWidget(self._filter_list)
@@ -400,9 +406,12 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._show_options(bool(shown))
 
         self._list = QtWidgets.QTreeWidget()
-        self._list.setColumnCount(6)
+        self._list.setColumnCount(7)
         # Becomes: the field after the replacement, as Replace with is typed (Replace only)
-        self._list.setHeaderLabels(["Page", "Project", "Object", "Field", "Text", "Becomes"])
+        self._list.setHeaderLabels(
+            ["Page", "Project", "Object", "Field", "Text", "Becomes", "Matched inputs"]
+        )
+        self._list.setColumnHidden(MATCHED_INPUTS, True)
         self._ed_repl.textChanged.connect(self._update_marks)
         from .find_marks import MarkedTextDelegate
 
@@ -563,8 +572,101 @@ class FindReplaceDialog(QtWidgets.QDialog):
             template_editable=tpl_edit,
             break_lock=unlocked,
             regex=self._find_regex.on,
+            conditions=tuple(row.condition() for row in self._filter_list.conditions),
+            match_any=self._filter_list.combine.currentIndex() == 1,
             **self._filter_values(),
         )
+
+    def _input_scope(self):
+        if not self._filter_list.conditions or not self._rb_project.isChecked():
+            return None
+        opts = self.options()
+        return (
+            tuple(self.project_folders()),
+            tuple(self._open_paths()),
+            opts.pages,
+            opts.genies,
+            opts.inside_genies,
+            opts.inside_templates,
+        )
+
+    def _stop_inputs(self) -> None:
+        if self._input_job is not None:
+            self._input_job.stop()
+            self._input_job = None
+        self._input_key = None
+        self._project_inputs.clear()
+        self._filter_list.input_note.clear()
+
+    def _suggest_inputs(self) -> None:
+        from ...workers import find_worker as FW
+        from ...infra.paths import data_dir
+        from ..jobs.helper_job import HelperJob
+
+        key = self._input_scope()
+        if key != self._input_key:
+            self._stop_inputs()
+        self._fill_inputs()
+        if key is None or key == self._input_key:
+            return
+        if self._helper.running():
+            # (one helper at a time: the closed pages' search first, the inputs after it)
+            self._filter_list.input_note.setText("Project inputs load when the search ends")
+            self._inputs_after_search = True
+            return
+        self._input_key = key
+        projects, paths = key[:2]
+        req = {
+            "format": FW.FORMAT,
+            "mode": "input_names",
+            "projects": projects,
+            "skip": paths,
+            "options": FW.options_to_json(self.options()),
+        }
+        job = HelperJob(
+            self,
+            FW.command,
+            req,
+            data_dir("find"),
+            skip_paths=self._open_paths,
+            label="Find Genie inputs",
+            task=False,
+        )
+        self._input_job = job
+        self._filter_list.input_note.setText("Loading project inputs…")
+
+        def finished(answer):
+            job.deleteLater()
+            if self._input_job is not job:
+                return
+            self._input_job = None
+            if key != self._input_scope():
+                self._stop_inputs()
+                return
+            self._project_inputs = set(answer.get("names", ()))
+            self._fill_inputs()
+            self._filter_list.input_note.setText(
+                "Some inputs unavailable" if answer.get("error") or answer.get("failed_pages") else ""
+            )
+
+        job.finished.connect(finished)
+        if not job.start():
+            finished({"error": True})
+
+    def _fill_inputs(self) -> None:
+        opts = self.options()
+        names = self._project_inputs.copy()
+        for doc in self._targets():
+            if getattr(doc, "page", None) is None:
+                continue
+            if opts.pages.on and not opts.pages.allows(
+                [FR.page_name_of(doc.path) if doc.path else doc.page.name]
+            ):
+                continue
+            names.update(FR.input_names(FR.page_fields(doc), opts))
+        ordered = sorted(names, key=str.casefold)
+        for row in self._filter_list.conditions:
+            row.suggest(ordered)
 
     def _targets(self) -> list:
         """The documents to search, the current page first. (Documents
@@ -784,6 +886,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
         return out, more
 
     def _closed_done(self, res: dict) -> None:
+        if self.__dict__.pop("_inputs_after_search", False):
+            QtCore.QTimer.singleShot(0, self, self._suggest_inputs)
         if res.get("error"):
             self._set_closed_note("The closed pages could not be searched: %s" % res["error"], log=True)
             self._closed = []
@@ -888,12 +992,18 @@ class FindReplaceDialog(QtWidgets.QDialog):
 
     def _options_changed(self, *_a) -> None:
         self._key = None  # the list is out of date
+        if self._input_key is not None and self._input_key != self._input_scope():
+            self._stop_inputs()
         self._sync_project_widgets()
         self._save_options()
         bad = self._filter_problem()
         if bad:
             self._clear_stale()
-            self._helper.say("%s. Correct it to search." % bad, failed=True, log=False)
+            if any(not row.condition().field.strip() for row in self._filter_list.conditions):
+                # (a condition just added: a prompt, not an error)
+                self._helper.say("Choose a Genie input to search.", log=False)
+            else:
+                self._helper.say("%s. Correct it to search." % bad, failed=True, log=False)
         elif self._following:
             self._refresh.start()
         else:
@@ -907,7 +1017,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         if not self._following:
             return
         ready = (
-            self._ed_find.text()
+            (self._ed_find.text() or self._conditions_only())
             and any(cb.isChecked() for cb in self._cb_scope.values())
             and not self._filter_problem()
         )
@@ -922,8 +1032,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._run()
 
     def _filter_problem(self) -> str:
-        """Why the Find box, or the first bad filter row, is not a regular expression ('' =
-        none)."""
+        """The first problem with the query or its filters."""
         text = self._ed_find.text()
         rx = getattr(self, "_find_regex", None)
         if text and rx is not None and rx.on:
@@ -1028,7 +1137,19 @@ class FindReplaceDialog(QtWidgets.QDialog):
         except Exception:  # noqa: BLE001  # swallow-ok: a convenience only
             pass
 
+    def _conditions_only(self) -> bool:
+        return (
+            not self._ed_find.text()
+            and bool(self._filter_list.conditions)
+            and self._cb_scope[FR.SCOPE_PARAM].isChecked()
+        )
+
     def _update_buttons(self) -> None:
+        self._ed_find.setPlaceholderText(
+            "Leave blank to list matching Genies"
+            if self._filter_list.conditions and self._cb_scope[FR.SCOPE_PARAM].isChecked()
+            else "Text to find (not case-sensitive)"
+        )
         has_text = bool(self._ed_find.text())
         has_scope = any(cb.isChecked() for cb in self._cb_scope.values())
         from ..style.theme import enable
@@ -1042,7 +1163,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
             if not has_scope
             else "%s. Correct it first." % problem
         )
-        for b in (self._b_all, self._b_next, self._b_rep, self._b_repall):
+        for b in (self._b_all, self._b_next):
+            enable(b, ok or (self._conditions_only() and not problem), problem or why)
+        for b in (self._b_rep, self._b_repall):
             enable(b, ok, why)
         hit = self.current_hit()
         self._b_goto.setEnabled(hit is not None)
@@ -1114,6 +1237,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 folder, proj = folders[path]
                 # (the text and its marks: _update_marks)
                 item = QtWidgets.QTreeWidgetItem([pname, proj, obj, fld, "", ""])
+                if h.matched_inputs:
+                    item.setText(MATCHED_INPUTS, h.matched_inputs)
+                    item.setToolTip(MATCHED_INPUTS, h.matched_inputs)
                 if closed:
                     item.setToolTip(0, h.path)
                 if path:
@@ -1134,6 +1260,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 if not h.reason:
                     self._preview_rows.append((item, h))
             self._mark_rows(zip(items, self._hits))
+            self._list.setColumnHidden(
+                MATCHED_INPUTS, not self._filter_list.conditions or self._conditions_only()
+            )
             self._list.addTopLevelItems(items)
             # one page: its name and project go in the status line, Text and Becomes get the width
             one = len({h.path if isinstance(h, ClosedHit) else id(h.doc) for h in self._hits}) == 1
@@ -1150,6 +1279,10 @@ class FindReplaceDialog(QtWidgets.QDialog):
         if self._helper.running():
             msg = "%d match%s on the open pages; searching the closed pages…" % (n, "" if n == 1 else "es")
             self._helper.say(msg)
+        elif self._conditions_only():
+            self._helper.say(
+                ("%d matching Genie%s. %s" % (n, "" if n == 1 else "s", self._closed_note)).strip()
+            )
         elif not self._ed_find.text():
             self._helper.say("")
         elif not n:
@@ -1273,7 +1406,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         """Go to the next match (Find Next): from the current row, or -- when
         the page changed since the list was made -- from the last object
         shown, in the chosen direction; wraps at the end."""
-        if not self._ed_find.text():
+        if not self._ed_find.text() and not self._conditions_only():
             self._helper.say("Type the text to find.")
             return
         if backward is None:
@@ -1491,6 +1624,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
         if not self._ed_find.text():
             self._helper.say("Type the text to find.")
             return
+        if bad := self._filter_problem():
+            self._helper.say("%s. Correct it to replace." % bad, failed=True, log=False)
+            return
         docs = self._targets()
         opts = self.options()
         repl = self._ed_repl.text()
@@ -1559,6 +1695,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         from ..jobs.helper_job import HelperJob
         from ..jobs.helper_job import builder_open_pages
 
+        self._stop_inputs()
         in_builder = builder_open_pages()
         self._backup_folder = backups.new_folder("replace")
         self._b_backup.setVisible(False)
@@ -1753,11 +1890,23 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._sync_options_text()
         if on and self.isVisible():
             self._fit_height()
+            self._reveal_conditions()
 
     def showEvent(self, ev) -> None:  # noqa: N802 (Qt API)
         super().showEvent(ev)
         if self._opt_toggle.isChecked():
             self._fit_height()
+            self._reveal_conditions()
+
+    def _reveal_conditions(self) -> None:
+        if self._filter_list.conditions:
+            QtCore.QTimer.singleShot(0, self, self._scroll_to_conditions)
+
+    def _scroll_to_conditions(self) -> None:
+        if self._filter_list.conditions:
+            self._opt_scroll.updateGeometry()
+            self._fit_height()
+            self._opt_scroll.ensureWidgetVisible(self._filter_list.add_condition_button, 0, _sp(2))
 
     def _fit_height(self) -> None:
         """Grow the window, within its screen, so the options don't squeeze the results."""
@@ -1793,12 +1942,21 @@ class FindReplaceDialog(QtWidgets.QDialog):
         text = "Options"
         if notes and not self._opt_toggle.isChecked():
             text += ": " + "; ".join(notes)
+        if self._filter_list.conditions and notes and not self._opt_toggle.isChecked():
+            self._opt_toggle.setText(
+                self._opt_toggle.fontMetrics().elidedText(
+                    text, QtCore.Qt.ElideRight, self.minimumWidth() - _sp(18)
+                )
+            )
+            self._opt_toggle.setToolTip(text)
+            return
         self._opt_toggle.setText(text)
         self._opt_toggle.setToolTip(
             "Include, Search in, Match, Direction and Filters. Shown here when they are not the defaults"
         )
 
     def done(self, r) -> None:
+        self._stop_inputs()
         self._save_texts()  # (the next Find / Replace starts from them)
         # (a closed-pages search stops with the window; a Replace All stops, and what it saved
         # stays for Undo Replace All)

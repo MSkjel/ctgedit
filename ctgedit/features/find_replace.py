@@ -37,6 +37,7 @@ MATCH_WHOLE = "whole"  # the whole field (CtDraw 'Match whole field only')
 
 #: hit kinds
 K_CAPTION, K_KEY, K_PARAM, K_NAME, K_META = "caption", "key", "param", "name", "metadata"
+K_GENIE = "genie"
 K_PAGEREC, K_PAGEKEY, K_ASSOC = "page_record", "page_keyboard", "association"
 
 #: what a field can hold (CtDraw's field limits: an expression / command 254
@@ -166,6 +167,85 @@ class NameFilter:
 NO_FILTER = NameFilter()
 
 
+CONDITION_OPERATORS = {
+    "contains": "contains",
+    "equals": "equals",
+    "not_equal": "does not equal",
+    "not_contains": "does not contain",
+    "starts": "starts with",
+    "ends": "ends with",
+    "empty": "is empty",
+    "filled": "is not empty",
+    "exists": "exists",
+    "missing": "does not exist",
+    "regex": "matches regex",
+}
+VALUELESS = frozenset({"empty", "filled", "exists", "missing"})
+
+
+@dataclass(frozen=True)
+class GenieCondition:
+    field: str
+    operator: str = "contains"
+    value: str = ""
+
+    def problem(self) -> str:
+        if not self.field.strip():
+            return "Choose a Genie input."
+        if self.operator not in CONDITION_OPERATORS:
+            return "Choose a Genie input comparison."
+        if self.operator not in VALUELESS and not self.value:
+            return "Enter a value for %s." % self.field
+        if self.operator == "regex":
+            error = regex_problem(self.value)
+            if error:
+                return "Invalid regular expression for %s (%s)." % (self.field, error)
+        return ""
+
+    def matches(self, value: Optional[str]) -> bool:
+        op = self.operator
+        if value is None:
+            return op == "missing"
+        if op == "exists":
+            return True
+        if op == "empty":
+            return not value
+        if op == "filled":
+            return bool(value)
+        if op == "regex":
+            pattern = _regex(self.value)
+            return pattern is not None and pattern.search(value) is not None
+        actual, wanted = value.casefold(), self.value.casefold()
+        if op == "equals":
+            return actual == wanted
+        if op == "not_equal":
+            return actual != wanted
+        if op == "contains":
+            return wanted in actual
+        if op == "not_contains":
+            return wanted not in actual
+        if op == "starts":
+            return actual.startswith(wanted)
+        if op == "ends":
+            return actual.endswith(wanted)
+        return False
+
+
+def _condition_match(params, conditions, match_any: bool) -> str:
+    values = {k.casefold(): v for k, v in params.items()}
+    matched = {}
+    for cond in conditions:
+        field = cond.field.strip()
+        value = values.get(field.casefold())
+        if cond.matches(value):
+            matched[field] = (
+                field + " (missing)" if value is None else "%s = %s" % (field, value or "(empty)")
+            )
+        elif not match_any:
+            return ""
+    return ", ".join(matched.values())
+
+
 @dataclass(frozen=True)
 class FindOptions:
     """What to look for and where (the Find / Replace dialog's options)."""
@@ -195,6 +275,8 @@ class FindOptions:
     genies: NameFilter = NO_FILTER
     #: the objects by name or AN ('Pump1', 'AN12'), or the group or genie they are in
     objects: NameFilter = NO_FILTER
+    conditions: Tuple[GenieCondition, ...] = ()
+    match_any: bool = False
 
     def filter_problem(self) -> str:
         """'<what>: <why>' for the first filter whose pattern does not compile ('' = none)."""
@@ -207,6 +289,9 @@ class FindOptions:
             err = f.problem()
             if err:
                 return "%s: %s" % (what, err)
+        for cond in self.conditions:
+            if error := cond.problem():
+                return error
         return ""
 
 
@@ -237,6 +322,7 @@ class Hit:
     genie_po: object = None
     params: Tuple[str, ...] = ()  # the genie parameters a member row's replacement changes
     sub: int = 0  # page keyboard row / association part
+    matched_inputs: str = ""
 
     @property
     def replaceable(self) -> bool:
@@ -948,6 +1034,19 @@ class PageFields:
             return []
 
 
+def input_names(pf, opts: FindOptions) -> set[str]:
+    names = set()
+    for e in pf.entries:
+        if not e.root or (e.template and not opts.inside_templates) or (e.inside and not opts.inside_genies):
+            continue
+        if opts.genies.on and not opts.genies.allows(
+            [pf.link(a) for a in (e.index,) + e.anc if pf.linked(a)]
+        ):
+            continue
+        names.update(pf.params(e.index))
+    return names
+
+
 def page_fields(doc) -> PageFields:
     """``doc``'s PageFields, kept while the document is the same (its derive, in-place change
     and edit counters and the library generation: an edit, a Replace, an Undo and a library
@@ -980,8 +1079,8 @@ def _library_generation() -> int:
 
 
 #: one match: (record index; -1 = the page, scope, kind, key, value, label, reason, the genie
-#: whose parameters it is or is a member of, the parameters its replacement changes, sub)
-Match = Tuple[int, str, str, str, str, str, str, Optional[int], Tuple[str, ...], int]
+#: whose parameters it is or is a member of, the parameters its replacement changes, sub, matching inputs)
+Match = Tuple[int, str, str, str, str, str, str, Optional[int], Tuple[str, ...], int, str]
 
 
 def match_fields(pf, opts: FindOptions, page_rows=None) -> List[Match]:
@@ -990,61 +1089,108 @@ def match_fields(pf, opts: FindOptions, page_rows=None) -> List[Match]:
     genie's parameter rows on its root). ``page_rows()`` = (the pages.DBF row as the next
     save writes it or None, its page keyboard commands), read only when the page's own
     properties are searched."""
-    if not opts.text:
+    if not opts.text and not (opts.conditions and SCOPE_PARAM in opts.scopes):
         return []
     if opts.pages.on and not opts.pages.allows([pf.page_name]):
         return []
     matches = _field_test(opts)
     routes = {}
     out: List[Match] = []
-    if SCOPE_PAGE in opts.scopes and opts.genies.allows(()) and opts.objects.allows(()):
+    if opts.conditions and any(c.problem() for c in opts.conditions):
+        return []
+    if (
+        not opts.conditions
+        and SCOPE_PAGE in opts.scopes
+        and opts.genies.allows(())
+        and opts.objects.allows(())
+    ):
         rec, keys = page_rows() if page_rows is not None else (None, [])
         out.extend(
             m for m in _page_matches(rec, keys, pf.associations(), opts) if opts.fields.allows((m[3], m[5]))
         )
-    own_scopes = bool(opts.scopes - {SCOPE_PARAM, SCOPE_PAGE})
+    own_scopes = bool(opts.text and opts.scopes - {SCOPE_PARAM, SCOPE_PAGE})
     with_text = SCOPE_TEXT in opts.scopes
+    with_params = SCOPE_PARAM in opts.scopes
+    if not own_scopes and not with_params:
+        return out
+    filter_objects = opts.objects.on
+    filter_genies = opts.genies.on
+    filter_fields = opts.fields.on
+    roots = {e.index for e in pf.entries if e.root} if opts.conditions else None
+    qualified = {}
+    matched = ""
     for e in pf.entries:
-        i = e.index
-        if opts.objects.on and not opts.objects.allows([n for a in (i,) + e.anc for n in pf.names(a)]):
-            continue
-        if opts.genies.on and not opts.genies.allows([pf.link(a) for a in (i,) + e.anc if pf.linked(a)]):
-            continue
         if e.inside and not opts.inside_genies:
             continue
         if e.template and not opts.inside_templates:
+            continue
+        if not own_scopes and not e.root:
+            continue
+        i = e.index
+        if filter_objects and not opts.objects.allows([n for a in (i,) + e.anc for n in pf.names(a)]):
+            continue
+        if filter_genies and not opts.genies.allows([pf.link(a) for a in (i,) + e.anc if pf.linked(a)]):
+            continue
+        if opts.conditions:
+            root = i if e.root else e.outer
+            if root not in roots:
+                continue
+            if root not in qualified:
+                qualified[root] = _condition_match(pf.params(root), opts.conditions, opts.match_any)
+            matched = qualified[root]
+            if not matched:
+                continue
+        if not opts.text:
+            if not filter_fields or any(
+                opts.fields.allows((name, "Genie parameter " + name)) for name in pf.params(i)
+            ):
+                out.append(
+                    (
+                        i,
+                        SCOPE_PARAM,
+                        K_GENIE,
+                        "",
+                        matched,
+                        "Matched inputs",
+                        "Enter text in Find what to replace a value.",
+                        i,
+                        (),
+                        0,
+                        matched,
+                    )
+                )
             continue
         reason = TEMPLATE_REASON if e.template and not opts.template_editable else ""
         if not reason and not e.template and not opts.break_lock and e.locked:
             # a locked unit is not edited until Break Lock Mode, like every other edit of it
             reason = LOCK_REASON
-        if e.root and SCOPE_PARAM in opts.scopes:
+        if e.root and with_params:
             # CtDraw's load re-composes a composite from its cache.<hash>
             # element and restores every option, root and members alike
             p_reason = reason or (COMPOSITE_PARAM_REASON if pf.composite(i) else "")
             for name, value in pf.params(i).items():
                 label = "Genie parameter %s" % name
-                if opts.fields.on and not opts.fields.allows((name, label)):
+                if filter_fields and not opts.fields.allows((name, label)):
                     continue
                 if matches(value):
-                    out.append((i, SCOPE_PARAM, K_PARAM, name, value, label, p_reason, i, (), 0))
+                    out.append((i, SCOPE_PARAM, K_PARAM, name, value, label, p_reason, i, (), 0, matched))
         if not own_scopes:
             continue
         for slot, (scope, kind, key, value, label) in enumerate(pf.fields(e, with_text)):
-            if scope not in opts.scopes or (opts.fields.on and not opts.fields.allows((key, label))):
+            if scope not in opts.scopes or (filter_fields and not opts.fields.allows((key, label))):
                 continue
             if not matches(value):
                 continue
             why, params = reason, ()
             if not why and e.outer is not None:
                 why, params = _member_route(pf, e, slot, kind, key, opts, matches, routes)
-            out.append((i, scope, kind, key, value, label, why, e.outer, params, 0))
+            out.append((i, scope, kind, key, value, label, why, e.outer, params, 0, matched))
     return out
 
 
 def find_hits(doc, opts: FindOptions) -> List[Hit]:
     """Every field of ``doc`` that contains ``opts.text`` (:func:`match_fields`)."""
-    if doc is None or not opts.text or getattr(doc, "page", None) is None:
+    if doc is None or not (opts.text or opts.conditions) or getattr(doc, "page", None) is None:
         return []
     if opts.pages.on and not opts.pages.allows([_doc_page_name(doc)]):
         return []
@@ -1064,8 +1210,9 @@ def find_hits(doc, opts: FindOptions) -> List[Hit]:
             genie_po=objs[g] if g is not None else None,
             params=params,
             sub=sub,
+            matched_inputs=matched,
         )
-        for i, scope, kind, key, value, label, reason, g, params, sub in match_fields(
+        for i, scope, kind, key, value, label, reason, g, params, sub, matched in match_fields(
             page_fields(doc), opts, lambda: _doc_page_rows(doc)
         )
     ]
@@ -1182,6 +1329,7 @@ def _page_matches(rec, keys, assocs, opts: FindOptions) -> List[Match]:
                     None,
                     (),
                     0,
+                    "",
                 )
             )
     for n, row in enumerate(keys or ()):
@@ -1190,12 +1338,12 @@ def _page_matches(rec, keys, assocs, opts: FindOptions) -> List[Match]:
             if v and match_spans(v, text, how, rx):
                 seq = (row.get("KEY_SEQ") or "").strip()
                 label = "Page keyboard %s (%s)" % ("command" if col == "CMD" else "log message", seq or n + 1)
-                out.append((-1, SCOPE_PAGE, K_PAGEKEY, col, v, label, "", None, (), n))
+                out.append((-1, SCOPE_PAGE, K_PAGEKEY, col, v, label, "", None, (), n, ""))
     for name, *parts in assocs or ():
         for p, v in enumerate(parts):
             if v and match_spans(v, text, how, rx):
                 label = "Association %s (%s)" % (name, _ASSOC_PARTS[p])
-                out.append((-1, SCOPE_PAGE, K_ASSOC, name, v, label, "", None, (), p))
+                out.append((-1, SCOPE_PAGE, K_ASSOC, name, v, label, "", None, (), p, ""))
     return out
 
 
@@ -1349,6 +1497,8 @@ def replace_hits(
     from ..editing import UnencodableTextError, guard_text
 
     rep = ReplaceReport()
+    if not opts.text:
+        return rep
     hits = [h for h in hits if h.doc is doc]
     if not hits:
         return rep
