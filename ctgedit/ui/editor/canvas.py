@@ -798,6 +798,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._alt_press = None
         self._rotating = None
         self._tool = tool
+        self._locked_hover = None
         self.viewport().setCursor(self._idle_cursor())
         self.viewport().update()
 
@@ -808,6 +809,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         """On a screen at a fractional scale (150 %) Qt moves the cached background by whole
         device pixels (dx * 1.5 truncated), so the page edge, the grid and the underlay drift
         from where a full repaint draws them, one pixel a step: draw the background again."""
+        self.clear_locked_hover()
         super().scrollContentsBy(dx, dy)
         dpr = self.viewport().devicePixelRatioF()
         if (dx and (dx * dpr) % 1.0) or (dy and (dy * dpr) % 1.0):
@@ -1029,6 +1031,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         """Open the in-place text editor at ``pos``."""
         if self.scene() is None:
             return False
+        self.clear_locked_hover()
         if self._inplace is not None:
             self.finish_text_edit(True)  # (its commit may rebuild the page)
         sc = self.scene()
@@ -1328,6 +1331,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
     # ---- the work surface (see the module notes) -----------------------------
     def setScene(self, scene) -> None:
+        self.clear_locked_hover()
         old = self.scene()
         if old is not None and hasattr(old, "workAreaChanged"):
             try:
@@ -2186,6 +2190,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         """Select ``units``. The canvas repaints where the selection's marks were and are
         (:meth:`_selection_marks`); ``whole``: all of it (a selection set from outside the
         canvas, whose caller may have changed more)."""
+        self.clear_locked_hover()
         seen = None if whole else self._sel_marks_seen
         clean = [sorted(set(u)) for u in units if u]
         self._units = clean
@@ -2421,11 +2426,15 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         return bool(o.raw.get("_from_template")) or str(o.raw.get("_ref") or "").lower().endswith("ctt")
 
     def _hit_index(self, viewpos: QtCore.QPoint):
-        """The topmost selectable hit under the pointer."""
-        for h in self._hits_under(viewpos):
-            if self._resolve_unit(h):
-                return h, None
-        return None, None
+        return self._selectable_hit(self._hits_under(viewpos))
+
+    def _selectable_hit(self, hits):
+        """The topmost selectable hit and its unit."""
+        for h in hits:
+            unit = self._resolve_unit(h)
+            if unit:
+                return h, unit
+        return None, []
 
     def _scene_has_index(self, idx: int) -> bool:
         sc = self.scene()
@@ -2951,9 +2960,10 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     # -- events --------------------------------------------------------------
     def viewportEvent(self, e: QtCore.QEvent) -> bool:
         t = e.type()
-        if t == QtCore.QEvent.Leave and self._cross_pos is not None:
-            # off the drawing area the normal pointer is back (help 1172089)
-            self._cross_hair_to(None)
+        if t == QtCore.QEvent.Leave:
+            self.clear_locked_hover()
+            if self._cross_pos is not None:
+                self._cross_hair_to(None)
         elif t == QtCore.QEvent.Gesture and self._touch_on:
             if self._gesture_event(e):
                 return True
@@ -2986,6 +2996,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self.viewport().update()
 
     def focusOutEvent(self, e: QtGui.QFocusEvent) -> None:
+        self.clear_locked_hover()
         super().focusOutEvent(e)
         self.viewport().update()
 
@@ -3259,6 +3270,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self.viewport().update()
 
     def mousePressEvent(self, e: QtGui.QMouseEvent) -> None:
+        self.clear_locked_hover()
         vp = e.position().toPoint()
         self.finish_view_animation()
         self._press_touch = from_touch_or_pen(e)
@@ -3651,7 +3663,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if self._hover_handle is not None:
             self._hover_handle = None
             self.viewport().update()
-        self.viewport().setCursor(shape)
+        self._locked_hover = None
+        self._set_pointer(shape)
         return True
 
     def _move_draw_tool(self, e: QtGui.QMouseEvent, vp: QtCore.QPoint, sp: QtCore.QPointF) -> None:
@@ -3820,6 +3833,21 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             return True
         return False
 
+    def _set_pointer(self, shape) -> None:
+        vp = self.viewport()
+        current = vp.cursor()
+        if isinstance(shape, QtGui.QCursor):
+            pixmap = shape.pixmap()
+            if (
+                not pixmap.isNull()
+                and current.pixmap().cacheKey() == pixmap.cacheKey()
+                and current.hotSpot() == shape.hotSpot()
+            ):
+                return
+        elif current.shape() == shape:
+            return
+        vp.setCursor(shape)
+
     def _hover_select(self, e: QtGui.QMouseEvent, vp: QtCore.QPoint, sp: QtCore.QPointF) -> None:
         """The pointer moves with the Select tool and no drag: the outline of the object
         under it, the handle under it and the pointer shape for what a press there does."""
@@ -3827,15 +3855,14 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         # hover pre-selection outline (select tool only, idle)
         locked = None
         if self._tool == "select" and not self._marquee:
-            idx, _item = self._hit_index(vp)
-            unit = self._resolve_unit(idx) if idx is not None else []
+            hits = self._hits_under(vp)
+            _, unit = self._selectable_hit(hits)
             if unit != self._hover_unit:
                 old, self._hover_unit = self._hover_unit, unit
                 self._update_outlines(old, unit)
                 self.hoverChanged.emit(list(unit) if unit else None)
             if not unit and not held:
-                locked = self._locked_under(vp)
-        self._note_locked_hover(locked)
+                locked = self._locked_hit(hits)
 
         hid, _ = self._handle_at(vp) if self._tool == "select" else (None, None)
         if hid != self._hover_handle:
@@ -3843,23 +3870,25 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             self.viewport().update()
         guide = self._guide_grab(vp, e.modifiers()) if self._tool == "select" and not self._moving else None
         if self._tool == "select" and self._node_at(vp) is not None:
-            self.viewport().setCursor(QtCore.Qt.CrossCursor)  # 'a small cross'
+            self._set_pointer(QtCore.Qt.CrossCursor)  # 'a small cross'
         elif self._tool == "select" and self._hotspot_at(vp):
-            self.viewport().setCursor(QtCore.Qt.SizeAllCursor)  # the hot spot: drag it
+            self._set_pointer(QtCore.Qt.SizeAllCursor)  # the hot spot: drag it
         elif self._tool == "select" and not (e.modifiers() & QtCore.Qt.AltModifier) and self._grip_at(vp):
-            self.viewport().setCursor(_rotate_cursor())  # the rotation grip
+            self._set_pointer(_rotate_cursor())  # the rotation grip
         elif hid is not None:
-            self.viewport().setCursor(_HANDLE_CURSORS[hid])
+            self._set_pointer(_HANDLE_CURSORS[hid])
         elif guide is not None:
             # over a guideline: it can be dragged (Ctrl = a new copy)
-            self.viewport().setCursor(QtCore.Qt.SplitHCursor if guide[0] == "v" else QtCore.Qt.SplitVCursor)
+            self._set_pointer(QtCore.Qt.SplitHCursor if guide[0] == "v" else QtCore.Qt.SplitVCursor)
         elif self._tool == "select" and self._outline_hit(sp) is not None:
             # 'a pointing hand': Insert / '+' adds a node here (help 1172187)
-            self.viewport().setCursor(QtCore.Qt.PointingHandCursor)
+            self._set_pointer(QtCore.Qt.PointingHandCursor)
         elif locked is not None:
-            self.viewport().setCursor(_locked_cursor())
+            self._show_locked_cursor(locked)
+            return
         elif not self._moving:
-            self.viewport().setCursor(self._idle_cursor())
+            self._set_pointer(self._idle_cursor())
+        self._locked_hover = None
 
     def _move_drag_to(self, sp: QtCore.QPointF, vp: QtCore.QPoint, mods) -> None:
         """A move drag with the pointer at ``sp``: the items follow the snapped
@@ -3897,7 +3926,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             "  copy" if "copy" in roles else "",
         )
         self._last_vp = vp
-        self.viewport().setCursor(QtCore.Qt.DragCopyCursor if "copy" in roles else QtCore.Qt.SizeAllCursor)
+        self._set_pointer(QtCore.Qt.DragCopyCursor if "copy" in roles else QtCore.Qt.SizeAllCursor)
         self._show_copy_ghost("copy" in roles)
         self.viewport().update()
 
@@ -3995,36 +4024,37 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             return "%d × %d  (%d %%, %d %%)" % (r.width(), r.height(), round(sx), round(sy))
         return "%d × %d at %d, %d" % (r.width(), r.height(), r.left(), r.top())
 
-    def _locked_under(self, vp: QtCore.QPoint):
-        """The root of the locked unit on top under ``vp`` (none selectable is above it)."""
-        fn = self._locked_probe
-        if fn is None:
+    def _locked_hit(self, hits):
+        if not hits or self._locked_probe is None:
             return None
-        for h in self._hits_under(vp):
-            try:
-                r = fn(h)
-            except Exception:  # noqa: BLE001 -- swallow-ok: a hover hint only
-                return None
-            return r
-        return None
+        try:
+            return self._locked_probe(hits[0])
+        except Exception:  # noqa: BLE001 -- swallow-ok: a hover hint only
+            return None
 
     def locked_under_pointer(self):
         """The root of the locked object under the pointer, or None."""
         vp = self.viewport().mapFromGlobal(QtGui.QCursor.pos())
         if not self.viewport().rect().contains(vp):
             return None
-        return self._locked_under(vp)
+        return self._locked_hit(self._hits_under(vp))
 
-    def _note_locked_hover(self, root) -> None:
-        """Say once on the status bar that the object under the pointer is locked."""
+    def clear_locked_hover(self) -> None:
+        if getattr(self, "_locked_hover", None) is None:
+            return
+        self._locked_hover = None
+        vp = self.viewport()
+        if vp.cursor().pixmap().cacheKey() == _locked_cursor().pixmap().cacheKey():
+            vp.setCursor(self._idle_cursor())
+
+    def _show_locked_cursor(self, root: int) -> None:
+        self._set_pointer(_locked_cursor())
         if root == self._locked_hover:
             return
         self._locked_hover = root
-        if root is not None:
-            self.statusMessage.emit(
-                "Locked: %s. Use the padlock in the Objects panel or Ctrl+L to unlock it."
-                % self.unit_label(root)
-            )
+        self.statusMessage.emit(
+            "Locked: %s. Use the padlock in the Objects panel or Ctrl+L to unlock it." % self.unit_label(root)
+        )
 
     def mouseReleaseEvent(self, e: QtGui.QMouseEvent) -> None:
         vp = e.position().toPoint()
@@ -4346,8 +4376,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             # like any click away from a node: the nodes are deselected,
             # so the menu's Delete deletes the object, not hidden nodes
             self.clear_node_selection()
-        idx, _item = self._hit_index(vp)
-        unit = self._resolve_unit(idx) if idx is not None else []
+        _, unit = self._hit_index(vp)
         if unit:
             if min(unit) not in self.selection_roots():
                 self._set_units([unit])
@@ -4626,8 +4655,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     def _hook_drag(self, e) -> bool:
         """A drop handler of canvas_hooks takes this drag: its hint shows at the pointer."""
         vp = e.position().toPoint()
-        idx, _item = self._hit_index(vp)
-        unit = self._resolve_unit(idx) if idx is not None else []
+        _, unit = self._hit_index(vp)
         found = canvas_hooks.drop_hint(self, e, self._drop_point(e), unit)
         old = self._drop_hint
         self._drop_hint = None if found is None else (QtCore.QPoint(vp), found[1])
@@ -4670,7 +4698,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             e.setDropAction(QtCore.Qt.CopyAction)
             e.accept()
         elif e.mimeData().hasFormat(TAG_MIME):
-            idx, _item = self._hit_index(e.position().toPoint())
+            idx, _ = self._hit_index(e.position().toPoint())
             if idx is not None:
                 e.acceptProposedAction()
             else:
@@ -4685,8 +4713,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if self._drop_hint is not None:
             self._drop_hint = None
             self.viewport().update()
-        idx, _item = self._hit_index(e.position().toPoint())
-        unit = self._resolve_unit(idx) if idx is not None else []
+        idx, unit = self._hit_index(e.position().toPoint())
         if canvas_hooks.run_drop(self, e, self._drop_point(e), unit):
             e.acceptProposedAction()
             return
@@ -4707,7 +4734,6 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             e.accept()
             return
         if e.mimeData().hasFormat(TAG_MIME):
-            idx, _item = self._hit_index(e.position().toPoint())
             if idx is not None:
                 tag = bytes(e.mimeData().data(TAG_MIME)).decode("utf-8")
                 self.tagDropped.emit(idx, tag)

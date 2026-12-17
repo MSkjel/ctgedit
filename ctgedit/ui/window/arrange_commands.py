@@ -711,6 +711,7 @@ class ArrangeCommands:
         # toggle Break Lock Mode: while ON, every lock (user / CtDraw bit 0x4 /
         # template) is ignored, so locked objects can be selected, moved, edited.
         self._break_lock = self.act_break_lock.isChecked()
+        self.view.clear_locked_hover()
         self.statusBar().showMessage(
             "Break Lock Mode on: locked objects can be edited."
             if self._break_lock

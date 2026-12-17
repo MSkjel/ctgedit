@@ -684,6 +684,8 @@ def test_a_locked_object_shows_a_padlock_pointer_and_can_be_unlocked_by_right_cl
     assert first.text().startswith("Unlock Rectangle AN ")
     first.trigger()
     assert not w._ct_locked(i)
+    assert v._locked_hover is None
+    assert v.viewport().cursor().shape() != QtCore.Qt.BitmapCursor
     # Ctrl+L with nothing selected unlocks the object under the pointer
     w._set_selection([i])
     w._lock_toggle()
@@ -692,6 +694,66 @@ def test_a_locked_object_shows_a_padlock_pointer_and_can_be_unlocked_by_right_cl
     if v.locked_under_pointer() == i:
         w._lock_toggle()
         assert not w._ct_locked(i)
+
+
+@pytest.mark.parametrize("action", ["edit", "break_lock", "press", "leave", "scroll"])
+def test_locked_cursor_clears_without_another_hover(about, action):
+    w, v = about, about.view
+    text = w.doc.create_object("text", (30, 80, 160, 100), None, text="Caption")
+    i = _new_rect(w, (300, 300, 400, 380))
+    w._set_selection([i])
+    w._lock_toggle()
+    w._set_selection([text])
+    _show(v, 350, OY + 340, 1.0)
+    at = _at(v, 350, 340)
+    assert v.viewport().rect().contains(at)
+    v.mouseMoveEvent(_me(v, QtCore.QEvent.MouseMove, at))
+    assert v._locked_hover == i
+    assert v.viewport().cursor().shape() == QtCore.Qt.BitmapCursor
+    if action == "edit":
+        assert w.edit_text_in_place()
+        v.mouseMoveEvent(_me(v, QtCore.QEvent.MouseMove, at))
+        assert v.text_editing()
+    elif action == "break_lock":
+        w.act_break_lock.trigger()
+        assert w._break_lock
+    elif action == "press":
+        v.mousePressEvent(_me(v, QtCore.QEvent.MouseButtonPress, at, LEFT))
+    elif action == "leave":
+        v.viewportEvent(QtCore.QEvent(QtCore.QEvent.Leave))
+    else:
+        v.centerOn(QtCore.QPointF(600, 500))
+    assert v._locked_hover is None
+    assert v.viewport().cursor().shape() != QtCore.Qt.BitmapCursor
+    if action == "press":
+        v.mouseReleaseEvent(_me(v, QtCore.QEvent.MouseButtonRelease, at))
+    if action == "leave":
+        v.mouseMoveEvent(_me(v, QtCore.QEvent.MouseMove, at))
+        assert v._locked_hover == i
+        assert v.viewport().cursor().shape() == QtCore.Qt.BitmapCursor
+
+
+def test_locked_hover_does_not_mask_an_editable_object_below(about, monkeypatch):
+    w, v = about, about.view
+    bottom = _new_rect(w, (300, 300, 400, 380))
+    top = _new_rect(w, (310, 310, 390, 370))
+    w._set_selection([top])
+    w._lock_toggle()
+    _show(v, 350, OY + 340, 1.0)
+    at = _at(v, 350, 340)
+    assert v._hits_under(at)[:2] == [top, bottom]
+    calls = []
+    resolve = v._resolve_unit
+
+    def counted(index):
+        calls.append(index)
+        return resolve(index)
+
+    monkeypatch.setattr(v, "_resolve_unit", counted)
+    v.mouseMoveEvent(_me(v, QtCore.QEvent.MouseMove, at))
+    assert v._locked_hover is None
+    assert v._hover_unit == [bottom]
+    assert calls == [top, bottom]
 
 
 def test_a_click_on_one_of_several_selects_only_it_with_the_setting(about):
