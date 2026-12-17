@@ -52,7 +52,9 @@ class CanvasSelection:
             if touch:
                 if not rect.intersects(br):
                     continue
-                if not mpath.intersects(self._item_scene_shape(item)):
+                if isinstance(item, self._SHAPE_ITEM_TYPES) and not mpath.intersects(
+                    self._item_scene_shape(item)
+                ):
                     continue
             elif not rect.contains(br):
                 continue  # enclose: whole bbox inside

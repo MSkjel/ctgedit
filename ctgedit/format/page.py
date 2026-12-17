@@ -997,9 +997,11 @@ class PageObject:
             return "Symbol/Library(0x%X)" % self.type_code
         return "Type(0x%X)" % self.type_code
 
-    def properties(self) -> Dict[str, DecodedValue]:
+    def properties(self, raw: Optional[Dict[str, str]] = None) -> Dict[str, DecodedValue]:
         """:meth:`raw_properties` decoded, key -> value."""
-        return {k: decode_value(k, v) for k, v in self.raw_properties().items()}
+        if raw is None:
+            raw = self.raw_properties()
+        return {k: decode_value(k, v) for k, v in raw.items()}
 
     def raw_properties(self) -> Dict[str, str]:
         """The record's own properties (raw strings, a fresh dict each call): its level-0

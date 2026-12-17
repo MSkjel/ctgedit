@@ -29,16 +29,19 @@ class RibbonContext:
         traits = set()
         if self.doc is None:
             return traits
+        page = self.doc.page
         for i in self._sel:
-            if i >= len(self.doc.page.objects):
+            if not 0 <= i < len(page.objects):
                 continue
-            kind = self.doc.page.objects[i].kind
-            if kind in (ObjectKind.TEXT, ObjectKind.NUMBER, ObjectKind.BUTTON):
+            kind = page.objects[i].kind
+            if "TEXT" not in traits and kind in (ObjectKind.TEXT, ObjectKind.NUMBER, ObjectKind.BUTTON):
                 traits.add("TEXT")
-            if kind.value in self._SHAPE_KIND_NAMES:
+            if "SHAPE" not in traits and kind.value in self._SHAPE_KIND_NAMES:
                 traits.add("SHAPE")
-            if self.doc.page.nearest_genie(i) is not None:
+            if "GENIE" not in traits and page.nearest_genie(i) is not None:
                 traits.add("GENIE")
+            if len(traits) == 3:
+                break
         return traits
 
     def _sel_shapes(self, quiet: bool = False) -> list:

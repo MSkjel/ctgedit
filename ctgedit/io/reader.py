@@ -1714,11 +1714,11 @@ def _object_geometry(obj: GraphicObject, po, geo: dict, kind: ObjectKind) -> Obj
     return kind
 
 
-def _object_style(obj: GraphicObject, po, kind: ObjectKind, geom_end) -> None:
+def _object_style(obj: GraphicObject, po, kind: ObjectKind, geom_end, raw_props) -> None:
     """``obj``'s style (line, fill and 3D colours; a text's face, size and colour)."""
     # ---- style (line/fill/3D colours + text face/size/colour) -------------
     try:
-        decoded = po.properties()
+        decoded = po.properties(raw_props)
     except Exception:  # noqa: BLE001
         _note_exc("reader._object_style")
         decoded = {}
@@ -1726,7 +1726,7 @@ def _object_style(obj: GraphicObject, po, kind: ObjectKind, geom_end) -> None:
     once = _ps.OnceColourBlock(po)
     if po.type_code in _pc.STYLED_TYPE_CODES:
         try:
-            obj.style = _ps.decode_style(po, kind, geom_end, decoded, once)
+            obj.style = _ps.decode_style(po, kind, geom_end, decoded, once, raw_props)
         except Exception:  # noqa: BLE001 -- never crash on unknown data
             _note_exc("reader._object_style/style")
             obj.style = Style()
@@ -1738,7 +1738,7 @@ def _object_style(obj: GraphicObject, po, kind: ObjectKind, geom_end) -> None:
                 _note_exc("reader._object_style/flash slots")
     if kind in (ObjectKind.TEXT, ObjectKind.NUMBER, ObjectKind.BUTTON):
         try:
-            _ps.apply_text_style(obj, po, decoded, once)
+            _ps.apply_text_style(obj, po, decoded, once, raw_props)
         except Exception:  # noqa: BLE001
             _note_exc("reader._object_style/text style")
             pass
@@ -1877,7 +1877,7 @@ def object_from(po, resolver=None, depth: int = 0) -> GraphicObject:
     if po.type_code == 0x09:
         _py.attach_metafile(obj, po, geom_end)
 
-    _object_style(obj, po, kind, geom_end)
+    _object_style(obj, po, kind, geom_end, raw_props)
 
     _pc.apply_animations(obj, raw_props, po.type_code)
     if po.type_code == _py.SYMBOL_SET_TC:

@@ -130,6 +130,28 @@ def _snapshot(dock):
     )
 
 
+def test_small_tree_edit_only_visits_the_changed_top_rows(monkeypatch):
+    _app()
+    page = _page(members=3, loose=500)
+    dock = _dock(page)
+    tree = dock._tree
+    read = tree.topLevelItem
+    calls = []
+
+    def counted(pos):
+        calls.append(pos)
+        return read(pos)
+
+    monkeypatch.setattr(tree, "topLevelItem", counted)
+    page.objects[128].style.text = "New caption"
+    assert dock.update_units(page, {128, 300}, [128])
+    assert len(calls) < 10
+    assert "New caption" in dock._items[128].text(0)
+    fresh = _dock(page)
+    fresh.set_selection([128])
+    assert _snapshot(dock) == _snapshot(fresh)
+
+
 def test_an_edit_of_most_of_the_page_sets_the_rows_in_place():
     """The rows of a unit that keeps its rows are kept (the same items, still expanded);
     what they show is set again where it changed, and equals a fresh build."""

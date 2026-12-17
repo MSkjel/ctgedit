@@ -382,7 +382,9 @@ def _stroke_and_fill(
         st.line_colour = primary if primary is not None else line_blk
 
 
-def decode_style(po, kind: ObjectKind, geom_end: int | None, props: dict | None = None, once=None) -> Style:
+def decode_style(
+    po, kind: ObjectKind, geom_end: int | None, props: dict | None = None, once=None, raw_props=None
+) -> Style:
     """Fill a Style from the on-disk colour data."""
     st = Style()
     if props is None:
@@ -391,12 +393,12 @@ def decode_style(po, kind: ObjectKind, geom_end: int | None, props: dict | None 
         except Exception:  # noqa: BLE001
             _note_exc("reader.decode_style")
             props = {}
-    raw_props = {}
-    try:
-        raw_props = po.raw_properties()
-    except Exception:  # noqa: BLE001
-        _note_exc("reader.decode_style")
-        raw_props = {}
+    if raw_props is None:
+        try:
+            raw_props = po.raw_properties()
+        except Exception:  # noqa: BLE001
+            _note_exc("reader.decode_style")
+            raw_props = {}
 
     static = pair_static(props.get("COL_MAXON")) or pair_static(props.get("!COL_STATIC"))
     fill_level = pair_on(props.get("FILCOL"))
@@ -609,14 +611,15 @@ def literal_display(po, caption, props=None):
 BUTTON_MODES = ("NORMAL", "BORDER_3D", "BORDER", "TARGET", "XP_STYLE")
 
 
-def apply_button_style(obj: GraphicObject, po, props) -> None:
+def apply_button_style(obj: GraphicObject, po, props, raw=None) -> None:
     """A button's look as CtDraw draws it."""
     st = obj.style
-    try:
-        raw = po.raw_properties()
-    except Exception:  # noqa: BLE001
-        _note_exc("reader.apply_button_style")
-        raw = {}
+    if raw is None:
+        try:
+            raw = po.raw_properties()
+        except Exception:  # noqa: BLE001
+            _note_exc("reader.apply_button_style")
+            raw = {}
     mode = str(raw.get("VIS_MODE") or "").strip().upper()
     obj.raw["_button_mode"] = BUTTON_MODES.index(mode) if mode in BUTTON_MODES else 0
     if po.subtype_size & 0x2:
@@ -775,14 +778,13 @@ def _caption_text(st: Style, po, props) -> None:
             st.text = m.group(1).strip()
 
 
-def _value_placeholder(st: Style, obj: GraphicObject, po, props) -> None:
+def _value_placeholder(st: Style, obj: GraphicObject, po, props, rp) -> None:
     """``st.text`` of a value display without a caption: its format mask, its expression
     ('=' + TXT_STR in the editor's look) or the value placeholder."""
     # numeric / value display: CtDraw shows the FORMAT mask ('####.#') as the placeholder for a
     # runtime-valued number. The mask can live in FORMAT, in TXT_OFF (the Mixer level displays
     # store TXT_OFF='####.#' + TXT_STR=<tag>), or after the ':' in TXT_STR.
     if not st.text:
-        rp = po.raw_properties() if hasattr(po, "raw_properties") else {}
 
         def _mask(s):
             s = str(s or "").strip()
@@ -823,7 +825,7 @@ def _value_placeholder(st: Style, obj: GraphicObject, po, props) -> None:
                 st.text = _pc.get_value_placeholder()
 
 
-def _text_colour(st: Style, obj: GraphicObject, po, props, tail) -> None:
+def _text_colour(st: Style, obj: GraphicObject, po, props, tail, raw_p) -> None:
     """``st.text_colour``: the text's own style-block colour, else its static bag or tail
     pair, else its colour-state array's state 0."""
     # text colour: use COL_MAXON.on only when it is NOT an animation 'on' state (animated text
@@ -833,7 +835,6 @@ def _text_colour(st: Style, obj: GraphicObject, po, props, tail) -> None:
     # black).
     if po.type_code == 0x1001 and obj.raw.get("_button_font"):
         return  # a button's caption colour is its font block's
-    raw_p = po.raw_properties() if hasattr(po, "raw_properties") else {}
     if tail is not None and st.text_colour is not None and (po.subtype_size & 0x2):
         # the text's OWN style-block colour is what the editor draws: COL_MAXON is applied only
         # at runtime, so it must not replace it, nor may an absent bag /
@@ -862,8 +863,10 @@ def _text_colour(st: Style, obj: GraphicObject, po, props, tail) -> None:
             st.text_colour = state0
 
 
-def apply_text_style(obj: GraphicObject, po, props, once=None) -> None:
+def apply_text_style(obj: GraphicObject, po, props, once=None, raw_props=None) -> None:
     """Fill in text style fields."""
+    if raw_props is None:
+        raw_props = po.raw_properties() if hasattr(po, "raw_properties") else {}
     st = obj.style
     tail = None
     # an element window shows the template side of the display keys (common.get_element_window)
@@ -877,7 +880,7 @@ def apply_text_style(obj: GraphicObject, po, props, once=None) -> None:
     if tail is not None:
         _text_tail_style(obj, po, tail, once)
     if po.type_code == 0x1001:
-        apply_button_style(obj, po, props)
+        apply_button_style(obj, po, props, raw_props)
     # font face fallback: only accept a recognised Windows face name (the page-level heuristic
     # yields false positives on this type)
     if not st.font and po.font_face and po.type_code in (0x05, 0x1004, 0x1001):
@@ -888,19 +891,20 @@ def apply_text_style(obj: GraphicObject, po, props, once=None) -> None:
     # their caption in TEXT). Icon-reference captions (#icons.* / @ exprs) are excluded.
     _caption_text(st, po, props)
 
-    _value_placeholder(st, obj, po, props)
+    _value_placeholder(st, obj, po, props, raw_props)
     # CtDraw's EDITOR draws exactly the string its extent measures (the text
     # draw and the extent both take):
     # a static caption literally, a numeric display's FORMAT mask (the tag's
     # own for a bare tag), a string display '=' + TXT_STR. In the editor
     # (literal) label mode show that; the other modes keep the translated /
     # native captions and placeholders above.
-    _rp = po.raw_properties() if hasattr(po, "raw_properties") else {}
-    _mode = str(_rp.get("TXTMODE", "")).strip()
+    _mode = str(raw_props.get("TXTMODE", "")).strip()
     # a value display (3 numeric / 4 string) needs no caption: its string is
     # derived from TXT_STR even on an art-stripped genie member (no tail)
     if po.type_code == 0x05 and (tail is not None or _mode in ("3", "4")):
-        shown = literal_display(po, tail["text"] if tail else None, raw_over)
+        shown = literal_display(
+            po, tail["text"] if tail else None, raw_props if raw_over is None else raw_over
+        )
         if shown is not None:
             st.text = "" if not shown.strip() else norm_nl(shown).rstrip("\n")
-    _text_colour(st, obj, po, props, tail)
+    _text_colour(st, obj, po, props, tail, raw_props)

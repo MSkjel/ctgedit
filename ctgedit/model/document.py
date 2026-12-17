@@ -298,6 +298,8 @@ class Page:
 
     def root_of(self, index: int) -> int:
         """The top-level ancestor of object ``index`` (itself if top-level)."""
+        if 0 <= index < len(self.objects) and self.objects[index].parent is None:
+            return index
         seen = set()
         cur = index
         while 0 <= cur < len(self.objects):
@@ -321,8 +323,13 @@ class Page:
 
     def nearest_genie(self, index: int) -> int | None:
         """The clicked object or its nearest genie ancestor, else None."""
-        if 0 <= index < len(self.objects) and self.objects[index].is_genie:
+        if not 0 <= index < len(self.objects):
+            return None
+        obj = self.objects[index]
+        if obj.is_genie:
             return index
+        if obj.parent is None:
+            return None
         for a in self.ancestors(index):
             if self.objects[a].is_genie:
                 return a

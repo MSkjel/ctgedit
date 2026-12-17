@@ -408,6 +408,23 @@ def _full(doc):
     return reader.derive_page(parse_ctg_bytes(doc.serialize()), doc.path, records_fresh=True)[0]
 
 
+def test_text_style_reads_the_record_properties_once(large, monkeypatch):
+    from ctgedit.format.page import PageObject, parse_ctg
+
+    po = next(o for o in parse_ctg(large).page.objects if o.is_text)
+    expected = reader.object_from(po)
+    read = PageObject.raw_properties
+    calls = []
+
+    def counted(record):
+        calls.append(record)
+        return read(record)
+
+    monkeypatch.setattr(PageObject, "raw_properties", counted)
+    assert reader.object_from(po).style == expected.style
+    assert calls == [po]
+
+
 def test_fresh_record_memo_and_stash(large):
     from ctgedit.format.page import parse_object, parse_ctg
     from ctgedit.format.writer import object_payload

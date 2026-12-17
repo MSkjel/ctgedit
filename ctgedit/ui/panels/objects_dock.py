@@ -1326,11 +1326,9 @@ class ObjectsDock(QtWidgets.QWidget):
             # the expanded rows being rebuilt, by the object they showed: a unit
             # that moved (a delete / insert before it) keeps its objects, a unit
             # derived afresh keeps its index
-            expanded = {
-                id(self._row_obj.get(i)) for i in rebuilt if i in self._items and self._items[i].isExpanded()
-            }
             expanded_at = {i for i in rebuilt if i in self._items and self._items[i].isExpanded()}
-            shown = {id(o) for o in self._row_obj.values()}
+            expanded = {id(self._row_obj.get(i)) for i in expanded_at}
+            shown = {id(o) for o in self._row_obj.values()} if expanded_at else set()
             # the rows of the kept units, by their new index: taken out and put back with
             # the rows built again, as the tree took them (the same removes and inserts:
             # the scroll place and the current row follow alike), not made again
@@ -1340,11 +1338,17 @@ class ObjectsDock(QtWidgets.QWidget):
                     old = o + i - r
                     keep[i] = (self._items[old], self._looks.get(old))
             # drop the rows of the rebuilt units and of everything past the end
-            for k in reversed(range(tree.topLevelItemCount())):
-                idx = tree.topLevelItem(k).data(0, QtCore.Qt.UserRole)
-                if idx in rebuilt or idx >= n:
-                    tree.takeTopLevelItem(k)
-            for i in [i for i in self._items if i in rebuilt or i >= n]:
+            removed = [i for i in self._items if i in rebuilt or i >= n]
+            tops = (
+                sorted(i for i, parent in self._row_parent.items() if parent is None)
+                if removed or spans
+                else []
+            )
+            for pos in reversed(range(len(tops))):
+                if tops[pos] in rebuilt or tops[pos] >= n:
+                    tree.takeTopLevelItem(pos)
+                    tops.pop(pos)
+            for i in removed:
                 del self._items[i]
                 self._row_obj.pop(i, None)
                 self._rank.pop(i, None)
@@ -1352,9 +1356,6 @@ class ObjectsDock(QtWidgets.QWidget):
                 self._row_parent.pop(i, None)
             # (the hidden state of the new indices, before the rows are made with it)
             was_hidden = self._set_hidden_state(hidden, page, rows=False)
-            tops = sorted(
-                tree.topLevelItem(k).data(0, QtCore.Qt.UserRole) for k in range(tree.topLevelItemCount())
-            )
             for r, _e in spans:
                 if page.objects[r].raw.get("_non_drawable"):
                     continue
@@ -1832,17 +1833,18 @@ class ObjectsDock(QtWidgets.QWidget):
         parent make one range (fewer ranges: Qt looks a row up range by range)."""
         tree, items = self._tree, self._items
         sel = QtCore.QItemSelection()
-        runs: dict = {}  # parent id -> [first index, last index, last row]
+        runs: dict = {}  # parent index -> [first index, last index, last row]
         for idx in sorted(indices):
             ix = tree.indexFromItem(items[idx], 0)
-            key = ix.parent().internalId()
+            key = self._row_parent[idx]
+            row = ix.row()
             run = runs.get(key)
-            if run is not None and ix.row() == run[2] + 1:
-                run[1], run[2] = ix, ix.row()
+            if run is not None and row == run[2] + 1:
+                run[1], run[2] = ix, row
                 continue
             if run is not None:
                 sel.select(run[0], run[1])
-            runs[key] = [ix, ix, ix.row()]
+            runs[key] = [ix, ix, row]
         for first, last, _row in runs.values():
             sel.select(first, last)
         return sel

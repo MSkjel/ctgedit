@@ -671,7 +671,8 @@ class ViewState:
         has_doc = self.doc is not None
         has_sel = bool(self._sel) and has_doc
         # align/distribute act on UNITS (a genie+members = one), so count roots
-        n_units = len({self.doc.root_of(i) for i in self._sel}) if has_doc else 0
+        roots = {self.doc.root_of(i) for i in self._sel} if has_doc else set()
+        n_units = len(roots)
         is_page = has_doc and not isinstance(self.doc, ElementDocument)
         docs = getattr(self, "_docs", [])
         self._enable_by_rule(has_doc, has_sel, n_units, is_page, docs)
@@ -683,7 +684,7 @@ class ViewState:
         self._enable_drawing_actions(has_doc, has_sel, n_units > 1)
         self._enable_document_actions(has_doc, docs)
         self._enable_step_and_view_actions(has_doc, has_sel)
-        self._enable_selection_actions(has_doc, has_sel, n_units, is_page)
+        self._enable_selection_actions(has_doc, roots, is_page)
         # the open Adjust Position and Size window follows the selection, and
         # so do the other selection windows (Align, Font, Swap / Adjust Colours)
         self._sync_adjust_dialog()
@@ -784,20 +785,18 @@ class ViewState:
         if hd is not None and not self.dock_history.isHidden():
             hd.show_document(self.doc if has_doc else None)
 
-    def _enable_selection_actions(self, has_doc: bool, has_sel: bool, n_units: int, is_page: bool) -> None:
+    def _enable_selection_actions(self, has_doc: bool, roots: set[int], is_page: bool) -> None:
         """Everything else that needs a page / a selection / a kind (a command that cannot
         apply is greyed out instead of silently doing nothing)."""
+        has_sel = bool(roots)
         traits = self._classify_selection() if has_sel else set()
-        one = has_sel and n_units == 1
+        one = len(roots) == 1
         self._enable_paste_composite(has_doc)
         # Ungroup dissolves every selected group / genie at once (a shape
         # owning only touch / keyboard records is not a group)
-        any_container = bool(
-            has_sel
-            and any(
-                0 <= i < len(self.doc.page.objects) and self._drawable_members(self.doc.root_of(i))
-                for i in self._sel
-            )
+        objects = self.doc.page.objects if has_sel else ()
+        any_container = any(
+            0 <= i < len(objects) and objects[i].members and self._drawable_members(i) for i in roots
         )
         self.act_ungroup.setEnabled(any_container)
         self._enable_library_actions(has_doc, has_sel, is_page, traits, one)
