@@ -85,6 +85,7 @@ class TagInfo:
     custom: tuple = ("",) * 8
     overrides: Dict[str, str] = field(default_factory=dict)  # FIELD -> override
     configured: Dict[str, str] = field(default_factory=dict)  # FIELD -> project's
+    source_path: str = ""
 
     def is_digital(self) -> bool:
         return self.type.upper() in ("DIGITAL", "BOOL", "BOOLEAN")

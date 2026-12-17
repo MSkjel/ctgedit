@@ -223,7 +223,15 @@ the code has used them. Select one to set it, for example to show a menu without
 ### Parameters
 
 Parameters read with `ParameterGet` are listed under **Parameters** as `[Section]Name`, with
-where each value came from. Select one to override it for the simulation; clear it to go back.
+where each value came from. Hover over a name or source to see the file path. Select a
+parameter to override it for the simulation and clear it to restore the project value.
+
+The simulator starts with the main project's `_PARAM.RDB`. For each parameter it also checks
+newer `_PARAM.RDB` and `param.dbf` files in that project and its includes, and takes the value
+from the newest file that holds it. File times apply to the whole table. A saved change can
+show before you compile the main project, but a deleted parameter keeps its old value until
+you do. The next `ParameterGet` reads the refreshed value. Code that copied it into a variable
+at startup must run again to update that variable.
 
 ### Alarms and equipment
 

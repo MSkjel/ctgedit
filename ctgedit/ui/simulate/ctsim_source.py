@@ -3492,6 +3492,7 @@ class EngineSimulation:
                     param=True,
                     page_reads=True,
                     source=str(d.get("source") or ""),
+                    source_path=str(d.get("path") or ""),
                     users=tuple(str(u) for u in d.get("users") or ()),
                     comment="Default: %s" % (d.get("default") or "''"),
                 )

@@ -923,6 +923,26 @@ def test_tag_writes_and_the_log_flush_from_other_threads_lose_nothing(hub):
     assert all(e.kind == "write" for e in sim.drain() if e.text.startswith("T"))
 
 
+def test_parameter_tooltips_follow_the_file_after_a_compile(hub):
+    _app()
+    sim = _sim(hub)
+    panel = P.InputsPanel()
+    try:
+        panel.set_source(sim)
+        for serial, folder in enumerate(("Child", "Main"), 1):
+            path = os.path.join(folder, "_PARAM.RDB")
+            param = dict(section="Probe", name="Mode", source="_PARAM.RDB", path=path, value=str(serial))
+            sim._take_params({"serial": serial, "params": [param]}, sim._gen)
+            panel.refresh(force=True)
+            value, source, name = panel._rows[P._key(sim.params()[0])]
+            assert value.text() == str(serial)
+            assert path in name.toolTip()
+            assert path in source.toolTip()
+    finally:
+        panel.deleteLater()
+        sim.stop()
+
+
 def test_a_new_server_starts_the_used_tags_and_parameters_over(hub):
     sim = _sim(hub)
     sim._used_for, sim._used_from = (0, "mixer"), 40

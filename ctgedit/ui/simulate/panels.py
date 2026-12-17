@@ -46,6 +46,13 @@ _PV = "\x01pv:"
 _PA = "\x01pa:"
 
 
+def _parameter_tip(t: TagInfo) -> str:
+    tip = "%s\nFrom: %s\n%s" % (t.name, t.source_path or t.source or "?", t.comment)
+    if t.users:
+        tip += "\nRead by: %s" % ", ".join(t.users)
+    return tip
+
+
 def _key(t) -> str:
     if getattr(t, "param", False):
         return _PA + t.name
@@ -906,9 +913,7 @@ class InputsPanel(QtWidgets.QWidget):
                 else "%s\nPage variable (%s)" % (t.name, "text" if t.is_string() else "whole number")
             )
             if t.param:
-                tip = "%s\nFrom: %s\n%s" % (t.name, t.source or "?", t.comment)
-                if t.users:
-                    tip += "\nRead by: %s" % ", ".join(t.users)
+                tip = _parameter_tip(t)
             if t.via:
                 tip += "\nFrom the association '%s' (%s)" % (t.via, t.ref or "?%s?" % t.via)
             if t.cicode_used:
@@ -924,7 +929,7 @@ class InputsPanel(QtWidgets.QWidget):
             val = QtGui.QStandardItem(_fmt(t.value))
             q = QtGui.QStandardItem(t.source if t.param else "" if t.page_var else t.quality)
             if t.param and t.source:
-                q.setToolTip("From %s" % t.source)
+                q.setToolTip("From %s" % (t.source_path or t.source))
             via = QtGui.QStandardItem(t.via)
             if t.via:
                 any_via = True
@@ -979,7 +984,19 @@ class InputsPanel(QtWidgets.QWidget):
             row = self._rows.get(k)
             if row is None:
                 continue
+            old = self._tags[k]
             self._tags[k] = t
+            if t.param:
+                if (old.source, old.source_path, old.users, old.comment) != (
+                    t.source,
+                    t.source_path,
+                    t.users,
+                    t.comment,
+                ):
+                    row[2].setToolTip(_parameter_tip(t))
+                    row[1].setToolTip("From %s" % (t.source_path or t.source))
+                    if self.selected_tag() is t:
+                        self._show_selected()
             v = _fmt(t.value)
             if row[0].text() != v:
                 row[0].setText(v)
