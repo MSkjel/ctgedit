@@ -665,6 +665,7 @@ def test_a_locked_object_shows_a_padlock_pointer_and_can_be_unlocked_by_right_cl
     from ctgedit.ui.window import context_menu as CM
 
     w, v = about, about.view
+    v.LOCKED_POINTER = True  # (Settings: off by default)
     i = _new_rect(w, (300, 300, 400, 380))
     w._set_selection([i])
     w._lock_toggle()
@@ -699,6 +700,7 @@ def test_a_locked_object_shows_a_padlock_pointer_and_can_be_unlocked_by_right_cl
 @pytest.mark.parametrize("action", ["edit", "break_lock", "press", "leave", "scroll"])
 def test_locked_cursor_clears_without_another_hover(about, action):
     w, v = about, about.view
+    v.LOCKED_POINTER = True  # (Settings: off by default)
     text = w.doc.create_object("text", (30, 80, 160, 100), None, text="Caption")
     i = _new_rect(w, (300, 300, 400, 380))
     w._set_selection([i])
@@ -996,3 +998,43 @@ def test_a_large_page_s_rows_come_in_batches_and_every_reader_sees_them_all(many
     assert od._tree.topLevelItemCount() == 0  # the stale batch did nothing
     od.set_page(w.doc.page, [])
     assert od.listed() == want
+
+
+def test_a_members_own_lock_bit_locks_nothing(about):
+    """CtDraw's pages often carry the lock bit on a group's member: the unit is its root,
+    so the member shows no padlock, its row can be selected and its nodes edited."""
+    from ctgedit.ui.panels.objects_dock import F_LOCKED
+
+    w = about
+    a = _new_rect(w, (300, 300, 400, 380))
+    b = _new_rect(w, (420, 300, 520, 380))
+    g = w.doc.group_objects([a, b])
+    w._refresh()
+    member = w.doc.page.objects[g].members[0]
+    w.doc.parsed.page.objects[member].subtype_size |= 0x4
+    w.doc.page.objects[member].raw["_dwflags"] = w.doc.parsed.page.objects[member].subtype_size
+    w.objects_dock.set_page(w.doc.page, [])
+    look = w.objects_dock._looks[member]
+    assert not look.flags & F_LOCKED
+    assert w._locked_root_of(member) is None
+    assert w._node_editable(member)
+    # the root's bit is the lock
+    w._set_selection([g])
+    w._lock_toggle()
+    assert w.objects_dock._looks[g].flags & F_LOCKED
+    assert w._locked_root_of(member) == g
+
+
+def test_the_padlock_pointer_is_off_by_default(about):
+    """Settings > Canvas > Selecting: off, a locked object shows no padlock pointer and no
+    status note; Ctrl+L still unlocks the one under the pointer."""
+    w, v = about, about.view
+    assert not v.LOCKED_POINTER
+    i = _new_rect(w, (300, 300, 400, 380))
+    w._set_selection([i])
+    w._lock_toggle()
+    _show(v, 350, OY + 340, 1.0)
+    at = _at(v, 350, 340)
+    v.mouseMoveEvent(_me(v, QtCore.QEvent.MouseMove, at))
+    assert v._locked_hover is None
+    assert v.viewport().cursor().shape() != QtCore.Qt.BitmapCursor

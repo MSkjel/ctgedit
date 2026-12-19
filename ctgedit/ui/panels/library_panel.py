@@ -21,6 +21,7 @@ import time
 from typing import Dict, List, Optional, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from ..elide import elided
 
 from ...io.catalog import (
     INCLUDE_CYCLE,
@@ -571,7 +572,7 @@ class _CardDelegate(QtWidgets.QStyledItemDelegate):
         p.drawText(
             QtCore.QRect(x, base.top(), title_w, base.height()),
             QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-            fm.elidedText(hdr.title, QtCore.Qt.ElideRight, title_w),
+            elided(fm, hdr.title, QtCore.Qt.ElideRight, title_w),
         )
         x += title_w + 8
         if hdr.subtitle and right - x > 24:
@@ -580,7 +581,7 @@ class _CardDelegate(QtWidgets.QStyledItemDelegate):
             p.drawText(
                 QtCore.QRect(x, base.top(), right - x, base.height()),
                 QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-                fm_s.elidedText(hdr.subtitle, QtCore.Qt.ElideRight, right - x),
+                elided(fm_s, hdr.subtitle, QtCore.Qt.ElideRight, right - x),
             )
         if cnt:
             p.setFont(self.f_sub)
@@ -681,7 +682,7 @@ class _CardDelegate(QtWidgets.QStyledItemDelegate):
         p.drawText(
             nr,
             QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-            fm.elidedText(e.name, QtCore.Qt.ElideMiddle, nr.width()),
+            elided(fm, e.name, QtCore.Qt.ElideMiddle, nr.width()),
         )
         if self.shows_library(well.width()):
             p.setFont(self.f_sub)
@@ -691,7 +692,7 @@ class _CardDelegate(QtWidgets.QStyledItemDelegate):
             p.drawText(
                 sr,
                 QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-                fm2.elidedText(self._panel.card_subtitle(e), QtCore.Qt.ElideRight, sr.width()),
+                elided(fm2, self._panel.card_subtitle(e), QtCore.Qt.ElideRight, sr.width()),
             )
 
     def _paint_row(self, p, opt, index, e: Entry) -> None:
@@ -712,7 +713,7 @@ class _CardDelegate(QtWidgets.QStyledItemDelegate):
         p.drawText(
             QtCore.QRect(x, r.top() + px(3), w, px(17)),
             QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-            fm.elidedText(e.name, QtCore.Qt.ElideMiddle, w),
+            elided(fm, e.name, QtCore.Qt.ElideMiddle, w),
         )
         p.setFont(self.f_sub)
         fm2 = QtGui.QFontMetrics(self.f_sub)
@@ -723,7 +724,7 @@ class _CardDelegate(QtWidgets.QStyledItemDelegate):
         p.drawText(
             QtCore.QRect(x, r.top() + px(19), w, px(15)),
             QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-            fm2.elidedText(sub, QtCore.Qt.ElideRight, w),
+            elided(fm2, sub, QtCore.Qt.ElideRight, w),
         )
 
 
@@ -1026,7 +1027,7 @@ class _HoverPreview(QtWidgets.QFrame):
             self.image.setPixmap(QtGui.QPixmap())
             self.image.setText("Loading…")
         fm = QtGui.QFontMetrics(self.title.font())
-        self.title.setText(fm.elidedText(e.reference, QtCore.Qt.ElideMiddle, box.width() + 12))
+        self.title.setText(elided(fm, e.reference, QtCore.Qt.ElideMiddle, box.width() + 12))
         self.info.setText(info_html)
         self.adjustSize()
         scr = QtGui.QGuiApplication.screenAt(anchor.center()) or QtGui.QGuiApplication.primaryScreen()
@@ -2760,7 +2761,7 @@ class LibraryPanel(QtWidgets.QWidget):
                 )
         fm = QtGui.QFontMetrics(self._status.font())
         self._status.setToolTip(text)
-        self._status.setText(fm.elidedText(text, QtCore.Qt.ElideRight, max(60, self._status.width())))
+        self._status.setText(elided(fm, text, QtCore.Qt.ElideRight, max(60, self._status.width())))
 
     def _sync_kind_buttons(self, kind: Optional[str] = None) -> None:
         kind = kind or self._kind

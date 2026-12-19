@@ -162,7 +162,8 @@ def test_an_edit_of_most_of_the_page_sets_the_rows_in_place():
     dock = _dock(page)
     dock._items[0].setExpanded(True)
     before = dict(dock._items)
-    # the unit changed: a member got a caption, another a lock, a third a template mark
+    # the unit changed: a member got a caption, the unit a lock, a member the lock bit (which
+    # locks nothing), a third a template mark
     edited = Page(
         name="Synthetic",
         objects=[
@@ -171,6 +172,7 @@ def test_an_edit_of_most_of_the_page_sets_the_rows_in_place():
         ],
     )
     edited.objects[5].style.text = "Pump 5"
+    edited.objects[0].raw["_dwflags"] = 0x4
     edited.objects[6].raw["_dwflags"] = 0x4
     edited.objects[7].raw["_from_template"] = True
     assert dock.update_units(edited, {0}, [5, 6])
@@ -180,8 +182,8 @@ def test_an_edit_of_most_of_the_page_sets_the_rows_in_place():
     # (the lock is the row's padlock, no mark in its text)
     from ctgedit.ui.panels.objects_dock import F_LOCKED
 
-    assert dock._looks[6].flags & F_LOCKED
-    assert "locked" in dock._items[6].data(0, QtCore.Qt.AccessibleDescriptionRole)
+    assert dock._looks[0].flags & F_LOCKED and not dock._looks[6].flags & F_LOCKED
+    assert "locked" in dock._items[0].data(0, QtCore.Qt.AccessibleDescriptionRole)
     assert _selected(dock) == [5, 6]
     mine = _snapshot(dock)
     fresh = ObjectsDock()

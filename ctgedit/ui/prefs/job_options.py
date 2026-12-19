@@ -15,7 +15,6 @@ KEYS = (
     "opt/busy_note_ms",
     "opt/users_note_s",
     "opt/users_read_window_ms",
-    "opt/find_pages_per_helper",
     "opt/save_helper_records",
     "opt/save_window_ms",
 )
@@ -73,33 +72,24 @@ def load() -> dict:
     from ..window import files
 
     files.PageFiles.BUSY_NOTE_MS = int(v["opt/busy_note_ms"])
-    from ..dialog import find_dialog
-
-    find_dialog.FindReplaceDialog.PAGES_PER_HELPER = int(v["opt/find_pages_per_helper"])
     return v
 
 
-def processes_box(key: str, parent=None):
-    """The helper-process count box of ``key`` ('opt/find_processes', 'opt/update_processes'),
-    as Find, Update Pages and Settings show it: 0 is Automatic. It shows the setting; the
-    caller stores it."""
+def processes_box(parent=None):
+    """The Helper processes box of Settings (opt/helper_processes): 0 is Automatic. It shows
+    the setting; the caller stores it."""
     from PySide6 import QtWidgets
 
-    from .settings import FIND_PROCESSES_RANGE, HELPER_MB, UPDATE_PER_HELPER_RANGE, UPDATE_PROCESSES_RANGE
+    from .settings import HELPER_MB, HELPER_PROCESSES_RANGE, helper_processes
 
-    if key == "opt/find_processes":
-        span = FIND_PROCESSES_RANGE
-        tip = "How many helper processes search the closed pages at once. Automatic: half the processors, at most 4."
-    else:
-        span = UPDATE_PROCESSES_RANGE
-        tip = (
-            "How many helper processes update the pages at once. Automatic: half the processors, at "
-            "most 4, fewer when memory is short. Each gets at least %d pages, so a small run uses fewer."
-            % whole("opt/update_pages_per_helper", UPDATE_PER_HELPER_RANGE)
-        )
     box = QtWidgets.QSpinBox(parent)
-    box.setRange(*span)
+    box.setRange(*HELPER_PROCESSES_RANGE)
     box.setSpecialValueText("Automatic")
-    box.setToolTip("%s Each takes about %d MB while it runs." % (tip, HELPER_MB))
-    box.setValue(whole(key, span))
+    box.setToolTip(
+        "The most helper processes that work at once, for every job together: updating open "
+        "tabs, Update Pages, Find in closed pages, Check Project and the update after a library "
+        "save. The open tabs come first. Automatic: half the processors, at most 4, fewer when "
+        "memory is short. Each takes about %d MB while it runs." % HELPER_MB
+    )
+    box.setValue(helper_processes())
     return box

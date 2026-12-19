@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import List, Sequence, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from ..elide import elided
 
 from ..style import theme
 
@@ -128,7 +129,7 @@ class MarkedTextDelegate(QtWidgets.QStyledItemDelegate):
             w = fm.horizontalAdvance(piece)
             cut = x + w > right
             if cut:
-                piece = fm.elidedText(piece, QtCore.Qt.ElideRight, right - x)
+                piece = elided(fm, piece, QtCore.Qt.ElideRight, right - x)
                 w = fm.horizontalAdvance(piece)
             if mark:
                 marked = piece[:-1] if cut and piece.endswith("…") else piece

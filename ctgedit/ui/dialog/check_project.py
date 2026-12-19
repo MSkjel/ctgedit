@@ -71,6 +71,10 @@ class CheckProjectDialog(QtWidgets.QDialog):
         show = QtWidgets.QHBoxLayout()
         show.addWidget(self._filter, 1)
         show.addWidget(self._only_refs)
+        from ..panels.check_filter import CheckFilterButton, signals as _filter_signals
+
+        self._kinds = CheckFilterButton(self)
+        show.addWidget(self._kinds)
         top.addRow("Show:", show)
         lay.addLayout(top)
 
@@ -96,6 +100,8 @@ class CheckProjectDialog(QtWidgets.QDialog):
         self._results.addWidget(self._empty)
         #: '' not checked yet, 'checked', 'stopped' (part checked), 'failed'
         self._checked = ""
+        #: what the filter hid when the last check started (not looked for)
+        self._checked_off: frozenset = frozenset()
         lay.addWidget(self._results, 1)
 
         self._status = note_label("", "text_dim", self)
@@ -145,6 +151,7 @@ class CheckProjectDialog(QtWidgets.QDialog):
         self._filter.searchChanged.connect(lambda _t: self._fill())
         self._filter.regex_toggle.toggled.connect(lambda _on: self._fill())
         self._only_refs.toggled.connect(lambda _on: self._fill())
+        _filter_signals.changed.connect(self._filter_changed)
         self._scope.changed.connect(self._scope_changed)
         self.setMinimumWidth(640)
         self.resize(900, 560)
@@ -165,9 +172,35 @@ class CheckProjectDialog(QtWidgets.QDialog):
         ]
 
     def _shown(self) -> List[dict]:
+        from ...features import check_kinds as CK
+        from ..panels.check_filter import checks_off
+
         rows = self.references() if self._only_refs.isChecked() else self._rows
         m = self._filter.matcher()
-        return [r for r in rows if m(r["name"], r["object"], r["message"], r.get("project", ""))]
+        off = self._off_for(checks_off())
+        return [
+            r
+            for r in rows
+            if CK.shown(r.get("code", ""), r.get("level", ""), off)
+            and m(r["name"], r["object"], r["message"], r.get("project", ""))
+        ]
+
+    def _off_for(self, off) -> frozenset:
+        """The filter as this window applies it: with renamed pages, the references to them
+        are always looked for (Replace References changes them)."""
+        if self.renames:
+            return frozenset(off) - {"page", "level:warning"}
+        return frozenset(off)
+
+    def _filter_changed(self, off) -> None:
+        """The filter changed: the list shows through it; what the last check skipped needs
+        another check."""
+        try:
+            self._fill()
+            if self._checked and set(self._checked_off) - set(self._off_for(off)):
+                self._helper.say("Check again to look for what the filter shows now.")
+        except RuntimeError:  # swallow-ok: the window is being destroyed
+            pass
 
     def shown_references(self) -> List[dict]:
         """The references the list shows: those Replace References changes."""
@@ -263,8 +296,32 @@ class CheckProjectDialog(QtWidgets.QDialog):
 
         if self._helper.running():
             return False
-        req = {"format": CW.FORMAT, "projects": self._scope.project_dirs(), "engine": engine_setting() or ""}
-        job = HelperJob(self, CW.command, req, data_dir("check"), label="Check Project")
+        from ..panels.check_filter import checks_off
+
+        off = self._off_for(checks_off())
+        req = {
+            "format": CW.FORMAT,
+            "projects": self._scope.project_dirs(),
+            "engine": engine_setting() or "",
+            # (the kinds and levels the filter hides: not looked for)
+            "off": sorted(off),
+        }
+        # (several helpers, each on every n-th page, as far as the budget of every job's
+        # helpers goes: Settings > Pages and libraries > Helper processes)
+        from ..jobs import helper_budget
+        from ..jobs.helper_job import HelperJobs
+
+        try:
+            total = len(CW.pages_of(req["projects"]))
+        except Exception:  # noqa: BLE001 -- swallow-ok: one helper then, which says what failed
+            total = 0
+        parts = helper_budget.parts_for(total)
+        if parts > 1:
+            job = HelperJobs(
+                self, CW.command, req, data_dir("check"), parts, total, CW.merge, label="Check Project"
+            )
+        else:
+            job = HelperJob(self, CW.command, req, data_dir("check"), label="Check Project")
         if not self._helper.run(
             job,
             finished=self.take,
@@ -276,6 +333,7 @@ class CheckProjectDialog(QtWidgets.QDialog):
             ),
         ):
             return False
+        self._checked_off = off
         self._rows = []
         self._fill()
         return True

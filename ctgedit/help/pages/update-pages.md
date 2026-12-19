@@ -26,11 +26,9 @@ them all at once, across a project and the projects it includes.
    - **Update every page, also the ones that are up to date**: skips the change check and
      rewrites every page. Use it when a page doesn't match its library but Update Pages says
      it's up to date. It's much slower.
-5. **Advanced** (folded until you open it) sets how many **Helper processes** to use (see
-   [Helper processes](#helper-processes)). Folded, it names a count that isn't Automatic.
-6. At the bottom, the count says how many pages in how many projects will be checked. Leave
+5. At the bottom, the count says how many pages in how many projects will be checked. Leave
    **Back up each page before it is changed** ticked.
-7. Click **Update Pages**.
+6. Click **Update Pages**.
 
 A progress window shows how far it has got (see [Progress figures](#progress-figures)).
 **Stop After This Page** stops the run; the pages already done stay updated (the summary lists
@@ -105,13 +103,10 @@ or tunes the estimate.
 
 ## Helper processes
 
-Pages are updated in helper processes so the editor stays usable. More helpers finish a big
-project sooner.
-
-- **Automatic** uses half the processors, at most 4, limited by free memory. You can pick 1 to
-  16 instead.
-- Each helper uses about 400 MB and gets at least 8 pages.
-- Pages with composite genies are done by one helper at the end.
+Pages are updated in helper processes so the editor stays usable. How many depends on
+Settings > Pages and libraries > Helper processes (see
+[Helper processes](settings.md#helper-processes)). Pages with composite genies are done by one
+helper at the end.
 
 ## When a page cannot be updated
 

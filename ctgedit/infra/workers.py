@@ -180,6 +180,19 @@ def others_busy(kind: str) -> bool:
         return any(k != kind for k in _RUNNING) or any(k != kind for k in _BUSY)
 
 
+def running_count() -> int:
+    """How many tracked helper processes run now, of every kind (ui/jobs/helper_budget)."""
+    with _RUNNING_LOCK:
+        n = 0
+        for k in list(_RUNNING):
+            _RUNNING[k] = [p for p in _RUNNING[k] if p.poll() is None]
+            if _RUNNING[k]:
+                n += len(_RUNNING[k])
+            else:
+                del _RUNNING[k]
+        return n
+
+
 def running_kinds() -> dict:
     """{kind: helper processes of that kind running now} (the status bar's tasks list says
     which helpers work: ui/jobs/tasks.py)."""

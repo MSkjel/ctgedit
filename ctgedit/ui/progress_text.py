@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Iterable, List, Optional
 
 from PySide6 import QtCore, QtWidgets
+from .elide import elided
 
 
 def _widest(fm, texts: Iterable[str]) -> int:
@@ -37,7 +38,7 @@ class SteadyProgressLabel:
     def lines(self, lines: List[str]) -> List[str]:
         """``lines`` as the label shows them (each fits, as many as :attr:`rows`)."""
         fm = (self._label or self._prog).fontMetrics()
-        out = [fm.elidedText(str(x), QtCore.Qt.ElideMiddle, self.width) for x in lines]
+        out = [elided(fm, str(x), QtCore.Qt.ElideMiddle, self.width) for x in lines]
         # (a blank line still takes a line's height: a space)
         return out + [" "] * max(0, self.rows - len(out))
 

@@ -6,6 +6,7 @@ from ..infra.paths import path_key
 
 from .batchjob import read_records, write_json
 
+import contextlib
 import difflib
 import hashlib
 import json
@@ -415,8 +416,11 @@ def update_closed_pages(
     cancel_file: str = "",
     editor_file: str = "",
     elements: bool = True,
+    parts: int = 1,
+    per_helper: int = 8,
 ) -> dict:
-    """Update everything that uses the saved element and is out of date."""
+    """Update everything that uses the saved element and is out of date (the closed pages in
+    up to ``parts`` helpers: _closed_pages_phase)."""
     from ..io import genieusage as GU
     from ..render import headless_thumb
 
@@ -471,7 +475,17 @@ def update_closed_pages(
             return out
     try:
         return _closed_pages_phase(
-            out, usage, skip, builder_open, backup, progress_file, skip_file, cancel_file, stopped
+            out,
+            usage,
+            skip,
+            builder_open,
+            backup,
+            progress_file,
+            skip_file,
+            cancel_file,
+            stopped,
+            parts=parts,
+            per_helper=per_helper,
         )
     except Exception as e:  # noqa: BLE001 -- the genies phase's answer is kept beside it
         import traceback
@@ -572,10 +586,20 @@ def chain_answer_so_far(progress_file: str) -> dict:
             out = got
     except OSError, ValueError:  # swallow-ok: none written yet (or being replaced)
         pass
-    recs = page_versions(_streamed_records(progress_file + RECORDS_SUFFIX))
+    recs = page_versions(_chain_records(progress_file))
     if recs:
         out = dict(out, page_versions=list(out.get("page_versions") or ()) + recs)
     return out
+
+
+def _chain_records(progress_file: str) -> list:
+    """The page records of a chain's records files, one for each page (the last one), in
+    page order."""
+    by_i: dict = {}
+    for f in records_files(progress_file):
+        for r in _streamed_records(f):
+            by_i[int(r["i"])] = r
+    return [by_i[i] for i in sorted(by_i)]
 
 
 def _streamed_records(path: str) -> list:
@@ -596,7 +620,7 @@ def chain_partial_answer(res: dict, progress_file: str, backup: Optional[str] = 
             part = None
         if isinstance(part, dict):
             out = dict(part, **{k: res[k] for k in ("error", "trace") if k in res})
-    recs = _streamed_records(progress_file + RECORDS_SUFFIX) if progress_file else []
+    recs = _chain_records(progress_file) if progress_file else []
     if recs:
         from ..io import updatepages
 
@@ -620,9 +644,12 @@ def _closed_pages_phase(
     skip_file: str,
     cancel_file: str,
     stopped: list,
+    parts: int = 1,
+    per_helper: int = 8,
 ) -> dict:
     """Step 2 of :func:`update_closed_pages`: the closed pages, into ``out``. The pages
-    step of Update Users (genieusage.update_user_pages), so both give one result."""
+    step of Update Users (genieusage.update_user_pages), so both give one result. Up to
+    ``parts`` helpers share them, one for each ``per_helper`` pages (:func:`pages_in_parts`)."""
     from ..io import genieusage as GU
     from ..render import headless_thumb
 
@@ -656,18 +683,36 @@ def _closed_pages_phase(
         # far is counted record by record and written once, when the phase ends in an error)
         so_far.add(rec, label)
 
+    n = max(1, min(int(parts), len(pages) // max(1, int(per_helper))))
     try:
-        rep = GU.update_user_pages(
-            pages,
-            skip=list(skip),
-            backup=backup,
-            builder_open=builder_open,
-            progress=progress,
-            skip_now=skip_now,
-            on_record=each_page,
-            records=(progress_file + RECORDS_SUFFIX) if progress_file else None,
-            save_thumbnail=headless_thumb.page_thumbnail,
-        )
+        if n > 1:
+            rep = pages_in_parts(
+                pages,
+                n,
+                skip=skip,
+                backup=backup,
+                builder_open=builder_open,
+                progress=progress,
+                on_record=each_page,
+                skip_now=skip_now,
+                save_thumbnail=headless_thumb.page_thumbnail,
+                work=progress_file,
+                records=(progress_file + RECORDS_SUFFIX) if progress_file else None,
+                label=label,
+            )
+        else:
+            rep = GU.update_user_pages(
+                pages,
+                skip=list(skip),
+                backup=backup,
+                builder_open=builder_open,
+                progress=progress,
+                skip_now=skip_now,
+                on_record=each_page,
+                records=(progress_file + RECORDS_SUFFIX) if progress_file else None,
+                save_thumbnail=headless_thumb.page_thumbnail,
+            )
+            rep = updatepages.relabelled(rep, want)
     except Exception:
         # (an error of a later page comes back with the pages saved before it and the backup:
         # update_closed_pages adds the error)
@@ -675,7 +720,192 @@ def _closed_pages_phase(
         if progress_file:
             write_json(progress_file + GENIES_SUFFIX, out)
         raise
-    return _pages_answer(out, updatepages.relabelled(rep, want), pages, bool(stopped), backup, label=label)
+    return _pages_answer(out, rep, pages, bool(stopped), backup, label=label)
+
+
+def records_files(progress_file: str) -> List[str]:
+    """The records files of a chain's pages step: its own (:data:`RECORDS_SUFFIX`) and those
+    of the helpers that share the pages with it (:func:`pages_in_parts`)."""
+    import glob
+
+    base = progress_file + RECORDS_SUFFIX
+    return [base] + sorted(glob.glob(glob.escape(base) + ".p*"))
+
+
+def pages_in_parts(
+    pages,
+    parts: int,
+    *,
+    skip=(),
+    backup=None,
+    builder_open=(),
+    progress=None,
+    on_record=None,
+    skip_now=None,
+    save_thumbnail=None,
+    work: str = "",
+    records: Optional[str] = None,
+    label=None,
+):
+    """genieusage.update_user_pages shared with ``parts - 1`` helper processes, as Update
+    Pages shares its pages: each page to the part that claims it, the composite genie pages
+    deferred, then updated here once the parts have ended. The report of them all, named with
+    ``label`` (default: updatepages.same_name_label). ``work``: the base of the parts' files
+    (default: a new folder); ``records``: this part's records file. A stop (``progress``
+    False) stops the parts too; a page ``skip_now`` names is left by them as by this one."""
+    import shutil
+    import subprocess
+    import time
+
+    from ..infra import workers
+    from ..io import genieusage as GU, updatepages as UP
+
+    folder = "" if work else tempfile.mkdtemp(prefix="pages-")
+    work = work or os.path.join(folder, "run")
+    claims, cancel_file, skip_file = work + ".claims", work + ".cancel", work + ".skip"
+    os.makedirs(claims, exist_ok=True)
+    stopped: list = []
+    state = {"name": ""}
+    label = label or UP.same_name_label(pages)
+
+    def write_skip():
+        # (the pages an editor opened meanwhile: the parts read them as this part asks)
+        if skip_now is not None:
+            with contextlib.suppress(OSError):
+                with open(skip_file, "w", encoding="utf-8") as fh:
+                    fh.write("\n".join(p for p in pages if skip_now(p)))
+
+    def tell(i, total, name):
+        """``progress`` with the pages every part has taken so far."""
+        state["name"] = name or state["name"]
+        write_skip()
+        ok = (
+            progress is None
+            or progress(max(int(i), len(UP.claimed(claims)) - 1), total, state["name"]) is not False
+        )
+        if not ok and not stopped:
+            stopped.append(True)
+            with contextlib.suppress(OSError):
+                open(cancel_file, "w").close()
+        return ok
+
+    children = []
+    try:
+        write_skip()
+        for k in range(1, int(parts)):
+            base = "%s.part%d" % (work, k)
+            req = {
+                "format": FORMAT,
+                "mode": "user_pages",
+                "pages": list(pages),
+                "skip": list(skip),
+                "backup": backup,
+                "builder_open": [list(x) for x in builder_open],
+                "claims": claims,
+                "part": k,
+                "progress_file": base + ".progress",
+                "skip_file": skip_file,
+                "cancel_file": cancel_file,
+                "records_file": "%s%s.p%d" % (work, RECORDS_SUFFIX, k),
+            }
+            write_json(base + ".json", req)
+            try:
+                proc = workers.track(
+                    "pages", workers.start(users_command(base + ".json", base + ".answer.json"))
+                )
+            except OSError, subprocess.SubprocessError:  # swallow-ok: this part takes their pages
+                from ..infra import logsetup
+
+                logsetup.note_exception("genie_worker.pages_in_parts/start")
+                continue
+            children.append((proc, base, req["records_file"]))
+        own = GU.update_user_pages(
+            pages,
+            skip=list(skip),
+            backup=backup,
+            builder_open=builder_open,
+            progress=tell,
+            skip_now=skip_now,
+            on_record=on_record,
+            records=records,
+            save_thumbnail=save_thumbnail,
+            claims=claims,
+            defer_composites=True,
+        )
+        while any(proc.poll() is None for proc, _b, _r in children):
+            # (the other parts' last pages: the progress goes on, and a stop reaches them)
+            tell(0, len(pages), "")
+            time.sleep(0.2)
+        answers = [
+            {
+                "records": list(own.records),
+                "unregistered": list(own.unregistered),
+                "unregistered_paths": list(own.unregistered_paths),
+                "recovered": list(own.recovered),
+            }
+        ]
+        for proc, base, recs_file in children:
+            proc.wait()
+            try:
+                with open(base + ".answer.json", encoding="utf-8") as fh:
+                    a = json.load(fh)
+            except OSError, ValueError:
+                a = {}
+            if a.get("error") or a.get("format") != FORMAT:
+                # (what it did before it ended: its records file)
+                a = {"records": _streamed_records(recs_file)}
+            answers.append(a)
+        # (a record names its page by its path; its 'i' is its place in update_pages' list)
+        final: dict = {}
+        unregistered: List[str] = []
+        unregistered_paths: set = set()
+        recovered: list = []
+        for a in answers:
+            for r in a.get("records") or ():
+                final[path_key(r.get("path") or "")] = r
+            unregistered += [x for x in a.get("unregistered") or () if x not in unregistered]
+            unregistered_paths |= {path_key(x) for x in a.get("unregistered_paths") or ()}
+            recovered += list(a.get("recovered") or ())
+        deferred = [r["path"] for r in final.values() if r.get("outcome") == "deferred"]
+        if deferred and not stopped:
+            # (the composite genie pages, in one helper: they compose from the pages above)
+            more = GU.update_user_pages(
+                deferred,
+                skip=list(skip),
+                backup=backup,
+                builder_open=builder_open,
+                progress=tell,
+                skip_now=skip_now,
+                save_thumbnail=save_thumbnail,
+            )
+            for r in more.records:
+                k = path_key(r.get("path") or "")
+                final[k] = dict(r, i=final.get(k, r).get("i", r.get("i")))
+        recs = []
+        for path in pages:
+            k = path_key(path)
+            if k in final:
+                recs.append(final[k])
+            elif k not in unregistered_paths:
+                # (not reached: the run stopped, or the part that took it ended early)
+                recs.append(UP.page_record(len(recs), path, "not_checked"))
+        rep = UP.fold_records(recs, label)
+        rep.unregistered, rep.recovered, rep.backup = unregistered, recovered, backup
+        rep.stopped = bool(stopped)
+        return rep
+    finally:
+        for proc, base, _recs in children:
+            if proc.poll() is None:
+                proc.kill()
+            for x in (".json", ".answer.json", ".progress"):
+                with contextlib.suppress(OSError):
+                    os.remove(base + x)
+        for x in (cancel_file, skip_file):
+            with contextlib.suppress(OSError):
+                os.remove(x)
+        shutil.rmtree(claims, ignore_errors=True)
+        if folder:
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 def _editor_state(editor_file: str):
@@ -867,6 +1097,38 @@ def merge_update_answers(
     return out
 
 
+def user_pages_part(req: dict) -> dict:
+    """One part of a chain's closed pages (:func:`pages_in_parts`): the pages it claims."""
+    from ..io import genieusage as GU
+    from ..render import headless_thumb
+
+    stopped: list = []
+    progress, skip_now = _progress_and_skip(
+        req.get("progress_file") or "", req.get("skip_file") or "", req.get("cancel_file") or "", stopped
+    )
+    rep = GU.update_user_pages(
+        req["pages"],
+        skip=list(req.get("skip") or ()),
+        backup=req.get("backup"),
+        builder_open=[tuple(x) for x in req.get("builder_open") or ()],
+        progress=progress,
+        skip_now=skip_now,
+        records=req.get("records_file") or None,
+        save_thumbnail=headless_thumb.page_thumbnail,
+        claims=req["claims"],
+        defer_composites=True,
+        part=int(req.get("part") or 0),
+    )
+    return {
+        "format": FORMAT,
+        "records": list(rep.records),
+        "unregistered": list(rep.unregistered),
+        "unregistered_paths": list(rep.unregistered_paths),
+        "recovered": list(rep.recovered),
+        "stopped": bool(stopped),
+    }
+
+
 def users_command(request: str, answer: str) -> List[str]:
     from ..infra import workers
 
@@ -882,6 +1144,8 @@ def users_main(argv=None) -> int:
     def dispatch(req, _progress, _skip_now):
         if req.get("mode") == "pages":
             return update_pages_job(req)
+        if req.get("mode") == "user_pages":
+            return user_pages_part(req)
         return update_closed_pages(
             req["library"],
             req["element"],
@@ -893,6 +1157,8 @@ def users_main(argv=None) -> int:
             req.get("cancel_file") or "",
             req.get("editor_file") or "",
             elements=bool(req.get("elements", True)),
+            parts=int(req.get("parts") or 1),
+            per_helper=int(req.get("pages_per_helper") or 8),
         )
 
     return helper_main(argv, "--update-closed-pages", FORMAT, dispatch)

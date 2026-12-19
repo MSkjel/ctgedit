@@ -226,8 +226,8 @@ def test_the_helper_tips_of_the_settings_window_name_helper_mb(win):
 
     d = SettingsDialog(win)
     try:
-        for box in (d._find_procs, d._update_procs):
-            assert ("%d MB" % HELPER_MB) in box.toolTip() and "300 MB" not in box.toolTip()
+        box = d._helper_procs
+        assert ("%d MB" % HELPER_MB) in box.toolTip() and "300 MB" not in box.toolTip()
     finally:
         d.close()
         d.deleteLater()
@@ -574,32 +574,6 @@ def test_the_panel_tab_position_and_compact_titles_are_read(win, sim):
 
 
 # ------------------------------------------------------------------ Update Pages
-def test_the_update_pages_box_writes_the_setting_on_ok_only(tmp_path, monkeypatch):
-    _app()
-    from test_update_pages_parts import tmp_install
-    from ctgedit.io import catalog
-    from ctgedit.ui.dialog.dialogs import UpdatePagesDialog
-    from ctgedit.ui.prefs.settings import HELPER_MB, app_settings
-
-    user = tmp_install(tmp_path)
-    cat = catalog.ProjectCatalog(user, other_installs=False)
-    monkeypatch.setattr(catalog, "catalog_for", lambda *a, **k: cat)
-    st = app_settings()
-    st.remove("opt/update_processes")
-    dlg = UpdatePagesDialog(os.path.join(user, "A"), None)
-    try:
-        assert ("%d MB" % HELPER_MB) in dlg._procs.toolTip()
-        assert "300 MB" not in dlg._procs.toolTip()
-        dlg._procs.setValue(2)
-        dlg.reject()
-        assert not st.contains("opt/update_processes")  # (Cancel: untouched)
-        dlg._procs.setValue(3)
-        dlg.accept()
-        assert int(st.value("opt/update_processes")) == 3  # (OK: kept for next time)
-    finally:
-        dlg.deleteLater()
-
-
 # ------------------------------------------------------------------ the Simulate window
 def test_log_lines_kept_takes_any_value_and_reaches_the_open_window(sim):
     import collections

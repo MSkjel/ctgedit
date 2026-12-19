@@ -8,6 +8,7 @@ import re
 from typing import Dict, List, Optional, Sequence
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from ..elide import elided
 
 from ...infra import caches as _caches
 from ...infra import logsetup
@@ -790,7 +791,7 @@ def fit_footer(text: str, fm: QtGui.QFontMetrics, width: int) -> str:
         t = " · ".join(parts)
         if fm.horizontalAdvance(t) <= width:
             return t
-    return fm.elidedText(parts[0], QtCore.Qt.ElideRight, width)
+    return elided(fm, parts[0], QtCore.Qt.ElideRight, width)
 
 
 class CommandPalette(QtWidgets.QFrame):

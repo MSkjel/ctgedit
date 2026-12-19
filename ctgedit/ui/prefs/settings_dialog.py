@@ -839,6 +839,15 @@ class SettingsDialog(QtWidgets.QDialog):
         SettingRow(
             "Canvas",
             "Selecting",
+            "canvas/locked_pointer",
+            "Show a padlock pointer over locked objects",
+            apply="window:apply_select_options",
+            tip="The status bar also says how to unlock it. Off: locked objects stay locked, "
+            "and Ctrl+L still unlocks the one under the pointer",
+        ),
+        SettingRow(
+            "Canvas",
+            "Selecting",
             "opt/tab_selects_objects",
             "Tab selects the next object on the canvas",
             apply="window:apply_select_options",
@@ -1593,17 +1602,20 @@ class SettingsDialog(QtWidgets.QDialog):
             "Also find names with the letters in order",
             tip="In the Library panel and the page browser: 'mtr' finds 'motor'. Closer matches come first",
         ),
-        # Tools > Update Pages (settings.update_parts) and the waits of a save next to
-        # another ctgedit process (settings.lock_waits, format/projectlock)
+        # the helper processes of every job (settings.helper_limit, ui/jobs/helper_budget)
         SettingRow(
             "Pages and libraries",
-            "Update Pages",
-            "opt/update_pages_per_helper",
+            "Helper processes",
+            "opt/pages_per_helper",
             "Pages each helper gets at least:",
             kind="int",
             span=(1, 1000),
             suffix=" pages",
-            tip="A run with fewer pages starts fewer helpers. Lower it to share a small run between helpers",
+            tip=(
+                "For Update Pages, Find in closed pages, Check Project and the update after a "
+                "library save: a run over fewer pages starts fewer helpers. Lower it to share a "
+                "small run between helpers"
+            ),
         ),
         # the figures of the long runs while they go (ui/jobs/run_stats, settings.run_figures)
         SettingRow(
@@ -1807,19 +1819,6 @@ class SettingsDialog(QtWidgets.QDialog):
         ),
         SettingRow(
             "Pages and libraries",
-            "When a page opens",
-            "opt/genie_helpers",
-            "Update this many open tabs at a time:",
-            kind="int",
-            span=(1, 8),
-            tip=(
-                "Each tab gets its own helper, so tabs do not wait for each other. A helper uses "
-                "about as much memory as an open page, and none starts while free memory is below "
-                "the Long jobs limit. 1: one tab at a time"
-            ),
-        ),
-        SettingRow(
-            "Pages and libraries",
             "Files and folders",
             "opt/library_watch",
             "Follow libraries changed by another program",
@@ -1844,19 +1843,7 @@ class SettingsDialog(QtWidgets.QDialog):
             "again this long after the last one",
         ),
         # the timings of the long jobs (ui/prefs/job_options, applied live through
-        # MainWindow.apply_job_options) and Find's pages per helper
-        SettingRow(
-            "Pages and libraries",
-            "Find in closed pages",
-            "opt/find_pages_per_helper",
-            "Pages each helper gets at least:",
-            kind="int",
-            span=(1, 1000),
-            suffix=" pages",
-            apply="window:apply_job_options",
-            tip="A search over fewer pages starts fewer helpers. Lower it to share a "
-            "small project between helpers",
-        ),
+        # MainWindow.apply_job_options)
         SettingRow(
             "Pages and libraries",
             "Long jobs",
@@ -2778,12 +2765,9 @@ class SettingsDialog(QtWidgets.QDialog):
         self._flag_row(s, "library_siblings")
         s.row("Text code page (restart needed):", self._codepage, key="opt/codepage")
         self._flag_row(s, "text_question_marks")
-        s = p.section("Find in closed pages")
-        s.row("Helper processes:", self._find_procs, key="opt/find_processes")
-        self._add_rows(p, "Pages and libraries", "Find in closed pages", section=s)
-        s = p.section("Update Pages")
-        s.row("Helper processes:", self._update_procs, key="opt/update_processes")
-        self._add_rows(p, "Pages and libraries", "Update Pages", section=s)
+        s = p.section("Helper processes")
+        s.row("Helper processes at once:", self._helper_procs, key="opt/helper_processes")
+        self._add_rows(p, "Pages and libraries", "Helper processes", section=s)
         self._add_rows(p, "Pages and libraries", "Progress figures")
         for k in ("opt/run_estimate_items", "opt/run_estimate_seconds", "opt/run_estimate_smoothing"):
             self._enable_with(k, self._row_widgets.get("opt/run_figures"))
@@ -3612,8 +3596,7 @@ class SettingsDialog(QtWidgets.QDialog):
         self._codepage.setToolTip("Change it only for projects made on Windows set to another language")
         from .job_options import processes_box
 
-        self._find_procs = processes_box("opt/find_processes")
-        self._update_procs = processes_box("opt/update_processes")
+        self._helper_procs = processes_box()
 
     def _show_appearance(self, a: dict) -> None:
         self._theme.setCurrentIndex(max(0, self._theme.findData(a["ui/style/theme"])))
@@ -4071,13 +4054,9 @@ class SettingsDialog(QtWidgets.QDialog):
         self._path_maps.setText(str(get("opt/path_maps", "") or ""))
         self._codepage.setCurrentIndex(max(0, self._codepage.findData(get("opt/codepage", "auto"))))
         try:
-            self._find_procs.setValue(int(get("opt/find_processes", 0)))
+            self._helper_procs.setValue(int(get("opt/helper_processes", 0)))
         except TypeError, ValueError:  # swallow-ok: a garbled setting shows Automatic
-            self._find_procs.setValue(0)
-        try:
-            self._update_procs.setValue(int(get("opt/update_processes", 0)))
-        except TypeError, ValueError:  # swallow-ok: a garbled setting shows Automatic
-            self._update_procs.setValue(0)
+            self._helper_procs.setValue(0)
 
     def _load(self) -> None:
         """Show the stored settings (after an Import)."""
@@ -4283,8 +4262,7 @@ class SettingsDialog(QtWidgets.QDialog):
             "opt/composite_genies": self._composite.currentData(),
             "opt/open_zoom": self._open_zoom.currentData(),
             "opt/undo_mb": self._undo_mb.value(),
-            "opt/find_processes": self._find_procs.value(),
-            "opt/update_processes": self._update_procs.value(),
+            "opt/helper_processes": self._helper_procs.value(),
             "opt/library_folders": ";".join(
                 p.strip() for p in self._lib_folders.text().split(";") if p.strip()
             ),

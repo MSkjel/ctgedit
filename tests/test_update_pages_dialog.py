@@ -116,34 +116,6 @@ def test_the_ticks_are_remembered_per_root(app, tmp_path):
         dlg.deleteLater()
 
 
-def test_the_helper_processes_box(app, tmp_path):
-    """The box's value is this run's count; it is kept as the setting when the run starts
-    (OK), never on a step or on Cancel."""
-    from ctgedit.ui.prefs.settings import app_settings
-
-    user = tmp_install(tmp_path)
-    st = app_settings()
-    dlg = _dlg(user)
-    try:
-        assert dlg._procs.value() == 0 and dlg._procs.text() == "Automatic"
-        assert dlg.processes() == 0
-        dlg._procs.setValue(3)
-        assert not st.contains("opt/update_processes")  # (a step writes nothing)
-        assert dlg.processes() == 3
-        dlg.reject()
-        assert not st.contains("opt/update_processes")  # (Cancel: untouched)
-        dlg._procs.setValue(3)
-        dlg.accept()
-        assert int(str(st.value("opt/update_processes"))) == 3
-    finally:
-        dlg.deleteLater()
-    dlg = _dlg(user)
-    try:
-        assert dlg._procs.value() == 3
-    finally:
-        dlg.deleteLater()
-
-
 def test_the_settings_row_writes_the_key(app):
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
     from ctgedit.ui.main_window import MainWindow
@@ -152,11 +124,11 @@ def test_the_settings_row_writes_the_key(app):
     w = MainWindow()
     try:
         d = SettingsDialog(w)
-        assert d._update_procs.text() == "Automatic"
-        d._update_procs.setValue(5)
+        assert d._helper_procs.text() == "Automatic"
+        d._helper_procs.setValue(5)
         d._store()
-        assert int(str(app_settings().value("opt/update_processes"))) == 5
-        assert SettingsDialog(w)._update_procs.value() == 5
+        assert int(str(app_settings().value("opt/helper_processes"))) == 5
+        assert SettingsDialog(w)._helper_procs.value() == 5
     finally:
         if w in MainWindow.instances:
             MainWindow.instances.remove(w)
@@ -216,21 +188,6 @@ def test_the_busy_project_waits_reach_the_locks_and_the_helpers(monkeypatch):
     monkeypatch.delenv("CTG_HELPER_WAIT")
     GW.helper_waits()  # (no setting passed down)
     assert projectlock.waits() == projectlock.HELPER_WAITS
-
-
-def test_pages_each_helper_gets_at_least(monkeypatch):
-    from ctgedit.ui.prefs import settings as S
-
-    monkeypatch.setattr(os, "cpu_count", lambda: 12)
-    from ctgedit.infra import workers
-
-    monkeypatch.setattr(workers, "free_memory_mb", lambda: None)
-    assert S.update_parts(15, 4) == 1  # (8 a helper by default)
-    assert S.update_parts(32, 4) == 4
-    S.app_settings().setValue("opt/update_pages_per_helper", 2)
-    assert S.update_parts(15, 4) == 4 and S.update_parts(5, 4) == 2
-    S.app_settings().setValue("opt/update_pages_per_helper", "x")  # (garbled: the default)
-    assert S.update_parts(15, 4) == 1
 
 
 def test_with_a_library_element_open_the_root_includes_its_project(app, tmp_path, monkeypatch):
@@ -556,7 +513,7 @@ def test_old_run_folders_of_ended_editors_are_swept():
 
 def test_the_projects_come_first_and_the_count_and_backup_stay_by_the_action(app, tmp_path):
     """One order across the project tools: the root project and its include tree first, then
-    what the run updates, then Advanced. The count and the backup box sit outside the scrolling
+    what the run updates. The count and the backup box sit outside the scrolling
     form, beside Update Pages, and Tab goes down the window in that order."""
     user = tmp_install(tmp_path)
     dlg = _dlg(user, os.path.join(user, "Root"))
@@ -566,7 +523,7 @@ def test_the_projects_come_first_and_the_count_and_backup_stay_by_the_action(app
         what = next(b for b in dlg.findChildren(QtWidgets.QGroupBox) if b.title() == "Update")
         projects = next(b for b in dlg.findChildren(QtWidgets.QGroupBox) if b.title() == "Projects")
         top = lambda w: w.mapTo(dlg, QtCore.QPoint(0, 0)).y()  # noqa: E731
-        assert top(projects) < top(what) < top(dlg._adv_toggle)
+        assert top(projects) < top(what)
         # (the count and the backup are not in the scrolling body: always in view)
         body = dlg.findChild(QtWidgets.QScrollArea, "dialogBody")
         for w in (dlg._count, dlg._backup, dlg._ok):
@@ -577,33 +534,7 @@ def test_the_projects_come_first_and_the_count_and_backup_stay_by_the_action(app
         for _k in range(40):
             w = w.nextInFocusChain()
             chain.append(w)
-        order = [chain.index(x) for x in (dlg._tree, dlg._adv_toggle, dlg._backup, dlg._ok)]
+        order = [chain.index(x) for x in (dlg._tree, dlg._backup, dlg._ok)]
         assert order == sorted(order)
     finally:
         dlg.deleteLater()
-
-
-def test_advanced_holds_the_helpers_folded_and_remembers_its_state(app, tmp_path):
-    from ctgedit.ui.prefs.settings import app_settings
-
-    user = tmp_install(tmp_path)
-    dlg = _dlg(user, os.path.join(user, "Root"))
-    try:
-        dlg.show()
-        app.processEvents()
-        assert not dlg._adv_toggle.isChecked() and not dlg._procs.isVisible()
-        assert dlg._adv_toggle.text() == "Advanced"
-        dlg._procs.setValue(3)
-        # (folded, it names a count that is not Automatic)
-        assert dlg._adv_toggle.text() == "Advanced: 3 helper processes"
-        dlg._adv_toggle.setChecked(True)
-        app.processEvents()
-        assert dlg._procs.isVisible() and dlg._adv_toggle.text() == "Advanced"
-        assert app_settings().value("updatepages/advanced_shown", False, type=bool)
-    finally:
-        dlg.deleteLater()
-    again = _dlg(user, os.path.join(user, "Root"))
-    try:
-        assert again._adv_toggle.isChecked() and not again._adv_box.isHidden()
-    finally:
-        again.deleteLater()

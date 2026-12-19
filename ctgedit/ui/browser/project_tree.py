@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from ..elide import elided
 
 from ...io.catalog import (
     INCLUDE_CYCLE,
@@ -152,12 +153,12 @@ class RowDelegate(QtWidgets.QStyledItemDelegate):
             )
             right -= cw + 10
         avail = max(10, right - r.left())
-        name_w = min(fm.horizontalAdvance(label), avail)
+        name_w = min(fm.horizontalAdvance(label) + 2, avail)  # (a scale over 100 %: fractions)
         p.setPen(fg)
         p.drawText(
             QtCore.QRect(r.left(), r.top(), name_w, r.height()),
             QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-            fm.elidedText(label, QtCore.Qt.ElideMiddle, name_w),
+            elided(fm, label, QtCore.Qt.ElideMiddle, name_w),
         )
         if note and avail - name_w > 24:
             nx = r.left() + name_w + 6
@@ -166,7 +167,7 @@ class RowDelegate(QtWidgets.QStyledItemDelegate):
             p.drawText(
                 QtCore.QRect(nx, r.top(), nw, r.height()),
                 QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-                fm.elidedText(note, QtCore.Qt.ElideRight, nw),
+                elided(fm, note, QtCore.Qt.ElideRight, nw),
             )
         p.restore()
 

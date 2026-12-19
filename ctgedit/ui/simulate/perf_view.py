@@ -9,6 +9,7 @@ import os
 from typing import Callable, Dict, List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from ..elide import elided
 
 from ...infra.textmatch import TextMatch
 from .. import tables
@@ -361,7 +362,7 @@ class FlameGraph(QtWidgets.QWidget):
             p.setPen(QtGui.QColor(0, 0, 0, 90))
             p.drawRect(r)
             if r.width() > 28:
-                label = fm.elidedText(str(n.get("name") or ""), QtCore.Qt.ElideRight, int(r.width() - 6))
+                label = elided(fm, str(n.get("name") or ""), QtCore.Qt.ElideRight, int(r.width() - 6))
                 p.setPen(QtGui.QColor(20, 20, 20))
                 p.drawText(r.adjusted(3, 0, -3, 0), QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft, label)
 

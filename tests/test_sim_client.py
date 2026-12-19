@@ -929,3 +929,31 @@ class _NullStream:
         pass
 
     closed = False
+
+
+def test_a_started_server_skips_a_gone_servers_discovery_file_with_its_pid(tmp_path):
+    """Windows gives a gone server's pid to a new one: the file the gone one left (killed, it
+    never removed it) is not the new server's, so its pipe is never tried."""
+    proc = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(10)"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        srv = C.StartedServer(None, str(tmp_path), proc)
+
+        def announce(name, pipe, age=0.0):
+            path = tmp_path / name
+            path.write_text(json.dumps({"format": "ctsim-server/0", "pid": proc.pid, "pipe": pipe}))
+            t = time.time() - age
+            os.utime(path, (t, t))
+
+        announce("%d-gone.json" % proc.pid, r"\\.\pipe\ctsim.gone", age=3600)
+        announce("%d-new.json" % proc.pid, r"\\.\pipe\ctsim.new")
+        assert srv.wait_announced(str(tmp_path), 2.0).address.endswith("ctsim.new")
+        # only the gone one's file: it waits for its own, then gives up
+        os.remove(tmp_path / ("%d-new.json" % proc.pid))
+        with pytest.raises(C.ServerUnavailable, match="did not start"):
+            srv.wait_announced(str(tmp_path), 0.5)
+    finally:
+        proc.kill()

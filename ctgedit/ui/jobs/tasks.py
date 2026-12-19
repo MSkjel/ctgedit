@@ -8,6 +8,7 @@ import weakref
 from typing import Callable, Dict, List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from ..elide import elided
 
 from ..notify import StatusPopover
 
@@ -279,7 +280,7 @@ class TaskButton(QtWidgets.QToolButton):
         fm = QtGui.QFontMetrics(self.font())
         from ..style.theme import px
 
-        self.setText(fm.elidedText(text, QtCore.Qt.ElideRight, px(self.MAX_TEXT_PX)))
+        self.setText(elided(fm, text, QtCore.Qt.ElideRight, px(self.MAX_TEXT_PX)))
         self.setToolTip(
             "\n".join(t.text + ("  " + t.progress_text() if t.n else "") for t in reversed(ts))
             + "\nClick to see the tasks."

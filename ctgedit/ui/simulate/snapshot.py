@@ -7,6 +7,7 @@ import math
 from typing import List, Optional, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from ..elide import elided
 
 from . import winhost
 
@@ -157,5 +158,5 @@ def _paint_frame(p: QtGui.QPainter, rect: QtCore.QRectF, title: str, pal: QtGui.
     p.drawText(
         cap,
         QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft | QtCore.Qt.TextSingleLine,
-        QtGui.QFontMetrics(font).elidedText(title or "", QtCore.Qt.ElideRight, int(cap.width())),
+        elided(QtGui.QFontMetrics(font), title or "", QtCore.Qt.ElideRight, int(cap.width())),
     )

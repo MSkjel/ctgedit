@@ -10,6 +10,7 @@ import weakref
 from typing import List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from ..elide import elided
 
 from ..style import theme
 from ..style.theme import set_note_role
@@ -97,7 +98,7 @@ class _StepDelegate(QtWidgets.QStyledItemDelegate):
         p.drawText(
             text_r,
             QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft,
-            fm.elidedText(title, QtCore.Qt.ElideRight, text_r.width()),
+            elided(fm, title, QtCore.Qt.ElideRight, text_r.width()),
         )
         p.restore()
 

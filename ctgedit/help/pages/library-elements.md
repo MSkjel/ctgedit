@@ -143,8 +143,8 @@ Update Users:
   lands as one undo step, listed in the bar of automatic changes.
 - **Genies open in a tab** that nest it update the same way and show as unsaved.
 - **Order**: the tab you're looking at, then tabs you show while waiting, then genies nearest the
-  saved one, then pages, smaller first. Up to three tabs update at once (Settings > Pages and
-  libraries).
+  saved one, then pages, smaller first. Several tabs update at once, as many as
+  [Helper processes](settings.md#helper-processes) allows.
 - **Library genies and closed pages** follow Settings > Pages and libraries > Genies and closed
   pages that use a saved genie: ask, update in the background, or leave them. The background
   update works like Update Users: genies, templates and super genies that place it are saved

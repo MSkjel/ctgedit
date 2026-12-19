@@ -169,14 +169,22 @@ def function_rows(project_dir: str, result: dict) -> List[dict]:
 def check(req: dict, progress=None, skip_now=None) -> dict:
     """The findings of every page of ``req['projects']``: Check Page's checks, then the engine's
     check of each expression and command, of the projects' table Cicode and of their Cicode
-    files (``req['engine']``: the simulator, '' = bundled)."""
+    files (``req['engine']``: the simulator, '' = bundled). With ``req['part']`` [k, n] it
+    checks every n-th page from the k-th, and part 0 the tables and functions (:func:`merge`
+    puts the parts together); each row has its page's place in '_i'."""
     from ..editing import EditableDocument
     from ..features import page_checks as PC
     from ..format import geometry as G
     from ..sim import client as C
     from ..sim.checks import CHECK_TIMEOUT_S, check_field, check_text
 
+    from ..features import check_kinds as CK
+
+    # (the kinds and levels the filter turns off: their checks skipped, their rows left out)
+    off = CK.normalise(req.get("off"))
     pages = pages_of(req["projects"])
+    k, n = req.get("part") or (0, 1)
+    mine = list(range(int(k), len(pages), max(1, int(n))))
     ans: dict = {"format": FORMAT, "rows": [], "pages": len(pages), "checked": 0, "failed": [], "engine": {}}
     sessions: dict = {}
 
@@ -185,7 +193,8 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
         if d in sessions:
             return sessions[d]
         try:
-            s = C.open_session(d, engine_path=req.get("engine") or None, viewer=False)
+            # (its own server: one another helper started is stopped when that helper ends)
+            s = C.open_session(d, engine_path=req.get("engine") or None, viewer=False, attach=False)
         except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it, the other checks go on
             ans["engine"][os.path.basename(d)] = str(e).strip() or type(e).__name__
             s = None
@@ -193,19 +202,20 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
         return s
 
     try:
-        for j, path in enumerate(pages):
+        for j, i in enumerate(mine):
+            path = pages[i]
             name = os.path.splitext(os.path.basename(path))[0]
-            if progress is not None and progress(j, len(pages), name) is False:
+            if progress is not None and progress(j, len(mine), name) is False:
                 break
             try:
                 doc = EditableDocument.open(path)
-                rep = PC.check_document(doc)
+                rep = PC.check_document(doc, off=off)
             except Exception as e:  # noqa: BLE001  # swallow-ok: the page is reported, the check goes on
                 ans["failed"].append("%s: %s" % (name, e))
                 continue
             findings = list(rep.findings)
             d = os.path.dirname(os.path.abspath(path))
-            s = session(d)
+            s = session(d) if rep.fields else None
             for f in rep.fields if s is not None else ():
                 try:
                     result = check_field(s, f.text, f.kind)
@@ -213,17 +223,19 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
                     ans["engine"][os.path.basename(d)] = str(e).strip() or type(e).__name__
                     sessions[d] = None
                     break
-                findings.extend(PC.engine_findings(doc, f, result))
+                findings.extend(CK.keep(PC.engine_findings(doc, f, result), off))
             ans["checked"] += 1
             page_ans = [G.live_an(o) for o in doc.parsed.page.objects] if findings else []
             for f in findings:
                 if len(ans["rows"]) >= MAX_ROWS:
                     ans["more"] = True
                     return ans
-                ans["rows"].append(_row(path, page_ans, f))
-        for d in req["projects"]:
+                ans["rows"].append(
+                    dict(_row(path, page_ans, f), _i=i) if req.get("part") else _row(path, page_ans, f)
+                )
+        for d in req["projects"] if not CK.ENGINE_CODES <= off and int(k) == 0 else ():
             s = session(d)
-            if s is None or (progress is not None and progress(len(pages), len(pages), "tables") is False):
+            if s is None or (progress is not None and progress(len(mine), len(mine), "tables") is False):
                 continue
             for f in table_fields(d):
                 try:
@@ -231,7 +243,9 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
                 except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it
                     ans["engine"][os.path.basename(d)] = str(e).strip() or type(e).__name__
                     break
-                ans["rows"].extend(table_rows(d, f, result))
+                ans["rows"].extend(
+                    r for r in table_rows(d, f, result) if CK.shown(r["code"], r["level"], off)
+                )
                 if len(ans["rows"]) >= MAX_ROWS:
                     ans["more"] = True
                     return ans
@@ -246,7 +260,9 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
             except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it
                 ans["engine"][os.path.basename(d)] = str(e).strip() or type(e).__name__
                 continue
-            ans["rows"].extend(function_rows(d, result or {}))
+            ans["rows"].extend(
+                r for r in function_rows(d, result or {}) if CK.shown(r["code"], r["level"], off)
+            )
     finally:
         for s in sessions.values():
             if s is not None:
@@ -255,6 +271,31 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
                 except Exception:  # noqa: BLE001  # swallow-ok: a session that is gone already
                     pass
     return ans
+
+
+def merge(answers: List[dict]) -> dict:
+    """The answer of a check in parts (:func:`check` with ``part``): the pages' rows in page
+    order, then the tables' and functions', up to MAX_ROWS. A part's error is the answer."""
+    for a in answers:
+        if a.get("error") or a.get("format") != FORMAT:
+            return a if a.get("error") else {"format": FORMAT, "error": "format %r" % a.get("format")}
+    out: dict = {"format": FORMAT, "rows": [], "checked": 0, "failed": [], "engine": {}}
+    out["pages"] = max((int(a.get("pages", 0)) for a in answers), default=0)
+    rows = []
+    for a in answers:
+        rows += a.get("rows") or ()
+        out["checked"] += int(a.get("checked", 0))
+        out["failed"] += list(a.get("failed") or ())
+        out["engine"].update(a.get("engine") or {})
+        out["more"] = bool(out.get("more") or a.get("more"))
+    # (the pages' rows by page, each page's in its order; the rest after them)
+    rows.sort(key=lambda r: r.get("_i", out["pages"]))
+    if len(rows) > MAX_ROWS:
+        rows, out["more"] = rows[:MAX_ROWS], True
+    out["rows"] = [{kk: v for kk, v in r.items() if kk != "_i"} for r in rows]
+    if not out.get("more"):
+        out.pop("more")
+    return out
 
 
 def reference_options(name: str, an: int, field: str, old: str, column: int):

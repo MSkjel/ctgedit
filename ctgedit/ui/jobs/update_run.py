@@ -151,7 +151,7 @@ class UpdatePagesRun(QtCore.QObject):
         from ...workers import genie_worker as GW
         from ...infra.paths import data_dir
         from ...io import updatepages
-        from ..prefs.settings import update_parts
+        from . import helper_budget
 
         if UpdatePagesRun.active is not None:
             return False
@@ -169,9 +169,9 @@ class UpdatePagesRun(QtCore.QObject):
         if not self.pages:
             QtCore.QTimer.singleShot(0, self, lambda: self._end(None))
             return True
-        # (a count chosen in the window is capped like Automatic: at least
-        # opt/update_pages_per_helper pages a helper)
-        n = update_parts(len(self.pages), self._parts)
+        # (the budget of every job's helpers: Settings > Pages and libraries > Helper
+        # processes; a count given (tests) is taken as it is)
+        n = self._parts or helper_budget.parts_for(len(self.pages))
         self.parts = n = max(1, min(int(n), len(self.pages)))
         sweep_old_runs()
         self._folder = data_dir("updatepages", "%d-%d" % (os.getpid(), int(time.time() * 1000)))

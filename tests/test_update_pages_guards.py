@@ -384,9 +384,14 @@ def test_find_still_stops_its_parts_when_one_cannot_start(app, tmp_path, monkeyp
     assert (tmp_path / "cancel-1").exists() and (tmp_path / "cancel-2").exists()
 
 
-def test_a_chosen_count_is_capped_by_the_pages(app, tmp_path, monkeypatch):
+def test_the_helper_count_is_capped_by_the_pages(app, tmp_path, monkeypatch):
+    from ctgedit.infra import workers
     from ctgedit.ui.jobs import helper_job as HJ
     from ctgedit.ui.jobs.update_run import UpdatePagesRun
+    from ctgedit.ui.prefs.settings import app_settings
+
+    app_settings().setValue("opt/helper_processes", 16)
+    monkeypatch.setattr(workers, "running_count", lambda: 0)
 
     calls = []
     monkeypatch.setattr(HJ.HelperJob, "start", _fake_start(calls, 0, tmp_path))
@@ -394,7 +399,7 @@ def test_a_chosen_count_is_capped_by_the_pages(app, tmp_path, monkeypatch):
     d.mkdir()
     for k in range(20):
         (d / ("p%02d.ctg" % k)).write_bytes(b"page")
-    run = UpdatePagesRun(None, [str(d)], {"backup": None}, parts=16)
+    run = UpdatePagesRun(None, [str(d)], {"backup": None})
     try:
         assert run.start()
         assert run.parts == 2 and len(calls) == 2  # (8 pages a helper at least)

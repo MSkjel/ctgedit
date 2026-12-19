@@ -506,19 +506,13 @@ def test_the_background_chain_is_a_task_and_its_end_stays_in_the_messages(win, m
 
 
 # -- 10: Find and Replace All --------------------------------------------------------------
-def test_find_has_a_helper_processes_box_and_a_time_line(fx_page):
+def test_find_has_a_time_line(fx_page):
     _app()
     from ctgedit.editing import EditableDocument
     from ctgedit.ui.dialog.find_dialog import FindReplaceDialog
-    from ctgedit.ui.prefs.settings import app_settings
 
     dlg = FindReplaceDialog(EditableDocument.open(fx_page("FxShapes")))
     try:
-        assert dlg._procs.specialValueText() == "Automatic"
-        dlg._rb_project.setChecked(True)
-        assert dlg._procs.isEnabled()
-        dlg._procs.setValue(3)
-        assert int(app_settings().value("opt/find_processes")) == 3
         c = Clock()
         dlg._job_stats = RunStats(clock=c, min_items=1, min_seconds=0)
         dlg._job_stats.begin_phase("search", 10)
@@ -535,7 +529,6 @@ def test_the_long_job_timings_are_settings_applied_live(win):
     from ctgedit.ui.jobs import genie_jobs, helper_job, tasks
     from ctgedit.ui.prefs import job_options
     from ctgedit.ui.browser import preview
-    from ctgedit.ui.dialog.find_dialog import FindReplaceDialog
     from ctgedit.ui.prefs.settings import app_settings
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
     from ctgedit.ui.simulate import modeljob
@@ -552,7 +545,6 @@ def test_the_long_job_timings_are_settings_applied_live(win):
             "opt/busy_note_ms": 400,
             "opt/users_note_s": 60,
             "opt/users_read_window_ms": 2000,
-            "opt/find_pages_per_helper": 8,
             "opt/save_helper_records": 1000,
             "opt/save_window_ms": 10000,
         }
@@ -565,14 +557,13 @@ def test_the_long_job_timings_are_settings_applied_live(win):
             ("opt/model_wait_s", 45),
             ("opt/busy_note_ms", 900),
             ("opt/users_note_s", 0),
-            ("opt/find_pages_per_helper", 20),
         ):
             st.setValue(k, v)
         win.apply_job_options()
         assert tasks.LONG_S == 9 and helper_job.POLL_MS == 150 and job_options.poll_ms() == 150
         assert genie_jobs.WarmWorker.IDLE_S == 60 and genie_jobs.WarmWorker.LOW_MEMORY_MB == 2000
         assert preview._PreviewRenderer.TIMEOUT_S == 30 and modeljob.WAIT_S == 45
-        assert MainWindow.BUSY_NOTE_MS == 900 and FindReplaceDialog.PAGES_PER_HELPER == 20
+        assert MainWindow.BUSY_NOTE_MS == 900
         assert job_options.users_note_s() == 0
         # out of its span or garbled: the default
         st.setValue("opt/job_poll_ms", 7)
@@ -580,14 +571,13 @@ def test_the_long_job_timings_are_settings_applied_live(win):
         win.apply_job_options()
         assert helper_job.POLL_MS == 300 and tasks.LONG_S == 5
         rows = {r.key: r for r in SettingsDialog.ROWS if r.section == "Long jobs"}
-        assert set(rows) == set(job_options.KEYS) - {"opt/find_pages_per_helper"}
+        assert set(rows) == set(job_options.KEYS)
         assert all(r.apply == "window:apply_job_options" for r in rows.values())
-        find = [r for r in SettingsDialog.ROWS if r.key == "opt/find_pages_per_helper"]
-        assert find and find[0].section == "Find in closed pages"
+        helpers = [r for r in SettingsDialog.ROWS if r.key == "opt/pages_per_helper"]
+        assert helpers and helpers[0].section == "Helper processes"
         dlg = SettingsDialog(win)
         try:
             assert isinstance(dlg._row_widgets["opt/job_poll_ms"], QtWidgets.QSpinBox)
-            assert dlg._row_widgets["opt/find_pages_per_helper"].value() == 20
         finally:
             dlg.close()
             dlg.deleteLater()

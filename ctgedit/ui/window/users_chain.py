@@ -1022,7 +1022,11 @@ class _ChainRun:
         from ...infra.paths import data_dir
         from ...io import updatepages
 
+        from ..jobs import helper_budget
+        from ..prefs.settings import pages_per_helper
+
         win = self.win
+        self.parts = max(1, helper_budget.room())
         folder = data_dir("genieupdate")
         try:
             os.makedirs(folder, exist_ok=True)
@@ -1047,6 +1051,10 @@ class _ChainRun:
                 "builder_open": self.in_builder,
                 "backup": updatepages.backup_dir(),
                 "elements": True,
+                # (the closed pages shared between helpers as far as the budget of every job's
+                # helpers goes: Settings > Pages and libraries > Helper processes)
+                "parts": self.parts,
+                "pages_per_helper": pages_per_helper(),
                 **files,
             }
             with open(req, "w", encoding="utf-8") as fh:
@@ -1054,6 +1062,9 @@ class _ChainRun:
             self.ans = base + ".answer.json"
             if not self.inline:
                 self.proc = workers.track("pages", workers.start(GW.users_command(req, self.ans)))
+                # (its helpers for the pages count against the budget while it runs)
+                for _k in range(self.parts - 1):
+                    workers.track("pages", self.proc)
         except Exception:  # noqa: BLE001
             from ...infra import logsetup
 
@@ -1170,7 +1181,7 @@ class _ChainRun:
         phase = "genies" if pr.get("phase") == "genies" else "pages"
         stats.begin_phase(phase, int(pr["n"]))
         if phase == "pages":
-            stats.add_records(self.tail.take([self.files["progress_file"] + GW.RECORDS_SUFFIX]))
+            stats.add_records(self.tail.take(GW.records_files(self.files["progress_file"])))
         stats.update(int(pr["i"]))
         if self.btn.isEnabled():
             what = (
@@ -1294,12 +1305,15 @@ class _ChainRun:
         from ...workers import genie_worker as GW
 
         files = self.files
-        leftovers = [
-            self.req,
-            self.ans,
-            files["progress_file"] + GW.GENIES_SUFFIX,
-            files["progress_file"] + GW.RECORDS_SUFFIX,
-        ] + [p + x for p in files.values() for x in ("", ".tmp")]
+        leftovers = (
+            [
+                self.req,
+                self.ans,
+                files["progress_file"] + GW.GENIES_SUFFIX,
+            ]
+            + GW.records_files(files["progress_file"])
+            + [p + x for p in files.values() for x in ("", ".tmp")]
+        )
         for x in leftovers:
             with contextlib.suppress(OSError):
                 os.remove(x)

@@ -758,9 +758,9 @@ def test_the_options_are_folded_and_say_what_is_not_the_default(fx_install):
         dlg._opt_toggle.setChecked(True)
         assert not dlg._opt_box.isHidden() and dlg._opt_toggle.text() == "Options"
         assert app_settings().value("find/options_shown", False, type=bool)
-        assert dlg._procs_row.isHidden()
+        assert dlg._scope.isHidden()
         dlg._rb_project.setChecked(True)
-        assert not dlg._procs_row.isHidden()
+        assert not dlg._scope.isHidden()
     finally:
         dlg.close()
 

@@ -92,24 +92,6 @@ def test_a_part_stops_once_its_rows_pass_the_limit(monkeypatch, fx_project):
     assert len(part["records"]) < len(range(0, 20, 2))
 
 
-def test_the_setting_reads_automatic_and_its_range(monkeypatch):
-    from ctgedit.ui.prefs import settings as S
-
-    st = S.app_settings()
-    try:
-        st.setValue("opt/find_processes", 0)
-        auto = S.find_processes()
-        assert auto == max(1, min(4, (os.cpu_count() or 2) // 2))
-        st.setValue("opt/find_processes", 3)
-        assert S.find_processes() == 3
-        st.setValue("opt/find_processes", 99)
-        assert S.find_processes() == S.FIND_PROCESSES_RANGE[1]
-        st.setValue("opt/find_processes", "garbled")
-        assert S.find_processes() == auto
-    finally:
-        st.remove("opt/find_processes")
-
-
 def test_helper_jobs_search_in_processes_and_answer_as_one(tmp_path, fx_install):
     """Two helper processes on copies of 12 FxMain pages (a new project of the fake
     install that includes FxLib and FxStyle, without pages.DBF: every page counts), run as

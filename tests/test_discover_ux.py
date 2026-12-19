@@ -459,17 +459,19 @@ def test_update_pages_tips_name_the_backup_folder_and_automatic(fx_install):
     _app()
     from ctgedit.infra import backups
     from ctgedit.ui.dialog.dialogs import UpdatePagesDialog
+    from ctgedit.ui.prefs.job_options import processes_box
     from ctgedit.ui.prefs.settings import HELPER_MB
 
     dlg = UpdatePagesDialog(fx_install.project("FxMain"), None)
     try:
         assert backups.backups_root() in dlg._backup.toolTip()
         assert "Restore Backup" in dlg._backup.toolTip()
-        tip = dlg._procs.toolTip()
-        assert "Automatic: half the processors, at most 4" in tip
-        assert "%d MB" % HELPER_MB in tip and "pages" in tip
     finally:
         dlg.deleteLater()
+    # (the helpers' count is a setting: its box says what Automatic gives)
+    tip = processes_box().toolTip()
+    assert "Automatic: half the processors, at most 4" in tip
+    assert "%d MB" % HELPER_MB in tip and "Update Pages" in tip
 
 
 # ---------------------------------------------------- 12: the settings choices carry their figures

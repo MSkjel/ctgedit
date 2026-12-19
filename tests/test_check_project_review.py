@@ -71,10 +71,12 @@ class _Job(QtCore.QObject):
 
 @pytest.fixture
 def jobs(monkeypatch):
-    from ctgedit.ui.jobs import helper_job
+    from ctgedit.ui.jobs import helper_budget, helper_job
 
     _Job.made = []
     monkeypatch.setattr(helper_job, "HelperJob", _Job)
+    # (one helper: the test answers for it)
+    monkeypatch.setattr(helper_budget, "parts_for", lambda _pages: 1)
     monkeypatch.setattr(helper_job, "builder_open_pages", lambda: [])
     return _Job.made
 

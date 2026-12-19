@@ -8,6 +8,7 @@ import re
 from typing import NamedTuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from .elide import elided
 
 KIND_NAMES = {
     "line": "Line",
@@ -216,7 +217,7 @@ class ElidedLabel(QtWidgets.QLabel):
     def _elide(self) -> None:
         fm = QtGui.QFontMetrics(self.font())
         w = max(10, self.width() - 2)
-        shown = fm.elidedText(self._full, self.elide_mode, w)
+        shown = elided(fm, self._full, self.elide_mode, w)
         if shown != QtWidgets.QLabel.text(self):
             super().setText(shown)
 

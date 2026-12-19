@@ -239,11 +239,12 @@ SETTINGS_KEYS = {
     "opt/history_mb": 200,
     # Settings > Canvas: Undo and Redo select what they change and bring it into view
     "ui/undo_reveal": True,
-    "opt/find_processes": 0,  # 0 = automatic (find_processes)
-    # Tools > Update Pages: its helper processes (0 = automatic: update_parts), the pages a
-    # helper gets at least, and the root project it last ran on (its name)
-    "opt/update_processes": 0,
-    "opt/update_pages_per_helper": 8,
+    # Settings > Pages and libraries > Helper processes: the most that run at once, for every
+    # job together (0 = Automatic: helper_processes; ui/jobs/helper_budget), and the pages a
+    # helper of a page job gets at least (pages_per_helper)
+    "opt/helper_processes": 0,
+    "opt/pages_per_helper": 8,
+    # Tools > Update Pages: the root project it last ran on (its name)
     # the progress figures of Update Pages, its chain, Update Users and the chain after a
     # genie save (ui/jobs/run_stats): shown or not, and the estimate's 'enough data' (items done
     # AND seconds run) and its smoothing (s)
@@ -266,8 +267,6 @@ SETTINGS_KEYS = {
     # its sub box 'Also compose their nested genies again where they differ from their
     # libraries' (genieusage.chain_plan compose_all): slow, so off by default
     "updatepages/chain_compose_all": False,
-    # Update Pages: its Advanced section (the helper processes) shown
-    "updatepages/advanced_shown": False,
     "opt/genie_save_pages": "ask",
     # after a symbol save, what uses it (symbol_save_pages: ask / always / never)
     "opt/symbol_save_pages": "ask",
@@ -333,6 +332,9 @@ SETTINGS_KEYS = {
     "ui/ribbon_custom": [],
     "ui/ribbon_hidden_groups": [],
     "ui/search_regex": [],
+    # Check Page and Check Project: the kinds of finding and the levels their filter hides
+    # (features/check_kinds: codes and 'level:<level>'; ui/panels/check_filter)
+    "checks/off": [],
     "ui/ribbon_collapsed": False,
     # the navigation bar's buttons ([] = all) and the canvas overlays' opacity (percent)
     "ui/navbar_buttons": [],
@@ -450,6 +452,7 @@ SETTINGS_KEYS = {
     "canvas/box_from_background": False,
     "canvas/modifier_scheme": "builder",
     "canvas/click_selected_isolates": False,
+    "canvas/locked_pointer": False,
     "canvas/drag_copy_key": "ctrl",
     "edit/smart_duplicate": True,
     # Replace Genie > Line up by: the top-left corner (else the hot spot)
@@ -595,10 +598,6 @@ SETTINGS_KEYS = {
     # since): 'near' = the element tabs nearest the saved element, then the pages, smaller
     # ones first; 'tabs' = tab order (ui/jobs/genie_jobs.GenieJobs.order_key)
     "opt/genie_jobs_order": "near",
-    # how many genie helpers update the open tabs at a time, the window's helper the first
-    # (ui/jobs/genie_jobs.GenieJobs._free_worker; one more starts only while free memory is not
-    # below Settings > Long jobs 'Stop it sooner when free memory is below')
-    "opt/genie_helpers": 3,
     # ui/prefs/job_options.py reads them at a start and when Settings changes one:
     # Settings > Pages and libraries > Long jobs. A task that ran longer than this says how
     # it ended in the messages (s; ui/jobs/tasks.LONG_S); how often a helper process's progress
@@ -622,7 +621,6 @@ SETTINGS_KEYS = {
     # Users) shows its window only when it takes longer than this (ms; 0: at once); its
     # progress is in the status bar meanwhile (ui/window/library._element_users_read)
     "opt/users_read_window_ms": 2000,
-    "opt/find_pages_per_helper": 8,
     # the save of a library element of at least this many
     # records normalises them in a helper process of the window while the window stays
     # alive (0: never; ui/dialog/element_save), and its progress window shows only after this
@@ -869,52 +867,32 @@ def choice(key: str, choices, default: str) -> str:
 OPEN_ZOOM = (("last", "Where I left it"), ("fit", "Fit the page in the window"), ("100", "100 %"))
 OPEN_ZOOM_DEFAULT = "last"
 
-#: Settings > Pages and libraries: the helper processes that search the closed pages at
-#: once (Edit > Find / Replace, all pages of the project); 0 = automatic
-FIND_PROCESSES_RANGE = (0, 16)
-
-
-def find_processes() -> int:
-    """How many helper processes search the closed pages at once: the setting, else (0,
-    automatic) half the processors, at most 4 (each takes about HELPER_MB while it runs)."""
-    lo, hi = FIND_PROCESSES_RANGE
-    try:
-        # (as text: Qt reads a garbled number as 0, not as an error)
-        v = int(str(app_settings().value("opt/find_processes", 0)).strip())
-    except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as automatic
-        v = 0
-    v = max(lo, min(hi, v))
-    if v == 0:
-        v = max(1, min(4, (os.cpu_count() or 2) // 2))
-    return v
-
-
-#: Settings > Pages and libraries > Update Pages: the helper processes that update the
-#: pages at once (0 = automatic), the memory one helper is counted with when Automatic
-#: chooses (the tool tips say it too), and the pages each one gets at least
-UPDATE_PROCESSES_RANGE = (0, 16)
+#: Settings > Pages and libraries > Helper processes: the most at once (0 = Automatic), the
+#: memory one helper is counted with when Automatic chooses (the tool tips say it too), and
+#: the pages a helper of a page job gets at least
+HELPER_PROCESSES_RANGE = (0, 16)
 HELPER_MB = 400
-UPDATE_PER_HELPER_RANGE = (1, 1000)
+PAGES_PER_HELPER_RANGE = (1, 1000)
 #: Settings > Pages and libraries > Busy projects: the waits in seconds
 LOCK_WAIT_RANGE = (1, 600)
 
 
-def update_processes() -> int:
-    """The Update Pages helper processes setting as stored (0 = automatic; a garbled value
-    reads as 0; clamped to UPDATE_PROCESSES_RANGE)."""
-    lo, hi = UPDATE_PROCESSES_RANGE
+def helper_processes() -> int:
+    """The Helper processes setting as stored (0 = Automatic; a garbled value reads as 0;
+    clamped to HELPER_PROCESSES_RANGE)."""
+    lo, hi = HELPER_PROCESSES_RANGE
     try:
         # (as text: Qt reads a garbled number as 0, not as an error)
-        v = int(str(app_settings().value("opt/update_processes", 0)).strip())
+        v = int(str(app_settings().value("opt/helper_processes", 0)).strip())
     except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as automatic
         v = 0
     return max(lo, min(hi, v))
 
 
-def update_parts(pages: int, chosen: Optional[int] = None) -> int:
-    """How many helper processes update ``pages`` pages at once."""
-    lo, hi = UPDATE_PROCESSES_RANGE
-    v = update_processes() if chosen is None else max(lo, min(hi, int(chosen)))
+def helper_limit() -> int:
+    """The most helper processes that run at once: the setting, else (Automatic) half the
+    processors, at most 4, and no more than free memory holds at HELPER_MB each."""
+    v = helper_processes()
     if v == 0:
         v = max(1, min(4, (os.cpu_count() or 2) // 2))
         from ...infra.workers import free_memory_mb
@@ -922,8 +900,18 @@ def update_parts(pages: int, chosen: Optional[int] = None) -> int:
         free = free_memory_mb()
         if free is not None:
             v = min(v, max(1, int(free) // HELPER_MB))
-    per = whole("opt/update_pages_per_helper", UPDATE_PER_HELPER_RANGE)
-    return max(1, min(v, int(pages) // per))
+    return max(1, v)
+
+
+def pages_per_helper() -> int:
+    """The pages a helper of a page job gets at least: a run over fewer starts fewer."""
+    return whole("opt/pages_per_helper", PAGES_PER_HELPER_RANGE)
+
+
+def page_job_parts(pages: int) -> int:
+    """How many helpers a job over ``pages`` pages wants: one for each pages_per_helper,
+    at most helper_limit() (the budget may give it fewer: ui/jobs/helper_budget.take)."""
+    return max(1, min(helper_limit(), int(pages) // pages_per_helper()))
 
 
 #: Settings > Pages and libraries > Progress figures: the estimate's items and seconds before
@@ -1019,7 +1007,7 @@ WHOLE_SPANS = {
     "opt/backup_days": BACKUP_DAYS_RANGE,
     "opt/history_every_min": HISTORY_EVERY_RANGE,
     "opt/mru_max": MRU_RANGE,
-    "opt/update_pages_per_helper": UPDATE_PER_HELPER_RANGE,
+    "opt/pages_per_helper": PAGES_PER_HELPER_RANGE,
     "opt/run_estimate_items": RUN_ESTIMATE_ITEMS_RANGE,
     "opt/run_estimate_seconds": RUN_ESTIMATE_SECONDS_RANGE,
     "opt/run_estimate_smoothing": RUN_ESTIMATE_SMOOTHING_RANGE,
@@ -1038,7 +1026,6 @@ WHOLE_SPANS = {
     "opt/busy_note_ms": (0, 10000),
     "opt/users_note_s": (0, 3600),
     "opt/users_read_window_ms": (0, 60000),
-    "opt/find_pages_per_helper": (1, 1000),
     # ui/dialog/element_save
     "opt/save_helper_records": (0, 1000000),
     "opt/save_window_ms": (0, 60000),

@@ -141,6 +141,9 @@ Locked objects can't be selected, moved or changed. Template objects are locked 
 - Edit > Unlock All Objects ([[Ctrl+Alt+L]]).
 - Right-click a locked object to unlock it.
 - Edit > Break Lock Mode ignores locks while it's on.
+- Settings > Canvas > Selecting > **Show a padlock pointer over locked objects** (off by
+  default) shows a padlock pointer over a locked object, and the status bar says how to unlock
+  it.
 
 The quickest way to toggle one object is its padlock in the Objects panel (see
 [The eye and the padlock](objects-panel.md#the-eye-and-the-padlock)).
@@ -222,8 +225,8 @@ Edit > Find… ([[Ctrl+F]]) and Replace… ([[Ctrl+H]]) open one window that sta
 
 1. **Find what** (not case-sensitive) and **Replace with**.
 2. **Look in**: this page, all open pages, or all pages of a project and its includes. Closed
-   pages are searched in the background by **Helper processes** (how many run at once, the same
-   setting as Settings > Pages and libraries); **Stop** ends the search. The fields of each
+   pages are searched in the background by helper processes (see
+   [Helper processes](settings.md#helper-processes)); **Stop** ends the search. The fields of each
    closed page read are kept, so a later search, with any text and options, lists that page at
    once until the page or a library it uses changes. **Replace All** on closed pages asks first,
    backs each page up, and saves it; **Open Backup Folder** shows the backups.

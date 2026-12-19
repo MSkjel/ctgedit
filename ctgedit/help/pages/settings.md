@@ -230,8 +230,8 @@ matter. Restart to use them.
 - Pages and libraries are read and saved through the mapped folders. The project list keeps
   its paths as they are, for the computer that runs the project.
 - The Cicode simulator is started with the same rows.
-- **Find in closed pages** and **Update Pages**: how many helper processes to use. See
-  [Helper processes](update-pages.md#helper-processes).
+- **Helper processes**: how many helper processes work at once. See
+  [Helper processes](#helper-processes).
 - **Progress figures**: show elapsed time, time left and counts, and how the estimate behaves.
   See [Progress figures](update-pages.md#progress-figures).
 - **Busy projects**: how long saves wait when another ctgedit process is writing the same
@@ -313,3 +313,22 @@ They default to the Graphics Builder's values but are stored separately, except 
 files, which both share.
 
 See [Set Graphics Builder Options](aveva:1172083) in the AVEVA help.
+
+## Helper processes
+
+Long jobs run in helper processes, so the editor stays usable while they work: updating the
+open tabs after a genie save, Update Pages, Update Users, the update of closed pages after a
+library save, Find in closed pages and Check Project. More helpers finish a big project
+sooner, but each uses about 400 MB.
+
+Settings > Pages and libraries > **Helper processes at once** is the most that work at the same
+time, for all these jobs together:
+
+- **Automatic** uses half the processors, at most 4, and fewer when memory is short. You can
+  pick 1 to 16 instead.
+- The open tabs come first. Each window always has one helper for its tabs; more join while
+  there is room.
+- A job takes the helpers that are free when it starts, and always at least one, so it never
+  waits for another job.
+- **Pages each helper gets at least** (8 by default): a job over fewer pages starts fewer
+  helpers.

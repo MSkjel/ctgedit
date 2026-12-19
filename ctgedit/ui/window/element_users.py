@@ -399,6 +399,7 @@ class ElementUsers:
                 skip_now=opened_now,
                 element_thumbnail=headless_thumb.element_thumbnail,
                 save_thumbnail=headless_thumb.page_thumbnail,
+                pages_step=_shared_pages_step,
             )
         except Exception:
             # (what another program changed while it ran is looked at still; its own writes
@@ -1175,3 +1176,19 @@ def warm_element_users(lib_path: str) -> None:
     t = threading.Thread(target=work, name="element-users", daemon=True)
     _USERS_WARMING[key] = t
     t.start()
+
+
+def _shared_pages_step(pages, **kw):
+    """Update Users' pages step: this window does its share and helper processes the rest,
+    as far as the budget of every job's helpers goes (Settings > Pages and libraries >
+    Helper processes); with no room, or few pages, this window does them all."""
+    from ...io import genieusage as GU
+    from ...workers import genie_worker as GW
+    from ..jobs import helper_budget
+    from ..prefs.settings import pages_per_helper
+
+    pages = list(pages)
+    n = max(1, min(1 + helper_budget.room(), len(pages) // pages_per_helper()))
+    if n == 1:
+        return GU.update_user_pages(pages, **kw)
+    return GW.pages_in_parts(pages, n, **kw)

@@ -66,6 +66,7 @@ STATE = {
     "ctgedit.infra.logsetup._DETAIL_SOURCES": "the providers of the diagnostics detail",
     "ctgedit.infra.paths._OWN_START": "this process's start, read once",
     "ctgedit.infra.workers._RUNNING": "the helper processes running",
+    "ctgedit.ui.jobs.helper_budget._POOLS": "the open windows' genie helper pools (weak)",
     "ctgedit.infra.workers._BUSY": "the helpers working now",
     "ctgedit.ui.window.element_users._USERS_WARMING": "the warm-up threads of what uses a library",
     "ctgedit.io.tagscope._CHOSEN": "the user's From: choice per page",

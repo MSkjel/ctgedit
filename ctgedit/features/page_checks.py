@@ -690,14 +690,23 @@ def _quote(text: str) -> str:
     return '"%s"' % one if one else "empty"
 
 
-def check_document(doc, measure: Optional[Callable] = None) -> Report:
+#: the codes _check_conditions gives
+_CONDITION_CODES = ("constant_condition", "state_gap", "state_repeat", "hidden_like_group")
+
+
+def check_document(doc, measure: Optional[Callable] = None, off=()) -> Report:
     """The checks of ``doc`` that need no compiler. ``measure(lines, face, points, attribs)``:
-    the button caption metrics (default textmetrics.caption_metrics)."""
+    the button caption metrics (default textmetrics.caption_metrics). ``off``: the kinds and
+    levels not wanted (check_kinds): their checks are skipped, their findings left out, and
+    with every engine kind off the report lists no fields for the engine."""
+    from . import check_kinds as CK
+
+    off = CK.normalise(off)
     path = getattr(doc, "path", "") or ""
     rep = Report(os.path.splitext(os.path.basename(path))[0])
     page = doc.page
     objs = page.objects
-    fields = expression_fields(doc)
+    fields = [] if CK.ENGINE_CODES <= off else expression_fields(doc)
     rep.expressions = len(fields)
     rep.fields = fields
     labels: Dict[int, str] = {}
@@ -707,15 +716,21 @@ def check_document(doc, measure: Optional[Callable] = None) -> Report:
             labels[i] = object_label(doc, i)
         return labels[i]
 
-    _check_empty_objects(doc, objs, rep, label)
-    _check_off_page(doc, page, objs, rep, label)
-    _check_captions(doc, objs, rep, label, measure)
-    _check_missing_elements(objs, rep, label)
-    _check_duplicate_keys(doc, page, objs, rep, label)
-    _check_conditions(doc, objs, rep, label)
-    _check_clicks(doc, objs, rep, label)
-    _check_genie_inputs(doc, objs, rep, label)
-    _check_genie_levels(doc, rep, label)
+    runs = (
+        (("no_command", "no_expression"), lambda: _check_empty_objects(doc, objs, rep, label)),
+        (("off_page",), lambda: _check_off_page(doc, page, objs, rep, label)),
+        (("caption_wide",), lambda: _check_captions(doc, objs, rep, label, measure)),
+        (("missing_element",), lambda: _check_missing_elements(objs, rep, label)),
+        (("dup_key",), lambda: _check_duplicate_keys(doc, page, objs, rep, label)),
+        (_CONDITION_CODES, lambda: _check_conditions(doc, objs, rep, label)),
+        (("click_covered",), lambda: _check_clicks(doc, objs, rep, label)),
+        (("genie_input_empty",), lambda: _check_genie_inputs(doc, objs, rep, label)),
+        (("genie_levels_wrong", "genie_levels_stale"), lambda: _check_genie_levels(doc, rep, label)),
+    )
+    for codes, run in runs:
+        if not all(c in off for c in codes):
+            run()
+    rep.findings = CK.keep(rep.findings, off)
     rep.findings.sort(
         key=lambda f: ({ERROR: 0, WARNING: 1, INFO: 2}.get(f.level, 3), -1 if f.index is None else f.index)
     )

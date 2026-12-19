@@ -55,6 +55,13 @@ deliberate exceptions are listed in that test.
 - The GUI process parses and derives on the GUI thread only. Work that parses many records
   runs in a helper process (`ctgedit/workers/`, started through `infra/workers.py`); the File >
   Open preview and the display checks run in their own processes too.
+- One budget caps the helper processes that work at once, for every job together
+  (`ui/jobs/helper_budget.py`, Settings > Pages and libraries > Helper processes): the open
+  tabs' genie helpers (each window always keeps one) and every tracked job helper count. A page
+  job (Update Pages, Find, Check Project, the chain after a save, Update Users' pages step)
+  asks `helper_budget.parts_for(pages)` when it starts and shares its pages between that many
+  helpers: by claims (`io/updatepages.claim`, `workers/genie_worker.pages_in_parts`) or by
+  every n-th page (Find, Check Project).
 - Find in closed pages: the helper keeps the searchable fields of each page it reads on disk,
   with the files and library lookups its read depended on (`features/find_index.py`). The GUI
   process matches the kept fields of the pages that have not changed (no record is parsed

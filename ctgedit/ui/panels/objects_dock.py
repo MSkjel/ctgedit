@@ -10,6 +10,7 @@ import os
 from typing import NamedTuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from ..elide import elided
 
 from ...model.document import GraphicObject, ObjectKind, Page
 from ...infra.textmatch import FieldQuery
@@ -358,7 +359,7 @@ class _RowDelegate(QtWidgets.QStyledItemDelegate):
             painter.drawText(
                 r,
                 QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft,
-                opt.fontMetrics.elidedText(opt.text, QtCore.Qt.ElideRight, r.width()),
+                elided(opt.fontMetrics, opt.text, QtCore.Qt.ElideRight, r.width()),
             )
             painter.restore()
             return
@@ -448,7 +449,7 @@ class _RowDelegate(QtWidgets.QStyledItemDelegate):
             w = m.horizontalAdvance(text)
             painter.setFont(bold if b else font)
             if x + w > end:
-                cut = m.elidedText(text, QtCore.Qt.ElideRight, max(0, end - x))
+                cut = elided(m, text, QtCore.Qt.ElideRight, max(0, end - x))
                 painter.drawText(
                     QtCore.QRect(x, y, max(0, end - x), h), QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft, cut
                 )
@@ -1549,8 +1550,9 @@ class ObjectsDock(QtWidgets.QWidget):
         if raw.get("_from_template"):
             flags |= F_TEMPLATE
             tone = "text_dim"
-        elif (raw.get("_dwflags") or 0) & 0x4:
-            # Edit > Lock (persisted dwFlags 0x4): the padlock shows it
+        elif obj.parent is None and (raw.get("_dwflags") or 0) & 0x4:
+            # Edit > Lock (persisted dwFlags 0x4) of a unit: the padlock shows it (a member's
+            # own bit, which CtDraw's pages often carry, locks nothing: the unit is its root)
             flags |= F_LOCKED
             tone = tone or "disabled"
         if obj.parent is not None and self.in_part(page, index):

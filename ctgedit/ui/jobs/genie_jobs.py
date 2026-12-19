@@ -39,19 +39,6 @@ def jobs_order() -> str:
     return v if v in ("near", "tabs") else "near"
 
 
-def helpers_count() -> int:
-    """Settings > Pages and libraries > When a page opens: how many helpers update the
-    open tabs' genies at a time (opt/genie_helpers, 1 to 8; the window's helper is the
-    first). With one, the tabs take their turn in it, the page shown first."""
-    from ..prefs.settings import app_settings
-
-    try:
-        n = int(app_settings().value("opt/genie_helpers", 3, type=int))
-    except TypeError, ValueError:  # swallow-ok: a garbled setting reads as its default
-        n = 3
-    return max(1, min(8, n))
-
-
 class WarmWorker:
     """The window's genie worker process, kept warm between requests."""
 
@@ -394,8 +381,10 @@ class GenieJobs(QtCore.QObject):
     finished = QtCore.Signal(object, object, int, object)
     started = QtCore.Signal(object, object)
     #: requests at a time in each helper (the window's warm helper and the others of its
-    #: pool: :func:`helpers_count`)
+    #: pool: ui/jobs/helper_budget)
     MAX_RUNNING = 1
+    #: helpers a window's pool makes at most (the budget decides how many work at once)
+    MAX_POOL = 16
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -411,7 +400,7 @@ class GenieJobs(QtCore.QObject):
         self._timer.timeout.connect(self._poll)
         self.worker = WarmWorker()
         #: the other helpers of the pool, made when an update finds every helper busy
-        #: (:func:`helpers_count`, :meth:`_free_worker`)
+        #: (helper_budget, :meth:`_free_worker`)
         self.extra: List[WarmWorker] = []
         #: {id(doc): n} the tabs shown since their job was queued (:meth:`promote`), the
         #: last shown the highest n
@@ -429,11 +418,18 @@ class GenieJobs(QtCore.QObject):
         self._idle.setInterval(30000)
         self._idle.timeout.connect(self._idle_stop)
         self._idle.start()
+        from . import helper_budget
+
+        helper_budget.add_pool(self)
 
     def _idle_stop(self) -> None:
         self.worker.idle_stop(self.busy())
         for w in self.extra:
             w.idle_stop(bool(self._load(w)))
+
+    def working(self) -> int:
+        """How many of the pool's helpers compute a request now (helper_budget)."""
+        return sum(1 for w in self.helpers() if self._load(w))
 
     def helpers(self) -> List[WarmWorker]:
         """The pool: the window's helper first, then the others made so far."""
@@ -751,21 +747,28 @@ class GenieJobs(QtCore.QObject):
     def _free_worker(self, job) -> Optional[WarmWorker]:
         """The helper ``job`` can start in now, if any."""
         from ...infra import workers
+        from . import helper_budget
 
-        n = helpers_count()
-        pool = self.helpers()[:n]
+        # (the window's own helper always; another one only while the budget of every
+        # job's helpers has room: Settings > Pages and libraries > Helper processes)
+        pool = self.helpers()
         free_mb = None
         for w in pool:
-            if len(self._load(w)) >= self.MAX_RUNNING:
+            load = len(self._load(w))
+            if load >= self.MAX_RUNNING:
                 continue
-            if w is self.worker or w.alive():
+            if w is self.worker:
+                return w
+            if not load and not helper_budget.tab_may_add():
+                continue
+            if w.alive():
                 return w
             if free_mb is None:
                 free_mb = workers.free_memory_mb()
             if free_mb is not None and free_mb < WarmWorker.LOW_MEMORY_MB:
                 return None  # (short of memory: it waits for a running helper)
             return w
-        if len(self.helpers()) < n:
+        if helper_budget.tab_may_add() and len(pool) < self.MAX_POOL:
             if free_mb is None:
                 free_mb = workers.free_memory_mb()
             if free_mb is None or free_mb >= WarmWorker.LOW_MEMORY_MB:

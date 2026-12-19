@@ -359,3 +359,23 @@ def test_check_sits_on_the_right_beside_close_and_go_to_on_the_left(fx_install):
         assert dlg._b_check.isDefault() and not dlg._b_goto.autoDefault()
     finally:
         dlg.close()
+
+
+def test_a_check_in_parts_gives_what_one_helper_gives(fx_install, monkeypatch):
+    """Check Project's pages shared between helpers (helper_budget): each part every n-th page,
+    the first one the tables too; the merged rows are those of one helper, in page order."""
+    from ctgedit.sim import client as C
+    from ctgedit.workers import check_worker as CW
+
+    pdir = fx_install.project("FxMain")
+    _plant(fx_install, "FxGenies", 'PageDisplay("FxOld")')
+    _menu_command(pdir, 'PageDisplay("FxOld")')
+    monkeypatch.setattr(C, "open_session", lambda d, **_k: _Engine())
+    req = {"format": CW.FORMAT, "projects": [pdir], "engine": ""}
+    one = CW.check(dict(req))
+    parts = [CW.check(dict(req, part=[k, 3])) for k in range(3)]
+    assert sum(p["checked"] for p in parts) == one["checked"] == one["pages"]
+    assert all(r.get("_i") is not None for p in parts for r in p["rows"] if not r.get("table"))
+    merged = CW.merge(parts)
+    assert merged["rows"] == one["rows"] and merged["checked"] == one["checked"]
+    assert not any(r.get("table") for p in parts[1:] for r in p["rows"])  # (the first part's)

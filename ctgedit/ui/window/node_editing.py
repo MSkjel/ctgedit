@@ -34,7 +34,8 @@ class NodeEditing:
         placed genie (the page re-composes its members from the genie)."""
         if self.doc is None or not 0 <= index < len(self.doc.page.objects):
             return False
-        if self._unit_locked(self.doc.root_of(index)) or (not self._break_lock and self._ct_locked(index)):
+        # (the lock is the unit's: a member's own lock bit locks nothing)
+        if self._unit_locked(self.doc.root_of(index)):
             return False
         from ..objprops.registry import read_only_reason
 

@@ -6,6 +6,7 @@ import collections
 from typing import Callable, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from ..elide import elided
 
 from ..style import theme as _theme
 from ..style.theme import COLORS, fixed, tracked
@@ -210,7 +211,7 @@ class CardDelegate(QtWidgets.QStyledItemDelegate):
         p.drawText(
             nr,
             QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-            fm.elidedText(name, QtCore.Qt.ElideMiddle, nr.width()),
+            elided(fm, name, QtCore.Qt.ElideMiddle, nr.width()),
         )
         sub = index.data(SubtitleRole) or ""
         if sub:
@@ -221,6 +222,6 @@ class CardDelegate(QtWidgets.QStyledItemDelegate):
             p.drawText(
                 sr,
                 QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-                fm2.elidedText(sub, QtCore.Qt.ElideRight, sr.width()),
+                elided(fm2, sub, QtCore.Qt.ElideRight, sr.width()),
             )
         p.restore()

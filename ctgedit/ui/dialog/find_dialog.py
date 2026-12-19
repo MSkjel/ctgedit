@@ -13,6 +13,7 @@ import json
 import os
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from ..elide import elided
 
 from ...features import find_replace as FR
 from ..jobs.run_stats import RunStats
@@ -297,31 +298,15 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._scope = ProjectScopeField(getattr(doc, "path", "") or "", horizontal=True, remember="find")
         self._cb_project, self._cb_includes = self._scope.combo, self._scope.includes
         self._project_here = self._scope.here
-        # the helper processes that search the closed pages at once (the same setting as
-        # Settings > Pages and libraries > Find in closed pages: opt/find_processes)
-
-        self._procs_label = QtWidgets.QLabel("Helper processes:")
-        from ..prefs.job_options import processes_box
-
-        self._procs = processes_box("opt/find_processes")
-        self._procs_label.setBuddy(self._procs)
-        self._procs.valueChanged.connect(lambda v: app_settings().setValue("opt/find_processes", int(v)))
-        self._procs_row = QtWidgets.QWidget()
-        row = QtWidgets.QHBoxLayout(self._procs_row)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.addWidget(self._scope, 1)
-        row.addSpacing(_sp(3))
-        row.addWidget(self._procs_label)
-        row.addWidget(self._procs)
-        form.addRow("Project:", self._procs_row)
-        self._lbl_project = form.labelForField(self._procs_row)
+        form.addRow("Project:", self._scope)
+        self._lbl_project = form.labelForField(self._scope)
         self._rb_project.toggled.connect(self._sync_project_row)
         self._sync_project_row(self._rb_project.isChecked())
         self._build_options(lay)
         self._build_buttons(lay, doc, replace_mode)
 
     def _sync_project_row(self, on: bool) -> None:
-        self._procs_row.setVisible(bool(on))
+        self._scope.setVisible(bool(on))
         self._lbl_project.setVisible(bool(on))
 
     def _build_options(self, lay):
@@ -715,8 +700,6 @@ class FindReplaceDialog(QtWidgets.QDialog):
         on = self._rb_project.isChecked()
         self._cb_project.setEnabled(on)
         self._cb_includes.setEnabled(on)
-        self._procs.setEnabled(on)
-        self._procs_label.setEnabled(on)
 
     def _open_paths(self) -> list:
         try:
@@ -806,12 +789,13 @@ class FindReplaceDialog(QtWidgets.QDialog):
             "skip": self._open_paths(),
             "options": FW.options_to_json(key[0]),
         }
-        # (Settings > Pages and libraries: several helper processes, each on every n-th
-        # page, when there are enough pages for each to be worth its start)
-        from ..prefs.settings import find_processes
+        # (several helper processes, each on every n-th page, when there are enough pages
+        # for each to be worth its start and the budget of every job's helpers has room:
+        # Settings > Pages and libraries > Helper processes)
+        from ..jobs import helper_budget
 
         total = len(ans["stale"])
-        parts = max(1, min(find_processes(), total // max(1, self.PAGES_PER_HELPER)))
+        parts = helper_budget.parts_for(total)
         if parts > 1:
             from ..jobs.helper_job import HelperJobs
 
@@ -1069,10 +1053,6 @@ class FindReplaceDialog(QtWidgets.QDialog):
 
     STOP_SEARCH_TIP = "Stop searching the closed pages"
     _SETTINGS = "find/"
-    #: the closed pages for each helper process at least (a helper's start costs about as
-    #: much as searching this many pages): Settings > Pages and libraries > Long jobs
-    #: (ui/prefs/job_options)
-    PAGES_PER_HELPER = 8
     #: the list follows changed options this long after the last change (ms)
     REFRESH_MS = 250
     #: a search ran and its list is shown: changed options search again (_refresh_now)
@@ -1944,8 +1924,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
             text += ": " + "; ".join(notes)
         if self._filter_list.conditions and notes and not self._opt_toggle.isChecked():
             self._opt_toggle.setText(
-                self._opt_toggle.fontMetrics().elidedText(
-                    text, QtCore.Qt.ElideRight, self.minimumWidth() - _sp(18)
+                elided(
+                    self._opt_toggle.fontMetrics(), text, QtCore.Qt.ElideRight, self.minimumWidth() - _sp(18)
                 )
             )
             self._opt_toggle.setToolTip(text)

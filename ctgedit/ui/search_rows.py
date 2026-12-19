@@ -6,6 +6,7 @@ import functools
 from typing import Iterable, List, Optional, Sequence, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from .elide import elided
 from ..format.cnum import is_digits
 from ..infra import caches as _caches
 
@@ -611,7 +612,7 @@ class RowDelegate(QtWidgets.QStyledItemDelegate):
             p.setFont(cap_font)
             p.setPen(dim_col)
             fm = QtGui.QFontMetrics(cap_font)
-            txt = fm.elidedText("   ".join(tail), QtCore.Qt.ElideRight, right - x2)
+            txt = elided(fm, "   ".join(tail), QtCore.Qt.ElideRight, right - x2)
             p.drawText(
                 QtCore.QRect(x2, top, right - x2, line_h), QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft, txt
             )
@@ -620,7 +621,7 @@ class RowDelegate(QtWidgets.QStyledItemDelegate):
             p.setPen(dim_col)
             fm = QtGui.QFontMetrics(cap_font)
             w = rect.right() - sp(2) - x
-            txt = fm.elidedText(r.detail, QtCore.Qt.ElideRight, max(0, w))
+            txt = elided(fm, r.detail, QtCore.Qt.ElideRight, max(0, w))
             p.drawText(
                 QtCore.QRect(x, top + line_h - sp(1) - px(2), w, fm.height()),
                 QtCore.Qt.AlignTop | QtCore.Qt.AlignLeft,

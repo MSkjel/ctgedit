@@ -474,7 +474,6 @@ class UpdateRuns:
                 "symbols": opts.get("symbols", opts["genies"]),
                 "force": bool(opts.get("force")),
             },
-            parts=dlg.processes(),
         )
         if rep is None:
             self._update_pages_not_run(chain, backup, hold)

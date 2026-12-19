@@ -27,15 +27,15 @@ def _one_helper():
     start in it (with a pool the first ones start together, in the same order)."""
     from ctgedit.ui.prefs.settings import app_settings
 
-    app_settings().setValue("opt/genie_helpers", 1)
+    app_settings().setValue("opt/helper_processes", 1)
     yield
-    app_settings().remove("opt/genie_helpers")
+    app_settings().remove("opt/helper_processes")
 
 
 def _helpers(n: int) -> None:
     from ctgedit.ui.prefs.settings import app_settings
 
-    app_settings().setValue("opt/genie_helpers", n)
+    app_settings().setValue("opt/helper_processes", n)
 
 
 def _name(doc) -> str:
@@ -189,7 +189,6 @@ def test_in_tab_order_when_set(fx_install, win, monkeypatch):
     rows = {r.key: r for r in SettingsDialog.ROWS}
     assert rows["opt/genie_jobs_order"].section == "When a page opens"
     assert [v for v, _t in rows["opt/genie_jobs_order"].choices] == ["near", "tabs"]
-    assert rows["opt/genie_helpers"].kind == "int" and rows["opt/genie_helpers"].span == (1, 8)
     app_settings().setValue("opt/genie_jobs_order", "tabs")
     try:
         _open(win, fx_install, ["FxParts", "FxGenies", "FxMembers"], [("fxparts.ctm", "fx_row")])
@@ -604,17 +603,17 @@ def test_a_dropped_update_keeps_its_helper_busy(fx_install, win, monkeypatch, se
     monkeypatch.setattr(workers, "free_memory_mb", lambda: 8000)
     ended = []
     monkeypatch.setattr(gj.WarmWorker, "kill_now", lambda self: ended.append(self))
-    app_settings().setValue("opt/genie_helpers", 2 if second else 1)
+    app_settings().setValue("opt/helper_processes", 2 if second else 1)
     jobs = win._genie_job_runner()
     try:
         gone, nxt = (EditableDocument.open(fx_install.page(p)) for p in ("FxGenies", "FxParts"))
         jobs.submit(gone, {("fxnest", "n4"): None}, ["fxnest.n4"])
         dropped = helper.started[-1]
         dropped.ans = "x.answer.json"
-        app_settings().setValue("opt/genie_helpers", 1)  # (it queues behind the first)
+        app_settings().setValue("opt/helper_processes", 1)  # (it queues behind the first)
         jobs.submit(nxt, {("fxparts", "fx_row"): None}, ["fxparts.fx_row"])
         assert helper.names() == ["FxGenies"]
-        app_settings().setValue("opt/genie_helpers", 2 if second else 1)
+        app_settings().setValue("opt/helper_processes", 2 if second else 1)
         jobs.cancel(gone)
         jobs._poll()  # (the window's timer)
         if second:
@@ -645,7 +644,7 @@ def test_tabs_read_again_one_after_another_start_nothing_in_between(fx_install, 
     lib = _lib(fx_install)
     from ctgedit.ui.prefs.settings import app_settings
 
-    app_settings().setValue("opt/genie_helpers", 1)  # (the three queue in one)
+    app_settings().setValue("opt/helper_processes", 1)  # (the three queue in one)
     try:
         n2, n3 = (ElementDocument.open_element(lib, n) for n in ("n2", "n3"))
         page = EditableDocument.open(fx_install.page("FxGenies"))
@@ -656,7 +655,7 @@ def test_tabs_read_again_one_after_another_start_nothing_in_between(fx_install, 
         jobs.cancel_automatic(n2)
         jobs.cancel_automatic(n3)
         assert helper.names() == ["fxnest.n2"], "nothing started in between"
-        app_settings().setValue("opt/genie_helpers", 2)
+        app_settings().setValue("opt/helper_processes", 2)
         QtWidgets.QApplication.processEvents()
         assert helper.names() == ["fxnest.n2", "FxGenies"]
         # (a new helper while the pool has room: the window's computes n2's dropped update)

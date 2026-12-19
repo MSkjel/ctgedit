@@ -89,6 +89,11 @@ would, running nothing:
 Double-click a row to go to the object; **Properties…** opens where the field is set. **Check
 Again** reruns the checks. Checks never change the page.
 
+**Filter** chooses what the list shows: tick or clear a level (errors, warnings, notes) or a
+kind of finding, such as *Objects off the page* or *Duplicate key sequences*. **Show Everything**
+clears the filter. The choice is kept, and Check Page and Check Project share it. The summary
+says how many findings the filter hides.
+
 ## Preview states
 
 View > Preview States ([[Ctrl+Shift+J]]) shows the page as the runtime would for values you
@@ -132,7 +137,9 @@ it includes**, of those too), as the pages are saved, in a separate process. It 
 Cicode of each page's properties (On page entry and the other events), the menu configuration's
 commands, the keyboard commands and the project's Cicode files. Click **Check** (at the bottom
 right) to start; **Stop** ends it. Until then the list says **Not checked yet**; a check that finds
-nothing says **No problems found**. **Show** filters the list; double-click a row (or **Go To**)
+nothing says **No problems found**. **Show** filters the list by text, and **Filter** by level
+and kind of finding, as in Check Page (the kinds it hides aren't looked for, so turning one
+back on needs another check); double-click a row (or **Go To**)
 to open its page at the object.
 
 ## Pack the project database

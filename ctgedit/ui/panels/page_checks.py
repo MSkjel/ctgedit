@@ -35,6 +35,10 @@ class PageChecksPanel(QtWidgets.QWidget):
         self.summary = QtWidgets.QLabel()
         self.summary.setWordWrap(True)
         top.addWidget(self.summary, 1)
+        from .check_filter import CheckFilterButton, signals as _filter_signals
+
+        self.filter = CheckFilterButton(self)
+        top.addWidget(self.filter)
         self.again = QtWidgets.QPushButton("Check Again")
         self.again.setToolTip("Run the checks on the open page now")
         self.again.clicked.connect(self.recheckRequested.emit)
@@ -79,6 +83,8 @@ class PageChecksPanel(QtWidgets.QWidget):
         lay.addLayout(bottom)
         self.report = None
         self.clear("Use Tools > Check Page to check the open page.")
+        # (the filter changed here or in another window: the report shown again through it)
+        _filter_signals.changed.connect(self._refilter)
         try:
             from ..help import set_help
 
@@ -100,8 +106,17 @@ class PageChecksPanel(QtWidgets.QWidget):
         keep = _finding_key(cur) if cur is not None else None
         scroll = self.tree.verticalScrollBar().value()
         self.report = report
-        found = report.summary()
+        from ...features import check_kinds as CK
+        from ...features.page_checks import count_summary
+        from .check_filter import checks_off
+
+        off = checks_off()
+        new = CK.keep(report.findings, off)
+        found = count_summary(lambda lv: sum(1 for f in new if f.level == lv))
         text = "%s: %s." % (report.page, found if found else "no problems found")
+        hidden = len(report.findings) - len(new)
+        if hidden:
+            text += " %d hidden by the filter." % hidden
         if report.expressions:
             if report.compiled < report.expressions and not report.engine_note:
                 text += " Compiling %d of %d expressions…" % (report.compiled, report.expressions)
@@ -117,7 +132,6 @@ class PageChecksPanel(QtWidgets.QWidget):
         # rest goes and the new ones are added
         tree = self.tree
         have = tree.topLevelItemCount()
-        new = report.findings
         same = 0
         while same < have and same < len(new) and _finding_key(self.finding(same)) == _finding_key(new[same]):
             tree.topLevelItem(same).setData(0, QtCore.Qt.UserRole, new[same])
@@ -160,6 +174,13 @@ class PageChecksPanel(QtWidgets.QWidget):
         if keep is not None:
             tree.verticalScrollBar().setValue(scroll)
         self._update_buttons()
+
+    def _refilter(self, _off=None) -> None:
+        try:
+            if self.report is not None:
+                self.show_report(self.report)
+        except RuntimeError:  # swallow-ok: the panel is being destroyed
+            pass
 
     def finding(self, row: int):
         it = self.tree.topLevelItem(row)

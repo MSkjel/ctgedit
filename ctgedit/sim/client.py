@@ -1411,6 +1411,9 @@ class StartedServer:
         self.announced = ""  # a pipe the server printed (plain text)
         self.ready: Optional[Dict[str, Any]] = None  # its ready line (JSON)
         self.discovery_path = ""  # its discovery file, once known
+        #: when it was started (wall clock: a discovery file written before it is another
+        #: server's, gone, whose pid Windows gave to this one)
+        self.began = time.time()
         self._drain = threading.Thread(
             target=self._read_output, daemon=True, name="ctsim-output %d" % proc.pid
         )
@@ -1507,7 +1510,7 @@ class StartedServer:
                 self.discovery_path = e.path
                 return e
             for e in read_servers(folder, alive_only=False):
-                if e.pid == self.pid:
+                if e.pid == self.pid and self._written_since_start(e.path):
                     self.discovery_path = e.path
                     return e
             if self.announced:
@@ -1530,6 +1533,12 @@ class StartedServer:
                     "The Cicode simulator did not start its server within %g s." % timeout
                 )
             time.sleep(0.1)
+
+    def _written_since_start(self, path: str) -> bool:
+        try:
+            return os.path.getmtime(path) >= self.began - 0.05
+        except OSError:
+            return False
 
     def _exit_text(self, code: int) -> str:
         out = self.tail(60)
@@ -2759,11 +2768,14 @@ def open_session(
     load_timeout: float = LOAD_TIMEOUT,
     root: Optional[str] = None,
     viewer: bool = False,
+    attach: bool = True,
 ) -> Session:
-    """Attach to a running server for ``project``, or start one."""
+    """Attach to a running server for ``project``, or start one. ``attach`` False: always
+    start one, owned by this session (a helper process whose server another process could
+    stop under it)."""
     project = os.path.abspath(project)
     root = (root or "").strip() or None
-    for e in servers_for(project, folder, root):
+    for e in servers_for(project, folder, root) if attach else ():
         if stopping(e.pid):
             log.info("ctsim: skipped the server %s (it is being stopped)", e.path or e.address)
             continue

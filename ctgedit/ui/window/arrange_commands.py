@@ -765,6 +765,9 @@ class ArrangeCommands:
         v.BOX_PREVIEW = flag("canvas/box_preview", True)
         v.BOX_FROM_BACKGROUND = flag("canvas/box_from_background", False)
         v.CLICK_SELECTED_ISOLATES = flag("canvas/click_selected_isolates", False)
+        v.LOCKED_POINTER = flag("canvas/locked_pointer", False)
+        if not v.LOCKED_POINTER:
+            v.clear_locked_hover()
         shift_drag = str(st.value("canvas/ctrl_shift_drag", "zoom"))
         v.CTRL_SHIFT_DRAG = "touch" if shift_drag == "touch" else "zoom"
         v.TAB_SELECTS = option("tab_selects_objects")

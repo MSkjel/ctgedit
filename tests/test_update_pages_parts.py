@@ -166,43 +166,6 @@ def test_the_include_tree_of_a_root_without_pages(tmp_path):
     assert shape(UP.include_tree(os.path.join(user, "Root"))) == shape(tree)
 
 
-# ------------------------------------------------------------------ the helper count
-def test_the_helper_count(monkeypatch):
-    from ctgedit.infra import workers
-    from ctgedit.ui.prefs import settings as S
-
-    st = S.app_settings()
-    free = [10000]
-    monkeypatch.setattr(workers, "free_memory_mb", lambda: free[0])
-    monkeypatch.setattr(os, "cpu_count", lambda: 8)
-    st.setValue("opt/update_processes", 0)
-    assert S.update_parts(1000) == 4  # half the processors, at most 4
-    free[0] = 1000
-    assert S.update_parts(1000) == 2  # what the free memory holds
-    free[0] = None
-    monkeypatch.setattr(os, "cpu_count", lambda: 6)
-    assert S.update_parts(1000) == 3
-    monkeypatch.setattr(os, "cpu_count", lambda: 2)
-    assert S.update_parts(1000) == 1
-    assert S.update_parts(7) == 1 and S.update_parts(0) == 1
-    free[0] = 400
-    st.setValue("opt/update_processes", 16)
-    assert S.update_parts(1000) == 16  # (an explicit count: not capped)
-    assert S.update_parts(20) == 2  # (8 pages a helper at least)
-    # a count chosen in the window (not the setting) is capped the same way
-    st.setValue("opt/update_processes", 0)
-    assert S.update_parts(20, 16) == 2 and S.update_parts(5, 4) == 1
-    assert S.update_parts(1000, 16) == 16 and S.update_parts(1000, 99) == 16
-    assert S.update_parts(1000, 0) == 1  # (Automatic: the free memory)
-    st.setValue("opt/update_processes", 99)
-    assert S.update_processes() == 16
-    st.setValue("opt/update_processes", "garbled")
-    assert S.update_processes() == 0
-    monkeypatch.setattr(os, "cpu_count", lambda: 8)
-    free[0] = 100000
-    assert S.update_parts(1000) == 4
-
-
 # ----------------------------------------------------------------------------- claims
 def test_claims_give_each_page_to_one_part(fx_install, tmp_path, monkeypatch):
     """Four copies of FxGenies (genies of FxLib on FxMain's include chain)."""

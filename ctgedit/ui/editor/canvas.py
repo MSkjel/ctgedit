@@ -343,6 +343,9 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     #: a click without a drag on one of several selected units selects only it
     #: (canvas/click_selected_isolates)
     CLICK_SELECTED_ISOLATES = False
+    #: over a locked object the pointer shows a padlock and the status bar says how to
+    #: unlock it (canvas/locked_pointer)
+    LOCKED_POINTER = False
     #: Ctrl+Shift + drag with the Select tool: 'zoom' (a zoom box) or 'touch' (a Touch
     #: selection box from anywhere) (canvas/ctrl_shift_drag)
     CTRL_SHIFT_DRAG = "zoom"
@@ -3861,7 +3864,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 old, self._hover_unit = self._hover_unit, unit
                 self._update_outlines(old, unit)
                 self.hoverChanged.emit(list(unit) if unit else None)
-            if not unit and not held:
+            if not unit and not held and self.LOCKED_POINTER:
                 locked = self._locked_hit(hits)
 
         hid, _ = self._handle_at(vp) if self._tool == "select" else (None, None)

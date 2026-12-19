@@ -953,8 +953,13 @@ def update_user_pages(
     skip_now=None,
     records: Optional[str] = None,
     save_thumbnail=None,
+    claims: Optional[str] = None,
+    defer_composites: bool = False,
+    part: int = 0,
 ):
-    """The pages step of Update Users and the chain after a library save."""
+    """The pages step of Update Users and the chain after a library save. ``claims``: a run
+    shared with other helpers (updatepages.update_pages: each page to the part that claims
+    it, the composite genie pages deferred when ``defer_composites``)."""
     from ..editing import page_save_thumbnails
     from . import updatepages
 
@@ -980,6 +985,9 @@ def update_user_pages(
             on_record=on_record,
             skip_now=skip_now,
             records=records,
+            claims=claims,
+            defer_composites=defer_composites,
+            part=part,
         )
     # (two pages of one name in two projects are told apart by their project, as Update
     # Pages' box tells them)
@@ -1074,8 +1082,11 @@ def run_update(
     element_thumbnail=None,
     save_thumbnail=None,
     on_element=None,
+    pages_step=None,
 ) -> UpdateUsersReport:
-    """Update an element's users in plan order."""
+    """Update an element's users in plan order. ``pages_step``: the pages step's function
+    in place of :func:`update_user_pages`, called as it is (the window shares the pages with
+    helper processes: genie_worker.pages_in_parts)."""
     from ..editing import ElementChangedMeanwhile, libraries_changed
 
     rep = UpdateUsersReport(backup=backup)
@@ -1141,7 +1152,7 @@ def run_update(
                 return False
             return True
 
-        rep.pages = update_user_pages(
+        rep.pages = (pages_step or update_user_pages)(
             [u.ref.path for u in plan.pages],
             skip=skip_pages,
             backup=backup,
