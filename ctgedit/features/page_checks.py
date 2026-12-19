@@ -646,6 +646,50 @@ def _check_genie_inputs(doc, objs, rep: Report, label: Callable[[int], str]) -> 
             )
 
 
+def _check_genie_levels(doc, rep: Report, label: Callable[[int], str]) -> None:
+    """A genie member holding substitution levels its genie does not give it: the Graphics
+    Builder's load substitutes through them (genie_place.surplus_level_fields)."""
+    from ..format import genie_place as GP
+
+    try:
+        hits = GP.surplus_level_fields(doc.parsed.page.objects)
+    except Exception:  # noqa: BLE001
+        from ..infra.logsetup import note_exception
+
+        note_exception("page_checks._check_genie_levels")
+        return
+    by_object: Dict[int, list] = {}
+    for k, key, stored, loaded, composed in hits:
+        by_object.setdefault(k, []).append((key, stored, loaded, composed))
+    fix = (
+        " The object holds substitution levels left from another genie member. To repair it, "
+        "run Tools > Update Pages with Genies and super genies and Update every page ticked."
+    )
+    for k, rows in by_object.items():
+        key, stored, loaded, composed = rows[0]
+        more = (
+            " (and %d more field%s)" % (len(rows) - 1, "" if len(rows) == 2 else "s") if len(rows) > 1 else ""
+        )
+        if stored.strip() == loaded.strip():
+            level, code = ERROR, "genie_levels_wrong"
+            msg = "%s is %s but its genie gives %s%s." % (key, _quote(stored), _quote(composed), more)
+        else:
+            level, code = WARNING, "genie_levels_stale"
+            msg = "The Graphics Builder will change %s to %s when it saves this page%s." % (
+                key,
+                _quote(loaded),
+                more,
+            )
+        rep.findings.append(Finding(level, msg + fix, k, key, code, label(k)))
+
+
+def _quote(text: str) -> str:
+    one = " ".join(str(text).split())
+    if len(one) > 60:
+        one = one[:57] + "..."
+    return '"%s"' % one if one else "empty"
+
+
 def check_document(doc, measure: Optional[Callable] = None) -> Report:
     """The checks of ``doc`` that need no compiler. ``measure(lines, face, points, attribs)``:
     the button caption metrics (default textmetrics.caption_metrics)."""
@@ -671,6 +715,7 @@ def check_document(doc, measure: Optional[Callable] = None) -> Report:
     _check_conditions(doc, objs, rep, label)
     _check_clicks(doc, objs, rep, label)
     _check_genie_inputs(doc, objs, rep, label)
+    _check_genie_levels(doc, rep, label)
     rep.findings.sort(
         key=lambda f: ({ERROR: 0, WARNING: 1, INFO: 2}.get(f.level, 3), -1 if f.index is None else f.index)
     )

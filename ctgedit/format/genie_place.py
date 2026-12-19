@@ -1636,6 +1636,55 @@ def memory_values(ents) -> "Bag":
     return Bag(out, vals.ov)
 
 
+def load_values(ents) -> Dict[str, Tuple[str, str]]:
+    """{key lower: (key, value)}: a placed member's values as CtDraw's load derives them, each
+    level's templates substituted from the next level's values, the outermost as stored."""
+    vals = ents[-1][1]
+    for i in range(len(ents) - 2, -1, -1):
+        decls = ents[i + 1][0]
+        vals = Bag([(k, substitute(t, vals, decls, k)) for k, t in ents[i][2].pairs], 0)
+    return {k.lower(): (k, v) for k, v in vals.pairs}
+
+
+def surplus_level_fields(records) -> List[Tuple[int, str, str, str, str]]:
+    """(index, key, stored, loaded, composed) of each member value its surplus levels change:
+    a member of a genie copy holding more levels than the copy's root (levels left from
+    another member, CtDraw's twin search, or a dissolved copy) derives ``loaded`` through
+    them on CtDraw's load, ``composed`` without them."""
+    par = P.forest_parents(records)
+    roots = [bool(po.class_flag and po.subtype_size & 0x200) for po in records]
+    owner: List[Optional[int]] = [None] * len(records)
+    for k, p in enumerate(par):
+        if p is not None:
+            owner[k] = p if roots[p] else owner[p]
+    memo: dict = {}
+
+    def ents(i):
+        if i not in memo:
+            try:
+                memo[i] = decode(records[i]).entries or []
+            except Exception:  # noqa: BLE001 -- swallow-ok: a record the strict walk cannot read
+                memo[i] = None
+        return memo[i]
+
+    out = []
+    for k, r in enumerate(owner):
+        if r is None or roots[k]:
+            continue
+        own, top = ents(k), ents(r)
+        if not own or not top or len(top) < 2 or len(own) <= len(top):
+            continue
+        extra = len(own) - len(top)
+        loaded = load_values(own)
+        composed = load_values([own[0]] + list(own[1 + extra :]))
+        stored = {kk.lower(): v for kk, v in own[0][1].pairs}
+        for low, (key, want) in composed.items():
+            got = loaded.get(low, (key, ""))[1]
+            if got.strip() != want.strip():
+                out.append((k, key, stored.get(low, ""), got, want))
+    return out
+
+
 def _level_defaults(level, templates: bool = False) -> None:
     """Append declared defaults missing from a nested copy member's binding level."""
     have = {kk.lower() for kk, _v in level[1].pairs}

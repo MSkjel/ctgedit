@@ -79,6 +79,11 @@ would, running nothing:
   never reaches it (see [Click map](#click-map));
 - a placed genie's input left empty where its objects' Cicode cannot work without it, such as
   `%Equip%.Value` or `%Level% > 50`;
+- a genie object holding substitution levels its genie doesn't give it. The Graphics Builder
+  works out the object's values through those levels when it opens the page, so an input comes
+  out empty, as in `> 1` or `Pump__PV`. An error means the page already holds the wrong value.
+  A warning means the value is still right, but the Graphics Builder will change it the next
+  time it saves the page. Update Pages with **Update every page** ticked repairs both;
 - on Situational Awareness pages, the [workspace checks](situational-awareness.md#workspace-checks).
 
 Double-click a row to go to the object; **Properties…** opens where the field is set. **Check

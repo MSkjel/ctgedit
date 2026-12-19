@@ -291,6 +291,50 @@ def _fold_extra_levels(ro, rn, n) -> None:
     rn.entries = ents
 
 
+def _surplus_members(old, new, twin) -> frozenset:
+    """The composed members whose stored twin holds more levels than they do while its
+    parent, and its children, hold no more than theirs: levels an older update bound from
+    another member. CtDraw's load substitutes through every stored level, so they are
+    composed again. A former nested member keeps its levels (its whole subtree has them)."""
+    from ..format import genie_place as GP, placement
+
+    if not old or not new:
+        return frozenset()
+    op, np_ = placement.forest_parents(old), placement.forest_parents(new)
+    memo: dict = {}
+
+    def levels(recs, i, tag):
+        if (tag, i) not in memo:
+            try:
+                e = GP.decode(recs[i]).entries
+                memo[tag, i] = len(e) if e else None
+            except Exception:  # noqa: BLE001 -- swallow-ok: a record the strict walk cannot read
+                memo[tag, i] = None
+        return memo[tag, i]
+
+    def extra(k):
+        if twin[k] is None:
+            return None
+        a, b = levels(old, twin[k], "o"), levels(new, k, "n")
+        return None if a is None or b is None else a - b
+
+    kids: dict = {}
+    for k in range(1, len(new)):
+        kids.setdefault(np_[k], []).append(k)
+    out = set()
+    for k in range(1, len(new)):
+        e = extra(k)
+        if not e or e < 0:
+            continue
+        p = np_[k]
+        if p is None or twin[p] is None or op[twin[k]] != twin[p] or (extra(p) or 0) >= e:
+            continue
+        if any((extra(c) or 0) >= e for c in kids.get(k, ())):
+            continue
+        out.add(k)
+    return frozenset(out)
+
+
 class LibraryEdits:
     """EditableDocument's genie forms, library links, placement, symbols that follow their library,
     composite genies, super genies."""
@@ -1956,6 +2000,7 @@ class LibraryEdits:
         from ..format import genie_place as GP
 
         element, element_records, twin = _merge_twins(old, new, element_records)
+        surplus = _surplus_members(old, new, twin)
         memo, keep = _ed().EditableDocument._MERGE_DECODED, {}
         # the special tokens the composition substituted (genie_place._build_recs): '%AN%'
         # is the instance's own AN (its root handle + 1), '%Page%' empty
@@ -1986,7 +2031,9 @@ class LibraryEdits:
                     mem = GP.memory_values(me) if me else None
                 except Exception:  # noqa: BLE001  # swallow-ok: the composed values then
                     mem = None
-            if mem is not None and len(ro.entries) == len(rn.entries):
+            if k in surplus:
+                pass  # (its composed levels)
+            elif mem is not None and len(ro.entries) == len(rn.entries):
                 _fold_with_memory(ro, rn, mem, n, element_form, specials)
             elif ro.entries and rn.entries and len(ro.entries) == len(rn.entries):
                 rn.entries = [
