@@ -1199,7 +1199,9 @@ class ListPickerDialog(QtWidgets.QDialog):
 
         self._context = context if context is not None else ExpressionContext()
         self.setWindowTitle(self.TITLE)
-        self.resize(640, 460)
+        from ..style.theme import sp
+
+        self.resize(sp(640), sp(460))
         lay = QtWidgets.QVBoxLayout(self)
         top = QtWidgets.QHBoxLayout()
         self.search = search_field(

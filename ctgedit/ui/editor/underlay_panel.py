@@ -7,6 +7,8 @@ from typing import Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from ..number_field import DecimalField, NumberField
+
 from . import underlay as U
 from ..prefs.keymap import menu_path
 
@@ -130,9 +132,7 @@ class UnderlayDialog(QtWidgets.QDialog):
         self.sl_opacity.setToolTip("How strongly the underlay shows")
         self.sl_opacity.valueChanged.connect(self._opacity_slid)
         op.addWidget(self.sl_opacity, 1)
-        self.sp_opacity = QtWidgets.QSpinBox(self)
-        self.sp_opacity.setRange(lo, hi)
-        self.sp_opacity.setSuffix(" %")
+        self.sp_opacity = NumberField(self, lo=lo, hi=hi, suffix=" %")
         self.sp_opacity.setKeyboardTracking(False)
         self.sp_opacity.setAccessibleName("Opacity")
         self.sp_opacity.setToolTip("How strongly the underlay shows, %d to %d %%" % (lo, hi))
@@ -151,11 +151,8 @@ class UnderlayDialog(QtWidgets.QDialog):
         from ..style.theme import sp
 
         # -- where it lies
-        def coord(name: str, tip: str) -> QtWidgets.QDoubleSpinBox:
-            s = QtWidgets.QDoubleSpinBox(self)
-            s.setRange(-U.COORD_RANGE, U.COORD_RANGE)
-            s.setDecimals(1)
-            s.setSuffix(" px")
+        def coord(name: str, tip: str) -> DecimalField:
+            s = DecimalField(self, lo=-U.COORD_RANGE, hi=U.COORD_RANGE, decimals=1, suffix=" px")
             s.setKeyboardTracking(False)
             s.setAccessibleName(name)
             s.setToolTip(tip)
@@ -177,10 +174,9 @@ class UnderlayDialog(QtWidgets.QDialog):
         form.addRow("X:", xy)
         sc = QtWidgets.QHBoxLayout()
         sc.setSpacing(sp(2))
-        self.sp_scale = QtWidgets.QDoubleSpinBox(self)
-        self.sp_scale.setRange(U.SCALE_RANGE[0] * 100, U.SCALE_RANGE[1] * 100)
-        self.sp_scale.setDecimals(1)
-        self.sp_scale.setSuffix(" %")
+        self.sp_scale = DecimalField(
+            self, lo=U.SCALE_RANGE[0] * 100, hi=U.SCALE_RANGE[1] * 100, decimals=1, suffix=" %"
+        )
         self.sp_scale.setKeyboardTracking(False)
         self.sp_scale.setAccessibleName("Scale")
         self.sp_scale.setToolTip(

@@ -215,9 +215,7 @@ STATUS_MESSAGE_ALLOW: set = set()
 #: border radius numbers (theme.radius_qss, theme.surface_qss / banner_qss / chip_qss ...)
 RADIUS_ALLOW: set = set()
 #: plain spin boxes (number_field.NumberField)
-SPIN_BOX_ALLOW = {
-    "editor/underlay_panel.py",
-}
+SPIN_BOX_ALLOW: set = set()
 #: fixed row heights (theme.row_height)
 ROW_HEIGHT_ALLOW: set = set()
 

@@ -548,7 +548,13 @@ class PictureTools:
             return
         from ..dialog.duplicate_pictures import DuplicatePicturesDialog
 
-        DuplicatePicturesDialog(self, os.path.dirname(os.path.abspath(self.doc.path))).exec()
+        project_dir = os.path.dirname(os.path.abspath(self.doc.path))
+        self._show_modeless(
+            DuplicatePicturesDialog(self, project_dir),
+            ("duplicate_pictures", os.path.normcase(project_dir)),
+            scope="window",
+            title="Find Duplicate Pictures",
+        )
 
     @staticmethod
     def _image_of(rgba: bytes, w: int, h: int) -> QtGui.QImage:

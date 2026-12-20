@@ -86,7 +86,9 @@ def test_choose_marks_the_destructive_action_and_shows_the_details(monkeypatch):
 
     seen = []
     _answer(monkeypatch, "Delete", seen)
-    got = M.choose(None, "Delete", "Delete fx_pump?", ["Delete"], destructive="Delete", details="Page A\nPage B")
+    got = M.choose(
+        None, "Delete", "Delete fx_pump?", ["Delete"], destructive="Delete", details="Page A\nPage B"
+    )
     assert got == "Delete"
     box = seen[0]
     delete = next(b for b in box.buttons() if b.text() == "Delete")
