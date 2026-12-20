@@ -99,17 +99,13 @@ class NewMode:
         lay.addLayout(self.tpl_host, 1)
         self.chk_new_linked = QtWidgets.QCheckBox("Linked")
         self.chk_new_linked.setToolTip(
-            "Keep the page linked to the template. Template objects stay locked and follow "
-            "template changes. The link cannot be added later."
+            "Template objects stay locked and follow the template. The link cannot be added later."
         )
         self.chk_new_linked.setChecked(app_settings().value(LINKED_KEY, True, type=bool))
         # (it leaves this window for the shared template itself: named so, and kept apart
         # from the options of the new page)
         self.btn_edit_template = QtWidgets.QPushButton("Open Template to Edit…")
-        self.btn_edit_template.setToolTip(
-            "Close this window and open the selected template itself for editing. Every page "
-            "made from it follows the changes"
-        )
+        self.btn_edit_template.setToolTip("Open the selected template for editing")
         self.btn_edit_template.setAutoDefault(False)
         self.btn_edit_template.clicked.connect(self._new_edit_template)
         self.stack.addWidget(self.tpl_box)

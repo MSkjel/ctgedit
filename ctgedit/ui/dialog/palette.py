@@ -1684,11 +1684,7 @@ class HeaderSearch(QtWidgets.QWidget):
     #: what the field, its magnifier and the button say they do (the key follows)
     # (each search says what it does next to the others: the Objects panel selects on this
     # page, Find and Replace lists every field across pages)
-    TIP = (
-        "Find a command, page, symbol, object, setting or help topic and go to it. To select "
-        "this page's objects by tag or text, use the Objects panel's search; to list or change "
-        "every matching field across pages, Edit > Find and Replace"
-    )
+    TIP = "Find a command, page, symbol, object, setting or help topic and go to it"
 
     def _key_text(self) -> str:
         """The command palette's first key ('' when Settings > Keyboard left it none)."""

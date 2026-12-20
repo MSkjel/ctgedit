@@ -84,12 +84,8 @@ PROJECT_VIEW_KEY = _S + "project_view"
 HIDE_UNREGISTERED_KEY = _S + "hide_unregistered"
 POPUPS_KEY = _S + "popups"
 _SEARCH_TIP = (
-    "Search names, titles, comments, areas, projects and libraries. "
-    "Every word must match.\n"
-    "tpl:<name>   pages on a template\n"
-    "res:<name>   pages of a resolution\n"
-    "proj:<name>  pages of a project\n"
-    "!   system pages"
+    "Search names, titles, comments and more. Every word must match.\ntpl:<name>   pages on a "
+    "template\nres:<name>   pages of a resolution\nproj:<name>  pages of a project\n!   system pages"
 )
 
 
@@ -689,9 +685,7 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
 
         if self.chk_linked is None:
             self.chk_linked = QtWidgets.QCheckBox("Linked")
-            self.chk_linked.setToolTip(
-                "Place the symbol linked to its library. Untick to place a copy of its objects."
-            )
+            self.chk_linked.setToolTip("Place the symbol linked to its library, or untick for a copy")
             self.chk_linked.setChecked(paste_linked())
             self.chk_linked.toggled.connect(set_paste_linked)
             self._action_layout.insertWidget(0, self.chk_linked)
@@ -1153,8 +1147,7 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
             return "No %s in %s yet." % (noun, s.label), kind_icon
         if total == 0 and s.kind == "project" and self._kind != "page":
             return (
-                "No %s in %s. They usually come from its included projects: tick "
-                "'And the projects it includes'." % (noun, s.label),
+                "No %s in %s. Tick 'And the projects it includes' to list theirs." % (noun, s.label),
                 kind_icon,
             )
         if total == 0:

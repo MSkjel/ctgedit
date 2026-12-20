@@ -18,9 +18,9 @@ from ..style.theme import px, row_height, sp
 _THUMB = QtCore.QSize(44, 34)
 _TYPE_HELP = {
     S.ON_OFF: "The ON symbol shows while the expression is TRUE, the OFF symbol while it is FALSE.",
-    S.MULTI_STATE: "Each combination of the conditions shows its own symbol (A is the "
-    "lowest bit). A blank condition counts as FALSE. At most 5 "
-    "conditions.",
+    S.MULTI_STATE: (
+        "Each combination of the conditions shows its own symbol (A is the lowest bit). At most 5 conditions."
+    ),
     S.ARRAY: "The expression returns 0 to 255; symbol n shows for value n.",
     S.ANIMATED: "While the expression is TRUE the symbols show in turn; the Off "
     "symbol shows while it is FALSE.",
@@ -352,7 +352,7 @@ class SymbolSetDialog(QtWidgets.QDialog):
                 (
                     "Other Properties…",
                     self._other_properties,
-                    "Open Object Properties of this object (movement, scaling, fill, input, access)",
+                    "Open Object Properties of this object",
                 ),
             ),
         )
@@ -466,10 +466,7 @@ class SymbolSetDialog(QtWidgets.QDialog):
         if isinstance(spec, int):
             if getattr(self, "_record_kinds", {}).get(spec) == "stripped":
                 it = QtWidgets.QTableWidgetItem("(from the library definition)")
-                it.setToolTip(
-                    "This state's symbol comes from the library definition "
-                    "of the genie or symbol that contains this set."
-                )
+                it.setToolTip("This symbol comes from the library genie or symbol that holds this set.")
                 return it
             it = QtWidgets.QTableWidgetItem("(embedded picture)")
             it.setToolTip(

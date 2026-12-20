@@ -32,8 +32,7 @@ class AlignDialog(QtWidgets.QDialog):
         (
             "even",
             "Even (centres)",
-            "Equal vertical steps between the objects' centres; the top and bottom objects stay. "
-            "Arrange > Space Equally makes the gaps between edges equal",
+            "Space the centres evenly; the top and bottom objects stay",
         ),
         ("", "None", "Leave the vertical positions as they are"),
     )
@@ -44,8 +43,7 @@ class AlignDialog(QtWidgets.QDialog):
         (
             "even",
             "Even (centres)",
-            "Equal horizontal steps between the objects' centres; the leftmost and rightmost objects "
-            "stay. Arrange > Space Equally makes the gaps between edges equal",
+            "Space the centres evenly; the leftmost and rightmost objects stay",
         ),
         ("", "None", "Leave the horizontal positions as they are"),
     )
@@ -67,7 +65,7 @@ class AlignDialog(QtWidgets.QDialog):
             ("page", "The page"),
         ):
             self.align_to.addItem(text, key)
-        self.align_to.setToolTip("What the edges and centres line up with (Settings > Editing keeps it)")
+        self.align_to.setToolTip("What the edges and centres line up with")
         ref_label.setBuddy(self.align_to)
         ref.addWidget(ref_label)
         ref.addWidget(self.align_to, 1)
@@ -252,9 +250,7 @@ class AdjustPositionDialog(QtWidgets.QDialog):
         self._by_pct = QtWidgets.QRadioButton("By percentage", size)
         self._by_abs = QtWidgets.QRadioButton("By absolute size", size)
         self._by_pct.setToolTip("Scale the selection about its top-left corner; 100 keeps the size")
-        self._by_abs.setToolTip(
-            "Give the selection a new width and height in pixels; it scales about its top-left corner"
-        )
+        self._by_abs.setToolTip("Scale the selection to this width and height in pixels")
         pct = NumberField(size)
         pct.setRange(1, 32767)
         pct.setSuffix(" %")
@@ -367,10 +363,9 @@ class AdjustPositionDialog(QtWidgets.QDialog):
             p = self._sp["pct"].value()
             if w * p / 100.0 + x > COORD_LIMIT or h * p / 100.0 + y > COORD_LIMIT:
                 return (
-                    "At %d%% the selection would reach past %d, the largest "
-                    "position on a page. Use a smaller percentage or move it "
-                    "first." % (p, COORD_LIMIT)
-                )
+                    "At %d%% the selection would pass %d, the page limit. Use a smaller percentage or "
+                    "move it first."
+                ) % (p, COORD_LIMIT)
             return ""
         for key, size, at, edge in (("w", w, x, "right"), ("h", h, y, "bottom")):
             if not size:
@@ -382,16 +377,12 @@ class AdjustPositionDialog(QtWidgets.QDialog):
                     COORD_LIMIT,
                 )
             if at + v > COORD_LIMIT:
-                return (
-                    "The %s edge would be at %d, past %d, the largest position "
-                    "on a page. Reduce %s or %s."
-                    % (
-                        edge,
-                        at + v,
-                        COORD_LIMIT,
-                        "X" if key == "w" else "Y",
-                        "Width" if key == "w" else "Height",
-                    )
+                return "The %s edge would be at %d, past the page limit of %d. Reduce %s or %s." % (
+                    edge,
+                    at + v,
+                    COORD_LIMIT,
+                    "X" if key == "w" else "Y",
+                    "Width" if key == "w" else "Height",
                 )
         return ""
 
@@ -526,7 +517,7 @@ class SpaceEquallyDialog(_SelectionDialog):
         from ..style import theme
 
         what = theme.note_label(
-            "Equal gaps between the objects' edges. Align's Even (centres) spaces their centres instead.",
+            "Equal gaps between the objects' edges",
             "text_dim",
             self,
         )
@@ -536,9 +527,7 @@ class SpaceEquallyDialog(_SelectionDialog):
         self.direction.addItems(["Horizontal", "Vertical"])
         self._form.addRow("Direction:", self.direction)
         self.share = QtWidgets.QRadioButton("Share the room between the first and last object", self)
-        self.share.setToolTip(
-            "The outer two objects stay; the ones between are spread so that every gap is the same"
-        )
+        self.share.setToolTip("Make every gap the same; the outer two objects stay")
         self.fixed = QtWidgets.QRadioButton("Gap of", self)
         self.gap = NumberField(self)
         self.gap.setRange(0, COORD_LIMIT)
@@ -590,10 +579,7 @@ class ArrangeGridDialog(_SelectionDialog):
         self.vgap.setSuffix(" px")
         self.order = QtWidgets.QComboBox(self)
         self.order.addItems(["By rows", "By columns"])
-        self.order.setToolTip(
-            "By rows fills a row from left to right before the next row; "
-            "By columns fills a column from top to bottom first"
-        )
+        self.order.setToolTip("Fill rows left to right, or columns top to bottom")
         self._form.addRow("Columns:", self.columns)
         self._form.addRow("Horizontal gap:", self.hgap)
         self._form.addRow("Vertical gap:", self.vgap)

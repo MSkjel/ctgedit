@@ -31,9 +31,10 @@ class PathMappingsDialog(QtWidgets.QDialog):
         self._checked_text = ""
         lay = QtWidgets.QVBoxLayout(self)
         intro = QtWidgets.QLabel(
-            "The install's files may name folders as another computer sees them. Each row reads "
-            "a folder they name as a folder this computer reaches. The longest matching folder "
-            "wins."
+            (
+                "Map the folders the install's files name to folders this computer reaches. The longest "
+                "match wins."
+            )
         )
         intro.setWordWrap(True)
         lay.addWidget(intro)

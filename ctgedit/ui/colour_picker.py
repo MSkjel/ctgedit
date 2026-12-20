@@ -683,9 +683,7 @@ class ColourPicker(QtWidgets.QFrame):
         self.entry = QtWidgets.QLineEdit(self)
         self.entry.setPlaceholderText("#RRGGBB, r,g,b or a name")
         self.entry.setAccessibleName("Colour value")
-        self.entry.setToolTip(
-            "Type a colour and press Enter: #RRGGBB, r,g,b (58,123,213) or the name of a colour of the palette"
-        )
+        self.entry.setToolTip("Type #RRGGBB, r,g,b or a palette colour name, then press Enter")
         self.entry.setClearButtonEnabled(True)
         self.entry.returnPressed.connect(self.pick_text)
         self.entry.textEdited.connect(self._entry_edited)
@@ -759,9 +757,7 @@ class ColourPicker(QtWidgets.QFrame):
         text = self.entry.text() if text is None else text
         pair = parse_colour_text(text, self._palette)
         if pair is None:
-            mark_invalid(
-                self.entry, "Type a colour as #RRGGBB, as r,g,b (0 to 255) or the name of a palette colour."
-            )
+            mark_invalid(self.entry, "Type a colour as #RRGGBB, r,g,b or a palette colour name.")
             return False
         if not self._allowed_pair(pair):
             clear = T.is_clear(pair[0]) and T.is_clear(pair[1])

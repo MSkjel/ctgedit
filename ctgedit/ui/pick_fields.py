@@ -424,8 +424,7 @@ class TemplatePicker(QtWidgets.QWidget):
         self._style_changed()
         if not self._catalog.styles():
             self._show_note(
-                "No page templates are on this project's include path. "
-                "Include a style project (for example SxW_Style_Include) first."
+                "No page templates are on this project's include path. Include a style project first."
             )
 
     # -- the catalog ----------------------------------------------------------------
@@ -809,10 +808,7 @@ class ProjectScopeField(QtWidgets.QWidget):
                 self.here = "%s (%s)" % (self.here, folder)
             self.combo.insertItem(0, self.here, folder)
         self.includes = QtWidgets.QCheckBox(self.INCLUDES_TEXT)
-        self.includes.setToolTip(
-            "Also %s of the projects it includes (not AVEVA's own Include and System projects)"
-            % includes_what
-        )
+        self.includes.setToolTip("Also %s of the projects it includes" % includes_what)
         self._key = "scope/%s/" % remember if remember else ""
         st = app_settings()
         kept = str(st.value(self._key + "project", "") or "") if self._key else ""

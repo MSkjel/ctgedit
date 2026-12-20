@@ -369,10 +369,7 @@ class HotSpotDialog(QtWidgets.QDialog):
         super().__init__(parent)
         self.setWindowTitle("Hot Spot Location")
         lay = QtWidgets.QVBoxLayout(self)
-        intro = QtWidgets.QLabel(
-            "The point of the symbol that goes where you click when you place it. "
-            "Placed copies keep their hot spot where it is."
-        )
+        intro = QtWidgets.QLabel("The point of the symbol that goes where you click to place it")
         intro.setWordWrap(True)
         lay.addWidget(intro)
         form = QtWidgets.QFormLayout()
@@ -474,10 +471,7 @@ class UsedByDialog(QtWidgets.QDialog):
         self._btn_open.setToolTip("Open the chosen page or library element")
         self._btn_open.clicked.connect(self._open)
         self._btn_update = QtWidgets.QPushButton("Update Out of Date…")
-        self._btn_update.setToolTip(
-            "Save the genies that use it again (the ones it is nested in first), then update "
-            "the pages, so every user shows its current version"
-        )
+        self._btn_update.setToolTip("Save the genies that use it, then update the pages")
         self._btn_update.clicked.connect(self._update)
         self._btn_refresh = QtWidgets.QPushButton("Refresh")
         self._btn_refresh.setToolTip("Read what uses it again")
@@ -547,10 +541,7 @@ class UsedByDialog(QtWidgets.QDialog):
             n += " (%s)" % el if el else ""
             if n not in names:
                 names.append(n)
-        return (
-            "Some library files could not be read in full: %s. Their genies are listed as far as "
-            "they could be read, and Update skips them."
-        ) % name_list(names)
+        return "Some library files could not be read in full: %s. Update skips them." % name_list(names)
 
     def _status_text(self, u) -> str:
         from ...io import genieusage as GU

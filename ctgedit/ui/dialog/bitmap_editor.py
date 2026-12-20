@@ -618,10 +618,7 @@ class BitmapEditorDialog(QtWidgets.QDialog):
         # so not 'Save')
         buttons = dialog_buttons(self, ok="Apply to Page", accept=self._save)
         apply_btn = buttons.button(QtWidgets.QDialogButtonBox.Ok)
-        apply_btn.setToolTip(
-            "Close the editor and put the changed picture on the page (one undo step). Save the "
-            "page to keep it on disk"
-        )
+        apply_btn.setToolTip("Put the changed picture on the page")
         buttons.button(QtWidgets.QDialogButtonBox.Cancel).setToolTip(
             "Close the editor and discard the changes"
         )

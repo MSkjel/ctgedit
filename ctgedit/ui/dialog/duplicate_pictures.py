@@ -170,9 +170,7 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
         lay.addLayout(row)
         # (its scope in its name, as Replace Everywhere's: it changes every page with a copy)
         self.b_symbol = QtWidgets.QPushButton("Make Symbol and Link Everywhere…")
-        self.b_symbol.setToolTip(
-            "Store the picture once, as a library symbol, and link every copy on every page to it"
-        )
+        self.b_symbol.setToolTip("Store the picture once as a library symbol and link every copy to it")
         self.b_replace = QtWidgets.QPushButton("Replace Everywhere…")
         self.b_replace.setToolTip("Put another picture file in the place of every copy")
         self.b_show = QtWidgets.QPushButton("Show")
@@ -346,8 +344,7 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
         if i is None:
             # (the scan read the saved page; the open one has changed since)
             self._helper.say(
-                "This copy is no longer where the scan found it on %s (the page changed "
-                "since). Click Scan Again to update the list." % u["name"]
+                "This copy has moved on %s since the scan. Click Scan Again to update the list." % u["name"]
             )
             return
         w._set_selection([i])

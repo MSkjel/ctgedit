@@ -828,7 +828,7 @@ CANVAS_KEYS = [
     # MainWindow._install_canvas_keys / CanvasView.keyPressEvent
     (
         "Arrow keys, Home, End, Page Up, Page Down",
-        ("Move the selection, or the selected nodes, one step (Home, Page Up, End, Page Down: diagonally)"),
+        "Move the selection or the selected nodes one step",
     ),
     (
         "Shift + arrow keys",
@@ -842,10 +842,7 @@ CANVAS_KEYS = [
     ),
     (
         "Esc",
-        (
-            "Cancel the shape being drawn, then go back to the Select tool, then clear the node "
-            "selection, then the selection"
-        ),
+        "Cancel the shape, go back to Select, then clear the selection",
     ),
     ("Enter, double-click, right-click", "Finish a polygon or pipe"),
     ("Backspace (drawing)", "Take the last point of a polygon or pipe back"),
@@ -858,22 +855,18 @@ CANVAS_KEYS = [
         "Middle mouse button double-click",
         "Fit All Objects",
     ),
-    ("Mouse wheel", "Zoom in or out about the pointer (it stops at 100 % for one notch)"),
+    ("Mouse wheel", "Zoom in or out about the pointer"),
     ("Ctrl + mouse wheel, Alt + mouse wheel", "Zoom; with Alt in small steps"),
     ("Shift + mouse wheel, sideways wheel", "Scroll sideways"),
     (
         "Touchpad: two fingers, pinch",
-        (
-            "Two fingers scroll like the mouse wheel, or pan with the touchpad setting on "
-            "(Settings > Canvas, off by default). With it on, small scroll steps count as a "
-            "touchpad: Remote Desktop and a smooth-scrolling mouse send them too. A pinch zooms"
-        ),
+        "Two fingers scroll, or pan with the touchpad setting on. A pinch zooms",
     ),
     (
         "Mouse back / forward buttons",
         "Previous View, Next View",
     ),
-    ("Hold Z", "Zoom box for a moment: drag a box to zoom into it, let go of Z for the tool you had"),
+    ("Hold Z", "Hold for the Zoom tool: drag a box to zoom into it"),
     (
         "Ctrl+Shift + drag (Select or Hand tool)",
         "Zoom into the box you drag",
@@ -906,7 +899,7 @@ CANVAS_KEYS = [
     ("Arrow keys, Home, End with nothing selected", "Scroll the page"),
     (
         "Ctrl + double-click",
-        "Open the properties of the exact object under the pointer, even inside a group or genie",
+        "Open the properties of the object under the pointer, even in a group",
     ),
     ("Ctrl when releasing a dragged guideline", "Leave the guideline and add a copy"),
     # (the command palette's keys are commands of the View menu: Command Palette,
@@ -921,8 +914,7 @@ CANVAS_KEYS = [
     # ui/help.py
     (
         "F1",
-        "Help on what has the focus: the dialog and its tab, the menu item or command "
-        "button under the pointer, the active tool or the selection",
+        "Help on the dialog, command, tool or selection in focus",
     ),
 ]
 
@@ -934,12 +926,11 @@ def shortcut_reference_html(menubar: QtWidgets.QMenuBar) -> str:
 
     rows: List[str] = [
         "<h1>Keyboard shortcuts</h1>",
-        "<p>Every command that has a keyboard shortcut, grouped by menu. "
-        "Keys that work on the canvas without a menu command are listed at "
-        "the end.</p>",
-        "<p><a href='action:shortcuts_window'>Open the Keyboard Shortcuts "
-        "window</a> (Help &gt; Keyboard Shortcuts) to search them by name or "
-        "by key, change them or print a one-page list.</p>",
+        "<p>Every command with a keyboard shortcut, by menu, then the canvas keys.</p>",
+        (
+            "<p><a href='action:shortcuts_window'>Open the Keyboard Shortcuts window</a> to search, change "
+            "or print them.</p>"
+        ),
     ]
 
     def label(text: str) -> str:

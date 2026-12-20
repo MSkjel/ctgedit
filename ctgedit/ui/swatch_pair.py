@@ -294,9 +294,7 @@ class NewColourPopover(ColourPicker):
         self.no_fill.toggled.connect(self._no_fill)
         extras.addWidget(self.no_fill)
         self.auto = QtWidgets.QCheckBox("Contrast with the page", self)
-        self.auto.setToolTip(
-            "Dark lines and text on a light page, light ones on a dark page. Picking a colour turns this off"
-        )
+        self.auto.setToolTip("Dark lines and text on a light page, light ones on a dark page")
         self.auto.setChecked(bool(auto))
         self.auto.toggled.connect(self._auto)
         extras.addWidget(self.auto)

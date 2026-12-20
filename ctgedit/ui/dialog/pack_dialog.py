@@ -12,11 +12,7 @@ class PackLibrariesDialog(QtWidgets.QDialog):
 
     RESIZE = "width"
     TITLE = "Pack Libraries"
-    INTRO = (
-        "Compact the symbol, genie and template libraries of the project (deleted elements are "
-        "removed). Composite genie instances no page uses are removed from the composition caches "
-        "too (you are asked first)."
-    )
+    INTRO = "Compact the project's libraries and remove composite genie instances no page uses"
     WHAT = "The project whose libraries are packed"
     INCLUDES_WHAT = "the libraries"
 
@@ -56,8 +52,8 @@ class PackDatabaseDialog(PackLibrariesDialog):
 
     TITLE = "Pack Database"
     INTRO = (
-        "Remove the deleted rows from the project's database tables and build their indexes "
-        "again, as Studio's Pack does. Close Plant SCADA Studio and the Graphics Builder first."
+        "Remove deleted rows from the project's tables and rebuild their indexes. Close Plant SCADA "
+        "Studio and the Graphics Builder first."
     )
     WHAT = "The project whose database is packed"
     INCLUDES_WHAT = "the database tables"
