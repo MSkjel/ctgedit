@@ -6,6 +6,7 @@ from ..names import plural
 
 from ..main_window_base import QtCore, QtWidgets, app_settings
 from ..messages import inform
+from ..notify import say
 
 
 class NavigationCommands:
@@ -95,11 +96,11 @@ class NavigationCommands:
 
     def _prev_view(self) -> None:
         if not self.view.go_back():
-            self.statusBar().showMessage("No earlier view to go back to.", 3000)
+            say(self, "No earlier view to go back to.")
 
     def _next_view(self) -> None:
         if not self.view.go_forward():
-            self.statusBar().showMessage("No later view to go to.", 3000)
+            say(self, "No later view to go to.")
 
     # ---- the zoom commands -------------------------------------------------------------
     def _zoom_in_cmd(self) -> None:
@@ -166,7 +167,7 @@ class NavigationCommands:
         vert, horiz = self.view.guidelines()
         n = len(vert) + len(horiz)
         if not n:
-            self.statusBar().showMessage("The page has no guidelines.", 3000)
+            say(self, "The page has no guidelines.")
             return
         self.view.set_guidelines([], [])
         self._on_guidelines_changed("Cleared %s." % (plural(n, "guideline")))
@@ -209,7 +210,7 @@ class NavigationCommands:
             return
         v = views[k]
         self.view.go_to_view(v["zoom"], v["cx"], v["cy"])
-        self.statusBar().showMessage("View '%s'." % v["name"], 3000)
+        say(self, "Showed the view %s." % v["name"])
 
     def _save_view_dialog(self) -> None:
         """View > Saved Views > Save Current View…: a small popover asks the name."""
@@ -239,7 +240,7 @@ class NavigationCommands:
                     dlg.load_for(doc)
                 except RuntimeError:  # swallow-ok: the window was closed
                     pass
-            self.statusBar().showMessage("Saved the view '%s'." % name, 4000)
+            say(self, "Saved the view %s." % name, "success")
 
         pop.saved.connect(saved)
         self._save_view_popover = pop  # (a reference keeps it alive while shown)

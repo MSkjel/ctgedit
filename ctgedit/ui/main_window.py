@@ -101,6 +101,9 @@ from .editor.underlay import UnderlayCommands
 from .window.libwatch import LibraryWatch
 from .window.page_debug import PageDebugViews
 from .window.drawing_room import DrawingRoom
+from .notify import hint, say
+from .prefs.keymap import menu_path
+from .window.texts import SELECT_ONE_GENIE
 
 
 # the commands by topic are mixins in ctgedit/ui/window; construction is here
@@ -505,7 +508,7 @@ class MainWindow(
         self.view.hotspotMoved.connect(self._on_hotspot_moved)
         self.view.hotspotDialogRequested.connect(self._hotspot_dialog)
         self.props.changed.connect(self._after_edit)
-        self.props.statusMessage.connect(lambda m: self.statusBar().showMessage(m, 5000))
+        self.props.statusMessage.connect(lambda m: say(self, m, "warning"))
         self.props.editGenie.connect(self._edit_genie_at)
         self.props.editInput.connect(self.edit_input)
         self.props.editPage.connect(self.edit_object_page)
@@ -2224,7 +2227,7 @@ class MainWindow(
     def _genie_params_selected(self) -> None:
         """Genie Parameters for the current selection."""
         if self.doc is None or not self._sel:
-            self.statusBar().showMessage("Select a genie first.", 4000)
+            say(self, SELECT_ONE_GENIE, "warning")
             return
         # (the genie the selection is or belongs to, also inside a group)
         g = self.doc.page.outermost_genie(self._sel[0])
@@ -2332,8 +2335,8 @@ class MainWindow(
         # node editing (reshape): drag / Insert / '+' on the canvas
         self.view.nodesMoved.connect(self._on_nodes_moved)
         self.view.nodeInsertRequested.connect(self._on_node_insert)
-        self.view.reshapeRefused.connect(lambda msg: self.statusBar().showMessage(msg, 6000))
-        self.view.statusMessage.connect(lambda msg: self.statusBar().showMessage(msg, 6000))
+        self.view.reshapeRefused.connect(lambda msg: say(self, msg, "warning"))
+        self.view.statusMessage.connect(lambda msg: hint(self, msg))
         self.view.set_node_editable(self._node_editable)
         self.view.set_grid(self._grid_size, self._grid_y, self._grid_origin)
         # a guideline dragged / added / deleted on the canvas: stored per page
@@ -2417,9 +2420,9 @@ class MainWindow(
 
             notify(
                 self,
-                "%s not %s: they are part of a genie, whose objects come from its "
+                "Could not %s %s: they are part of a genie, whose objects come from its "
                 "definition. Right-click the genie > Edit Definition to change them."
-                % (plural(len(members), "object"), self._done_verb(verb)),
+                % (verb, plural(len(members), "object")),
                 "warning",
                 key="refused:genie member",
             )
@@ -2445,8 +2448,8 @@ class MainWindow(
             if tpl_only and not self._locked:
                 notify(
                     self,
-                    "Template objects are locked. Edit the template instead, or "
-                    "allow editing them in Tools > Settings.",
+                    "Could not %s template objects: they are locked. Edit the template instead, "
+                    "or allow editing them in %s." % (verb, menu_path(self.act_options, self)),
                     "warning",
                     key="refused:template",
                 )
@@ -2455,8 +2458,8 @@ class MainWindow(
 
                 notify(
                     self,
-                    "%s not %s. Turn on Edit > Break Lock Mode to change them."
-                    % (plural(blocked, "locked object"), self._done_verb(verb)),
+                    "Could not %s %s: they are locked. Turn on %s to change them."
+                    % (verb, plural(blocked, "object"), menu_path(self.act_break_lock, self)),
                     "warning",
                     actions=[
                         (
@@ -2468,10 +2471,6 @@ class MainWindow(
                     key="refused:locked",
                 )
         return keep
-
-    @staticmethod
-    def _done_verb(verb: str) -> str:
-        return {"flip": "flipped", "cut": "cut"}.get(verb, verb + ("d" if verb.endswith("e") else "ed"))
 
     #: below this many indices the genie-member walk is cheaper than finding whole units
     WHOLE_UNIT_MIN = 64

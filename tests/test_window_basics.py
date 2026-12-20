@@ -344,7 +344,7 @@ def test_save_warns_when_the_file_changed_on_disk(win, MIXER, tmp_path, monkeypa
 
     def answer(text):
         def run(box):
-            asked.append(box.text())
+            asked.append(box.text() + " " + box.informativeText())
             for b in box.buttons():
                 if b.text().replace("&", "") == text:
                     b.click()

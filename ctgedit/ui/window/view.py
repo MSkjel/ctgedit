@@ -15,6 +15,7 @@ from ..main_window_base import (
 )
 from ..main_window_base import PaintWatch
 from ..prefs import keymap as _keymap
+from ..notify import say
 
 
 class ViewState:
@@ -1030,7 +1031,7 @@ class ViewState:
         if self.act_show_tools.isChecked():
             self.act_show_tools.setChecked(False)
             self._toggle_toolbox()
-        self.statusBar().showMessage("UI layout reset.", 4000)
+        say(self, "Reset the window layout.", "success")
 
     # -------------------------------------- what changed since the save
     def changes_since_save(self):
@@ -1069,4 +1070,4 @@ class ViewState:
             return kind_code(self.doc.page.objects[root]) in kinds
 
         self.view.set_kind_filter(ok)
-        self.statusBar().showMessage("Only %s can be selected." % self.sel_filter.currentText().lower(), 4000)
+        say(self, "Only %s can be selected." % self.sel_filter.currentText().lower())

@@ -12,6 +12,8 @@ from ..main_window_base import (
     contextlib,
     os,
 )
+from ..notify import say
+from ..prefs.keymap import menu_path
 
 
 class ProjectTools:
@@ -210,10 +212,15 @@ class ProjectTools:
 
         ok = lifecycle.delete_element(self, lib_path, element, before=self._before_delete_or_rename)
         if ok:
-            self.statusBar().showMessage(
-                "Deleted %s.%s. Tools > Pack Libraries frees its space."
-                % (os.path.splitext(os.path.basename(lib_path))[0], element),
-                8000,
+            say(
+                self,
+                "Deleted %s.%s. %s frees its space."
+                % (
+                    os.path.splitext(os.path.basename(lib_path))[0],
+                    element,
+                    menu_path(self.act_pack_libs, self),
+                ),
+                "success",
             )
         return ok
 
@@ -223,7 +230,9 @@ class ProjectTools:
 
         new = lifecycle.rename_element(self, lib_path, element, before=self._before_delete_or_rename)
         if new:
-            self.statusBar().showMessage(
-                "Renamed %s.%s to %s." % (os.path.splitext(os.path.basename(lib_path))[0], element, new), 8000
+            say(
+                self,
+                "Renamed %s.%s to %s." % (os.path.splitext(os.path.basename(lib_path))[0], element, new),
+                "success",
             )
         return new

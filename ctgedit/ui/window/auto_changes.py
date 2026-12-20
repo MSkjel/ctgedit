@@ -13,7 +13,6 @@ from ..prefs.settings import option
 from ..main_window_base import (
     ElementDocument,
     QtCore,
-    QtWidgets,
     app_settings,
     contextlib,
     editing_mod,
@@ -28,6 +27,9 @@ from .files import NESTED_DONE
 from .open_genie_updates import (
     redo_wait_s,
 )
+from ..messages import OVERWRITE, SAVE_AS, ask_save_over, confirm_destructive, notice_box
+from ..notify import hint, say
+from ..prefs.keymap import menu_path
 
 
 class AutoChanges:
@@ -494,19 +496,21 @@ class AutoChanges:
             # (named as its library spells it)
             from ..names import template_name
 
-            self.statusBar().showMessage(
+            hint(
+                self,
                 "Applying the template %s again (you can go on working)…"
-                % ", ".join(template_name(x) for x in names[:1])
+                % ", ".join(template_name(x) for x in names[:1]),
             )
             return
         if doc is self.doc:
-            self.statusBar().showMessage(
+            hint(
+                self,
                 "Updating %s %s. The genies marked in amber change when it is "
                 "done (you can go on working)…"
                 % (
                     ", ".join(names[:3]),
                     "in this element" if isinstance(doc, ElementDocument) else "on this page",
-                )
+                ),
             )
 
     def _genie_job_finished(
@@ -758,7 +762,7 @@ class AutoChanges:
                     doc.display_name,
                     where,
                     "it" if pages + elems == 1 else "them",
-                    "; Tools > Update Pages updates the others" if pages else "",
+                    "; %s updates the others" % menu_path(self.act_update_pages, self) if pages else "",
                 ),
                 "success",
             )
@@ -780,9 +784,11 @@ class AutoChanges:
         warn = auto_close(self, warn)  # (the option: the builder is closed instead)
         if not warn:
             return
-        self.statusBar().showMessage(
-            "Saved. Close the Graphics Builder to see this change there (Tools > Close Graphics Builder).",
-            8000,
+        say(
+            self,
+            "Saved. Close the Graphics Builder to see this change there (%s)."
+            % menu_path(self.act_close_builder, self),
+            "success",
         )
         if SharedState.cache_notice_shown:
             return
@@ -793,12 +799,8 @@ class AutoChanges:
         """The non-blocking box of _library_cache_notice (a seam: tests count it)."""
         from ..builder_close import add_close_button
 
-        box = QtWidgets.QMessageBox(
-            QtWidgets.QMessageBox.Information, "Graphics Builder", warn, QtWidgets.QMessageBox.Ok, self
-        )
+        box = notice_box(self, "Graphics Builder Is Open", warn)
         add_close_button(box, self)
-        box.setModal(False)
-        box.setAttribute(QtCore.Qt.WA_DeleteOnClose)
         box.show()
 
     def _close_graphics_builder(self) -> None:
@@ -863,23 +865,17 @@ class AutoChanges:
         """The first save of a new page whose file exists now: 'replace' | 'saved' (saved
         under another name) | 'cancel' (the default)."""
         name = os.path.basename(self.doc.path)
-        box = QtWidgets.QMessageBox(self)
-        box.setIcon(QtWidgets.QMessageBox.Warning)
-        box.setWindowTitle("Page Already Exists")
-        box.setText("%s already exists. It was saved after this new page was started here." % name)
-        box.setInformativeText(
-            "Replacing it loses the page that is on disk now. Save this page under another name instead?"
+        got = ask_save_over(
+            self,
+            "Page Already Exists",
+            "%s already exists. It was saved after this new page was started here." % name,
+            "Replace",
+            detail="Replacing it loses the page that is on disk now. Save this page under another "
+            "name instead?",
         )
-        copy_btn = box.addButton("Save As…", QtWidgets.QMessageBox.AcceptRole)
-        over = box.addButton("Replace", QtWidgets.QMessageBox.DestructiveRole)
-        cancel = box.addButton(QtWidgets.QMessageBox.Cancel)
-        box.setDefaultButton(cancel)
-        box.setEscapeButton(cancel)
-        box.exec()
-        clicked = box.clickedButton()
-        if clicked is over:
+        if got == OVERWRITE:
             return "replace"
-        if clicked is copy_btn:
+        if got == SAVE_AS:
             return "saved" if self.save_as() else "cancel"
         if errors is not None:
             errors.append(
@@ -896,7 +892,7 @@ class AutoChanges:
             why = "%s is being renamed. Save it again in a moment." % os.path.basename(self.doc.path)
             if errors is not None:
                 errors.append(why)
-            self.statusBar().showMessage(why, 8000)
+            say(self, why, "warning")
             return False
         in_place = path is None or path_key(path) == path_key(self.doc.path)
         if path is None and self._version_refused(self.doc, errors):
@@ -904,18 +900,13 @@ class AutoChanges:
         # (a page file the chain after a genie save wrote from the version this tab holds is
         # the tab's own: no question, library._take_chain_write)
         if in_place and self.doc.changed_on_disk() and not self._take_chain_write(self.doc, look_again=False):
-            box = QtWidgets.QMessageBox(
-                QtWidgets.QMessageBox.Warning,
+            if not confirm_destructive(
+                self,
                 "Page Changed on Disk",
-                "%s was changed on disk since it was opened here.\n\nOverwrite it "
-                "with this version?" % os.path.basename(self.doc.path),
-                parent=self,
-            )
-            over = box.addButton("Overwrite", QtWidgets.QMessageBox.AcceptRole)
-            box.addButton(QtWidgets.QMessageBox.Cancel)
-            box.setDefaultButton(QtWidgets.QMessageBox.Cancel)
-            box.exec()
-            if box.clickedButton() is not over:
+                "%s was changed on disk since it was opened here." % os.path.basename(self.doc.path),
+                "Overwrite",
+                detail="Overwrite it with this version?",
+            ):
                 if errors is not None:
                     errors.append(
                         "%s was not saved: it changed on disk since it was "

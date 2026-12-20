@@ -22,6 +22,9 @@ from ..messages import warn
 from .canvas_edits import (
     NudgeBurstFilter,
 )
+from ..notify import say
+from ..prefs.keymap import key_text
+from .texts import OPEN_PAGE_FIRST
 
 
 class NodeEditing:
@@ -54,7 +57,7 @@ class NodeEditing:
                     "The nodes could not be moved there: a node would leave the page's "
                     "coordinate range (-32768 to 32767)."
                 )
-            self.statusBar().showMessage(msg, 6000)
+            say(self, msg, "warning")
         self._refresh(rebuild_tree=False, units=[index])
 
     def _on_node_insert(self, index: int, at: int, x: int, y: int) -> None:
@@ -62,9 +65,9 @@ class NodeEditing:
             return
         if self.doc.insert_object_node(index, at, (x, y)):
             self.view.set_node_selection(index, [at])  # CtDraw selects the new node
-            self.statusBar().showMessage("Node added at %d, %d" % (x, y), 3000)
+            say(self, "Added a node at %d, %d." % (x, y), "success", undo=True)
         else:
-            self.statusBar().showMessage("No node could be added there.", 4000)
+            say(self, "No node could be added there.", "warning")
         self._refresh(rebuild_tree=False, units=[index])
 
     def _delete_command(self) -> None:
@@ -92,15 +95,17 @@ class NodeEditing:
 
         if len(info.nodes) - len(set(nodes)) < MIN_NODES:
             noun = "pipe" if info.kind == "pipe" else "polygon"
-            self.statusBar().showMessage(
-                "A %s keeps at least %d nodes, so these cannot all be deleted. To delete "
-                "the whole %s, click away from its nodes and press Delete." % (noun, MIN_NODES, noun),
-                8000,
+            say(
+                self,
+                "A %s keeps at least %d nodes, so these cannot all be deleted. To delete the "
+                "whole %s, click away from its nodes and press %s."
+                % (noun, MIN_NODES, noun, key_text(self.act_del, self) or "Delete"),
+                "warning",
             )
             return
         if self.doc.delete_object_nodes(index, nodes):
             self.view.clear_node_selection()
-            self.statusBar().showMessage("Deleted %s." % plural(len(set(nodes)), "node"), 3000)
+            say(self, "Deleted %s." % plural(len(set(nodes)), "node"), "success", undo=True)
         self._refresh(rebuild_tree=False, units=[index])
 
     def _resize_unit(self, index: int, rect: tuple, origin) -> None:
@@ -131,7 +136,7 @@ class NodeEditing:
 
     def _on_draw_committed(self, tool: str, payload: dict) -> None:
         if self.doc is None:
-            self.statusBar().showMessage("Open a document first.", 4000)
+            say(self, OPEN_PAGE_FIRST, "warning")
             self._set_tool("select")
             return
         # (an object was made: Settings 'Keep the tool after drawing or placing an object'
@@ -155,7 +160,7 @@ class NodeEditing:
                 # a number without an expression does not compile: ask first
                 expr = self._ask_number_expression()
                 if expr is None:
-                    self.statusBar().showMessage("Number not placed: no expression was entered.", 4000)
+                    say(self, "Could not place the number: no expression was entered.", "warning")
                     return
                 kw["text"] = expr
             if tool == "symbol_set":
@@ -224,7 +229,7 @@ class NodeEditing:
             if option("props_on_new"):
                 QtCore.QTimer.singleShot(0, self, lambda i=idx: self._props_after_new(i))
         except Exception as e:  # noqa: BLE001
-            warn(self, "Create Failed", str(e))
+            warn(self, "Draw", str(e))
         finally:
             if not (placed and getattr(self, "_keep_tool", False)):
                 self._set_tool("select")
@@ -502,9 +507,7 @@ class NodeEditing:
         indices = self._burst_indices(burst)
         if indices is None:
             if shown:
-                self.statusBar().showMessage(
-                    "The arrow-key move was not kept: the page changed meanwhile.", 6000
-                )
+                say(self, "The arrow-key move was not kept: the page changed meanwhile.", "warning")
                 self._refresh(rebuild_tree=False)
             return False
         try:
@@ -514,7 +517,7 @@ class NodeEditing:
 
             logsetup.note_exception("ui.canvas_edits.commit_nudge")
             if shown:
-                self.statusBar().showMessage("The objects could not be moved: %s" % e, 8000)
+                say(self, "The objects could not be moved: %s" % e, "error")
                 self._refresh(rebuild_tree=False, units=indices)
             return False
         if shown:
@@ -546,7 +549,7 @@ class NodeEditing:
             label = self.doc._undo[-1].label
             self.doc.undo()
             # (said first: a window closed by the undo says so over it)
-            self.statusBar().showMessage(self._history_message("Undid", label), 3000)
+            say(self, self._history_message("Undid", label))
             # selected node numbers refer to the page before the undo
             self.view.clear_node_selection()
             self._sync_modeless("history")
@@ -571,10 +574,9 @@ class NodeEditing:
             self.view.clear_node_selection()
             self._sync_modeless("history")
             self._refresh()
-            self.statusBar().showMessage(
-                "History: %d step%s %s."
-                % (moved, "" if moved == 1 else "s", "undone" if len(doc._undo) <= k else "redone"),
-                3000,
+            say(
+                self,
+                "%s %s." % ("Undid" if len(doc._undo) <= k else "Redid", plural(moved, "step")),
             )
         self._update_actions()
         self._reveal_history_targets()
@@ -586,7 +588,7 @@ class NodeEditing:
         if self.doc and self.doc.can_redo():
             label = self.doc._redo[-1].label
             self.doc.redo()
-            self.statusBar().showMessage(self._history_message("Redid", label), 3000)
+            say(self, self._history_message("Redid", label))
             self.view.clear_node_selection()
             self._sync_modeless("history")
             self._refresh()
@@ -612,12 +614,13 @@ class NodeEditing:
             self._remember_duplicate(new, (po, po), smart=False)
         else:
             new = doc.duplicate_and_move(sel, offset[0], offset[1])
-            note = "Duplicated with the last offset (%s, %s)." % (_signed(offset[0]), _signed(offset[1]))
+            note = " with the last offset (%s, %s)" % (_signed(offset[0]), _signed(offset[1]))
             self._remember_duplicate(new, offset, smart=True)
         self._sel = new
         self._refresh()
-        if note:
-            self.statusBar().showMessage(note, 5000)
+        if new:
+            n = len({doc.root_of(i) for i in new if 0 <= i < len(doc.page.objects)})
+            say(self, "Duplicated %s%s." % (plural(n, "object"), note), "success", undo=True)
         self._props_after_copy(self._sel)
 
     def _unit_boxes(self, roots) -> list:
@@ -699,10 +702,11 @@ class NodeEditing:
         self._sel = new
         self._remember_duplicate(new, (dx, dy), smart=True)
         self._refresh(units=dragged)
-        self.statusBar().showMessage(
-            "Copied %d object%s (%s, %s)."
-            % (len(new), "" if len(new) == 1 else "s", _signed(dx), _signed(dy)),
-            4000,
+        say(
+            self,
+            "Duplicated %s by dragging (%s, %s)." % (plural(len(new), "object"), _signed(dx), _signed(dy)),
+            "success",
+            undo=True,
         )
         self._props_after_copy(self._sel)
 
@@ -739,15 +743,17 @@ class NodeEditing:
 
         QtCore.QTimer.singleShot(0, open_all)
         if len(roots) > len(shown):
-            self.statusBar().showMessage(
+            say(
+                self,
                 "Opened the properties of the first %d of the %d objects copied." % (len(shown), len(roots)),
-                6000,
             )
 
     def delete_selected(self) -> None:
         self._delete_indices(self._sel)
 
-    def _delete_indices(self, indices: list) -> None:
+    def _delete_indices(self, indices: list, done: str = "Deleted") -> None:
+        """Delete ``indices`` (one undo step), asking first when Settings says so; the
+        message says ``done`` ('Cut') with Undo."""
         self.commit_nudge()
         if self.doc is None or not indices:
             return
@@ -764,26 +770,16 @@ class NodeEditing:
         self.doc.delete_objects(indices)
         self._sel = []
         self._refresh()
-        if units >= 5:
-            # (a large delete is told over the page too, with Undo)
-            from ..notify import notify, undo_action
-
-            notify(
-                self,
-                "Deleted %s." % plural(units, "object"),
-                "success",
-                actions=[undo_action(self)],
-                toast=True,
-                key="edit:delete",
-            )
+        say(self, "%s %s." % (done, plural(units, "object")), "success", undo=True)
 
     def cut_selected(self) -> None:
         if self.doc is None or not self._filter_template(self._sel, "cut"):
             return
-        self.copy_selected()
-        self.delete_selected()
+        self.copy_selected(quiet=True)
+        self._delete_indices(self._sel, done="Cut")
 
-    def copy_selected(self) -> None:
+    def copy_selected(self, quiet: bool = False) -> None:
+        """Edit > Copy: the selection onto the clipboard (``quiet``: Cut says what it did)."""
         self.commit_nudge()  # (the copy is taken from the page)
         if self.doc is None or not self._sel:
             return
@@ -792,4 +788,5 @@ class NodeEditing:
         mime.setData(CLIPBOARD_MIME, payload.encode("utf-8"))
         mime.setText(payload)
         QtWidgets.QApplication.clipboard().setMimeData(mime)
-        self.statusBar().showMessage("Copied %s." % plural(len(self._sel), "object"), 3000)
+        if not quiet:
+            say(self, "Copied %s." % plural(len({self.doc.root_of(i) for i in self._sel}), "object"))

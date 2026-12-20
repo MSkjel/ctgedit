@@ -12,6 +12,7 @@ from ..main_window_base import (
     os,
 )
 from ..messages import inform, warn
+from ..notify import say
 
 
 class PageTemplateCommands:
@@ -29,7 +30,7 @@ class PageTemplateCommands:
         state, link = self.doc.template_status()
         link = template_name(link)
         if state == "none":
-            self.statusBar().showMessage("This page has no template.", 5000)
+            say(self, "This page has no template.", "warning")
             return
         if state == "unresolved":
             warn(self, "Update Template", "The template %s is not on this project's include path." % link)
@@ -78,7 +79,7 @@ class PageTemplateCommands:
         if el is None:
             _i, ref = self.doc.template_reference()
             if ref is None:
-                self.statusBar().showMessage("This page has no template.", 5000)
+                say(self, "This page has no template.", "warning")
             else:
                 warn(
                     self,
@@ -97,7 +98,7 @@ class PageTemplateCommands:
             return
         state, link = self.doc.template_status()
         if state == "none":
-            self.statusBar().showMessage("This page is not linked to a template.", 5000)
+            say(self, "This page is not linked to a template.", "warning")
             return
         if state == "unresolved":
             from ..names import template_name
@@ -131,10 +132,12 @@ class PageTemplateCommands:
         self._sel = []
         self._refresh()
         self._update_actions()
-        self.statusBar().showMessage(
-            "The page is no longer linked to %s: %s %s now page objects."
+        say(
+            self,
+            "Cut the link to %s: %s %s now page objects."
             % (friendly_ref(link), plural(n, "template object"), "is" if n == 1 else "are"),
-            8000,
+            "success",
+            undo=True,
         )
 
     def _page_defaults_dialog(self) -> None:
@@ -146,14 +149,15 @@ class PageTemplateCommands:
         pdir = self._current_project_dir()
         dlg = PageDefaultsDialog(pdir, self)
         if dlg.exec() == QtWidgets.QDialog.Accepted:
-            self.statusBar().showMessage(
+            say(
+                self,
                 "New pages of %s now start from the %s style (%s)."
                 % (
                     os.path.basename(os.path.normpath(pdir)),
                     dlg.values()["style"],
                     "saved in the project" if dlg.stored_in == "project" else "saved in ctgedit's settings",
                 ),
-                6000,
+                "success",
             )
 
     def _update_pages_running(self) -> bool:

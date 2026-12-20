@@ -10,8 +10,9 @@ from .names import name_list, plural
 import os
 from typing import Callable, List, Optional
 
-from PySide6 import QtCore, QtWidgets
-from .messages import warn
+from PySide6 import QtWidgets
+from .messages import choose, notice_box, warn
+from .window.texts import command_path
 
 PAGE_FILES = "files"  # delete the page and its files (CtDraw: Yes)
 PAGE_PROJECT = "project"  # remove it from the project only (CtDraw: No)
@@ -44,12 +45,7 @@ def _warn(parent, title: str, text: str) -> None:
 
 def _notice(parent, title: str, text: str) -> None:
     """A NON-blocking notice (the deletion is done; this is a caveat)."""
-    box = QtWidgets.QMessageBox(
-        QtWidgets.QMessageBox.Information, title, text, QtWidgets.QMessageBox.Ok, parent
-    )
-    box.setModal(False)
-    box.setAttribute(QtCore.Qt.WA_DeleteOnClose)
-    box.show()
+    notice_box(parent, title, text).show()
 
 
 def _builder_notice(parent, text: str) -> None:
@@ -61,16 +57,8 @@ def _builder_notice(parent, text: str) -> None:
     text = auto_close(window, text)  # (the option: the builder is closed instead)
     if not text:
         return
-    box = QtWidgets.QMessageBox(
-        QtWidgets.QMessageBox.Information,
-        "Close the Graphics Builder",
-        text,
-        QtWidgets.QMessageBox.Ok,
-        parent,
-    )
+    box = notice_box(parent, "Close the Graphics Builder", text)
     add_close_button(box, window)
-    box.setModal(False)
-    box.setAttribute(QtCore.Qt.WA_DeleteOnClose)
     box.show()
 
 
@@ -109,10 +97,6 @@ def ask_delete_page(parent, path: str) -> Optional[str]:
     """CtDraw's page Delete question with explicit buttons: PAGE_FILES,
     PAGE_PROJECT or None (cancel)."""
     name, proj = _page_stem(path), _project_name(path)
-    box = QtWidgets.QMessageBox(parent)
-    box.setIcon(QtWidgets.QMessageBox.Question)
-    box.setWindowTitle("Delete Page")
-    box.setText("Delete page '%s' from project '%s'?" % (name, proj))
     info = (
         "Delete Page and Files removes %s.ctg, its .ctF and .rdb files and its rows in "
         "the project database.\n\nRemove from Project Only removes the database rows "
@@ -126,17 +110,19 @@ def ask_delete_page(parent, path: str) -> Optional[str]:
             "the Graphics Builder's next save writes it back."
         )
     info += (
-        "\n\nA backup is made first: Tools > Restore Backup puts the page back. "
-        "Compile the project afterwards."
+        "\n\nA backup is made first: %s puts the page back. Compile the project afterwards."
+        % command_path(parent, "act_restore_backup", "Restore Backup")
     )
-    box.setInformativeText(info)
-    b_files = box.addButton("Delete Page and Files", QtWidgets.QMessageBox.DestructiveRole)
-    b_proj = box.addButton("Remove from Project Only", QtWidgets.QMessageBox.ActionRole)
-    b_cancel = box.addButton(QtWidgets.QMessageBox.Cancel)
-    box.setDefaultButton(b_cancel)
-    box.exec()
-    clicked = box.clickedButton()
-    return PAGE_FILES if clicked is b_files else PAGE_PROJECT if clicked is b_proj else None
+    files, project = "Delete Page and Files", "Remove from Project Only"
+    got = choose(
+        parent,
+        "Delete Page",
+        "Delete page '%s' from project '%s'?" % (name, proj),
+        [files, project],
+        detail=info,
+        destructive=files,
+    )
+    return PAGE_FILES if got == files else PAGE_PROJECT if got == project else None
 
 
 def delete_page(
@@ -353,13 +339,8 @@ def usage_text(usage: List, lib_path: str = "", element: str = "") -> str:
 
 
 def ask_delete_element(parent, lib_path: str, element: str, usage: List) -> bool:
-    box = QtWidgets.QMessageBox(parent)
-    box.setIcon(QtWidgets.QMessageBox.Warning if usage else QtWidgets.QMessageBox.Question)
-    box.setWindowTitle("Delete %s" % _kind(lib_path, element).title())
-    box.setText(
-        "Delete %s '%s' from %s?"
-        % (_kind(lib_path, element), _ref(lib_path, element), os.path.basename(lib_path))
-    )
+    """Delete or Cancel (Enter) before a library element is deleted, with the pages that
+    place it."""
     info = usage_text(usage, lib_path, element)
     if usage:
         info += "\n\nThose pages keep what they show now, but their link is broken."
@@ -368,15 +349,25 @@ def ask_delete_element(parent, lib_path: str, element: str, usage: List) -> bool
             os.path.basename(lib_path),
             _project_name(lib_path),
         )
-    info += "\n\nThe element is marked deleted in its library; Tools > Pack Libraries frees its space."
-    box.setInformativeText(info)
-    if len(usage) > _LIST_MAX:
-        box.setDetailedText("\n".join("%s / %s" % (e.project, e.name) for e in usage))
-    b_del = box.addButton("Delete", QtWidgets.QMessageBox.DestructiveRole)
-    b_cancel = box.addButton(QtWidgets.QMessageBox.Cancel)
-    box.setDefaultButton(b_cancel)
-    box.exec()
-    return box.clickedButton() is b_del
+    info += "\n\nThe element is marked deleted in its library; %s frees its space." % command_path(
+        parent, "act_pack_libs", "Pack Libraries"
+    )
+    return (
+        choose(
+            parent,
+            "Delete %s" % _kind(lib_path, element).title(),
+            "Delete %s '%s' from %s?"
+            % (_kind(lib_path, element), _ref(lib_path, element), os.path.basename(lib_path)),
+            ["Delete"],
+            detail=info,
+            warning=bool(usage),
+            destructive="Delete",
+            details="\n".join("%s / %s" % (e.project, e.name) for e in usage)
+            if len(usage) > _LIST_MAX
+            else "",
+        )
+        == "Delete"
+    )
 
 
 def _library_written(lib_path: str, catalog) -> str:

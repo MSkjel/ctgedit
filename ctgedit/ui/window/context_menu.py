@@ -316,9 +316,9 @@ def _stack(win, menu, ctx) -> None:
 
 
 def _same(win, menu, ctx) -> None:
-    """Select Same (Edit > Select > Select Same's commands, from the object clicked last); a
-    genie or symbol: Select All Instances of its library element; a big filled rectangle or
-    picture: Lock as Background."""
+    """Select Same (Edit > Select > Select Same's commands, from the object clicked last: a
+    genie's or symbol's instances are its Library Element); a big filled rectangle or picture:
+    Lock as Background."""
     if not ctx["indices"] or getattr(win, "doc", None) is None:
         return
     same = getattr(win, "select_same_actions", None)
@@ -329,13 +329,6 @@ def _same(win, menu, ctx) -> None:
             sub.addAction(a)
     if len(ctx["units"]) != 1:
         return
-    root = next(iter(ctx["units"]))
-    key = win._element_key(win.doc.page.objects[root], keep_case=True)
-    if key:
-        n = len(win.instances_of(root))
-        a = menu.addAction("Select All Instances of %s (%d on the page)" % (key, n))
-        a.setIcon(win.act_select_same_element.icon())
-        a.triggered.connect(lambda _=False, r=root: win.select_instances(r))
     if win._background_candidate() is not None:
         a = menu.addAction("Lock as Background")
         a.setIcon(win.act_lock.icon())

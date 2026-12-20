@@ -35,6 +35,7 @@ from ..main_window_base import (
     PendingPage,
 )
 from ..messages import inform, warn
+from .texts import restore_hint
 
 
 class UpdateRuns:
@@ -660,7 +661,7 @@ class UpdateRuns:
             lines.append(clock.total_text())
         log = logsetup.get("update-pages")
         log.info(
-            "%d checked in %d project(s), %d out of date, updated: %s%s",
+            "%d checked in %d projects, %d out of date, updated: %s%s",
             rep.pages,
             len(rep.projects),
             rep.stale,
@@ -824,9 +825,7 @@ class UpdateRuns:
         if chain.super_pages:
             lines.append("Super genie pages created: %s." % name_list(chain.super_pages))
         if backup and saved:
-            lines.append(
-                "Backups of the changed libraries: %s (Tools > Restore Backup puts them back)" % backup
-            )
+            lines.append("Backups of the changed libraries: %s (%s)" % (backup, restore_hint()))
         paths = [f for f, _el in unreadable]
         return [full_stop(shorten_paths(x, paths)) for x in lines]
 
@@ -952,17 +951,15 @@ class UpdateRuns:
         if backup and rep.updated and chain_saved:
             lines.append(
                 "Backups of the changed libraries, pages and their project database "
-                "rows: %s (Tools > Restore Backup puts them back)" % backup
+                "rows: %s (%s)" % (backup, restore_hint())
             )
         elif backup and rep.updated:
             lines.append(
                 "Backups of the changed pages and their project database rows: %s "
-                "(Tools > Restore Backup puts them back)" % backup
+                "(%s)" % (backup, restore_hint())
             )
         elif backup and chain_saved:
-            lines.append(
-                "Backups of the changed libraries: %s (Tools > Restore Backup puts them back)" % backup
-            )
+            lines.append("Backups of the changed libraries: %s (%s)" % (backup, restore_hint()))
         paths = [r.get("path") for r in (getattr(rep, "records", None) or ())] + tabs.paths()
         lines = [full_stop(shorten_paths(x, paths)) for x in lines]
 

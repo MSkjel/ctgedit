@@ -7,6 +7,7 @@ from ...infra.logsetup import note_exception as _note_exc
 from ..main_window_base import editor_windows, main_window_class
 
 from typing import TYPE_CHECKING
+from ..notify import say
 
 if TYPE_CHECKING:  # (names only the annotations use)
     from ..main_window import MainWindow
@@ -289,7 +290,7 @@ class WindowShell:
                 _note_exc("shell._set_label_mode")
                 pass
             self._refresh()
-        self.statusBar().showMessage("Labels: %s" % LABEL_MODE_NAMES.get(mode, mode), 3000)
+        say(self, "Object labels: %s." % LABEL_MODE_NAMES.get(mode, mode))
 
     def _toggle_thumb(self) -> None:
         self._show_thumb = self.act_thumb.isChecked()

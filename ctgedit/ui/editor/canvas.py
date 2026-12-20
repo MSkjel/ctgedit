@@ -9,6 +9,9 @@ import time
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from ..names import plural
+from ..window.texts import lock_hint
+
 from ...format import geometry as _geom
 from ...infra import caches as _caches
 from ...render.scene import COORD_LIMIT, PAGE_INDEX_ROLE, clamp_rect, font_px
@@ -4055,9 +4058,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if root == self._locked_hover:
             return
         self._locked_hover = root
-        self.statusMessage.emit(
-            "Locked: %s. Use the padlock in the Objects panel or Ctrl+L to unlock it." % self.unit_label(root)
-        )
+        self.statusMessage.emit("Locked: %s. %s" % (self.unit_label(root), lock_hint(self.window())))
 
     def mouseReleaseEvent(self, e: QtGui.QMouseEvent) -> None:
         vp = e.position().toPoint()
@@ -4294,11 +4295,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         else:
             self._box_preview = self._box_units(rect, self._marquee_touch)
             n = len(self._box_preview)
-            self._pill = "%d object%s%s" % (
-                n,
-                "" if n == 1 else "s",
-                " touched" if self._marquee_touch else "",
-            )
+            self._pill = plural(n, "object") + (" touched" if self._marquee_touch else "")
         self.viewport().update()
 
     def mouseDoubleClickEvent(self, e: QtGui.QMouseEvent) -> None:

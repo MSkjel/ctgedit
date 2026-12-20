@@ -11,6 +11,8 @@ from typing import Callable, List, Optional
 
 from PySide6 import QtCore, QtWidgets
 
+from .names import plural
+
 from ..format.geometry import successor_index
 
 #: the object windows (key kind -> the name a close message uses)
@@ -457,11 +459,7 @@ class ModelessMixin:
                     )
         if closed:
             more = len(closed) - 1
-            text = (
-                closed[0]
-                if not more
-                else "%s %d other window%s closed too." % (closed[0], more, "" if more == 1 else "s")
-            )
+            text = closed[0] if not more else "%s %s closed too." % (closed[0], plural(more, "other window"))
             if lost:
                 text += " What you typed there was not applied."
             self._say_windows_closed(text, "warning" if lost else "info")
@@ -469,7 +467,7 @@ class ModelessMixin:
     def _say_windows_closed(self, text: str, level: str) -> None:
         """Why windows closed: in the bell's list and the status bar, and said again with the
         message the same change shows after it (that message would hide the note)."""
-        from .notify import centre, notify, reading_ms
+        from .notify import centre, hint, notify, reading_ms
 
         notify(self, text, level)
 
@@ -496,7 +494,7 @@ class ModelessMixin:
                     detail=later.detail if later is not None else "",
                 )
             else:
-                sb.showMessage(both, reading_ms(both, lvl))
+                hint(self, both, reading_ms(both, lvl))
 
         QtCore.QTimer.singleShot(0, self, again)
 

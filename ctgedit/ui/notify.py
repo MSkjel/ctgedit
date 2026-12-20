@@ -210,7 +210,7 @@ def editor_window(obj=None):
             return o
         try:
             o = o.parent() if not isinstance(o, QtWidgets.QWidget) else o.parentWidget()
-        except RuntimeError:  # swallow-ok: a widget being destroyed
+        except RuntimeError, AttributeError:  # swallow-ok: a widget being destroyed, or no parent
             o = None
         seen += 1
     try:

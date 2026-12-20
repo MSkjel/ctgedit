@@ -22,6 +22,8 @@ from ..main_window_base import (
     os,
     ui_state,
 )
+from ..notify import say
+from ..prefs.keymap import menu_path
 
 #: a new template's page with no page open and no named size in the Page Defaults (never
 #: set, 'Default' or 'User')
@@ -67,8 +69,11 @@ class PageFiles:
         used last, linked as it was then, without the New window."""
         lt = self.last_template()
         if lt is None:
-            self.statusBar().showMessage(
-                "Create a page with File > New first: its template is used next time.", 6000
+            say(
+                self,
+                "Create a page with %s first: its template is used next time."
+                % menu_path(self.act_new, self),
+                "warning",
             )
             return False
         from ..browser.naming import unique_page_name
@@ -168,7 +173,7 @@ class PageFiles:
 
             error_box(
                 self,
-                "New Page Failed",
+                "New Page",
                 "The page could not be made: %s" % self._error_text(e),
                 exc=e,
                 next_steps=(
@@ -187,10 +192,11 @@ class PageFiles:
         from ..dialog.genie_dialogs import friendly_ref
 
         name = os.path.splitext(os.path.basename(new_path))[0]
-        self.statusBar().showMessage(
-            "New page %s from template %s%s. Save it to add it to its project."
+        say(
+            self,
+            "Made the new page %s from template %s%s. Save it to add it to its project."
             % (name, friendly_ref(ref), "" if linked else " (unlinked)"),
-            10000,
+            "success",
         )
 
     def _create_library_element(self, kind: str, lib: str, elem: str) -> None:
@@ -226,10 +232,11 @@ class PageFiles:
         # (a new element hides nothing: its tab's activation; the tab shown keeps its own)
         self.set_document(doc)
         self._locked.clear()
-        self.statusBar().showMessage(
-            "New %s %s. Draw it, then save it into %s."
+        say(
+            self,
+            "Made the new %s %s. Draw it, then save it into %s."
             % ({"supergenie": "super genie"}.get(kind, kind), doc.display_name, os.path.basename(lib)),
-            8000,
+            "success",
         )
 
     def _render_region(self, src: tuple, size: tuple, indices=None):
@@ -454,27 +461,23 @@ class PageFiles:
         if proj is None or ui_state(doc).shipped_ok or not option("warn_shipped_template"):
             return True
         what = {".ctt": "template", ".ctl": "symbol", ".ctm": "genie"}[os.path.splitext(target)[1].lower()]
-        box = QtWidgets.QMessageBox(self)
-        box.setIcon(QtWidgets.QMessageBox.Warning)
-        box.setWindowTitle("Standard %s Library" % what.title())
-        box.setText(
+        from ..messages import OVERWRITE, SAVE_AS, ask_save_over
+
+        got = ask_save_over(
+            self,
+            "Standard %s Library" % what.title(),
             "%s is a %s library supplied with Plant SCADA (project %s)."
-            % (os.path.basename(target), what, proj)
+            % (os.path.basename(target), what, proj),
+            "Save Here Anyway",
+            detail="Saving here changes the pages of every project that includes %s, and a Plant "
+            "SCADA update or reinstall replaces the file. Save a copy into your own project "
+            "instead?" % proj,
+            save_as="Save a Copy…" if in_place else "",
         )
-        box.setInformativeText(
-            "Saving here changes the pages of every project that includes %s, and a "
-            "Plant SCADA update or reinstall replaces the file. Save a copy into your "
-            "own project instead?" % proj
-        )
-        copy_btn = box.addButton("Save a Copy…", QtWidgets.QMessageBox.AcceptRole) if in_place else None
-        anyway = box.addButton("Save Here Anyway", QtWidgets.QMessageBox.DestructiveRole)
-        box.addButton(QtWidgets.QMessageBox.Cancel)
-        box.exec()
-        clicked = box.clickedButton()
-        if clicked is anyway:
+        if got == OVERWRITE:
             doc.ui.shipped_ok = True
             return True
-        if copy_btn is not None and clicked is copy_btn:
+        if got == SAVE_AS:
             self._save_element_as()
         return False
 

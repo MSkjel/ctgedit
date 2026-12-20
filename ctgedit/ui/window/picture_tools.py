@@ -12,6 +12,9 @@ from ..main_window_base import (
     os,
 )
 from ..messages import warn
+from ..notify import say
+from .texts import OPEN_PAGE_FIRST
+from ..prefs.keymap import menu_path
 
 
 class PictureTools:
@@ -93,17 +96,15 @@ class PictureTools:
         """Apply / OK of Swap Colours: the targets as they are now."""
         targets = self._colour_tool_targets(dlg.scope())
         if targets is None:
-            self.statusBar().showMessage("Nothing to change. Select objects or choose the whole page.", 5000)
+            say(self, "Nothing to change. Select objects or choose the whole page.", "warning")
             return
         frm, to, swap_range = dlg.values()
         n = self.doc.swap_colours(targets, frm, to, swap_range=swap_range)
         self._refresh()
-        self.statusBar().showMessage(
-            "Swapped the colours of %s." % plural(n, "object")
-            if n
-            else "No object has the From colour. Nothing was changed.",
-            5000,
-        )
+        if n:
+            say(self, "Swapped the colours of %s." % plural(n, "object"), "success", undo=True)
+        else:
+            say(self, "No object has the From colour. Nothing was changed.")
 
     def _adjust_colors(self) -> None:
         """Tools > Colours > Adjust Colours: a modeless window; Apply / OK
@@ -125,22 +126,18 @@ class PictureTools:
         """Apply / OK of Adjust Colours: the targets as they are now."""
         adj = dlg.adjustment()
         if adj.is_identity():
-            self.statusBar().showMessage(
-                "No hue, lightness or saturation change was set. Nothing was changed.", 5000
-            )
+            say(self, "No hue, lightness or saturation change was set. Nothing was changed.")
             return
         targets = self._colour_tool_targets(dlg.scope())
         if targets is None:
-            self.statusBar().showMessage("Nothing to change. Select objects or choose the whole page.", 5000)
+            say(self, "Nothing to change. Select objects or choose the whole page.", "warning")
             return
         n = self.doc.adjust_colours(targets, adj)
         self._refresh()
-        self.statusBar().showMessage(
-            "Adjusted the colours of %s." % plural(n, "object")
-            if n
-            else "No colour is in the selected hue range. Nothing was changed.",
-            5000,
-        )
+        if n:
+            say(self, "Adjusted the colours of %s." % plural(n, "object"), "success", undo=True)
+        else:
+            say(self, "No colour is in the selected hue range. Nothing was changed.")
 
     def _favorite_colors(self) -> None:
         """Tools > Edit Favorite Colors: the favourites of this project's
@@ -175,8 +172,8 @@ class PictureTools:
                 i = inner[0]
             elif objs[i].type_code == bitmaps.METAFILE_TC:
                 return None, (
-                    "The selection is a metafile (a vector drawing); use "
-                    "Tools > Convert to Bitmap first to edit its pixels"
+                    "The selection is a metafile (a vector drawing). Use %s first to edit its pixels."
+                    % menu_path(self.act_to_bitmap, self)
                 )
             elif objs[i].type_code == bitmaps.BITMAP_TC and objs[i].subtype_size & 0x1:
                 return None, (
@@ -185,7 +182,9 @@ class PictureTools:
                     "Link first)"
                 )
             else:
-                return None, ("The selection is not a bitmap (use Tools > Convert to Bitmap first)")
+                return None, (
+                    "The selection is not a bitmap. Use %s first." % menu_path(self.act_to_bitmap, self)
+                )
         if not self._filter_template([i], "edit", quiet=quiet):
             return None, None  # locked / a genie's member: already said
         return i, None
@@ -197,7 +196,7 @@ class PictureTools:
         i, why = self._bitmap_target()
         if i is None:
             if why:
-                self.statusBar().showMessage(why, 6000)
+                say(self, why, "warning")
             return
         if self._raise_modeless(self._modeless_for("bitmap", i)):
             return
@@ -205,10 +204,11 @@ class PictureTools:
 
         primary, flash = self.doc.bitmap_pictures(i)
         if primary is None:
-            self.statusBar().showMessage(
+            say(
+                self,
                 "The bitmap's picture could not be read (its stored data is damaged); "
                 "import the picture again to replace it.",
-                8000,
+                "error",
             )
             return
         po = self.doc.parsed.page.objects[i]
@@ -296,21 +296,21 @@ class PictureTools:
             if pixels_only:
                 out_w, out_h = now
             else:
-                box = QtWidgets.QMessageBox(dlg)
-                box.setWindowTitle("Bitmap Editor")
-                box.setText(
+                from ..messages import choose
+
+                keep, use = "Keep %d x %d" % now, "Use %d x %d" % (w2, h2)
+                got = choose(
+                    dlg,
+                    "Bitmap Editor",
                     "The bitmap was resized on the page to %d x %d after the editor opened, "
                     "and the edited picture is %d x %d. Which size should it have on the page?"
-                    % (now[0], now[1], w2, h2)
+                    % (now[0], now[1], w2, h2),
+                    [keep, use],
+                    default=keep,
                 )
-                keep = box.addButton("Keep %d x %d" % now, QtWidgets.QMessageBox.AcceptRole)
-                use = box.addButton("Use %d x %d" % (w2, h2), QtWidgets.QMessageBox.AcceptRole)
-                box.addButton(QtWidgets.QMessageBox.Cancel)
-                box.setDefaultButton(keep)
-                box.exec()
-                if box.clickedButton() is keep:
+                if got == keep:
                     out_w, out_h = now
-                elif box.clickedButton() is not use:
+                elif got != use:
                     return False
         l, t = l + dx, t + dy
         if not self.doc.replace_bitmap(i, (l, t, l + out_w, t + out_h), rgba2, w2, h2, flash_rgba=flash):
@@ -320,8 +320,11 @@ class PictureTools:
         size = "%d x %d" % (w2, h2)
         if (out_w, out_h) != (w2, h2):
             size += ", shown at %d x %d on the page" % (out_w, out_h)
-        self.statusBar().showMessage(
-            "Bitmap changed (%s%s)." % (size, ", flashing" if flash is not None else ""), 4000
+        say(
+            self,
+            "Changed the bitmap (%s%s)." % (size, ", flashing" if flash is not None else ""),
+            "success",
+            undo=True,
         )
         dlg._ctg_page_size = (out_w, out_h)
         dlg.saved()
@@ -366,7 +369,7 @@ class PictureTools:
         i, kind = self._picture_target()
         if i is None:
             if kind:
-                self.statusBar().showMessage(kind, 6000)
+                say(self, kind, "warning")
             return
         from ..dialog.bitmap_import import PictureError, add_recent, build, import_filter, open_source
         from ..dialog.picture_import import PictureImportDialog
@@ -405,8 +408,8 @@ class PictureTools:
             got = choose(
                 self,
                 "Replace Picture",
-                "The page shows this picture %d more time%s. Replace %s too?"
-                % (len(copies), "" if len(copies) == 1 else "s", "it" if len(copies) == 1 else "them"),
+                "The page shows this picture %s more. Replace %s too?"
+                % (plural(len(copies), "time"), "it" if len(copies) == 1 else "them"),
                 [every, "Only the Selected One"],
                 every,
             )
@@ -442,8 +445,12 @@ class PictureTools:
             return
         add_recent([path])
         self._refresh()
-        self.statusBar().showMessage(
-            "Replaced the picture with %s%s" % (src.name, "" if done <= 1 else " (%d copies)" % done), 5000
+        say(
+            self,
+            "Replaced the picture with %s%s."
+            % (src.name, "" if done <= 1 else " (%s)" % plural(done, "copy")),
+            "success",
+            undo=bool(done),
         )
 
     def _export_picture(self) -> None:
@@ -452,7 +459,7 @@ class PictureTools:
         i, kind = self._picture_target(quiet=True)
         if i is None:
             if kind:
-                self.statusBar().showMessage(kind, 6000)
+                say(self, kind, "warning")
             return
         from ...format import bitmaps
 
@@ -481,11 +488,11 @@ class PictureTools:
             except (OSError, bitmaps.MetafileError) as e:
                 warn(self, "Export Picture", "%s could not be saved: %s" % (path, e))
                 return
-            self.statusBar().showMessage("Saved %s" % path, 5000)
+            say(self, "Saved %s." % path, "success")
             return
         primary, flash = self.doc.bitmap_pictures(i)
         if primary is None:
-            self.statusBar().showMessage("The bitmap's picture could not be read.", 6000)
+            say(self, "The bitmap's picture could not be read.", "error")
             return
         flt = "PNG picture (*.png);;Bitmap (*.bmp);;JPEG picture (*.jpg)"
         path, _chosen = QtWidgets.QFileDialog.getSaveFileName(self, "Export Picture", start + ".png", flt)
@@ -512,7 +519,7 @@ class PictureTools:
                 % os.path.basename(companion[0]),
                 "Replace",
             ):
-                self.statusBar().showMessage("Export Picture cancelled: nothing was written.", 6000)
+                say(self, "Cancelled Export Picture. Nothing was written.")
                 return
         for eb, out in outs:
             img = self._image_of(eb.rgba, eb.width, eb.height)
@@ -528,16 +535,16 @@ class PictureTools:
                 warn(self, "Export Picture", "%s could not be saved." % out)
                 return
             written.append(out)
-        self.statusBar().showMessage("Saved %s" % " and ".join(os.path.basename(p) for p in written), 6000)
+        say(self, "Saved %s." % " and ".join(os.path.basename(p) for p in written), "success")
 
     def _find_duplicate_pictures(self) -> None:
         """Tools > Pictures > Find Duplicate Pictures…: the pictures the pages of this
         page's project store more than once (ui/dialog/duplicate_pictures)."""
         if self.doc is None or isinstance(self.doc, ElementDocument) or not self.doc.path:
-            self.statusBar().showMessage("Open a page of the project first.", 5000)
+            say(self, OPEN_PAGE_FIRST, "warning")
             return
         if getattr(self.doc, "is_new", False):
-            self.statusBar().showMessage("Save the page into its project first.", 5000)
+            say(self, "Save the page into its project first.", "warning")
             return
         from ..dialog.duplicate_pictures import DuplicatePicturesDialog
 
@@ -553,11 +560,12 @@ class PictureTools:
         coarsely). One undo step."""
         i, kind = self._picture_target()
         if i is None or kind != "bitmap":
-            self.statusBar().showMessage(
+            say(
+                self,
                 "A drawing (metafile) is always drawn at its size."
                 if kind == "metafile"
                 else kind or "Select one bitmap first.",
-                6000,
+                "warning",
             )
             return
         from ..dialog.bitmap_import import smooth_resample
@@ -565,22 +573,23 @@ class PictureTools:
 
         primary, flash = self.doc.bitmap_pictures(i)
         if primary is None:
-            self.statusBar().showMessage("The bitmap's picture could not be read.", 6000)
+            say(self, "The bitmap's picture could not be read.", "error")
             return
         l, t, r, b = self._picture_rect(i)
         w, h = r - l, b - t
         if (w, h) == (primary.width, primary.height):
-            self.statusBar().showMessage(
-                "The bitmap is already stored at its size on the page (%d x %d)." % (w, h), 5000
-            )
+            say(self, "The bitmap is already stored at its size on the page (%d x %d)." % (w, h))
             return
         if w > bitmaps.MAX_SIDE or h > bitmaps.MAX_SIDE:
-            self.statusBar().showMessage("The bitmap is too large on the page to store at that size.", 6000)
+            say(self, "The bitmap is too large on the page to store at that size.", "warning")
             return
         rgba = smooth_resample(primary.rgba, primary.width, primary.height, w, h)
         frgba = None if flash is None else smooth_resample(flash.rgba, flash.width, flash.height, w, h)
         if self.doc.replace_bitmap(i, (l, t, r, b), rgba, w, h, flash_rgba=frgba):
             self._refresh()
-            self.statusBar().showMessage(
-                "Resampled the bitmap from %d x %d to %d x %d" % (primary.width, primary.height, w, h), 5000
+            say(
+                self,
+                "Resampled the bitmap from %d x %d to %d x %d." % (primary.width, primary.height, w, h),
+                "success",
+                undo=True,
             )

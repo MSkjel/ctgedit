@@ -475,9 +475,10 @@ def test_the_toast_of_a_page_goes_when_another_tab_is_shown(fx_install, win):
     pb = _copy(fx_install, "PB", LARGE)
     win.open_document(pa)
     win.open_document(pb)
-    win._delete_indices(_top_units(win.doc, 6))
-    t = win.__dict__.get("_ctg_toast")
-    assert t is not None and t.isVisible() and t.label.text() == "Deleted 6 objects."
+    from ctgedit.ui.toast import show_toast
+
+    t = show_toast(win, "Updated the composite genie.", "success", (), 6000)
+    assert t is not None and t.isVisible() and t.label.text() == "Updated the composite genie."
     win.show_tab(next(i for i, e in enumerate(win._docs) if e["doc"].path == pa))
     _pump()
     assert t.isHidden()

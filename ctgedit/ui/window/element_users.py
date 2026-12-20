@@ -13,7 +13,7 @@ from ...infra.logsetup import note_exception as _note_exc
 
 from ..prefs.settings import option
 
-from ..names import name_list
+from ..names import name_list, plural
 
 from ..main_window_base import editor_windows
 
@@ -35,6 +35,8 @@ from .open_tabs import (
     used_by_windows,
 )
 from .run_text import follow_words, page_label
+from ..notify import say
+from .texts import restore_hint
 
 
 class ElementUsers:
@@ -79,7 +81,7 @@ class ElementUsers:
             return t[0], t[2]
         path = self.doc.library_path(t[1], t[2], t[3])
         if path is None:
-            self.statusBar().showMessage("%s.%s is not on this project's include path." % (t[1], t[2]), 5000)
+            say(self, "%s.%s is not on this project's include path." % (t[1], t[2]), "warning")
             return None
         return path, t[2]
 
@@ -186,9 +188,7 @@ class ElementUsers:
             run_state().users_reads = max(0, run_state().users_reads - 1)
             prog.close()
         if prog.cancelled or getattr(usage, "stopped", False):
-            self.statusBar().showMessage(
-                "Stopped before every page and library that could use %s was read." % name, 8000
-            )
+            say(self, "Stopped before every page and library that could use %s was read." % name)
             return None, "stopped"
         return usage, ""
 
@@ -298,21 +298,19 @@ class ElementUsers:
         if plan.elements:
             n = len(plan.elements)
             lines.append(
-                "First %d library element%s %s saved again, each after the "
-                "genies nested in it: %s."
-                % (n, "" if n == 1 else "s", "is" if n == 1 else "are", names(plan.elements))
+                "First %s %s saved again, each after the genies nested in it: %s."
+                % (plural(n, "library element"), "is" if n == 1 else "are", names(plan.elements))
             )
         if plan.pages:
             n = len(plan.pages)
             lines.append(
-                "Then %d page%s %s updated: %s."
-                % (n, "" if n == 1 else "s", "is" if n == 1 else "are", names(plan.pages))
+                "Then %s %s updated: %s." % (plural(n, "page"), "is" if n == 1 else "are", names(plan.pages))
             )
         if plan.skipped:
             lines.append(
                 "Left alone: %s." % "; ".join("%s (%s)" % (u.ref.label, why) for u, why in plan.skipped[:5])
             )
-        lines.append("The files are backed up first (Tools > Restore Backup puts them back).")
+        lines.append("The files are backed up first (%s)." % restore_hint(self))
         if not self._confirm(
             "Update Users",
             "Update what uses %s?" % usage.target.label,
@@ -492,7 +490,7 @@ class ElementUsers:
         lines = self._users_update_lines(plan, rep, tabs, saved, closed_meanwhile)
         if (pr is not None and pr.updated) or saved:
             lines.append("Compile the project to see the changes in the runtime.")
-            lines.append("Backup: %s (Tools > Restore Backup)" % backup)
+            lines.append("Backup: %s (%s)." % (backup, restore_hint(self)))
         if stats.total_text():
             lines.append(stats.total_text())
         logsetup.get("update-users").info(
@@ -1095,17 +1093,17 @@ class ElementUsers:
 
                 QtCore.QTimer.singleShot(1000, again)
                 if R.active is not None or R.chain_busy:
-                    self.statusBar().showMessage(
+                    say(
+                        self,
                         "Update Pages is running. What uses %s is updated when it has "
                         "finished." % R.users_queue[0][1][2],
-                        8000,
                     )
                 elif not R.users_busy:
-                    self.statusBar().showMessage(
+                    say(
+                        self,
                         R.following_tabs_message(
                             "What uses %s is updated after that." % R.users_queue[0][1][2]
                         ),
-                        8000,
                     )
             return
         while R.users_queue:

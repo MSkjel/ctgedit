@@ -358,22 +358,10 @@ def test_a_change_named_twice_is_listed_once(fx_install, win, monkeypatch):
     bar = [n for n in win._auto_bar.notices_for(p) if n.key == "auto"]
     assert bar[0].text == "Updated automatically: %s; %s." % (row, sub)
     asked = []
-
-    class Box:
-        Question = W.QMessageBox.Question
-        Save, Discard, Cancel = (W.QMessageBox.Save, W.QMessageBox.Discard, W.QMessageBox.Cancel)
-
-        def __init__(self, _icon, _title, text, *_a):
-            asked.append(text)
-
-        def setDefaultButton(self, _b):
-            pass
-
-        def exec(self):
-            return W.QMessageBox.Cancel
-
-    monkeypatch.setattr(W, "QMessageBox", Box)
-    win._ask_save_on_close(p, [])
+    monkeypatch.setattr(
+        W.QMessageBox, "question", lambda _p, _t, text, *a: asked.append(text) or W.QMessageBox.Cancel
+    )
+    assert win._ask_save_on_close(p, []) is None
     monkeypatch.undo()
     assert asked and asked[0].count(row) == 1 and sub in asked[0]
     # (the bar's Undo takes all three back)

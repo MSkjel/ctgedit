@@ -25,6 +25,7 @@ from ..main_window_base import (
 from .tabs import (
     PageNotShown,
 )
+from ..notify import say
 
 
 class TabMoves:
@@ -177,7 +178,7 @@ class TabMoves:
             q[:] = [d for d in q if d is not doc]
         self._after_tab_removed(k)
         win._adopt_entry(moved, index, dialogs, self)
-        self.statusBar().showMessage("Moved %s to another window." % self._tab_title(doc), 6000)
+        say(self, "Moved %s to another window." % self._tab_title(doc), "success")
 
     def _adopt_entry(self, entry: dict, index, dialogs, old) -> None:
         """Take tab ``entry`` (its document as it is) and its ``dialogs`` from window
@@ -307,7 +308,7 @@ class TabMoves:
                 win.showNormal() if win.isMinimized() else None
                 win.raise_()
                 win.activateWindow()
-                win.statusBar().showMessage("%s is open in this window." % os.path.basename(path), 6000)
+                say(win, "%s is open in this window." % os.path.basename(path))
             win.set_document(e["doc"])
             return
         doc = self._open_page_file(path, checks=True)

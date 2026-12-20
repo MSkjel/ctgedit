@@ -12,6 +12,9 @@ from ..main_window_base import (
     os,
 )
 from ..messages import inform, warn
+from ..notify import hint, say
+from ..names import plural
+from .texts import SELECT_ONE_GENIE
 
 
 class SpecialObjects:
@@ -28,15 +31,13 @@ class SpecialObjects:
         from ...editing import COMPOSITE_NOT_HERE
 
         if not self.doc.composites_allowed:
-            self.statusBar().showMessage(COMPOSITE_NOT_HERE, 6000)
+            say(self, COMPOSITE_NOT_HERE, "warning")
             return
         from ..dialog.composite_dialogs import PasteCompositeGenieDialog
 
         templates = self._composite_templates()
         if not templates:
-            self.statusBar().showMessage(
-                "No composite genie templates in this project or the projects it includes.", 6000
-            )
+            say(self, "No composite genie templates in this project or the projects it includes.")
             return
         comps = self._composite_completions()
         dlg = PasteCompositeGenieDialog(
@@ -62,9 +63,7 @@ class SpecialObjects:
         self._pending_symbol = None
         self._pending_composite = guid
         self._pending_composite_params = dict(params or {})
-        self.statusBar().showMessage(
-            "Click on the page to place the composite genie %s (Esc cancels)." % (name or guid), 8000
-        )
+        hint(self, "Click on the page to place the composite genie %s (Esc cancels)." % (name or guid), 0)
 
     def _place_composite(self, guid: str, pos, params: dict | None = None) -> None:
         """Compose composite template ``guid`` with the options ``params``
@@ -83,8 +82,11 @@ class SpecialObjects:
         self._after_composite_write()
         self._sel = [idx]
         self._refresh()
-        self.statusBar().showMessage(
-            "Composite genie placed (composed into the project's composition cache).", 7000
+        say(
+            self,
+            "Placed the composite genie (composed into the project's composition cache).",
+            "success",
+            undo=True,
         )
 
     # ------------------------------------------------- attach super genies
@@ -96,18 +98,18 @@ class SpecialObjects:
             return
         if isinstance(doc, ElementDocument):
             if getattr(doc, "kind", "") != "genie":
-                self.statusBar().showMessage("A genie form belongs to a genie.", 5000)
+                say(self, "A genie form belongs to a genie.", "warning")
                 return
             self._open_genie_form(doc.path, doc.element_name)
             return
         if len(self._sel) != 1:
-            self.statusBar().showMessage("Select one placed genie first.", 4000)
+            say(self, SELECT_ONE_GENIE, "warning")
             return
         root = self.doc.root_of(self._sel[0])
         link = doc.genie_link(root)
         path = doc.library_path(link[0], link[1], "ctm") if link is not None else None
         if not path:
-            self.statusBar().showMessage("The genie's library was not found.", 6000)
+            say(self, "The genie's library was not found.", "error")
             return
         self._open_genie_form(
             path,
@@ -159,7 +161,7 @@ class SpecialObjects:
         )
         w.setAttribute(QtCore.Qt.WA_DeleteOnClose)
         w.destroyed.connect(lambda _o=None, k=key: wins.pop(k, None))
-        w.saved.connect(lambda p: self.statusBar().showMessage("Saved the genie form in %s" % p, 6000))
+        w.saved.connect(lambda p: say(self, "Saved the genie form in %s." % p, "success"))
         wins[key] = w
         w.show()
 
@@ -176,14 +178,14 @@ class SpecialObjects:
         in_element = isinstance(doc, ElementDocument)
         if in_element:
             if not doc.can_attach_super_genies:
-                self.statusBar().showMessage("Super genies can only be attached to a genie.", 5000)
+                say(self, "Super genies can only be attached to a genie.", "warning")
                 return
             attachments = doc.attachments()
             genie = doc.display_name
             idx = None
         else:
             if len(self._sel) != 1:
-                self.statusBar().showMessage("Select one placed genie first.", 4000)
+                say(self, SELECT_ONE_GENIE, "warning")
                 return
             idx = self._sel[0]
             attachments = doc.genie_attachments(idx)
@@ -194,11 +196,12 @@ class SpecialObjects:
 
                     ref = reference_from_object(doc.parsed.page.objects[idx])
                     is_super = ref is not None and "@super" in ref.element.lower()
-                self.statusBar().showMessage(
+                say(
+                    self,
                     "A super genie cannot have super genies attached. Select a genie."
                     if is_super
                     else "The selection is not a genie from a library.",
-                    5000,
+                    "warning",
                 )
                 return
             target = doc._genie_template_target(idx)
@@ -220,10 +223,11 @@ class SpecialObjects:
                 done = doc.set_attachments(new)
                 if done:
                     self._update_title()
-                    self.statusBar().showMessage(
-                        "Attached super genies changed. Save the genie to write them into %s."
+                    say(
+                        self,
+                        "Changed the attached super genies. Save the genie to write them into %s."
                         % os.path.basename(doc.path),
-                        6000,
+                        "success",
                     )
                 return
             from ..messages import confirm
@@ -241,9 +245,7 @@ class SpecialObjects:
             if doc.set_genie_attachments(idx, new, page_thumbnail=self._page_thumbnail_for):
                 self._after_library_write(target[0] if target else doc.path)
                 self._library_cache_notice(getattr(doc, "save_warning", ""))
-                self.statusBar().showMessage(
-                    "Attached super genies of %s saved (%d)." % (genie, len(new)), 6000
-                )
+                say(self, "Saved %s attached to %s." % (plural(len(new), "super genie"), genie), "success")
                 self._report_super_pages(getattr(doc, "super_pages", None) or [])
         except (ValueError, OSError) as e:
             warn(self, "Attach Super Genies", str(e))
@@ -252,7 +254,7 @@ class SpecialObjects:
     def _copy_to_library(self) -> None:
         """Edit > Copy to Library...: selection -> named library element."""
         if self.doc is None or not self._sel:
-            self.statusBar().showMessage("Select the objects to copy first.", 4000)
+            say(self, "Select the objects to copy first.", "warning")
             return
         from ..dialog.library_dialogs import CopyToLibraryDialog
 
@@ -293,7 +295,7 @@ class SpecialObjects:
             warn(self, "Copy to Library", str(e))
             return
         if ok:
-            self.statusBar().showMessage("Copied selection to %s.%s" % (os.path.basename(lib), elem), 5000)
+            say(self, "Copied the selection to %s.%s." % (os.path.basename(lib), elem), "success")
             self._after_library_write(lib)
             self._library_cache_notice(getattr(self.doc, "library_warning", ""))
 
@@ -364,10 +366,11 @@ class SpecialObjects:
             return
         self._set_tool("activex")
         self._pending_control = dlg.choice()
-        self.statusBar().showMessage(
+        hint(
+            self,
             "Drag the box of the %s on the page (a click places it at its default size)."
             % dlg.choice_label(),
-            8000,
+            0,
         )
 
     # -------------------------------------------------------- legacy tools
@@ -395,7 +398,7 @@ class SpecialObjects:
         try:
             idx = self.doc.create_object(kind, (x, y, x + w, y + h), None)
         except Exception as e:  # noqa: BLE001
-            warn(self, "Create Failed", str(e))
+            warn(self, "Insert", str(e))
             return
         self._sel = [idx]
         self._refresh()
@@ -403,4 +406,4 @@ class SpecialObjects:
             # its states are the point of the object: pick them right away
             QtCore.QTimer.singleShot(0, self, lambda i=idx: self.symbol_set_properties(i))
             return
-        self.statusBar().showMessage("Created %s. Open its properties to set it up." % kind, 6000)
+        say(self, "Created %s. Open its properties to set it up." % kind, "success", undo=True)
