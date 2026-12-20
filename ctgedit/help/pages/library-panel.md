@@ -8,15 +8,18 @@ changes on disk.
 ## Find an element
 
 - Switch between **Symbols** (`.ctl`) and **Genies** (`.ctm`) at the top.
-- Type in the search box ([[Ctrl+F]]). Every word must match the name, library or project;
-  `lib.element` matches both. Letters in order also match (`mtr` finds `motor`). [[Esc]] clears;
-  [[Down]] moves into the results.
+- Type in the search box ([[Ctrl+F]] in the cards or the tree). Every word must match the name,
+  library or project; `lib.element` matches both. Letters in order also match (`mtr` finds
+  `motor`). [[Esc]] clears; [[Down]] moves into the results. Typing in the cards adds to the
+  search.
 - The tree (Favourites, Recent, All libraries, then projects and libraries) narrows to one
   library.
 - Results are cards grouped by library. Rest the pointer on one for a large preview. A diamond
   marks a flashing symbol.
-- **View options** switches between **Thumbnail Grid** ([[Ctrl+1]]) and **List** ([[Ctrl+2]]),
-  sets the card size (or [[Ctrl]] + wheel), and rescans libraries ([[F5]]).
+- The line at the bottom says how many elements show ("12 of 2868 symbols in 3 libraries"), or
+  the chosen card's reference and size. Beside it, switch between **Thumbnail Grid** ([[Ctrl+1]])
+  and **List** ([[Ctrl+2]]) and set the card size (or [[Ctrl]] + wheel).
+- **View options** (the dots) also sets the card size and rescans libraries ([[F5]]).
 
 ## Place an element
 
@@ -24,7 +27,7 @@ changes on disk.
 - Or **double-click** it (or press [[Enter]]) and click the page. Drag a box to size a symbol.
 - Genies with parameters ask for them first (see [Place a genie](genies.md#place-a-genie)).
 
-**Linked** (also Edit > Library > Paste Symbols Linked) decides whether symbols follow later
+**Linked**, the link button beside Symbols and Genies (also Edit > Library > Paste Symbols Linked) decides whether symbols follow later
 library changes. Genies are always linked.
 
 Edit > Paste Symbol… ([[F6]]), Paste Genie… ([[F11]]) and Paste Super Genie… ([[Ctrl+F11]]) do the
