@@ -551,7 +551,7 @@ class ArrangeCommands:
         if self.doc is None or not self._sel:
             return
         n = self.doc.set_locked(self._sel, True)
-        self._after_lock_change(clear=True)
+        self._after_lock_change()
         say(self, "Locked %s. %s" % (plural(n, "object"), lock_hint(self)), "success", undo=bool(n))
 
     def _unlock_selection(self) -> None:
@@ -561,15 +561,17 @@ class ArrangeCommands:
             return
         self._locked.difference_update(self.doc.root_of(i) for i in self._sel)
         n = self.doc.set_locked(self._sel, False)
-        self._after_lock_change(clear=False)
+        self._after_lock_change()
         say(self, "Unlocked %s." % (plural(n, "object")), "success", undo=bool(n))
 
-    def _after_lock_change(self, clear: bool) -> None:
-        """A lock changed: the rows show it at once (the Objects tree's lock mark), and a
-        locked selection is let go the way the canvas lets go of one (every panel)."""
+    def _after_lock_change(self, clear: bool = False) -> None:
+        """A lock changed: the rows show it at once (the Objects tree's lock mark); the
+        selection stays, a locked one with a padlock and no handles (``clear``: let go of
+        it, a background locked out of the way)."""
         if clear:
             self._sel = []
             self._set_selection([])
+        self.view.locks_changed()
         self._refresh()
         self._update_title()
 
@@ -600,6 +602,7 @@ class ArrangeCommands:
         self._locked.discard(root)
         if self.doc.set_locked([root], False):
             label = self._unit_label(root)
+            self.view.locks_changed()
             self._refresh()
             self._update_title()
             say(self, "Unlocked %s." % label, "success", undo=True)
@@ -616,6 +619,7 @@ class ArrangeCommands:
         self._locked.difference_update(roots)
         n = self.doc.set_locked(roots, False) if roots else 0
         if n:
+            self.view.locks_changed()
             self._refresh()
             self._update_title()
         if n:
@@ -707,6 +711,7 @@ class ArrangeCommands:
         # template) is ignored, so locked objects can be selected, moved, edited.
         self._break_lock = self.act_break_lock.isChecked()
         self.view.clear_locked_hover()
+        self.view.locks_changed()
         say(
             self,
             "Break Lock Mode on: locked objects can be edited."

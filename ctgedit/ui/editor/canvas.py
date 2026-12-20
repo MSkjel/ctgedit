@@ -657,6 +657,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._unit_labeler = None
         self._locked_probe = None
         self._locked_hover: int | None = None
+        self._locks_gen = 0
         # a keyboard context menu just closed (Shift+F10 can come twice)
         self._kbd_menu_closed = 0.0
 
@@ -2005,7 +2006,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         its nodes can be edited on the canvas, else (None, None). Read from
         the scene's model (no record parse)."""
         idx = self._single_object_unit()
-        if idx is None:
+        if idx is None or self.locked_selection_roots():
             return None, None
         page = getattr(self.scene(), "_page", None)
         if page is None or not 0 <= idx < len(page.objects):
@@ -2641,8 +2642,37 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         for hid, hx, hy, _size in self._handle_specs(r):
             yield hid, hx, hy
 
+    def locked_selection_roots(self) -> list:
+        """The roots of the selected units that are locked (Edit > Lock, the Graphics
+        Builder's lock): they show a padlock and no handles or nodes."""
+        fn = self._locked_probe
+        if fn is None or not self._units:
+            return []
+        sc = self.scene()
+        key = (self._units_gen, id(sc), getattr(sc, "build_serial", None), self._locks_gen)
+        memo = self.__dict__.get("_locked_sel_memo")
+        if memo is not None and memo[0] == key:
+            return list(memo[1])
+        out = []
+        for root in self.selection_roots():
+            try:
+                if fn(root) is not None:
+                    out.append(root)
+            except Exception:  # noqa: BLE001 -- swallow-ok: a look only, the edit checks again
+                continue
+        self._locked_sel_memo = (key, tuple(out))
+        return out
+
+    def locks_changed(self) -> None:
+        """A lock changed (Edit > Lock, Unlock, Break Lock Mode): the selection's padlocks
+        and handles are drawn again."""
+        self._locks_gen += 1
+        self.viewport().update()
+
     def _handle_box(self):
         """(root index or -1 for a multi-selection, box) whose handles show, or (None, None)."""
+        if self.locked_selection_roots():
+            return None, None  # (a locked selection has no handles: a padlock instead)
         idx, r = self._resize_target()
         if idx is not None and r is not None:
             return idx, r
@@ -4050,6 +4080,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             return
         self._locked_hover = None
         vp = self.viewport()
+        vp.update()  # (its padlock goes)
         if vp.cursor().pixmap().cacheKey() == _locked_cursor().pixmap().cacheKey():
             vp.setCursor(self._idle_cursor())
 
@@ -4058,6 +4089,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if root == self._locked_hover:
             return
         self._locked_hover = root
+        self.viewport().update()  # (its padlock shows)
         self.statusMessage.emit("Locked: %s. %s" % (self.unit_label(root), lock_hint(self.window())))
 
     def mouseReleaseEvent(self, e: QtGui.QMouseEvent) -> None:

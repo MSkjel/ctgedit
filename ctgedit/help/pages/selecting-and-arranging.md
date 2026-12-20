@@ -117,7 +117,9 @@ Edit > Styles keeps named looks: see [Named styles](colours.md#named-styles).
 
 ## Lock objects
 
-Locked objects can't be selected, moved or changed. Template objects are locked too.
+Locked objects can't be selected by clicking, moved or changed. Template objects are locked too.
+Objects you lock stay selected, with a padlock instead of handles; a padlock also shows on a locked
+object under the pointer.
 
 - Edit > Lock or Unlock Selection ([[Ctrl+L]]) toggles. With nothing selected it unlocks the
   object under the pointer.

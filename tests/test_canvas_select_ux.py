@@ -669,7 +669,8 @@ def test_a_locked_object_shows_a_padlock_pointer_and_can_be_unlocked_by_right_cl
     i = _new_rect(w, (300, 300, 400, 380))
     w._set_selection([i])
     w._lock_toggle()
-    assert w._ct_locked(i) and not w._sel
+    assert w._ct_locked(i) and w._sel == [i]  # (kept, with a padlock)
+    w._set_selection([])
     v.set_zoom(1.0)
     v.centerOn(QtCore.QPointF(350, 340))
     _pump(2)
@@ -677,7 +678,7 @@ def test_a_locked_object_shows_a_padlock_pointer_and_can_be_unlocked_by_right_cl
     msgs = []
     v.statusMessage.connect(msgs.append)
     v.mouseMoveEvent(_me(v, QtCore.QEvent.MouseMove, at))
-    assert v._locked_hover == i
+    assert v._locked_hover == i and v._lock_badge_roots() == [i]  # (its padlock shows)
     assert msgs and msgs[-1].startswith("Locked: Rectangle AN ") and "Ctrl+L" in msgs[-1]
     assert v.viewport().cursor().shape() == QtCore.Qt.BitmapCursor
     menu = CM.build_canvas_menu(w, v.viewport().mapToGlobal(at), [])

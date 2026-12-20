@@ -456,11 +456,50 @@ class CanvasPainting:
             painter.setBrush(QtGui.QBrush(accent))
             painter.drawEllipse(QtCore.QPointF(*top), 3.0 / z, 3.0 / z)
 
+    #: the padlock badge of a locked object (px on screen)
+    LOCK_BADGE_PX = 16
+
+    def _lock_badge_roots(self) -> list:
+        """The locked units that show a padlock: the selected ones and the one under the
+        pointer."""
+        roots = list(self.locked_selection_roots())
+        hover = getattr(self, "_locked_hover", None)
+        if hover is not None and hover not in roots:
+            roots.append(hover)
+        return roots
+
+    def _paint_lock_badges(self, painter) -> None:
+        """A small padlock at the top-right corner of each locked unit that is selected or
+        under the pointer (viewport coordinates)."""
+        if self._moving or self._marquee is not None:
+            return
+        roots = self._lock_badge_roots()
+        if not roots:
+            return
+        from ..style.theme import color, icon
+
+        s = self.LOCK_BADGE_PX
+        pm = icon("lock").pixmap(s - 4, s - 4)
+        for root in roots[:200]:
+            outline = self._unit_outline(self._resolve_subtree(root))
+            if outline is None:
+                continue
+            r = self.mapFromScene(outline.boundingRect()).boundingRect()
+            box = QtCore.QRectF(r.right() - s / 2.0, r.top() - s / 2.0, s, s)
+            painter.save()
+            painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
+            painter.setPen(QtGui.QPen(color("text_dim"), 1.0))
+            painter.setBrush(color("panel"))
+            painter.drawRoundedRect(box, 3.0, 3.0)
+            painter.drawPixmap(box.adjusted(2, 2, -2, -2).toRect(), pm)
+            painter.restore()
+
     def _paint_selection_chips(self, painter, accent) -> None:
         """Viewport marks of the selection: a multi-selection's count at the top-left of its
         box, and the '+' or '+/-' of a selection box that adds or toggles."""
         from ..style.theme import color
 
+        self._paint_lock_badges(painter)
         multi = self._multi_box()
         if multi is not None and self._resizing is None and self._rotating is None and not self._moving:
             r = self.mapFromScene(multi).boundingRect()
