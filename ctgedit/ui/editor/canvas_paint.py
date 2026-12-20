@@ -12,8 +12,51 @@ from .canvas_look import (
     mark_width,
     outline_width,
     pointer_reach,
+    wash,
 )
 from PySide6 import QtCore, QtGui
+
+#: the room before the page chip's text, for its arrow (px at 100 %)
+PAGE_CHIP_LEAD = 16
+
+
+# -- the one chip over the canvas ------------------------------------------------------------
+def chip_font() -> QtGui.QFont:
+    """The chips' font (readouts, badges, the 'Page' chip): the caption type at Settings >
+    Appearance > Text size."""
+    from ..style.theme import font
+
+    return font("caption")
+
+
+def chip_size(text: str, lead: float = 0.0) -> QtCore.QSizeF:
+    """The size of a chip with ``text`` and ``lead`` pixels before it (the page chip's
+    arrow): the text with the spacing scale's padding."""
+    from ..style.theme import sp
+
+    fm = QtGui.QFontMetricsF(chip_font())
+    return QtCore.QSizeF(fm.horizontalAdvance(text) + 2 * sp(1) + lead, fm.height() + 2 * sp(0))
+
+
+def paint_chip(painter, box: QtCore.QRectF, text: str, ground=None, fg=None, lead: float = 0.0) -> None:
+    """A chip in ``box``: a pill (the height's half as corners) and ``text`` after ``lead``
+    pixels. The default is the floating look (the popup ground with a 1 px border, the text
+    colour); a badge passes its ground and text colour (no border)."""
+    from ..style.theme import color, sp
+
+    painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
+    if ground is None:
+        painter.setPen(QtGui.QPen(color("border")))
+        painter.setBrush(color("popup"))
+    else:
+        painter.setPen(QtCore.Qt.NoPen)
+        painter.setBrush(QtGui.QColor(ground))
+    r = box.height() / 2.0
+    painter.drawRoundedRect(box, r, r)
+    if text:
+        painter.setFont(chip_font())
+        painter.setPen(QtGui.QPen(color("text") if fg is None else QtGui.QColor(fg)))
+        painter.drawText(box.adjusted(lead + sp(1), 0, -sp(1), 0), QtCore.Qt.AlignCenter, text)
 
 
 class CanvasPainting:
@@ -307,9 +350,7 @@ class CanvasPainting:
             if self._marquee_touch:
                 pen.setDashPattern([4.0, 3.0])
             painter.setPen(pen)
-            fill = QtGui.QColor(mc)
-            fill.setAlpha(30)
-            painter.setBrush(QtGui.QBrush(fill))
+            painter.setBrush(QtGui.QBrush(wash(mc)))
             painter.setRenderHint(QtGui.QPainter.Antialiasing, False)
             painter.drawRect(self._marquee)
 
@@ -369,9 +410,7 @@ class CanvasPainting:
         pen.setCosmetic(True)
         pen.setWidthF(mark_width(1.5))
         painter.setPen(pen)
-        wash = QtGui.QColor(accent)
-        wash.setAlpha(48)
-        painter.setBrush(wash)
+        painter.setBrush(wash(accent))
         for outline, _ in self._align_preview.values():
             painter.drawPath(outline)
         painter.setRenderHint(QtGui.QPainter.Antialiasing)
@@ -439,13 +478,15 @@ class CanvasPainting:
 
     def _marquee_badge(self) -> tuple:
         """(where, text) of the '+' or '+/-' chip of a selection box that adds or toggles."""
+        from ..style.theme import sp
+
         text = "+/-" if self._marquee_mods & QtCore.Qt.ControlModifier else "+"
-        return QtCore.QPoint(self._last_vp.x() + 8, self._last_vp.y() - 8), text
+        return QtCore.QPoint(self._last_vp.x() + sp(2), self._last_vp.y() - sp(2)), text
 
     def _badge_box(self, at: QtCore.QPoint, text: str, above: bool = False) -> QtCore.QRectF:
         """Where :meth:`_paint_badge` draws its chip."""
-        fm = QtGui.QFontMetricsF(self._pill_font())
-        w, h = fm.horizontalAdvance(text) + 10, fm.height() + 2
+        size = chip_size(text)
+        w, h = size.width(), size.height()
         box = QtCore.QRectF(at.x(), at.y() - h if above else at.y(), w, h)
         vp = QtCore.QRectF(self.viewport().rect()).adjusted(2, 2, -2, -2)
         if box.left() < vp.left():
@@ -457,18 +498,9 @@ class CanvasPainting:
         return box
 
     def _paint_badge(self, painter, at: QtCore.QPoint, text: str, bg, fg, above: bool = False) -> None:
-        """A small rounded chip with ``text`` whose bottom-left (``above``) or top-left is
-        at ``at``, kept on the canvas."""
-        f = self._pill_font()
-        box = self._badge_box(at, text, above)
-        h = box.height()
-        painter.setFont(f)
-        painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
-        painter.setPen(QtCore.Qt.NoPen)
-        painter.setBrush(QtGui.QColor(bg))
-        painter.drawRoundedRect(box, h / 2.0, h / 2.0)
-        painter.setPen(QtGui.QPen(QtGui.QColor(fg)))
-        painter.drawText(box, QtCore.Qt.AlignCenter, text)
+        """The chip (:func:`paint_chip`) with ``text`` whose bottom-left (``above``) or
+        top-left is at ``at``, kept on the canvas."""
+        paint_chip(painter, self._badge_box(at, text, above), text, bg, fg)
 
     def _paint_draw_preview(self, painter, rect, z, accent) -> None:
         """What a drawing tool will make: the box / line / measure being dragged, and the
@@ -583,19 +615,9 @@ class CanvasPainting:
             )
 
     def _paint_pill(self, painter, at: QtCore.QPoint, text: str) -> None:
-        """A small chip next to the pointer (the drag readout, the cross hair position)."""
-        from ..style.theme import color
-
-        painter.setFont(self._pill_font())
-        box = self._pill_box(at, text)
-        painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
-        painter.setPen(QtGui.QPen(color("border")))
-        bg = color("popup")
-        bg.setAlpha(235)
-        painter.setBrush(bg)
-        painter.drawRoundedRect(box, 4, 4)
-        painter.setPen(QtGui.QPen(color("text")))
-        painter.drawText(box, QtCore.Qt.AlignCenter, text)
+        """The chip (:func:`paint_chip`) next to the pointer (the drag readout, the cross hair
+        position)."""
+        paint_chip(painter, self._pill_box(at, text), text)
 
     def _paint_zoom_box(self, painter) -> None:
         box = self.zoom_box_rect()
@@ -605,9 +627,7 @@ class CanvasPainting:
 
         acc = color("accent")
         painter.setRenderHint(QtGui.QPainter.Antialiasing, False)
-        fill = QtGui.QColor(acc)
-        fill.setAlpha(28)
-        painter.setBrush(fill)
+        painter.setBrush(wash(acc))
         pen = QtGui.QPen(acc)
         pen.setWidthF(mark_width(1.0))
         pen.setStyle(QtCore.Qt.DashLine)
@@ -620,17 +640,15 @@ class CanvasPainting:
         box = self._page_chip = self.page_chip_rect()
         if box is None:
             return
-        from ..style.theme import color
+        from ..style.theme import color, px, sp
 
         sc = self.scene()
         d = QtCore.QPointF(self.mapFromScene(sc.page_rect().center())) - box.center()
-        painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
-        painter.setPen(QtGui.QPen(color("border")))
-        painter.setBrush(color("popup"))
-        painter.drawRoundedRect(box, box.height() / 2.0, box.height() / 2.0)
+        lead = px(PAGE_CHIP_LEAD)
+        paint_chip(painter, box, "Page", lead=lead)
         # the arrow, pointing at the page
         ang = math.atan2(d.y(), d.x())
-        ac = QtCore.QPointF(box.left() + 14, box.center().y())
+        ac = QtCore.QPointF(box.left() + sp(1) + lead / 2.0, box.center().y())
         # (a shaft and a narrow head: a plain triangle reads as pointing down at some angles)
         tr = QtGui.QTransform().translate(ac.x(), ac.y()).rotateRadians(ang)
         pen = QtGui.QPen(color("accent"), 2)
@@ -641,9 +659,6 @@ class CanvasPainting:
         painter.setPen(QtCore.Qt.NoPen)
         painter.setBrush(color("accent"))
         painter.drawPolygon(tr.map(head))
-        painter.setFont(self._chip_font())
-        painter.setPen(QtGui.QPen(color("text")))
-        painter.drawText(box.adjusted(24, 0, -8, 0), QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft, "Page")
 
     def _paint_focus_frame(self, painter) -> None:
         """A 2 px accent frame inside the canvas while the keyboard works on it."""

@@ -156,6 +156,18 @@ def slow_mouse_factor() -> float:
     return SLOW_MOUSE["factor"]
 
 
+def wash(colour, level: str = "wash") -> QtGui.QColor:
+    """``colour`` at the theme's accent alpha of ``level`` (theme.accent_alpha: 'wash' for a
+    fill over the page, 'tint' for a band over a ruler): every see-through fill over the
+    canvas takes it (the marquee, the zoom box, a preview, the click map, the tag marks, the
+    navigator's frame)."""
+    from ..style.theme import accent_alpha
+
+    c = QtGui.QColor(colour)
+    c.setAlpha(accent_alpha(level))
+    return c
+
+
 def guide_colour(alpha: int = 255) -> QtGui.QColor:
     """The guidelines' colour (view/guide_colour: the theme's light blue unless one is picked)
     with ``alpha``: the canvas draws them with it, the rulers their marks."""

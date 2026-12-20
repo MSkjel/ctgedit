@@ -19,6 +19,7 @@ from ..main_window_base import (
     app_settings,
     os,
 )
+from ..notify import hint, say
 
 
 class RibbonSettings:
@@ -102,7 +103,7 @@ class RibbonSettings:
             # (made for this page as it was: another page shown, or an edit since that
             # changed its records, and the row's object is not that one any more)
             if self.doc is not doc or len(self.doc.page.objects) != n:
-                self.statusBar().showMessage("The page changed since the search opened. Search again.", 5000)
+                say(self, "The page changed since the search opened. Search again.", "warning")
                 return
             fn()
 
@@ -140,7 +141,7 @@ class RibbonSettings:
         path = self.doc.path or getattr(self.doc.page, "source_path", "") or ""
         # (said at once: a large page takes a second to draw before the window shows)
         note = "Opening the page in the Simulate window…"
-        self.statusBar().showMessage(note)
+        hint(self, note, 0)
         self.statusBar().repaint()
         from ..busy import wait_cursor
 
@@ -243,10 +244,11 @@ class RibbonSettings:
     def _edit_owner_definition(self, index: int) -> None:
         d = self._owner_definition(index)
         if d is None:
-            self.statusBar().showMessage(
+            say(
+                self,
                 "The definition of this object is not in this project or the projects "
                 "it includes, so it cannot be opened here.",
-                6000,
+                "warning",
             )
             return
         self._open_element(*d)

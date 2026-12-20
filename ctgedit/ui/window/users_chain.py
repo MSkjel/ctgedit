@@ -32,6 +32,7 @@ from ..messages import inform
 
 from .open_tabs import element_tab, page_mtimes, page_tab, run_state
 from .run_text import page_label, write_text
+from .texts import restore_hint
 
 
 class UsersChain:
@@ -975,7 +976,7 @@ class UsersChain:
         if res.get("stopped"):
             lines.append("Stopped before the end.")
         if res.get("backup"):
-            lines.append("Backup: %s (Tools > Restore Backup puts the files back)." % res["backup"])
+            lines.append("Backup: %s (%s)." % (res["backup"], restore_hint()))
         return "\n\n".join(lines) or "Nothing to update."
 
 
@@ -1326,7 +1327,7 @@ class _ChainRun:
 
         label, lay, btn = self.label, self.lay, self.btn
         backup = str(res.get("backup") or "")
-        backup_text = ("Backup: %s (Tools > Restore Backup puts the files back)." % backup) if backup else ""
+        backup_text = ("Backup: %s (%s)." % (backup, restore_hint(self.label))) if backup else ""
         label.setMinimumWidth(0)  # (the run's room: the result fits itself)
         label.setText(text)
         label.setToolTip("\n".join(x for x in (self.took, backup_text) if x))

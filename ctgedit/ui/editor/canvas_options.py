@@ -57,9 +57,9 @@ class CanvasNavControls:
             ZOOM_STEPS,
         )
 
-        self.wheel_step = QtWidgets.QSpinBox()
-        self.wheel_step.setRange(*WHEEL_STEP_RANGE)
-        self.wheel_step.setSuffix(" %")
+        from ..number_field import NumberField
+
+        self.wheel_step = NumberField(lo=WHEEL_STEP_RANGE[0], hi=WHEEL_STEP_RANGE[1], suffix=" %")
         try:
             self.wheel_step.setValue(int(app_settings().value("opt/wheel_zoom_step", WHEEL_STEP_DEFAULT)))
         except TypeError, ValueError:  # swallow-ok: a garbled setting shows its default
@@ -90,9 +90,7 @@ class CanvasNavControls:
         )
         self.scrollbars = _combo(SCROLLBAR_MODES, choice("view/canvas_scrollbars", SCROLLBAR_MODES, "auto"))
         self.navbar_pos = _combo(POSITIONS, choice("view/navbar_pos", POSITIONS, "bottom_centre"))
-        self.opacity = QtWidgets.QSpinBox()
-        self.opacity.setRange(*OPACITY_RANGE)
-        self.opacity.setSuffix(" %")
+        self.opacity = NumberField(lo=OPACITY_RANGE[0], hi=OPACITY_RANGE[1], suffix=" %")
         self.opacity.setValue(overlay_opacity())
         self.opacity.setToolTip(
             "Below 100 %, the page shows through the navigation bar, the navigator and the selection toolbar"

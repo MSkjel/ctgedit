@@ -655,7 +655,7 @@ class SettingsDialog(QtWidgets.QDialog):
             "view/guides_visible",
             "Show the guidelines",
             apply="action:act_show_guides",
-            tip="Also View > Guidelines > Display Guidelines",
+            tip="Also View > Guidelines > Show Guidelines",
         ),
         SettingRow(
             "Canvas",
@@ -1451,7 +1451,7 @@ class SettingsDialog(QtWidgets.QDialog):
             "ui/hud_buttons",
             "Selection toolbar commands:",
             kind="list",
-            tip="The bar next to the selection (View > Selection Toolbar). Properties "
+            tip="The bar next to the selection (View > Show Selection Toolbar). Properties "
             "becomes Genie Parameters on a genie",
         ),
         SettingRow(

@@ -737,7 +737,7 @@ def test_cut_link_on_a_selection_cuts_every_symbol_as_one_step(win, fx_page, fak
     assert all(doc.symbol_link(i) is None for i in win._sel)
     p = fake_progress.made[-1]
     assert p.title == "Cut Link" and p.phase == "unlink" and len(p.ticks) == 3 and p.closed
-    assert win.statusBar().currentMessage().startswith("3 symbols are now groups of their own")
+    assert win.statusBar().currentMessage().startswith("Cut the library link of 3 symbols")
     win.act_undo.trigger()
     assert all(doc.symbol_link(i) is not None for i in chosen)
 

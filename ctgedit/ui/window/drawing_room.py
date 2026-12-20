@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from ...infra.logsetup import note_exception as _note_exc
 from ..main_window_base import QtCore, QtWidgets, app_settings
+from ..notify import say
 
 #: the mode is on (bool)
 ROOM_KEY = "win/drawing_room"
@@ -65,10 +66,7 @@ class DrawingRoom:
         st.setValue(ROOM_STATE_KEY, self._room_state)
         st.setValue(ROOM_RIBBON_KEY, self._room_ribbon)
         self._refit_after_layout()
-        self.statusBar().showMessage(
-            "More room for drawing. View > Panels shows a panel. Turn it off to put the panels back.",
-            6000,
-        )
+        say(self, "More room for drawing. View > Panels shows a panel. Turn it off to put the panels back.")
 
     def _leave_drawing_room(self) -> None:
         state, self._room_state = self._room_state, None

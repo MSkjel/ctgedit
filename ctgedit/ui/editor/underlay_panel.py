@@ -8,6 +8,7 @@ from typing import Optional
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from . import underlay as U
+from ..prefs.keymap import menu_path
 
 
 class UnderlayDialog(QtWidgets.QDialog):
@@ -37,9 +38,9 @@ class UnderlayDialog(QtWidgets.QDialog):
         self._form = form
         self._build_options(lay)
         lay.addStretch(1)
-        bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close, self)
-        bb.rejected.connect(self.reject)
-        lay.addWidget(bb)
+        from ..dialog_buttons import close_buttons
+
+        lay.addWidget(close_buttons(self))
         self._controls = (
             self.cb_show,
             self.cb_above,
@@ -107,7 +108,9 @@ class UnderlayDialog(QtWidgets.QDialog):
         shows = QtWidgets.QHBoxLayout()
         shows.setSpacing(sp(4))
         self.cb_show = QtWidgets.QCheckBox("Show", self)
-        self.cb_show.setToolTip("Show the underlay on the canvas (also View > Underlay > Show Underlay)")
+        self.cb_show.setToolTip(
+            "Show the underlay on the canvas (also %s)" % menu_path(self._win.act_underlay_show, self._win)
+        )
         self.cb_show.toggled.connect(lambda on: self._apply(shown=on))
         shows.addWidget(self.cb_show)
         self.cb_above = QtWidgets.QCheckBox("Above the objects", self)
@@ -235,9 +238,8 @@ class UnderlayDialog(QtWidgets.QDialog):
             % {"selection": DARK["selection"], "sel_text": DARK["text"], "accent": DARK["accent"]}
         )
         self.btn_move.setToolTip(
-            "While it is on, a drag on the page moves the underlay, not "
-            "the objects (also View > Underlay > Move Underlay with the "
-            "Mouse)"
+            "While it is on, a drag on the page moves the underlay, not the objects (also %s)"
+            % menu_path(self._win.act_underlay_move, self._win)
         )
         self.btn_move.clicked.connect(self._move_clicked)
         mv.addWidget(self.btn_move)
@@ -479,12 +481,10 @@ class VersionPickerDialog(QtWidgets.QDialog):
             self.tree.addTopLevelItem(it)
         self.tree.itemActivated.connect(lambda *_a: self.accept())
         lay.addWidget(self.tree, 1)
-        bb = QtWidgets.QDialogButtonBox(self)
-        self.ok = bb.addButton("Underlay", QtWidgets.QDialogButtonBox.AcceptRole)
-        self.ok.setDefault(True)
-        bb.addButton(QtWidgets.QDialogButtonBox.Cancel)
-        bb.accepted.connect(self.accept)
-        bb.rejected.connect(self.reject)
+        from ..dialog_buttons import dialog_buttons
+
+        bb = dialog_buttons(self, ok="Underlay")
+        self.ok = bb.button(QtWidgets.QDialogButtonBox.Ok)
         lay.addWidget(bb)
         self.resize(560, 360)
         if self.versions:

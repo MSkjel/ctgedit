@@ -165,8 +165,8 @@ def test_every_command_the_ribbon_hosts_has_an_icon():
             if a is not None and a.icon().isNull() and a is not w.act_collapse_ribbon:
                 missing.append(a.text())
         assert not missing, missing
-        # the Utilities tab shows icons
-        util = rb.groups_of("Utilities")
+        # the Tools tab shows icons
+        util = rb.groups_of("Tools")
         assert util and all(not a.icon().isNull() for a in _hosted(util))
     finally:
         _close(w)

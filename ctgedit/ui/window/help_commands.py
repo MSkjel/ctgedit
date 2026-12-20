@@ -16,6 +16,7 @@ from ..main_window_base import (
     QtCore,
     QtGui,
 )
+from ..notify import say
 
 
 class HelpCommands:
@@ -165,13 +166,13 @@ class HelpCommands:
                     self.activateWindow()
                     act.trigger()
                 else:
-                    self.statusBar().showMessage(
-                        "%s is not available right now. Open a page first, or select "
-                        "the objects it works on." % act.text().replace("&", "").split("\t")[0],
-                        6000,
-                    )
+                    from ..prefs.keymap import label_of
+                    from ..style.tips import needs
+
+                    need = needs(act) or "Open a page first, or select the objects it works on."
+                    say(self, "%s is not available now. %s" % (label_of(act).rstrip("…"), need), "warning")
             except RuntimeError:  # deleted while the link was followed
-                self.statusBar().showMessage("That command is not available in this window.", 6000)
+                say(self, "That command is not available in this window.", "warning")
             return
         fn = getattr(self, name, None)
         if callable(fn) and not name.startswith("_"):

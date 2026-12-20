@@ -18,6 +18,7 @@ from ..main_window_base import (
     TOOLS,
 )
 from ..messages import warn
+from ..notify import say
 
 
 class FormatPainter:
@@ -34,10 +35,10 @@ class FormatPainter:
         self._appearance = self.doc.appearance_of(i)
         from ..names import kind_name
 
-        self.statusBar().showMessage(
+        say(
+            self,
             "Copied the appearance of the %s (Paste Appearance puts it "
             "on the selection)." % kind_name(self.doc.page.objects[i]).lower(),
-            5000,
         )
         self._update_actions()
 
@@ -48,12 +49,10 @@ class FormatPainter:
             return
         n = self.doc.apply_appearance(list(self._sel), app)
         self._refresh()
-        self.statusBar().showMessage(
-            "Pasted the appearance onto %s." % (plural(n, "object"))
-            if n
-            else "Nothing on the selection takes that appearance.",
-            5000,
-        )
+        if n:
+            say(self, "Pasted the appearance onto %s." % plural(n, "object"), "success", undo=True)
+        else:
+            say(self, "Nothing on the selection takes that appearance.")
 
     # (the named styles, Edit > Styles: ui/panels/styles_gallery.StyleCommands)
 
@@ -113,8 +112,10 @@ class FormatPainter:
             warn(self, "Export Page", "The page could not be exported. %s" % exc)
             return
         self._remember_dir("export", path)
-        self.statusBar().showMessage(
-            "Exported %s (%s, %d x %d)." % (path, ext[1:].upper(), int(w * scale), int(h * scale)), 8000
+        say(
+            self,
+            "Exported %s (%s, %d x %d)." % (path, ext[1:].upper(), int(w * scale), int(h * scale)),
+            "success",
         )
 
     def _render_page_to(self, path: str, ext: str, w: int, h: int, scale: float) -> None:
@@ -220,7 +221,7 @@ class FormatPainter:
                 )
         finally:
             painter.end()
-        self.statusBar().showMessage("Page sent to printer.", 4000)
+        say(self, "Sent the page to the printer.", "success")
 
     def _grid_setup_dialog(self) -> None:
         """View > Grid Setup: a modeless window; Apply / OK change the grid
@@ -395,9 +396,7 @@ class FormatPainter:
                 self.doc._rerender_page()
             except Exception as ex:  # noqa: BLE001 -- keep showing what we have
                 _note_exc("commands._refresh_own_pages")
-                self.statusBar().showMessage(
-                    "The page could not be redrawn from its libraries: %s" % ex, 8000
-                )
+                say(self, "Could not redraw the page from its libraries: %s" % ex, "error")
                 return
             self._refresh()
             self._update_diag_chips()
@@ -407,4 +406,4 @@ class FormatPainter:
         with contextlib.suppress(Exception):
             self.library_dock.refresh()
         self.view.viewport().update()
-        self.statusBar().showMessage("Redrawn. The page's libraries were read again.", 4000)
+        say(self, "Redrew the page from its libraries.", "success")

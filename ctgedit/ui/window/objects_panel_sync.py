@@ -10,6 +10,7 @@ from ..main_window_base import (
     QtWidgets,
     os,
 )
+from ..notify import say
 
 
 class ObjectsPanelSync:
@@ -153,18 +154,23 @@ class ObjectsPanelSync:
             return
         why = self._tree_rename_blocked(index)
         if why:
-            self.statusBar().showMessage(why, 6000)
+            say(self, why, "warning")
             return
         try:
             ok = self.doc.set_object_name(index, name)
         except ValueError as e:
-            self.statusBar().showMessage(str(e), 8000)
+            say(self, str(e), "warning")
             return
         if not ok:
-            self.statusBar().showMessage("The name could not be stored on this object.", 6000)
+            say(self, "The name could not be stored on this object.", "error")
             return
         self._refresh()
-        self.statusBar().showMessage(("Renamed to '%s'." % name) if name else "The name was removed.", 4000)
+        say(
+            self,
+            ("Renamed the object to %s." % name) if name else "Removed the object's name.",
+            "success",
+            undo=True,
+        )
 
     def _on_lock_toggled(self, root: int, locked: bool) -> None:
         """A padlock of the Objects panel: Edit > Lock / Unlock of that unit (one undo
@@ -172,7 +178,7 @@ class ObjectsPanelSync:
         if self.doc is None or not 0 <= root < len(self.doc.page.objects):
             return
         if getattr(self.doc, "read_only", False):
-            self.statusBar().showMessage("This page is read-only.", 5000)
+            say(self, "This page is read-only.", "warning")
             return
         if not locked:
             self._locked.discard(root)
@@ -183,11 +189,14 @@ class ObjectsPanelSync:
             self._sel = [i for i in self._sel if i not in sub]
         self._refresh()
         if n:
-            self.statusBar().showMessage(
-                "Locked: it cannot be selected or moved. Click the padlock to unlock it."
+            label = self._unit_label(root)
+            say(
+                self,
+                "Locked %s: it cannot be selected or moved. Click its padlock to unlock it." % label
                 if locked
-                else "Unlocked.",
-                5000,
+                else "Unlocked %s." % label,
+                "success",
+                undo=True,
             )
 
     def rename_selection(self) -> None:
@@ -213,7 +222,7 @@ class ObjectsPanelSync:
         dlg = RenameObjectsDialog(self, self.doc, list(self._sel))
         if dlg.exec() == QtWidgets.QDialog.Accepted and dlg.renamed:
             self._refresh()
-            self.statusBar().showMessage("%s renamed." % (plural(dlg.renamed, "object")), 5000)
+            say(self, "Renamed %s." % plural(dlg.renamed, "object"), "success", undo=True)
 
     def _objects_panel_settings(self) -> None:
         """Settings > Appearance > Objects panel changed (the Settings window calls it)."""
@@ -255,12 +264,12 @@ class ObjectsPanelSync:
         ]
         groot = chain[-1] if chain else None
         if groot is None:
-            self.statusBar().showMessage("Drop a tag on a genie to bind it.", 4000)
+            say(self, "Drop a tag on a genie to bind it.", "warning")
             return
         if self.doc.is_composite_genie(groot):
             from ...editing import COMPOSITE_LOCKED
 
-            self.statusBar().showMessage(COMPOSITE_LOCKED, 8000)
+            say(self, COMPOSITE_LOCKED, "warning")
             return
         bindings = self.doc.genie_all_params(groot)
         # a parameter holding a tag of the page's tag scope (or empty, or an
@@ -282,17 +291,19 @@ class ObjectsPanelSync:
                 entry = self.doc.tag_entry(tag)
                 equip = entry.equip if entry is not None else ""
                 if not equip:
-                    self.statusBar().showMessage(
-                        "Tag %s has no equipment to bind to %s" % (tag, tag_keys[0]), 6000
+                    say(
+                        self,
+                        "Could not bind tag %s to %s: the tag has no equipment." % (tag, tag_keys[0]),
+                        "warning",
                     )
                     return
                 value = equip
             if self.doc.set_genie_binding(groot, tag_keys[0], value):
                 self._refresh()
-                self.statusBar().showMessage("Bound %s = %s" % (tag_keys[0], value), 5000)
+                say(self, "Bound %s to %s." % (tag_keys[0], value), "success", undo=True)
                 return
         # ambiguous: open the parameter editor to place the tag
         QtWidgets.QApplication.clipboard().setText(tag)
         self._on_dock_selection([groot])
-        self.statusBar().showMessage("Tag %s copied. Paste it into a parameter in the dialog." % tag, 5000)
+        say(self, "Copied tag %s. Paste it into a parameter in the dialog." % tag)
         self._edit_genie(groot, self.doc.page.objects[groot])

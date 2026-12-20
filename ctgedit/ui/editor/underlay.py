@@ -19,6 +19,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from ...infra import caches as _caches
 from . import canvas_hooks
 from ..prefs.settings import app_settings, option
+from ..notify import hint, say
 
 HELP_TOPIC = "underlay"
 
@@ -1811,7 +1812,7 @@ class UnderlayCommands:
         ul.announce = True
         self.set_underlay(ul)
         if ul.status == "loading":
-            self.statusBar().showMessage(DRAWING_NOTE % ul.name(), 8000)
+            say(self, DRAWING_NOTE % ul.name())
 
     def underlay_page(self) -> None:
         """View > Underlay > Underlay a Page…"""
@@ -1837,10 +1838,10 @@ class UnderlayCommands:
         if doc is None:
             return
         if not versions:
-            self.statusBar().showMessage(
+            say(
+                self,
                 "%s has no earlier versions yet. Each save keeps one (Settings > Editing > "
                 "Safety)." % os.path.splitext(os.path.basename(doc.path))[0],
-                6000,
             )
             return
         v = ask_version(self, doc, versions)
@@ -1865,7 +1866,7 @@ class UnderlayCommands:
             self.stop_underlay_moving(ul)
         ul.touch()
         self.underlay_changed()
-        self.statusBar().showMessage("Underlay shown." if ul.shown else "Underlay hidden.", 2500)
+        say(self, "Underlay shown." if ul.shown else "Underlay hidden.")
 
     def underlay_above(self, on=None) -> None:
         """View > Underlay > Underlay Above Objects (checkable)."""
@@ -1923,7 +1924,7 @@ class UnderlayCommands:
         remember(doc, None)
         if doc is self.doc:
             self.underlay_changed(remember_it=False)
-            self.statusBar().showMessage("Removed the underlay %s." % ul.name(), 4000)
+            say(self, "Removed the underlay %s." % ul.name(), "success")
 
     # -- placing it -------------------------------------------------------------------------
     def move_underlay_to(self, x: float, y: float, remember_it: bool = True) -> None:
@@ -1958,10 +1959,11 @@ class UnderlayCommands:
             vp.setCursor(QtCore.Qt.OpenHandCursor)
             self.activateWindow()
             self.view.setFocus(QtCore.Qt.OtherFocusReason)
-            self.statusBar().showMessage(
+            hint(
+                self,
                 "Drag on the page to move the underlay. The arrow keys move it 1 px (Shift: "
                 "10 px). Enter ends, Esc puts it back.",
-                8000,
+                0,
             )
         else:
             vp.unsetCursor()
@@ -1978,7 +1980,7 @@ class UnderlayCommands:
             return
         self.set_underlay_moving(False)
         self.underlay_changed()
-        self.statusBar().showMessage("The underlay stays where it is.", 3000)
+        say(self, "The underlay stays where it is.")
 
     def stop_underlay_moving(self, ul: Underlay) -> None:
         """``ul`` stops moving with the mouse (the canvas's own pointer and drags again)."""
@@ -2004,7 +2006,7 @@ class UnderlayCommands:
         self.set_underlay_moving(False)
         self.underlay_changed()
         if put_back:
-            self.statusBar().showMessage("The underlay is back where it was.", 3000)
+            say(self, "The underlay is back where it was.")
 
     def fit_underlay(self, fit: bool = True) -> None:
         """Fit Page (the underlay fits the page, centred) or Actual Size (100 % at 0, 0)."""

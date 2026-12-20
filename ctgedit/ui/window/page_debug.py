@@ -5,6 +5,7 @@ marked on the page (the Tags panel)."""
 from __future__ import annotations
 
 from ..main_window_base import QtCore, QtWidgets
+from ..notify import say
 
 
 class PageDebugViews:
@@ -169,7 +170,7 @@ class PageDebugViews:
         if tell:
             from ...features.click_map import summary
 
-            self.statusBar().showMessage("Click Map: " + summary(targets), 8000)
+            say(self, "Click Map: " + summary(targets))
 
     # -- the refresh -----------------------------------------------------------------
     def _debug_views_refresh(self) -> None:

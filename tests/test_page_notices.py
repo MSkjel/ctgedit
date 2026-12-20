@@ -217,41 +217,48 @@ def test_a_damaged_page_has_a_notice_with_details(pages, win, tmp_path, monkeypa
     assert "damaged" in win._auto_bar.keys()  # (Details keeps the notice)
 
 
-# ======================================================================= toasts
-def test_deleting_six_objects_shows_a_toast_whose_undo_restores_them(pages, win, tmp_path):
+# ======================================================================= edit results
+@pytest.mark.parametrize("count", [1, 6])
+def test_a_delete_of_any_size_says_so_with_undo(pages, win, tmp_path, count):
+    """One rule for every edit result: the message names it and offers Undo, whatever its
+    size (no count decides; the status bar, not a toast, carries it)."""
     win.open_document(_copy(tmp_path, "Mx", pages.big))
     doc = win.doc
-    units = _top_units(doc, 6)
-    assert len(units) == 6
     n = len(doc.page.objects)
-    win._delete_indices(units)
-    t = win.__dict__.get("_ctg_toast")
-    assert t is not None and not t.isHidden()
-    assert t.label.text() == "Deleted 6 objects."
-    assert t.parentWidget() is win.view.viewport()
-    undo = t.buttons[0]
+    win._delete_indices(_top_units(doc, count))
+    sb = win.statusBar()
+    assert sb.currentMessage() == "Deleted %s." % ("1 object" if count == 1 else "%d objects" % count)
+    assert sb.current_level() == "success" and win.__dict__.get("_ctg_toast") is None
+    undo = sb.field.buttons[0]
     assert undo.text() == "Undo" and undo.isEnabled()
     undo.click()
-    assert len(doc.page.objects) == n and t.isHidden()
-    # after another edit the toast's Undo is disabled
-    win._delete_indices(_top_units(doc, 6))
-    t = win._ctg_toast
+    assert len(doc.page.objects) == n
+    # after another edit the message's Undo is disabled
+    win._delete_indices(_top_units(doc, count))
     doc.create_object("rectangle", (5, 5, 30, 30))
     win._refresh()
     win._update_actions()
-    assert not t.buttons[0].isEnabled()
+    sb.sync_actions()
+    assert not sb.field.buttons[0].isEnabled()
 
 
-def test_a_small_delete_has_no_toast_and_the_setting_turns_them_off(pages, win, tmp_path):
-    from ctgedit.ui.prefs.settings import app_settings
-
+def test_lock_unlock_paste_and_duplicate_offer_undo_too(pages, win, tmp_path):
     win.open_document(_copy(tmp_path, "Mx", pages.big))
-    win._delete_indices(_top_units(win.doc, 2))
-    assert win.__dict__.get("_ctg_toast") is None
-    app_settings().setValue("ui/toasts", False)
-    win._delete_indices(_top_units(win.doc, 6))
-    assert win.__dict__.get("_ctg_toast") is None
-    assert win.statusBar().currentMessage() == "Deleted 6 objects."
+    sb = win.statusBar()
+    two = _top_units(win.doc, 2)
+    for run, said in (
+        (win._lock_selection, "Locked 2 objects."),
+        (win._unlock_all, "Unlocked 2 objects."),
+        (win.copy_selected, "Copied 2 objects."),
+        (win.act_paste.trigger, "Pasted 2 objects."),
+        (win.duplicate_selected, "Duplicated 2 objects."),
+    ):
+        if not win._sel:
+            win._set_selection(two)
+        run()
+        assert sb.currentMessage().startswith(said), (said, sb.currentMessage())
+        labels = [b.text() for b in sb.field.buttons]
+        assert labels == ([] if said.startswith("Copied") else ["Undo"]), said
 
 
 def test_the_toast_sits_above_the_navigation_bar_and_esc_closes_it(pages, win, tmp_path):

@@ -101,6 +101,9 @@ from .editor.underlay import UnderlayCommands
 from .window.libwatch import LibraryWatch
 from .window.page_debug import PageDebugViews
 from .window.drawing_room import DrawingRoom
+from .notify import hint, say
+from .prefs.keymap import menu_path
+from .window.texts import SELECT_ONE_GENIE
 
 
 # the commands by topic are mixins in ctgedit/ui/window; construction is here
@@ -622,9 +625,11 @@ class MainWindow(
         self.act_next_view = self._act("Next View", self._next_view, "Alt+Right")
         self.act_next_view.setToolTip("Forward to the view Previous View left")
         st_nav = app_settings()
-        self.act_rulers = self._act("Rulers", self._toggle_rulers, "Ctrl+R", checkable=True)
+        self.act_rulers = self._act("Show Rulers", self._toggle_rulers, "Ctrl+R", checkable=True)
         self.act_rulers.setChecked(st_nav.value("view/rulers", True, type=bool))
-        self.act_navigator = self._act("Navigator", self._toggle_navigator, "Ctrl+Shift+N", checkable=True)
+        self.act_navigator = self._act(
+            "Show Navigator", self._toggle_navigator, "Ctrl+Shift+N", checkable=True
+        )
         self.act_navigator.setChecked(st_nav.value("view/navigator", True, type=bool))
         self.act_navigator.setToolTip("A small map of the page at the bottom right of the canvas")
         self.act_save_view = self._act("Save Current View…", self._save_view_dialog)
@@ -647,7 +652,7 @@ class MainWindow(
         self.act_grid.setChecked(self._show_grid)
         # View > Grid > Pixel Grid: a line at every page pixel from 800 % (with or
         # without the grid; editor-only)
-        self.act_pixel_grid = self._act("Pixel Grid", self._toggle_pixel_grid, checkable=True)
+        self.act_pixel_grid = self._act("Show Pixel Grid", self._toggle_pixel_grid, checkable=True)
         self.act_pixel_grid.setToolTip("At 800 % and more, a faint line at every pixel")
         self.act_pixel_grid.setChecked(app_settings().value("view/pixel_grid", True, type=bool))
         # CtDraw's exact bindings: Snap to Grid F8, Snap to Guidelines F7
@@ -664,7 +669,7 @@ class MainWindow(
         self.act_guidelines = self._act("Guidelines Setup…", self._guidelines_dialog)
         self.act_snap_guides = self._act("Snap to Guidelines", self._toggle_snap_guides, "F7", checkable=True)
         self.act_snap_guides.setChecked(True)
-        self.act_show_guides = self._act("Display Guidelines", self._toggle_show_guides, checkable=True)
+        self.act_show_guides = self._act("Show Guidelines", self._toggle_show_guides, checkable=True)
         self.act_show_guides.setChecked(True)
         # (the slot says in the status bar what the arrow keys do now)
         self.act_slow_keys = self._act("Cursor Keys Slow Speed", self._slow_keys_toggled, checkable=True)
@@ -845,12 +850,14 @@ class MainWindow(
             _style_help.set_help(a, "colours#named-styles")
         self._appearance = None
         self.act_to_bitmap = self._act("Convert to Bitmap", self._convert_to_bitmap)
-        self.act_options = self._act("Settings…", self._options_dialog, "Ctrl+,", "settings")
+        self.act_options = self._act("Settings…", self._options_dialog, "Ctrl+,")
         # (the command palette finds it by these words too)
         self.act_options.setProperty(_keymap.KEYWORDS_PROP, ["preferences", "options", "configure"])
         self.act_crosshair = self._act("Cross Hair Cursor", self._toggle_crosshair, checkable=True)
         self.act_crosshair.setToolTip("Lines through the pointer across the whole drawing area")
-        self.act_selection_hud = self._act("Selection Toolbar", self._toggle_selection_hud, checkable=True)
+        self.act_selection_hud = self._act(
+            "Show Selection Toolbar", self._toggle_selection_hud, checkable=True
+        )
         self.act_selection_hud.setToolTip(
             "A small toolbar next to the selected objects "
             "(Properties, Group, Bring to Front, Send to Back, "
@@ -953,7 +960,7 @@ class MainWindow(
             self.act_new_colours_auto,
         ):
             _style_help.set_help(a, "drawing#the-look-of-new-objects")
-        self.act_bitmap_editor = self._act("Bitmap Editor", self._bitmap_editor, "F9")
+        self.act_bitmap_editor = self._act("Bitmap Editor…", self._bitmap_editor, "F9")
         self.act_replace_picture = self._act("Replace Picture…", self._replace_picture)
         self.act_replace_picture.setStatusTip(
             "Put another picture file in the selected picture's place; it keeps its size, "
@@ -1038,7 +1045,7 @@ class MainWindow(
             "Show this page running in the Simulate window, with its tags to change and its "
             "output. Nothing is saved or compiled, and Plant SCADA is not started"
         )
-        self.act_pane_labels = self._act("Pane Labels", self._toggle_pane_labels, checkable=True)
+        self.act_pane_labels = self._act("Show Pane Labels", self._toggle_pane_labels, checkable=True)
         self.act_pane_labels.setToolTip(
             "Show each Situational Awareness pane's name, fill "
             "mode and default page on the canvas (never saved "
@@ -1221,18 +1228,13 @@ class MainWindow(
         from . import help as _help
 
         self._help_key = _help.KeyTrigger(self.act_help, self.help_for_key)
-        from .style.theme import icon as _icon
-
-        self.act_help.setIcon(_icon("help"))  # (the app's glyph, as every command)
-        self.act_getting_started = self._act(
-            "Getting Started", lambda: self.show_help("getting-started"), None, "help"
-        )
+        self.act_getting_started = self._act("Getting Started", lambda: self.show_help("getting-started"))
         self.act_shortcuts_window = self._act(
             "Keyboard Shortcuts", self.show_shortcuts_window, "Ctrl+/", "keyboard"
         )
         self.act_shortcuts_window.setToolTip("Search the keys of every command, print them or change them")
         self.act_differences = self._act(
-            "Coming from the Graphics Builder", lambda: self.show_help("differences"), None, "help"
+            "Coming from the Graphics Builder", lambda: self.show_help("differences")
         )
         self.act_troubleshooting = self._act(
             "Troubleshooting", lambda: self.show_help("troubleshooting"), None, "problems"
@@ -1246,8 +1248,8 @@ class MainWindow(
             "Copy the version, the open documents and the end of "
             "the logs to the clipboard, for a problem report"
         )
-        self.act_check_updates = self._act("Check for Updates…", self._check_updates, None, "import")
-        self.act_about = self._act("About ctgedit…", self._about, None, "help")
+        self.act_check_updates = self._act("Check for Updates…", self._check_updates)
+        self.act_about = self._act("About ctgedit…", self._about)
         # the command palette: Ctrl+K anywhere; at the pointer with
         # Shift+S (and S in the ctgedit keymap: Symbol is then A) on the canvas
         self.act_palette = self._act("Command Palette…", lambda: self.palette_popup.open_at(), "Ctrl+K")
@@ -1292,11 +1294,14 @@ class MainWindow(
         QAction itself: the menus, the palette, the ribbon and the selection toolbar show
         the same one."""
         from .style.glyphs_cmd import ACTION_ICONS, LIST_ICONS
+        from .style.glyphs_nav import icon as nav_icon
+        from .style.theme import has_glyph
 
         for attr, name in ACTION_ICONS.items():
             a = getattr(self, attr, None)
             if isinstance(a, QtGui.QAction):
-                a.setIcon(icon(name))
+                # (the navigation bar's glyphs for the view commands the theme has none of)
+                a.setIcon(icon(name) if has_glyph(name) else nav_icon(name))
         for attr, names in LIST_ICONS.items():
             for a, name in zip(getattr(self, attr, ()) or (), names):
                 a.setIcon(icon(name))
@@ -1843,7 +1848,7 @@ class MainWindow(
             self.act_pixel_grid.setChecked(look["pixel_grid"])
 
     def _toggle_pixel_grid(self) -> None:
-        """View > Grid > Pixel Grid (setting view/pixel_grid)."""
+        """View > Grid > Show Pixel Grid (setting view/pixel_grid)."""
         app_settings().setValue("view/pixel_grid", self.act_pixel_grid.isChecked())
         self.apply_canvas_look()
 
@@ -1885,7 +1890,7 @@ class MainWindow(
         self._build_styles_group(design)
         self._build_edit_groups(design)
         self._build_new_colours_swatch(create)
-        self._build_utilities_tab()
+        self._build_tools_tab()
         self._build_context_tabs()
         self._finish_ribbon(design)
 
@@ -2094,14 +2099,14 @@ class MainWindow(
         _style_help.set_help(self.ribbon_styles, "colours#named-styles")
         self._update_colour_button()
 
-    def _build_utilities_tab(self) -> None:
-        util = self.ribbon.add_tab("Utilities")
+    def _build_tools_tab(self) -> None:
+        util = self.ribbon.add_tab("Tools")
         g = self.ribbon.add_group(util, "Colours", priority=2)
         g.add_big(self.act_swap_colors)
         g.add_small(self.act_adjust_colors)
         g.add_small(self.act_fav_colors)
 
-        g = self.ribbon.add_group(util, "Libraries", priority=1)
+        g = self.ribbon.add_group(util, "Library", priority=1)
         g.add_big(self.act_copy_to_lib)
         g.add_small(self.act_pack_libs)
         g.add_small(self.act_pack_db)
@@ -2115,7 +2120,7 @@ class MainWindow(
         g.add_small(self.act_hotspot)
         g.add_small(self.act_paste_linked)
 
-        g = self.ribbon.add_group(util, "Bitmap", priority=2)
+        g = self.ribbon.add_group(util, "Pictures", priority=2)
         g.add_big(self.act_bitmap_editor)
         g.add_small(self.act_import_flash)
         g.add_small(self.act_replace_picture)
@@ -2123,7 +2128,7 @@ class MainWindow(
         g.add_small(self.act_resample_picture)
         g.add_small(self.act_dup_pictures)
 
-        g = self.ribbon.add_group(util, "External", priority=3)
+        g = self.ribbon.add_group(util, "External Tools", priority=3)
         for a in self.external_actions:
             g.add_small(a)
 
@@ -2137,9 +2142,9 @@ class MainWindow(
         self.font_combo.setMinimumWidth(130)
         self.font_combo.currentFontChanged.connect(self._apply_font_face)
         g.add_field("Font", self.font_combo)
-        self.font_size = QtWidgets.QSpinBox(self)
-        self.font_size.setRange(4, 96)
-        self.font_size.setSuffix(" pt")
+        from .number_field import NumberField
+
+        self.font_size = NumberField(self, lo=4, hi=96, suffix=" pt")
         self.font_size.valueChanged.connect(self._apply_font_size)
         g.add_field("Size", self.font_size)
         # Bold / Italic / Underline / Strikeout and the justifications: two rows of icons
@@ -2151,8 +2156,7 @@ class MainWindow(
 
         shapep = self.ribbon.add_context_tab("Shape")
         g = self.ribbon.add_group(shapep, "Stroke", priority=1)
-        self.shape_width = QtWidgets.QSpinBox(self)
-        self.shape_width.setRange(1, 32)
+        self.shape_width = NumberField(self, lo=1, hi=32)
         self.shape_width.setMinimumWidth(70)
         self.shape_width.setToolTip("Line or pipe width")
         self.shape_width.setSuffix(" px")
@@ -2222,7 +2226,7 @@ class MainWindow(
     def _genie_params_selected(self) -> None:
         """Genie Parameters for the current selection."""
         if self.doc is None or not self._sel:
-            self.statusBar().showMessage("Select a genie first.", 4000)
+            say(self, SELECT_ONE_GENIE, "warning")
             return
         # (the genie the selection is or belongs to, also inside a group)
         g = self.doc.page.outermost_genie(self._sel[0])
@@ -2330,8 +2334,8 @@ class MainWindow(
         # node editing (reshape): drag / Insert / '+' on the canvas
         self.view.nodesMoved.connect(self._on_nodes_moved)
         self.view.nodeInsertRequested.connect(self._on_node_insert)
-        self.view.reshapeRefused.connect(lambda msg: self.statusBar().showMessage(msg, 6000))
-        self.view.statusMessage.connect(lambda msg: self.statusBar().showMessage(msg, 6000))
+        self.view.reshapeRefused.connect(lambda msg: say(self, msg, "warning"))
+        self.view.statusMessage.connect(lambda msg: hint(self, msg))
         self.view.set_node_editable(self._node_editable)
         self.view.set_grid(self._grid_size, self._grid_y, self._grid_origin)
         # a guideline dragged / added / deleted on the canvas: stored per page
@@ -2415,9 +2419,9 @@ class MainWindow(
 
             notify(
                 self,
-                "%s not %s: they are part of a genie, whose objects come from its "
+                "Could not %s %s: they are part of a genie, whose objects come from its "
                 "definition. Right-click the genie > Edit Definition to change them."
-                % (plural(len(members), "object"), self._done_verb(verb)),
+                % (verb, plural(len(members), "object")),
                 "warning",
                 key="refused:genie member",
             )
@@ -2443,8 +2447,8 @@ class MainWindow(
             if tpl_only and not self._locked:
                 notify(
                     self,
-                    "Template objects are locked. Edit the template instead, or "
-                    "allow editing them in Tools > Settings.",
+                    "Could not %s template objects: they are locked. Edit the template instead, "
+                    "or allow editing them in %s." % (verb, menu_path(self.act_options, self)),
                     "warning",
                     key="refused:template",
                 )
@@ -2453,8 +2457,8 @@ class MainWindow(
 
                 notify(
                     self,
-                    "%s not %s. Turn on Edit > Break Lock Mode to change them."
-                    % (plural(blocked, "locked object"), self._done_verb(verb)),
+                    "Could not %s %s: they are locked. Turn on %s to change them."
+                    % (verb, plural(blocked, "object"), menu_path(self.act_break_lock, self)),
                     "warning",
                     actions=[
                         (
@@ -2466,10 +2470,6 @@ class MainWindow(
                     key="refused:locked",
                 )
         return keep
-
-    @staticmethod
-    def _done_verb(verb: str) -> str:
-        return {"flip": "flipped", "cut": "cut"}.get(verb, verb + ("d" if verb.endswith("e") else "ed"))
 
     #: below this many indices the genie-member walk is cheaper than finding whole units
     WHOLE_UNIT_MIN = 64

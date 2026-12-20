@@ -195,7 +195,7 @@ def key_text(ref, win=None) -> str:
 def menu_path(ref, win=None) -> str:
     """Where a command is in the menus now ('Edit > Lock'), for a message that sends the user
     there; ``ref`` = an action, or a command id with ``win``. Its own name when it is in no
-    menu."""
+    menu; without the '…' of a command that opens a window ('Tools > Update Pages')."""
     a = _action_of(win, ref)
     if a is None:
         return ""
@@ -206,8 +206,9 @@ def menu_path(ref, win=None) -> str:
 
         for act, crumb, label in harvest_actions(bar):
             if act is a:
+                label = label.split("\t")[0].rstrip("…")  # (a text names it without its '…')
                 return "%s > %s" % (crumb, label) if crumb else label
-    return label_of(a)
+    return label_of(a).rstrip("…")
 
 
 def command_text(ref, win=None, where: bool = True) -> str:
@@ -904,11 +905,10 @@ def apply_everywhere() -> None:
     notifier().simKeysChanged.emit()
 
 
-def _status(win, text: str) -> None:
-    try:
-        win.statusBar().showMessage(text, 8000)
-    except AttributeError, RuntimeError:  # swallow-ok: no status bar to tell
-        pass
+def _status(win, text: str, level: str = "info") -> None:
+    from ..notify import say
+
+    say(win, text, level)
 
 
 # ----------------------------------------------------------------------------- the Simulate window
@@ -1178,6 +1178,6 @@ def run_repeat(win) -> None:
         _status(win, "There is no command to repeat yet.")
         return
     if not a.isEnabled():
-        _status(win, "%s cannot run now." % label_of(a))
+        _status(win, "%s cannot run now." % label_of(a), "warning")
         return
     a.trigger()

@@ -62,7 +62,9 @@ def ribbon_qss() -> str:
     dim = arrow_image("text_dim", 6, 3) or ""
     dis = color("text_dim")
     dis_text = "rgba(%d, %d, %d, 150)" % (dis.red(), dis.green(), dis.blue())
-    c.update(dim=dim, dis=dis_text)
+    from .style.theme import RADIUS
+
+    c.update(dim=dim, dis=dis_text, rc=RADIUS["control"])
     rules = (
         """
 QWidget#RibbonBar, QWidget#RibbonBody, QWidget#RibbonPage, QFrame#RibbonFlyout {
@@ -72,7 +74,7 @@ QWidget#RibbonBar { border-bottom: 1px solid %(border)s; }
 QFrame#RibbonFlyout { border: 1px solid %(border)s; border-top: none; }
 QTabBar#RibbonTabs::tab { background: transparent; color: %(text_dim)s; padding: 5px 12px;
     margin-top: 2px; border: 1px solid transparent; border-bottom: none;
-    border-top-left-radius: 4px; border-top-right-radius: 4px; }
+    border-top-left-radius: %(rc)dpx; border-top-right-radius: %(rc)dpx; }
 QTabBar#RibbonTabs::tab:selected { background: %(panel)s; color: %(text)s;
     border-color: %(border)s; }
 QTabBar#RibbonTabs::tab:hover:!selected { color: %(text)s; background: %(hover)s; }
@@ -281,7 +283,7 @@ class RibbonGroup(QtWidgets.QFrame):
         self._caption_btn.setObjectName("RibbonCaption")
         self._caption_btn.setText(caption)
         self._caption_btn.setAccessibleName("%s commands" % caption)
-        self._caption_btn.setToolTip("Every command of the %s group" % caption)
+        self._caption_btn.setToolTip("Every command of the %s group" % caption)  # (as the fold button)
         self._caption_btn.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         self._caption_btn.setFocusPolicy(QtCore.Qt.NoFocus)
         self._caption_menu = QtWidgets.QMenu(self._caption_btn)
@@ -600,8 +602,8 @@ class RibbonGroup(QtWidgets.QFrame):
         b.setText(self.fold_caption)
         b.setProperty("ctgMenu", True)
         b.setAccessibleName(self.fold_caption)
-        b.setAccessibleDescription("The %s commands" % self.caption)
-        b.setToolTip("The %s commands" % self.caption)
+        b.setAccessibleDescription("Every command of the %s group" % self.caption)
+        b.setToolTip("Every command of the %s group" % self.caption)
         b.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         b.setToolButtonStyle(QtCore.Qt.ToolButtonTextUnderIcon)
         # the face: the group's first big command's icon above the caption

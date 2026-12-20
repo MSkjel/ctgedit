@@ -15,6 +15,7 @@ from .files import (
     LIBRARY_SUFFIXES,
     PAGE_SUFFIXES,
 )
+from ..notify import hint, say
 
 
 class PageDrops:
@@ -42,7 +43,7 @@ class PageDrops:
         text = self.drop_hint(pages, libs)
         f.show_over(text)
         if self.statusBar().currentMessage() != text:
-            self.statusBar().showMessage(text, 3000)
+            hint(self, text)
 
     def _hide_drop_frame(self) -> None:
         f = self.__dict__.get("_drop_frame")
@@ -90,10 +91,11 @@ class PageDrops:
             p for p in paths if os.path.normcase(os.path.dirname(os.path.dirname(os.path.abspath(p)))) != key
         ]
         if other:
-            self.statusBar().showMessage(
+            say(
+                self,
                 "%s is not in the active install. The Graphics Builder and the runtime use %s "
                 "and do not see edits to it." % (os.path.basename(other[0]), live),
-                10000,
+                "warning",
             )
 
     def _tab_drag(self, e) -> bool:
@@ -113,7 +115,7 @@ class PageDrops:
             e.setDropAction(QtCore.Qt.MoveAction if tab else QtCore.Qt.CopyAction)
             e.accept()
             if pages or libs:
-                self.statusBar().showMessage(self.drop_hint(pages, libs), 3000)
+                hint(self, self.drop_hint(pages, libs))
             return
         super().dragEnterEvent(e)
 

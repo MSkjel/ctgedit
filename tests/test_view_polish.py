@@ -641,7 +641,7 @@ def test_status_bar_refresh_toolbox_and_window_menu(win):
         "Tile Horizontally",
         "Tile Vertically",
         "Cross Hair Cursor",
-        "Display Guidelines",
+        "Show Guidelines",
     ):
         assert n in names, n
     # Show Status Bar

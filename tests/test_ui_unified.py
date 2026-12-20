@@ -201,24 +201,12 @@ def fixed_row_heights(rel, text):
 #: error_box)
 MESSAGE_BOX_ALLOW = {
     "browser/dialog.py",
-    "lifecycle.py",
     "prefs/settings_dialog.py",
     "simulate/sim_dialogs.py",
     "simulate/window.py",
-    "window/auto_changes.py",
-    "window/commands.py",
-    "window/files.py",
-    "window/new_object_colours.py",
-    "window/open_genie_updates.py",
-    "window/picture_tools.py",
-    "window/tabs.py",
-    "window/workspace.py",
 }
 #: QDialogButtonBox built by hand (ui/dialog_buttons: dialog_buttons, close_buttons)
 BUTTON_BOX_ALLOW = {
-    "editor/navbar.py",
-    "editor/saved_views.py",
-    "editor/underlay_panel.py",
     "prefs/keymap_page.py",
     "prefs/settings_dialog.py",
     "simulate/outside_access.py",
@@ -230,7 +218,6 @@ COLOUR_LITERAL_ALLOW = {
     "browser/preview.py",
     "colour_picker.py",
     "dialog/colour_dialogs.py",
-    "editor/toolbox.py",
     "prefs/keymap_page.py",
     "prefs/settings_dialog.py",
     "prefs/settings_pages.py",
@@ -238,7 +225,6 @@ COLOUR_LITERAL_ALLOW = {
     "simulate/canvas.py",
     "simulate/controls.py",
     "simulate/perf_view.py",
-    "window/view.py",
 }
 #: hand-made bold headings (theme.section_heading, theme.font)
 HEADING_ALLOW = {
@@ -254,7 +240,6 @@ HEADING_ALLOW = {
     "simulate/sim_dialogs.py",
     "simulate/window.py",
     "swatch_pair.py",
-    "window/context_menu.py",
 }
 #: QLineEdit as a search box (theme.SearchField, theme.search_placeholder)
 SEARCH_BOX_ALLOW = {
@@ -263,65 +248,21 @@ SEARCH_BOX_ALLOW = {
 }
 #: statusBar().showMessage (notify.say, notify.hint)
 STATUS_MESSAGE_ALLOW = {
-    "colour_picker.py",
-    "editor/underlay.py",
     "help.py",
-    "main_window.py",
-    "modeless.py",
-    "prefs/keymap.py",
+    "colour_picker.py",
     "prefs/settings_dialog.py",
     "simulate/sim_dialogs.py",
     "simulate/window.py",
-    "window/arrange_commands.py",
-    "window/auto_changes.py",
-    "window/canvas_edits.py",
-    "window/canvas_selection.py",
-    "window/commands.py",
-    "window/drawing_room.py",
-    "window/element_users.py",
-    "window/files.py",
-    "window/format_painter.py",
-    "window/help_commands.py",
-    "window/hidden_objects.py",
-    "window/import_commands.py",
-    "window/library.py",
-    "window/libwatch.py",
-    "window/navigation.py",
-    "window/new_object_colours.py",
-    "window/node_editing.py",
-    "window/objects_panel_sync.py",
-    "window/open_commands.py",
-    "window/open_genie_updates.py",
-    "window/page_debug.py",
-    "window/page_drops.py",
-    "window/page_templates.py",
-    "window/picture_tools.py",
-    "window/project_tools.py",
-    "window/ribbon_settings.py",
-    "window/shell.py",
-    "window/special_objects.py",
-    "window/tab_menu.py",
-    "window/tab_moves.py",
-    "window/tabs.py",
-    "window/text_edit.py",
-    "window/view.py",
-    "window/window_prefs.py",
-    "window/workspace.py",
 }
 #: border radius numbers (theme.radius_qss, theme.surface_qss / banner_qss / chip_qss ...)
 RADIUS_ALLOW = {
     "browser/preview.py",
     "colour_picker.py",
-    "editor/navbar.py",
-    "ribbon.py",
     "simulate/window.py",
-    "toast.py",
 }
 #: plain spin boxes (number_field.NumberField)
 SPIN_BOX_ALLOW = {
-    "editor/canvas_options.py",
     "editor/underlay_panel.py",
-    "main_window.py",
     "prefs/job_options.py",
     "prefs/settings_dialog.py",
     "simulate/outside_access.py",

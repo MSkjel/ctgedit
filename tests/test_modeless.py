@@ -170,7 +170,10 @@ def test_deleting_its_object_closes_it_with_the_removed_message(win, fx_install)
     assert dlg is not None
     win._delete_indices([a])
     assert dlg not in win._dialogs.values()
-    assert win.statusBar().currentMessage() == "The object was removed, so its Properties closed."
+    _pump()  # (the note joins the delete's own message)
+    assert win.statusBar().currentMessage() == (
+        "Deleted 1 object. The object was removed, so its Properties closed."
+    )
     win.undo()  # the object is back: no window
     assert not any(isinstance(d, type(dlg)) for d in win._dialogs.values())
 
@@ -342,8 +345,9 @@ def test_two_windows_closing_at_once_say_so_in_one_line(win, fx_install):
     win.object_properties(a)
     win.object_properties(b)
     win._delete_indices([a, b])
+    _pump()
     assert win.statusBar().currentMessage() == (
-        "The object was removed, so its Properties closed. 1 other window closed too."
+        "Deleted 2 objects. The object was removed, so its Properties closed. 1 other window closed too."
     )
 
 

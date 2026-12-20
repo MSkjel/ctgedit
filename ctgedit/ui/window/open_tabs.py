@@ -22,6 +22,7 @@ from ..main_window_base import (
 )
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
+from .texts import command_path
 
 
 def run_state():
@@ -272,7 +273,10 @@ class OpenTabsUpdate:
                 % (
                     its,
                     words,
-                    ", not %s template (Tools > Update Template on This Page does it)" % its if kept else "",
+                    ", not %s template (%s does it)"
+                    % (its, command_path(None, "act_update_page_template", "Update Template on This Page"))
+                    if kept
+                    else "",
                     name_list(label(p) for p in ps),
                 )
             )

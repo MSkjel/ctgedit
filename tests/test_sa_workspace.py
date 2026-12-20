@@ -382,7 +382,7 @@ def test_save_runs_the_checks_and_reports(fx_install):
         )
         win.sa_checks.activate_row(row)  # selects the pane's genie
         assert win.doc.root_of(win._sel[0]) == header
-        # View > Pane Labels turns them off (and is remembered)
+        # View > Show Pane Labels turns them off (and is remembered)
         win.act_pane_labels.trigger()
         assert not win.act_pane_labels.isChecked() and win.scene.pane_labels() == []
         win.act_pane_labels.trigger()

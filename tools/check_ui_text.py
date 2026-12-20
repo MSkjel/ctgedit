@@ -27,7 +27,14 @@ ENDINGS = (".", "?", "!", "…")
 #: a text that ends with a value put in: not checked ('... %s', '... {name}')
 TRAILING_VALUE = re.compile(r"(%[-#0 +]*\d*(?:\.\d+)?[sdirfxXeEgGc]|\{[^{}]*\})$")
 #: call -> the index of its message argument
-MESSAGE_ARG = {"showMessage": 0, "notify": 1, "error_box": 2, "setInformativeText": 0, "status_message": 0}
+MESSAGE_ARG = {
+    "showMessage": 0,
+    "notify": 1,
+    "say": 1,
+    "error_box": 2,
+    "setInformativeText": 0,
+    "status_message": 0,
+}
 #: QMessageBox's static boxes (their text is the third argument)
 BOX_STATICS = ("warning", "information", "critical", "question")
 
@@ -100,6 +107,7 @@ def _message_arg(call: ast.Call) -> Optional[ast.AST]:
     want = {
         "showMessage": "text",
         "notify": "text",
+        "say": "text",
         "error_box": "text",
         "setInformativeText": "text",
         "status_message": "text",

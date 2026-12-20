@@ -9,26 +9,14 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 
 def _toast_qss() -> str:
-    from .style.theme import DARK, type_qss
+    """The theme's popup surface (its accent text buttons) on the canvas overlays' ground:
+    the overlay opacity setting holds for the toast as for the navigation bar."""
+    from .editor.navbar import overlay_background
+    from .style.theme import surface_qss, type_qss
 
-    # (rgba(34, 38, 44, …) is the overlay role: the theme maps it, keeping the alpha)
-    return (
-        "QFrame#PageToast { background: rgba(34, 38, 44, 0.96); border: 1px solid %(e)s; "
-        "border-radius: 8px; }"
-        "QFrame#PageToast QLabel { background: transparent; %(body)s }"
-        "QFrame#PageToast QToolButton { color: %(a)s; border: 1px solid transparent; "
-        "border-radius: 3px; padding: 2px 8px; background: transparent; }"
-        "QFrame#PageToast QToolButton:hover { border-color: %(e)s; background: %(h)s; }"
-        "QFrame#PageToast QToolButton:disabled { color: %(d)s; }"
-        'QFrame#PageToast QToolButton[kbdFocus="true"] { border: 2px solid %(a)s; '
-        "padding: 1px 7px; }"
-        % {
-            "e": DARK["border"],
-            "a": DARK["accent"],
-            "h": DARK["hover"],
-            "d": DARK["text_dim"],
-            "body": type_qss("body"),
-        }
+    return surface_qss("PageToast") + (
+        "QFrame#PageToast { background: %s; }QFrame#PageToast QLabel { background: transparent; %s }"
+        % (overlay_background(), type_qss("body"))
     )
 
 
@@ -101,6 +89,7 @@ class Toast(QtWidgets.QFrame):
             b.clicked.connect(lambda _=False, a=a: self._run(a))
             self._btn_lay.addWidget(b)
             self.buttons.append(b)
+        self.setStyleSheet(_toast_qss())  # (the overlay opacity as set now)
         self.place()
         self.show()
         self.raise_()

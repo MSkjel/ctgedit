@@ -13,6 +13,9 @@ from ..main_window_base import (
     option,
 )
 from ..messages import warn
+from ..notify import say
+from ..prefs.keymap import menu_path
+from .texts import NO_LONGER_ON_PAGE, lock_hint
 
 
 class ArrangeCommands:
@@ -152,14 +155,14 @@ class ArrangeCommands:
                     "Select two or more objects to align. Locked objects and the objects "
                     "of a genie are not moved."
                 )
-            self.statusBar().showMessage(msg, 5000)
+            say(self, msg, "warning")
             return
         vertical, horizontal = dlg.vertical(), dlg.horizontal()
         if not vertical and not horizontal:
             return
         self._apply_alignment(self.doc, sel, vertical, horizontal, reference=ref, genie_hotspots=hotspots)
         self._refresh(rebuild_tree=False)
-        self.statusBar().showMessage("Aligned %d objects." % len({self.doc.root_of(i) for i in sel}), 4000)
+        say(self, "Aligned %d objects." % len({self.doc.root_of(i) for i in sel}), "success", undo=True)
 
     @staticmethod
     def _apply_alignment(
@@ -204,10 +207,11 @@ class ArrangeCommands:
             return
         sel = self._filter_template(self._sel, "align")
         if len({self.doc.root_of(i) for i in sel}) < 2:
-            self.statusBar().showMessage(
+            say(
+                self,
                 "Select two or more objects to space (locked objects "
                 "and the objects of a genie are not moved).",
-                5000,
+                "warning",
             )
             return
         st = app_settings()
@@ -216,8 +220,8 @@ class ArrangeCommands:
         st.setValue("arrange/space_fixed", dlg.fixed.isChecked())
         self.doc.space_equally(sel, dlg.axis(), dlg.gap_value())
         self._refresh(rebuild_tree=False)
-        self.statusBar().showMessage(
-            "Spaced %d objects equally." % len({self.doc.root_of(i) for i in sel}), 4000
+        say(
+            self, "Spaced %d objects equally." % len({self.doc.root_of(i) for i in sel}), "success", undo=True
         )
 
     def _arrange_grid_dialog(self) -> None:
@@ -249,10 +253,11 @@ class ArrangeCommands:
             return
         sel = self._filter_template(self._sel, "align")
         if len({self.doc.root_of(i) for i in sel}) < 2:
-            self.statusBar().showMessage(
+            say(
+                self,
                 "Select two or more objects to arrange (locked "
                 "objects and the objects of a genie are not moved).",
-                5000,
+                "warning",
             )
             return
         v = dlg.values()
@@ -263,8 +268,11 @@ class ArrangeCommands:
         st.setValue("arrange/grid_by_rows", bool(v["by_rows"]))
         self.doc.arrange_in_grid(sel, v["columns"], v["hgap"], v["vgap"], v["by_rows"])
         self._refresh(rebuild_tree=False)
-        self.statusBar().showMessage(
-            "Arranged %d objects in a grid." % len({self.doc.root_of(i) for i in sel}), 4000
+        say(
+            self,
+            "Arranged %d objects in a grid." % len({self.doc.root_of(i) for i in sel}),
+            "success",
+            undo=True,
         )
 
     def _adjust_dialog(self) -> None:
@@ -307,9 +315,9 @@ class ArrangeCommands:
         dlg._ctg_key = key
         note = ""
         if left_out:
-            note = (
-                "%d selected object(s) left out: locked, or part of a genie "
-                "(Edit > Break Lock Mode releases locked objects)." % left_out
+            note = "%s left out: locked, or part of a genie (%s releases locked objects)." % (
+                plural(left_out, "selected object"),
+                menu_path(self.act_break_lock, self),
             )
         rect = None if box is None else (box[0], box[1], box[2] - box[0], box[3] - box[1])
         dlg.set_box(rect, note)
@@ -322,7 +330,7 @@ class ArrangeCommands:
         if dlg.box() != (box[0], box[1], box[2] - box[0], box[3] - box[1]):
             # the values were typed for another box (the selection changed)
             self._sync_adjust_dialog(force=True)
-            self.statusBar().showMessage("The selection changed: check the values and apply again.", 5000)
+            say(self, "The selection changed: check the values and apply again.", "warning")
             return
         x, y = dlg.position()
         sx, sy = dlg.scale()
@@ -402,7 +410,7 @@ class ArrangeCommands:
             return
         index = self._goto_index(index)
         if index is None:
-            self.statusBar().showMessage("That object is no longer on the page.", 5000)
+            say(self, NO_LONGER_ON_PAGE, "warning")
             return
         if index == -1:
             self.page_properties()
@@ -417,7 +425,7 @@ class ArrangeCommands:
             return
         index = self._goto_index(index)
         if index is None:
-            self.statusBar().showMessage("That object is no longer on the page.", 5000)
+            say(self, NO_LONGER_ON_PAGE, "warning")
             return
         if index == -1:
             self.view.fit_page()  # (it glides; Previous View comes back)
@@ -497,14 +505,12 @@ class ArrangeCommands:
             # the tabs as they are -- a hit's page is open, the restored tabs
             # not shown yet need not be read for this)
             if not any(e["doc"] is doc for e in self._docs):
-                self.statusBar().showMessage("That page is closed. Open it again to see the match.", 6000)
+                say(self, "That page is closed. Open it again to see the match.", "warning")
                 return
             self.set_document(doc)
         if not 0 <= index < len(self.doc.page.objects):
             self._set_selection([])
-            self.statusBar().showMessage(
-                "The match is in the page's properties (File > Page Properties).", 6000
-            )
+            say(self, "The match is in the page's properties (%s)." % menu_path(self.act_page_props, self))
             return
         self._goto_preview(index)
 
@@ -551,11 +557,7 @@ class ArrangeCommands:
             return
         n = self.doc.set_locked(self._sel, True)
         self._after_lock_change(clear=True)
-        self.statusBar().showMessage(
-            "Locked %d object%s. To unlock, point at it and press Ctrl+L, or use the padlock "
-            "in the Objects panel." % (n, "" if n == 1 else "s"),
-            6000,
-        )
+        say(self, "Locked %s. %s" % (plural(n, "object"), lock_hint(self)), "success", undo=bool(n))
 
     def _unlock_selection(self) -> None:
         """Edit > Unlock: clears the persisted lock (reachable in Break Lock
@@ -565,7 +567,7 @@ class ArrangeCommands:
         self._locked.difference_update(self.doc.root_of(i) for i in self._sel)
         n = self.doc.set_locked(self._sel, False)
         self._after_lock_change(clear=False)
-        self.statusBar().showMessage("Unlocked %s." % (plural(n, "object")), 5000)
+        say(self, "Unlocked %s." % (plural(n, "object")), "success", undo=bool(n))
 
     def _after_lock_change(self, clear: bool) -> None:
         """A lock changed: the rows show it at once (the Objects tree's lock mark), and a
@@ -587,9 +589,7 @@ class ArrangeCommands:
             if root is not None:
                 self._unlock_root(root)
             else:
-                self.statusBar().showMessage(
-                    "Select the objects to lock, or point at a locked object to unlock it.", 5000
-                )
+                say(self, "Select the objects to lock, or point at a locked object to unlock it.", "warning")
             return
         n = len(self.doc.page.objects)
         roots = sorted({self.doc.root_of(i) for i in self._sel if 0 <= i < n})
@@ -607,7 +607,7 @@ class ArrangeCommands:
             label = self._unit_label(root)
             self._refresh()
             self._update_title()
-            self.statusBar().showMessage("Unlocked %s." % label, 5000)
+            say(self, "Unlocked %s." % label, "success", undo=True)
 
     def _unlock_all(self) -> None:
         """Edit > Unlock All Objects (Ctrl+Alt+L): every locked object of the page (not the
@@ -623,10 +623,10 @@ class ArrangeCommands:
         if n:
             self._refresh()
             self._update_title()
-        self.statusBar().showMessage(
-            "Unlocked %s." % (plural(n, "object")) if n else "No object on the page is locked.",
-            5000,
-        )
+        if n:
+            say(self, "Unlocked %s." % plural(n, "object"), "success", undo=True)
+        else:
+            say(self, "No object on the page is locked.")
 
     def _locked_root_of(self, index: int):
         """The root of the unit ``index`` belongs to when that unit is locked by Edit >
@@ -644,9 +644,10 @@ class ArrangeCommands:
         root = self._background_candidate()
         if root is None:
             return
+        label = self._unit_label(root)
         self.doc.set_locked([root], True)
         self._after_lock_change(clear=True)
-        self.statusBar().showMessage("Locked. Use the padlock in the Objects panel to unlock it.", 6000)
+        say(self, "Locked %s. %s" % (label, lock_hint(self)), "success", undo=True)
 
     def _background_candidate(self):
         """The one selected unit that may be locked as the background: a filled rectangle
@@ -697,26 +698,25 @@ class ArrangeCommands:
         if hidden:
             self._set_selection([])
         k = len(roots)
-        self.statusBar().showMessage(
-            (
-                "%d object%s hidden in the editor. View > Show All Hidden Objects shows them again."
-                if hidden
-                else "%d object%s shown."
+        if hidden:
+            say(
+                self,
+                "Hid %s in the editor. %s shows them again."
+                % (plural(k, "object"), menu_path(self.act_show_all_roots, self)),
             )
-            % (k, "" if k == 1 else "s"),
-            6000,
-        )
+        else:
+            say(self, "Showed %s." % plural(k, "object"))
 
     def _break_locks(self) -> None:
         # toggle Break Lock Mode: while ON, every lock (user / CtDraw bit 0x4 /
         # template) is ignored, so locked objects can be selected, moved, edited.
         self._break_lock = self.act_break_lock.isChecked()
         self.view.clear_locked_hover()
-        self.statusBar().showMessage(
+        say(
+            self,
             "Break Lock Mode on: locked objects can be edited."
             if self._break_lock
             else "Break Lock Mode off: locked objects cannot be edited.",
-            5000,
         )
         self._update_actions()
 
@@ -804,8 +804,11 @@ class ArrangeCommands:
             return
         if self.doc.adjust_position_and_size(roots, x, y, sx, sy):
             self._refresh(rebuild_tree=False)
-            self.statusBar().showMessage(
-                "Scaled %d objects to %d %% by %d %%." % (len(roots), round(sx * 100), round(sy * 100)), 4000
+            say(
+                self,
+                "Scaled %d objects to %d %% by %d %%." % (len(roots), round(sx * 100), round(sy * 100)),
+                "success",
+                undo=True,
             )
         self._sync_adjust_dialog(force=True)
 
@@ -834,11 +837,13 @@ class ArrangeCommands:
             warn(self, "Rotate", str(e))
             return
         self._refresh()
-        self.statusBar().showMessage(
+        say(
+            self,
             {
                 1: "Turned a quarter turn clockwise.",
                 2: "Turned a half turn.",
                 3: "Turned a quarter turn anticlockwise.",
             }[steps],
-            4000,
+            "success",
+            undo=True,
         )

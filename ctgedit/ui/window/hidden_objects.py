@@ -9,6 +9,7 @@ from ..main_window_base import (
     app_settings,
     os,
 )
+from ..notify import say
 
 
 class HiddenObjects:
@@ -170,10 +171,10 @@ class HiddenObjects:
             self._show_all_roots()
             return
         self._set_hidden(hide)
-        self.statusBar().showMessage(
-            "%d object%s hidden: the selection is alone on the page (Isolate Selection again, "
-            "or Show All, brings them back)." % (len(hide), "" if len(hide) == 1 else "s"),
-            6000,
+        say(
+            self,
+            "Hid %s: the selection is alone on the page (Isolate Selection again, or Show All, "
+            "brings them back)." % plural(len(hide), "object"),
         )
 
     def _solo_row(self, index: int) -> None:
@@ -198,10 +199,10 @@ class HiddenObjects:
         from ..names import kind_name
 
         o = page.objects[index]
-        self.statusBar().showMessage(
+        say(
+            self,
             "Only %s%s shows. Alt+click its eye again to show everything."
             % (kind_name(o), (" AN %d" % o.an) if o.an > 0 else ""),
-            6000,
         )
 
     def _on_hide_toggled(self, index: int, hidden: bool) -> None:
@@ -234,15 +235,14 @@ class HiddenObjects:
                 s.discard(i)
                 s.difference_update(page.ancestors(i))
             self._set_hidden(s)
-            msg = "%s shown again." % (plural(len(sel), "object"))
+            msg = "Showed %s again." % plural(len(sel), "object")
         else:
             s.update(sel)
             self._set_hidden(s)
-            msg = (
-                "%d object%s hidden in the editor (they stay on the page). The same key "
-                "shows them again." % (len(sel), "" if len(sel) == 1 else "s")
+            msg = "Hid %s in the editor (they stay on the page). The same key shows them again." % plural(
+                len(sel), "object"
             )
-        self.statusBar().showMessage(msg, 6000)
+        say(self, msg)
 
     def _show_all_roots(self) -> None:
         if self.doc is None:

@@ -24,8 +24,9 @@ The **Design** tab has what you use while drawing:
 | Arrange | align, Align…, Distribute, Make Same Size, Group, Ungroup, Order, Space |
 | Data | Genie Parameters, Object Properties, Page Properties, Copy / Paste Appearance |
 
-The **Utilities** tab has the colour tools, library tools, the Bitmap Editor and the Plant SCADA
-tools.
+The **Tools** tab has the groups of the Tools menu and the library commands: **Colours**,
+**Library**, **Pictures** (with the Bitmap Editor) and **External Tools** (the Plant SCADA
+tools).
 
 **Text**, **Shape** and **Genie** tabs appear when the selection has text, shapes or genies.
 Selecting on the canvas brings them to the front.
@@ -55,7 +56,7 @@ longer tips off, hide groups and add your own (see [Settings](settings.md#ribbon
 
 Around the page:
 
-- **Rulers** along the top and left (View > Rulers, [[Ctrl+R]]).
+- **Rulers** along the top and left (View > Show Rulers, [[Ctrl+R]]).
 - The **navigation bar** at the bottom and the **navigator** map when the page is larger than
   the window.
 - The **selection bar** next to the selection.
@@ -107,7 +108,7 @@ the fits, grid and snap toggles, rulers, navigator, guidelines, cross hair and m
 
 ## The rulers
 
-View > Rulers ([[Ctrl+R]]) shows rulers in page pixels. They mark the page, the selection, the
+View > Show Rulers ([[Ctrl+R]]) shows rulers in page pixels. They mark the page, the selection, the
 guidelines and the pointer.
 
 - Drag from a ruler onto the page to make a guideline (see [Guidelines](drawing.md#guidelines)).
@@ -115,7 +116,7 @@ guidelines and the pointer.
 
 ## The navigator
 
-View > Navigator ([[Ctrl+Shift+N]]) shows a small map of the page with the visible part framed.
+View > Show Navigator ([[Ctrl+Shift+N]]) shows a small map of the page with the visible part framed.
 Click to jump, drag the frame to pan, double-click for Fit Page. It hides while the whole page is
 visible. View > Panels > Navigator shows it as a panel instead.
 

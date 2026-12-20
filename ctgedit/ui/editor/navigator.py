@@ -268,10 +268,10 @@ class NavigatorMap(QtWidgets.QWidget):
             p.drawPixmap(t, pm, QtCore.QRectF(pm.rect()))
         frame = self.visible_frame().intersected(t.adjusted(-2, -2, 2, 2))
         if not frame.isNull():
+            from .canvas_look import wash
+
             acc = QtGui.QColor(color("accent"))
-            fill = QtGui.QColor(acc)
-            fill.setAlpha(40)
-            p.setBrush(fill)
+            p.setBrush(wash(acc))
             p.setPen(QtGui.QPen(acc, 1.6))
             p.drawRect(frame)
         p.end()
@@ -487,7 +487,7 @@ class NavigatorPanel(QtWidgets.QFrame):
         self._chevron.setAccessibleName(self._chevron.toolTip())
         self._chevron.setFixedSize(px(18), px(18))
         if shut:
-            self.setFixedSize(px(18) + 8, px(18) + 8)
+            self.setFixedSize(px(18) + _sp(2), px(18) + _sp(2))
         else:
             self.setFixedSize(*self._open_size())
         self._place_chevron()

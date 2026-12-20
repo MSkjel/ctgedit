@@ -17,6 +17,7 @@ from ..main_window_base import (
     app_filter,
     run_all_post_open,
 )
+from .texts import command_path
 
 
 class PageOpenChecks:
@@ -314,8 +315,8 @@ class PageOpenChecks:
             acts.append(("Update Template", a.trigger, lambda d=doc: self.doc is d and a.isEnabled()))
         notify(
             self,
-            "The template %s of %s changed since the page was saved. Tools > Update "
-            "Template on This Page applies it again." % (link, name),
+            "The template %s of %s changed since the page was saved. %s applies it again."
+            % (link, name, command_path(self, "act_update_page_template", "Update Template on This Page")),
             "warning",
             actions=acts,
             detail=path,
@@ -563,7 +564,7 @@ class PageOpenChecks:
 
         error_box(
             self,
-            "Page Not Opened" if len(lines) == 1 else "Pages Not Opened",
+            "Open Page" if len(lines) == 1 else "Open Pages",
             text,
             exc=exc if isinstance(exc, BaseException) else None,
             next_steps=(self._open_next_step(path, exc),),
@@ -574,7 +575,7 @@ class PageOpenChecks:
     def _open_next_step(path: str, exc) -> str:
         """What to do about a page that did not open (one line)."""
         if isinstance(exc, FileNotFoundError) or not os.path.exists(path):
-            return "Open it from its new place with File > Open."
+            return "Open it from its new place with %s." % command_path(None, "act_open", "Open")
         if isinstance(exc, PermissionError):
             return "Close the program that has it open, then open it again."
         return "Open a backup copy of the page, or ask for the page again."
@@ -593,9 +594,9 @@ class PageOpenChecks:
                 failed.append(
                     (
                         p,
-                        "ctgedit opens graphics pages (.ctg) this way. To edit a "
-                        "symbol, genie or template, use File > Open and pick it "
-                        "in its library.",
+                        "ctgedit opens graphics pages (.ctg) this way. To edit a symbol, genie or "
+                        "template, use %s and pick it in its library."
+                        % command_path(self, "act_open", "Open"),
                     )
                 )
                 continue
@@ -617,7 +618,7 @@ class PageOpenChecks:
             )
             error_box(
                 self,
-                "Could Not Open Page" if len(failed) == 1 else "Could Not Open Pages",
+                "Open Page" if len(failed) == 1 else "Open Pages",
                 "\n\n".join("%s\n%s" % f for f in failed),
                 next_steps=steps,
                 actions=(("Show in Explorer", lambda p=first: self._reveal_in_explorer(p)),),

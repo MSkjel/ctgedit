@@ -281,7 +281,7 @@ def test_close_others_with_five_tabs_asks_once_and_keeps_the_tab(win, tmp_path, 
     monkeypatch.setattr(
         type(win),
         "_ask_save_on_close",
-        lambda self, doc, pending, word="": asked.append(doc) or QtWidgets.QMessageBox.Discard,
+        lambda self, doc, pending, word="": asked.append(doc) or "discard",
     )
     win._tab_target = win._docs[1]  # the menu of B
     assert win.close_other_tabs()
@@ -300,9 +300,7 @@ def test_close_to_the_right_saved_and_all(win, tmp_path, monkeypatch):
     _edit(win._docs[0]["doc"])
     assert win.close_saved_tabs()
     assert [os.path.basename(e["doc"].path) for e in win._docs] == ["A.ctg"]
-    monkeypatch.setattr(
-        type(win), "_ask_save_on_close", lambda self, doc, pending, word="": QtWidgets.QMessageBox.Cancel
-    )
+    monkeypatch.setattr(type(win), "_ask_save_on_close", lambda self, doc, pending, word="": None)
     assert not win.close_all_tabs()  # cancelled: it stays
     assert len(win._docs) == 1
     assert win.act_close_all.shortcut().toString() == "Ctrl+Shift+W"
@@ -311,9 +309,7 @@ def test_close_to_the_right_saved_and_all(win, tmp_path, monkeypatch):
 def test_one_unsaved_page_cancelled_closes_nothing(win, tmp_path, monkeypatch):
     _open(win, _copies(tmp_path, ["A", "B", "C"]))
     _edit(win._docs[0]["doc"])
-    monkeypatch.setattr(
-        type(win), "_ask_save_on_close", lambda self, doc, pending, word="": QtWidgets.QMessageBox.Cancel
-    )
+    monkeypatch.setattr(type(win), "_ask_save_on_close", lambda self, doc, pending, word="": None)
     assert not win.close_all_tabs()
     assert len(win._docs) == 3
 
@@ -802,7 +798,7 @@ def test_a_pinned_tab_whose_close_is_cancelled_stays_pinned(win, tmp_path, monke
     win.show_tab(0)
     _edit(win.doc)
     monkeypatch.setattr(win, "_ask_unpin", lambda name: True)
-    monkeypatch.setattr(win, "_ask_save_on_close", lambda doc, pending, word: QtWidgets.QMessageBox.Cancel)
+    monkeypatch.setattr(win, "_ask_save_on_close", lambda doc, pending, word: None)
     win.close_current_document()
     assert [(os.path.basename(e["doc"].path), bool(e.get("pinned"))) for e in win._docs] == [
         ("B.ctg", True),

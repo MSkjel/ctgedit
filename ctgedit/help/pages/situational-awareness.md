@@ -30,7 +30,7 @@ Double-click a row to select the pane; page-level problems open Page Properties.
 
 ## Pane labels
 
-View > Pane Labels shows each pane's name, fill mode, default status, tabs and default page on
+View > Show Pane Labels shows each pane's name, fill mode, default status, tabs and default page on
 the canvas. The labels are never saved or printed.
 
 ## Pane and SA genie parameters

@@ -3,7 +3,8 @@
 Every question and notice of the UI goes through here (tests/test_ui_unified.py: no raw
 QMessageBox elsewhere): :func:`confirm` / :func:`confirm_destructive` (one action or
 Cancel), :func:`choose` (several named actions), :func:`ask_save` (Save / Discard / Cancel),
-:func:`warn` / :func:`inform` (OK), :func:`error_box` (an error with details, Copy Details
+:func:`ask_save_over` (Save As / Overwrite / Cancel), :func:`warn` / :func:`inform` (OK),
+:func:`notice_box` (a notice that does not block), :func:`error_box` (an error with details, Copy Details
 and Open Log), :func:`list_box`, :func:`ask_text`, :func:`ask_item`. Buttons are named for
 what they do, never Yes / No; Enter is the safe choice when one discards or overwrites.
 """
@@ -242,11 +243,15 @@ def choose(
     default: Optional[str] = None,
     detail: str = "",
     warning: bool = False,
+    destructive: str = "",
+    details: str = "",
 ) -> Optional[str]:
     """A question answered by buttons named for what they do (``actions``: 'Replace All 3',
     'Only the Selected One'), never Yes / No, and Cancel. ``default``: the action Enter
-    picks (None: Cancel); ``detail``: a second paragraph; ``warning``: its icon is the
-    warning's. The action clicked, None for Cancel. A seam: tests replace it."""
+    picks (None: Cancel; never the ``destructive`` one); ``detail``: a second paragraph;
+    ``warning``: its icon is the warning's; ``destructive``: the action that deletes or
+    overwrites (its button's role says so); ``details``: a long list behind Show Details.
+    The action clicked, None for Cancel. A seam: tests replace it."""
     if _unanswered():
         # (the tests: a question they did not answer fails at once, never waits)
         raise RuntimeError("an unanswered question: %s: %s" % (title, text))
@@ -254,8 +259,13 @@ def choose(
     box = QtWidgets.QMessageBox(icon, title, text, QtWidgets.QMessageBox.NoButton, parent)
     if detail:
         box.setInformativeText(detail)
-    buttons = {box.addButton(a, QtWidgets.QMessageBox.AcceptRole): a for a in actions}
-    cancel = box.addButton(QtWidgets.QMessageBox.Cancel)
+    if details:
+        box.setDetailedText(details)
+    M = QtWidgets.QMessageBox
+    buttons = {box.addButton(a, M.DestructiveRole if a == destructive else M.AcceptRole): a for a in actions}
+    cancel = box.addButton(M.Cancel)
+    if default == destructive:
+        default = None
     box.setDefaultButton(next((b for b, a in buttons.items() if a == default), cancel))
     box.setEscapeButton(cancel)
     box.exec()
@@ -329,8 +339,32 @@ def confirm_destructive(parent, title: str, text: str, action: str, detail: str 
     return confirm(parent, title, text, action, safe_default=True, detail=detail, warning=True)
 
 
-#: the answers of :func:`ask_save`
-SAVE, DISCARD = "save", "discard"
+#: the answers of :func:`ask_save` and :func:`ask_save_over`
+SAVE, DISCARD, SAVE_AS, OVERWRITE = "save", "discard", "save_as", "overwrite"
+
+
+def ask_save_over(
+    parent, title: str, text: str, overwrite: str, *, detail: str = "", save_as: str = "Save As…"
+) -> Optional[str]:
+    """Before a save that replaces something the user may want to keep (a page saved
+    meanwhile, a damaged original, a supplied library): ``save_as`` (a copy elsewhere; ''
+    when there is none), ``overwrite`` ('Replace', 'Overwrite', 'Save Here Anyway') or
+    Cancel. The warning icon; Enter is Cancel. :data:`SAVE_AS`, :data:`OVERWRITE` or None."""
+    actions = [a for a in (save_as, overwrite) if a]
+    got = choose(parent, title, text, actions, None, detail, warning=True, destructive=overwrite)
+    if got is None:
+        return None
+    return OVERWRITE if got == overwrite else SAVE_AS
+
+
+def notice_box(parent, title: str, text: str, warning: bool = False) -> QtWidgets.QMessageBox:
+    """A notice that does not block (a result the user reads while working on), with OK; the
+    caller adds its own buttons, then shows it. It deletes itself when closed."""
+    M = QtWidgets.QMessageBox
+    box = M(M.Warning if warning else M.Information, title, text, M.Ok, parent)
+    box.setModal(False)
+    box.setAttribute(QtCore.Qt.WA_DeleteOnClose)
+    return box
 
 
 def ask_save(
@@ -348,8 +382,13 @@ def ask_save(
     editor, switching a file). ``save`` / ``discard``: the buttons' names ('Save All',
     'Discard Changes'); ``default``: what Enter picks, :data:`SAVE` or 'cancel' (never
     Discard). :data:`SAVE`, :data:`DISCARD`, or None for Cancel and Esc. ``exec_`` shows the
-    box (a seam: tests answer it)."""
+    box (a seam: tests answer it; so does a test's stand-in for QMessageBox.question, given
+    the parent, title and text, answering Save, Discard or Cancel)."""
     M = QtWidgets.QMessageBox
+    fn = _stand_in("question") if exec_ is None else None
+    if fn is not None:
+        got = fn(parent, title, text + ("\n\n" + detail if detail else ""))
+        return {M.Save: SAVE, M.Discard: DISCARD}.get(got)
     box = M(M.Warning, title, text, M.NoButton, parent)
     if detail:
         box.setInformativeText(detail)

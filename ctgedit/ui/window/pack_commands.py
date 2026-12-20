@@ -9,8 +9,10 @@ from ..main_window_base import (
     contextlib,
     os,
 )
-from ..messages import warn
+from ..messages import inform, warn
 from .run_text import full_stop
+from ..names import plural
+from .texts import restore_hint
 
 
 class PackCommands:
@@ -51,6 +53,17 @@ class PackCommands:
             dlg.deleteLater()
         if dirs:
             self._pack_database(dirs)
+
+    def _update_pages_running(self) -> bool:
+        """Update Pages is running (its helpers read the libraries and the composition
+        caches): say so; Pack Libraries waits until it has finished."""
+        from ..jobs.update_run import UpdatePagesRun
+
+        text = UpdatePagesRun.busy_text("Pack the libraries")
+        if not text:
+            return False
+        inform(self, "Pack Libraries", text)
+        return True
 
     def _refuse_while_builder_runs(self, title: str, why: str, then: str) -> bool:
         """The Graphics Builder runs (Plant SCADA Studio starts one too): say why ``title``
@@ -182,11 +195,11 @@ class PackCommands:
             got = choose(
                 self,
                 "Pack Libraries",
-                "%d composite genie instance%s in the composition caches %s not used by "
+                "%s in the composition caches %s not used by "
                 "any page or library element of these projects (or of a project that "
                 "includes them):\n%s\n\nDelete them? This cannot be undone in the editor "
-                "(their files are kept in the pack backup; Tools > Restore Backup puts them "
-                "back)." % (n, "" if n == 1 else "s", "is" if n == 1 else "are", per),
+                "(their files are kept in the pack backup; %s)."
+                % (plural(n, "composite genie instance"), "is" if n == 1 else "are", per, restore_hint(self)),
                 ["Delete Unused", "Keep Them"],
                 "Keep Them",
             )
@@ -247,7 +260,7 @@ class PackCommands:
                 next_steps=(
                     "Libraries packed in the project folders before this one "
                     "stay packed; their originals are in the backup %s "
-                    "(Tools > Restore Backup puts them back)." % folder,
+                    "(%s)." % (folder, restore_hint(self)),
                 )
                 if packed
                 else (),
@@ -284,9 +297,7 @@ class PackCommands:
                 "%s deleted from the composition caches." % plural(pruned, "unused composite genie instance")
             )
         if packed:
-            lines.append(
-                "Backup of the files rewritten: %s (Tools > Restore Backup puts them back)." % folder
-            )
+            lines.append("Backup of the files rewritten: %s (%s)." % (folder, restore_hint()))
         if failures:
             lines.append("")
             lines.append("These files were left as they were:")

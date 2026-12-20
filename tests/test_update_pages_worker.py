@@ -130,7 +130,7 @@ def open_tab(tmp_path, monkeypatch, fx_page):
         yield w, str(proj), docs["p1.ctg"], docs["p2.ctg"]
     finally:
         # (the updated page is unsaved: the close question would wait for an answer)
-        w._ask_save_on_close = lambda *a, **k: QtWidgets.QMessageBox.Discard
+        w._ask_save_on_close = lambda *a, **k: "discard"
         w._save_changes_list = lambda *a, **k: True
         w.doc = None
         if w in MainWindow.instances:

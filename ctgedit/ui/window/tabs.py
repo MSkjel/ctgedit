@@ -27,6 +27,8 @@ from ..main_window_base import (
 from ..main_window_base import (
     PendingPage,
 )
+from ..messages import SAVE
+from ..notify import say
 
 
 class PageNotShown(Exception):
@@ -573,11 +575,15 @@ class DocumentTabs:
             return True
         self.doc_tabs.setCurrentIndex(k)
         r = self._ask_save_on_close(doc, pending, "closing it")
-        if r == QtWidgets.QMessageBox.Cancel:
+        if r is None:
             return False
-        if r == QtWidgets.QMessageBox.Save:
+        if r == SAVE:
             if not self._apply_pending_windows(pending):
-                self.statusBar().showMessage("Not closed: a window's values could not be applied.", 8000)
+                say(
+                    self,
+                    "Could not close the page: the values typed in one of its windows could not be applied.",
+                    "warning",
+                )
                 return False
             if doc.dirty and not self.save():
                 return False
@@ -739,18 +745,11 @@ class DocumentTabs:
 
     def _ask_unpin(self, name: str) -> bool:
         """'Mixer is pinned. Unpin and close it?' (a seam: tests answer it)."""
-        box = QtWidgets.QMessageBox(
-            QtWidgets.QMessageBox.Question,
-            "Pinned Tab",
-            "%s is pinned. Unpin and close it?" % name,
-            QtWidgets.QMessageBox.NoButton,
-            self,
+        from ..messages import confirm
+
+        return confirm(
+            self, "Pinned Tab", "%s is pinned. Unpin and close it?" % name, "Unpin and Close", False
         )
-        ok = box.addButton("Unpin and Close", QtWidgets.QMessageBox.AcceptRole)
-        box.addButton(QtWidgets.QMessageBox.Cancel)
-        box.setDefaultButton(ok)
-        box.exec()
-        return box.clickedButton() is ok
 
 
 class ShortcutKeyRecorder(QtCore.QObject):

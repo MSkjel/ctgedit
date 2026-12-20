@@ -7,7 +7,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..style import tips
 from ..prefs.settings import SETTINGS_KEYS, app_settings
-from ..style.theme import set_note_role, type_qss
+from ..style.theme import DARK, set_note_role, type_qss
 
 #: the setting of Right-click > Show Labels
 LABELS_KEY = "ui/toolbox_labels"
@@ -155,7 +155,7 @@ class ToolboxWindow(QtWidgets.QWidget):
                 line = QtWidgets.QFrame(self)
                 line.setFrameShape(QtWidgets.QFrame.HLine)
                 line.setFrameShadow(QtWidgets.QFrame.Plain)
-                line.setStyleSheet("color: #3a3f46;")  # (the border colour)
+                line.setStyleSheet("color: %s;" % DARK["border"])
                 self._grid.addWidget(line, row, 0, 1, cols)
                 self.separators.append(line)
                 row += 1

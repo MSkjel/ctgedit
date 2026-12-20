@@ -179,9 +179,9 @@ class ManageSavedViewsDialog(QtWidgets.QDialog):
             edit.addWidget(b)
         edit.addStretch(1)
         lay.addLayout(edit)
-        box = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
-        box.rejected.connect(self.reject)
-        lay.addWidget(box)
+        from ..dialog_buttons import close_buttons
+
+        lay.addWidget(close_buttons(self))
         self.load_for(getattr(window, "doc", None))
 
     # ---- the page shown ---------------------------------------------------------------

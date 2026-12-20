@@ -30,8 +30,7 @@ Edit > Select also has:
 - **Invert Selection** ([[Ctrl+Shift+I]]).
 - **Select Same**: objects like the last selected one, by **Library Element** ([[Ctrl+Alt+A]]),
   **Kind**, **Fill Colour**, **Line Colour**, **Line Width**, **Font and Size**, **Size** or
-  **Animation Expression**. Right-click a genie > **Select All Instances of** does the same for
-  its element.
+  **Animation Expression**. Right-click an object > **Select Same** has them too.
 - **Select Objects Using Tag…**: objects whose expressions, commands or genie parameters name a
   tag (`LOOP_1` doesn't match `LOOP_10`).
 - **Select Previous** ([[Ctrl+Alt+Shift+A]]): the selection before the last change.
@@ -53,7 +52,7 @@ Objects selected from a panel are scrolled into view.
 ### The selection toolbar
 
 A small toolbar next to the selection has Properties, Group, Bring to Front, Send to Back and
-Delete. Settings > Ribbon changes its commands; **View > Selection Toolbar** turns it off.
+Delete. Settings > Ribbon changes its commands; **View > Show Selection Toolbar** turns it off.
 
 ## Move
 
