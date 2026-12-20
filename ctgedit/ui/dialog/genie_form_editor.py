@@ -309,7 +309,7 @@ class GenieFormEditor(QtWidgets.QDialog):
         self.params = OrderedDict(params or {})
         self._list_values = list_values
         self.path = GF.form_file_for(lib_path)
-        self.setWindowTitle("Genie Form: %s.%s" % (library, element))
+        self.setWindowTitle("Genie Form - %s.%s" % (library, element))
         self.setModal(False)
         self._undo: List[tuple] = []
         self._redo: List[tuple] = []

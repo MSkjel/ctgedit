@@ -20,7 +20,7 @@ class SaveChangesDialog(QtWidgets.QDialog):
 
     def __init__(self, rows, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Unsaved Changes - ctgedit")
+        self.setWindowTitle("Unsaved Changes")
         self._keys = [r[0] for r in rows]
         self.choice = self.CANCEL
         lay = QtWidgets.QVBoxLayout(self)

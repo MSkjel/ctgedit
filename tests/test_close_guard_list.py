@@ -115,7 +115,7 @@ def test_three_unsaved_pages_one_list_save_selected_saves_the_ticked_ones(win, t
     win.closeEvent(ev)
     assert ev.isAccepted()  # the window closes
     assert not asked  # (no one-page question)
-    assert ans.title == "Unsaved Changes - ctgedit"
+    assert ans.title == "Unsaved Changes"
     assert [r[0] for r in ans.rows] == ["A", "B", "C"] and ans.ticked == [True] * 3
     assert all(r[1] == FOLDER for r in ans.rows) and ans.rows[0][2] == "edited"
     assert not docs[0].dirty and not docs[2].dirty  # saved

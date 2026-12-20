@@ -153,16 +153,18 @@ class PageHistoryDialog(QtWidgets.QDialog):
         split = QtWidgets.QHBoxLayout()
         self.tree = QtWidgets.QTreeWidget(self)
         self.tree.setAccessibleName("Earlier versions")
-        self.tree.setRootIsDecorated(False)
-        self.tree.setAlternatingRowColors(True)
         self.tree.setColumnCount(3)
         self.tree.setHeaderLabels(["Saved", "Objects", "Size"])
         from ..browser.thumbs import ROW_SIZE
 
         self.tree.setIconSize(ROW_SIZE)
-        from ..tables import make_resizable
+        from .lists import result_view
+        from ..style.theme import empty_overlay
 
-        make_resizable(self.tree, "PageHistoryDialog/versions", stretch=0)
+        result_view(self.tree, "PageHistoryDialog/versions", stretch=0)
+        # (the thumbnails set the rows' height)
+        self.tree.setUniformRowHeights(False)
+        self._empty = empty_overlay(self.tree, "No earlier versions yet.")
         self.tree.currentItemChanged.connect(self._current_changed)
         self.tree.itemActivated.connect(lambda *_a: self._request("open"))
         split.addWidget(self.tree, 1)
@@ -182,32 +184,53 @@ class PageHistoryDialog(QtWidgets.QDialog):
         side.addStretch(1)
         split.addLayout(side)
         lay.addLayout(split, 1)
-        bb = QtWidgets.QDialogButtonBox(self)
-        self.btn_open = bb.addButton("Open Read-only", QtWidgets.QDialogButtonBox.ActionRole)
-        self.btn_open.setToolTip("Show this version in a tab of its own, read-only")
-        self.btn_compare = bb.addButton("Compare", QtWidgets.QDialogButtonBox.ActionRole)
-        self.btn_compare.setToolTip("Mark what differs between the page and this version")
-        self.btn_underlay = bb.addButton("Underlay", QtWidgets.QDialogButtonBox.ActionRole)
-        self.btn_underlay.setToolTip(
-            "Draw this version faded on the canvas, under the page as it is now (View > Underlay)"
+        from ..dialog_buttons import close_buttons
+
+        # (the window's own buttons left, Close right)
+        bb = close_buttons(
+            self,
+            extra=(
+                (
+                    "Open Read-Only",
+                    lambda: self._request("open"),
+                    "Show this version in a tab of its own, read-only",
+                ),
+                (
+                    "Compare",
+                    lambda: self._request("compare"),
+                    "Mark what differs between the page and this version",
+                ),
+                (
+                    "Underlay",
+                    lambda: self._request("underlay"),
+                    "Draw this version faded on the canvas, under the page as it is now (View > Underlay)",
+                ),
+                (
+                    "Restore…",
+                    lambda: self._request("restore"),
+                    "Put this version on the page as unsaved changes",
+                ),
+                (
+                    "Open Folder",
+                    self.open_folder,
+                    "Show the folder the earlier versions of this page are kept in",
+                ),
+                (
+                    "Settings…",
+                    self.open_settings,
+                    "How many earlier versions each page keeps, and how much room they take "
+                    "(Settings > Editing > Safety)",
+                ),
+            ),
         )
-        self.btn_restore = bb.addButton("Restore…", QtWidgets.QDialogButtonBox.ActionRole)
-        self.btn_restore.setToolTip("Put this version on the page as unsaved changes")
-        self.btn_folder = bb.addButton("Open Folder", QtWidgets.QDialogButtonBox.ActionRole)
-        self.btn_folder.setToolTip("Show the folder the earlier versions of this page are kept in")
-        self.btn_settings = bb.addButton("Settings…", QtWidgets.QDialogButtonBox.ActionRole)
-        self.btn_settings.setToolTip(
-            "How many earlier versions each page keeps, and how "
-            "much room they take (Settings > Editing > Safety)"
-        )
-        bb.addButton(QtWidgets.QDialogButtonBox.Close)
-        self.btn_open.clicked.connect(lambda: self._request("open"))
-        self.btn_compare.clicked.connect(lambda: self._request("compare"))
-        self.btn_underlay.clicked.connect(lambda: self._request("underlay"))
-        self.btn_restore.clicked.connect(lambda: self._request("restore"))
-        self.btn_folder.clicked.connect(self.open_folder)
-        self.btn_settings.clicked.connect(self.open_settings)
-        bb.rejected.connect(self.reject)
+        (
+            self.btn_open,
+            self.btn_compare,
+            self.btn_underlay,
+            self.btn_restore,
+            self.btn_folder,
+            self.btn_settings,
+        ) = bb.extra
         # the room the versions of every page take; Clear… here removes this page's only
         # (every page's: Settings > Editing > Safety)
         use = QtWidgets.QHBoxLayout()
@@ -222,8 +245,10 @@ class PageHistoryDialog(QtWidgets.QDialog):
         use.addWidget(self.btn_clear)
         lay.addLayout(use)
         lay.addWidget(bb)
-        self.setMinimumSize(640, 320)
-        self.resize(780, 420)
+        from ..style.theme import px
+
+        self.setMinimumSize(px(640), px(320))
+        self.resize(px(780), px(420))
         self.versions = []
         self.reload()
 
@@ -252,10 +277,12 @@ class PageHistoryDialog(QtWidgets.QDialog):
                 else "Earlier versions are off. Settings… turns them on."
             )
         elif not self.versions:
-            text = "No earlier versions yet. Each save keeps the page as it was before it."
+            text = "Each save keeps the page as it was before it."
         else:
             text = "The versions of %s saved before, newest first." % self.name
         self.intro.setText(text)
+        self._empty.set_text("No earlier versions yet." if H.enabled() else "Earlier versions are off.")
+        self._empty.refresh()
         self.use_label.setText("All pages: %s They are kept in %s." % (disk_use_text(), H.history_root()))
         self.btn_clear.setEnabled(bool(self.versions))
         k = 0
@@ -292,13 +319,13 @@ class PageHistoryDialog(QtWidgets.QDialog):
         n = len(self.versions)
         if not n:
             return
-        from ..messages import confirm
+        from ..messages import confirm_destructive
+        from ..names import plural
 
-        if confirm(
+        if confirm_destructive(
             self,
             "Clear Earlier Versions",
-            "Remove the %d earlier version%s of %s? Other pages keep theirs."
-            % (n, "" if n == 1 else "s", self.name),
+            "Remove the %s of %s? Other pages keep theirs." % (plural(n, "earlier version"), self.name),
             "Remove Versions",
         ):
             H.clear_page(self.path, self.element)
@@ -435,10 +462,13 @@ class VersionCommands:
         new._disk_stamp = None  # (the file on disk is the page's, not this one's)
         new.ui.version_view = v
         self.set_document(new)
-        self.statusBar().showMessage(
-            "The version of %s, read-only. Copy objects from it, or Restore it from File > "
-            "Page History." % v.when,
-            8000,
+        from ..notify import say
+        from .menu_text import command
+
+        say(
+            self,
+            "The version of %s, read-only. Copy objects from it, or restore it from %s."
+            % (v.when, command(self, "act_page_history", "File > Page History")),
         )
 
     def restore_version(self, v, ask: bool = True) -> bool:
@@ -448,7 +478,9 @@ class VersionCommands:
         if doc is None:
             return False
         if getattr(getattr(doc, "ui", None), "version_view", None) is not None:
-            self.statusBar().showMessage("Restore a version on the page's own tab.", 5000)
+            from ..notify import say
+
+            say(self, "Restore a version on the page's own tab.", "warning")
             return False
         name = os.path.basename(doc.path)
         if ask:
@@ -488,9 +520,9 @@ class VersionCommands:
         from ...infra import logsetup
 
         logsetup.get("open").info("restored %s from its version of %s (%s)", doc.path, v.when, v.file)
-        self.statusBar().showMessage(
-            "Restored the version of %s as unsaved changes. Save to keep it." % v.when, 8000
-        )
+        from ..notify import say
+
+        say(self, "Restored the version of %s as unsaved changes. Save to keep it." % v.when, "success")
         return True
 
     def _replace_tab_document(self, old, new) -> None:
