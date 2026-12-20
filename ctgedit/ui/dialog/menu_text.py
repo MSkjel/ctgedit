@@ -6,12 +6,16 @@ from __future__ import annotations
 
 
 def _window(where):
+    """The editor window of ``where`` (a widget), None when there is none."""
+    from PySide6 import QtWidgets
+
     from ..notify import editor_window
 
     try:
-        return editor_window(where)
+        win = editor_window(where if isinstance(where, QtWidgets.QWidget) else None)
     except RuntimeError:  # swallow-ok: the widget is being destroyed
         return None
+    return win if isinstance(win, QtWidgets.QMainWindow) else None
 
 
 def command(where, command_id: str, name: str) -> str:
