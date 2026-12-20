@@ -11,6 +11,8 @@ from typing import List, Optional, Sequence
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from ..style.theme import px
+
 from ...format.cnum import is_digits
 from ... import cicode_names as _cicode_names
 from ..panels import panel_options as _panels
@@ -222,12 +224,9 @@ class TagCompletionModel(QtCore.QAbstractTableModel):
         if role != _FOREGROUND_ROLE:
             return self._rows[row][index.column()]
         if index.column() == 1:
-            try:
-                from ..style.theme import COLORS
+            from ..style.theme import dim_colour
 
-                return QtGui.QColor(COLORS.get("text_dim", "#969ca5"))
-            except Exception:  # noqa: BLE001  # swallow-ok: the default colour without the theme
-                return QtGui.QColor("#969ca5")
+            return dim_colour()
         return None
 
 
@@ -555,12 +554,9 @@ _EXTRA_ENTRIES: List[tuple] = []
 
 
 def _wizard_icon() -> QtGui.QIcon:
-    try:
-        from ..style.theme import COLORS
+    from ..style.theme import color
 
-        fg = QtGui.QColor(COLORS.get("text", "#d4d4d4"))
-    except Exception:  # noqa: BLE001  # swallow-ok: the default colour without the theme
-        fg = QtGui.QColor("#d4d4d4")
+    fg = color("text")
     pm = QtGui.QPixmap(16, 16)
     pm.fill(QtCore.Qt.transparent)
     p = QtGui.QPainter(pm)
@@ -1192,19 +1188,23 @@ class ListPickerDialog(QtWidgets.QDialog):
 
     HEADERS: tuple = ("Name",)
     TITLE = "Insert"
+    #: what the search box searches ('Search names')
+    THINGS = "names"
     FILTERS: tuple = ()  # (label, predicate(row payload)) choices
     SEARCH_TIP = ""
 
     def __init__(self, parent=None, context: Optional[ExpressionContext] = None):
         super().__init__(parent)
-        from ..style.theme import SearchField
+        from ..style.theme import search_field, search_placeholder
 
         self._context = context if context is not None else ExpressionContext()
         self.setWindowTitle(self.TITLE)
         self.resize(640, 460)
         lay = QtWidgets.QVBoxLayout(self)
         top = QtWidgets.QHBoxLayout()
-        self.search = SearchField("Search", tip=self.SEARCH_TIP, regex_key="%s filter" % self.TITLE)
+        self.search = search_field(
+            search_placeholder(self.THINGS), tip=self.SEARCH_TIP, regex_key="%s filter" % self.TITLE
+        )
         top.addWidget(self.search, 1)
         self.kind = QtWidgets.QComboBox()
         for label, _pred in self.FILTERS:
@@ -1226,13 +1226,12 @@ class ListPickerDialog(QtWidgets.QDialog):
         self.detail = QtWidgets.QLabel()
         self.detail.setWordWrap(True)
         self.detail.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
-        self.detail.setMinimumHeight(36)
+        self.detail.setMinimumHeight(px(36))
         lay.addWidget(self.detail)
-        self.buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Cancel)
-        self.insert_btn = self.buttons.addButton("Insert", QtWidgets.QDialogButtonBox.AcceptRole)
-        self.insert_btn.setDefault(True)
-        self.buttons.accepted.connect(self._accept)
-        self.buttons.rejected.connect(self.reject)
+        from ..dialog_buttons import dialog_buttons
+
+        self.buttons = dialog_buttons(self, ok="Insert", accept=self._accept)
+        self.insert_btn = self.buttons.button(QtWidgets.QDialogButtonBox.Ok)
         lay.addWidget(self.buttons)
         self.search.searchChanged.connect(lambda _t: self._apply_filter())
         self.kind.currentIndexChanged.connect(lambda _i: self._apply_filter())
@@ -1344,6 +1343,7 @@ class TagPickerDialog(ListPickerDialog):
 
     HEADERS = ("Name", "Kind", "Type", "Project", "Comment")
     TITLE = "Insert Tag"
+    THINGS = "tags"
     FILTERS = (
         ("All", None),
         ("Variable tags", ("variable",)),
@@ -1374,7 +1374,9 @@ class TagPickerDialog(ListPickerDialog):
         v.setShowGrid(False)
         v.setWordWrap(False)
         v.verticalHeader().setVisible(False)
-        v.verticalHeader().setDefaultSectionSize(v.fontMetrics().height() + 6)
+        from ..style.theme import row_height
+
+        v.verticalHeader().setDefaultSectionSize(row_height())
         hdr = v.horizontalHeader()
         hdr.setStretchLastSection(True)
         hdr.setHighlightSections(False)
@@ -1401,7 +1403,7 @@ class TagPickerDialog(ListPickerDialog):
         self.view.resizeColumnToContents(2)
         self.view.resizeColumnToContents(3)
         if self.view.columnWidth(0) < 240:
-            self.view.setColumnWidth(0, 240)
+            self.view.setColumnWidth(0, px(240))
 
     def filter_rows(self, text: str) -> None:
         kinds = self.FILTERS[self.kind.currentIndex()][1] if self.FILTERS else None
@@ -1430,6 +1432,7 @@ class FunctionPickerDialog(ListPickerDialog):
 
     HEADERS = ("Function", "Syntax", "Category", "Source")
     TITLE = "Insert Function"
+    THINGS = "functions"
     FILTERS = (
         ("All", None),
         ("Built-in", lambda f: f.source == "built-in"),
@@ -1469,6 +1472,7 @@ class TrendTagPickerDialog(ListPickerDialog):
 
     HEADERS = ("Trend tag", "Expression", "Project", "Comment")
     TITLE = "Insert Trend Tag"
+    THINGS = "trend tags"
 
     def rows(self) -> list:
         return [((t.name, t.expr, t.project, t.comment), t) for t in self._context.trend_tags()]

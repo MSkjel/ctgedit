@@ -19,6 +19,51 @@ def qcolor(c: Optional[int]) -> Optional[QtGui.QColor]:
     return QtGui.QColor((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF)
 
 
+#: the size of a colour cell's swatch in the sheet's tables (at 100 %)
+SWATCH = (30, 14)
+
+
+def swatch_icon(pair, size: Tuple[int, int] = SWATCH) -> QtGui.QIcon:
+    """A table cell's swatch of an (on, off) pair (None = not set): one colour fills it, a
+    flashing pair shows both side by side, 'no colour' is a dashed frame in the dim text
+    colour (the look of colour_picker.swatch_pixmap); the edge is the dim text colour."""
+    from ..style.theme import color, px
+
+    w, h = px(size[0]), px(size[1])
+    dpr = 1.0
+    app = QtWidgets.QApplication.instance()
+    if app is not None:
+        dpr = max(1.0, float(app.devicePixelRatio()))
+    pm = QtGui.QPixmap(int(round(w * dpr)), int(round(h * dpr)))
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(QtCore.Qt.transparent)
+    p = QtGui.QPainter(pm)
+    try:
+        r = QtCore.QRect(1, 1, w - 2, h - 2)
+        on, off = pair if pair is not None else (NO_COLOUR, NO_COLOUR)
+        qon, qoff = qcolor(on), qcolor(off)
+        edge = color("text_dim")
+        if qon is None and qoff is None:
+            p.setPen(QtGui.QPen(edge, 1, QtCore.Qt.DashLine))
+            p.drawRect(r.adjusted(0, 0, -1, -1))
+            return QtGui.QIcon(pm)
+        if on == off:
+            p.fillRect(r, qon)
+        else:
+            half = QtCore.QRect(r.left(), r.top(), r.width() // 2, r.height())
+            if qon is not None:
+                p.fillRect(half, qon)
+            if qoff is not None:
+                p.fillRect(
+                    QtCore.QRect(half.right() + 1, r.top(), r.width() - half.width(), r.height()), qoff
+                )
+        p.setPen(QtGui.QPen(edge, 1))
+        p.drawRect(r.adjusted(0, 0, -1, -1))
+    finally:
+        p.end()
+    return QtGui.QIcon(pm)
+
+
 try:
     from ..colour_picker import ColourButton as _ColourButton
 except Exception:  # noqa: BLE001 -- only when the picker module cannot load

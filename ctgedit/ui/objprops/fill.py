@@ -6,15 +6,17 @@ from .conditions import ConditionsEditing, property_table, resizable, table_item
 
 from typing import List, Optional, Tuple
 
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtWidgets
+
+from ..number_field import NumberField
 
 from ...format import fillcolour as F
 from ...format.symbolset import combination_label, combination_text
-from .colour_field import ColourPairField
+from .colour_field import SWATCH, ColourPairField, swatch_icon
 from .fields import NUMBER_RANGES, L_EXPR, Field, i, Sub
 from .range_field import join_range, split_range
 from .scroll import CurrentStack, note
-from ..style.theme import color, set_note_role
+from ..style.theme import px, set_note_role
 from ...infra.logsetup import note_exception as _note_exc
 
 #: the Fill > Color keys (the sheet's key contract, objprops.sheet_keys);
@@ -67,44 +69,6 @@ _COMPARISONS = ("<", "<=", ">", ">=")
 
 
 # --------------------------------------------------------------------------- helpers
-def _qcolor(c: int) -> Optional[QtGui.QColor]:
-    if (c >> 24) & 0xFF == 0xFF:
-        return None
-    return QtGui.QColor((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF)
-
-
-def pair_icon(pair) -> QtGui.QIcon:
-    """A colour cell's swatch: one colour, both phases of a flashing colour
-    side by side, or a crossed box for 'no colour'."""
-    pm = QtGui.QPixmap(30, 14)
-    pm.fill(QtCore.Qt.transparent)
-    p = QtGui.QPainter(pm)
-    try:
-        r = QtCore.QRect(1, 1, 27, 11)
-        on, off = _qcolor(pair[0]), _qcolor(pair[1])
-        if on is None and off is None:
-            p.setPen(QtGui.QPen(color("text_dim"), 1))
-            p.drawRect(r)
-            p.drawLine(r.bottomLeft(), r.topRight())
-        else:
-            if pair[0] == pair[1]:
-                p.fillRect(r, on)
-            else:
-                half = QtCore.QRect(r.left(), r.top(), r.width() // 2, r.height() + 1)
-                if on is not None:
-                    p.fillRect(half, on)
-                if off is not None:
-                    p.fillRect(
-                        QtCore.QRect(half.right() + 1, r.top(), r.width() - half.width() + 1, r.height() + 1),
-                        off,
-                    )
-            p.setPen(QtGui.QPen(QtGui.QColor("#555555"), 1))
-            p.drawRect(r)
-    finally:
-        p.end()
-    return QtGui.QIcon(pm)
-
-
 def pair_text(pair) -> str:
     def one(c):
         return "none" if (c >> 24) & 0xFF == 0xFF else "#%06X" % (c & 0xFFFFFF)
@@ -116,7 +80,7 @@ def pair_text(pair) -> str:
 
 def _colour_item(pair) -> QtWidgets.QTableWidgetItem:
     it = table_item(pair_text(pair))
-    it.setIcon(pair_icon(pair))
+    it.setIcon(swatch_icon(pair))
     return it
 
 
@@ -242,8 +206,8 @@ class FillColorEditor(ConditionsEditing):
         v.addWidget(cbox)
         sbox = QtWidgets.QGroupBox("State colours")
         sl = QtWidgets.QVBoxLayout(sbox)
-        self._states = property_table(["Combination", "Colour"], icon_size=(30, 14))
-        self._states.setColumnWidth(0, 130)
+        self._states = property_table(["Combination", "Colour"], icon_size=SWATCH)
+        self._states.setColumnWidth(0, px(130))
         resizable(self._states, "fill_states")
         self._states.currentCellChanged.connect(lambda *_a: self._show_state())
         self._states.cellDoubleClicked.connect(lambda *_a: self._state_col._choose(False))
@@ -272,8 +236,8 @@ class FillColorEditor(ConditionsEditing):
         v.addLayout(f)
         abox = QtWidgets.QGroupBox("Array colours")
         al = QtWidgets.QVBoxLayout(abox)
-        self._array = property_table(["Value", "Colour"], icon_size=(30, 14))
-        self._array.setColumnWidth(0, 60)
+        self._array = property_table(["Value", "Colour"], icon_size=SWATCH)
+        self._array.setColumnWidth(0, px(60))
         resizable(self._array, "fill_array")
         self._array.currentCellChanged.connect(lambda *_a: self._show_array())
         self._array.cellDoubleClicked.connect(lambda *_a: self._array_col._choose(False))
@@ -304,9 +268,9 @@ class FillColorEditor(ConditionsEditing):
         v.addLayout(f)
         tbox = QtWidgets.QGroupBox("Thresholds (% of the range)")
         tl = QtWidgets.QGridLayout(tbox)
-        self._thr = property_table(["Comparison", "Threshold", "Colour"], icon_size=(30, 14))
-        self._thr.setColumnWidth(0, 90)
-        self._thr.setColumnWidth(1, 80)
+        self._thr = property_table(["Comparison", "Threshold", "Colour"], icon_size=SWATCH)
+        self._thr.setColumnWidth(0, px(90))
+        self._thr.setColumnWidth(1, px(80))
         resizable(self._thr, "fill_thresholds")
         self._thr.currentCellChanged.connect(lambda *_a: self._show_threshold())
         self._thr.cellDoubleClicked.connect(lambda _r, c: self._thr_col._choose(False) if c == 2 else None)
@@ -324,7 +288,7 @@ class FillColorEditor(ConditionsEditing):
         self._thr_cmp.addItems(list(_COMPARISONS))
         self._thr_cmp.setToolTip("When the expression is below (<, <=) or above (>, >=) the threshold")
         self._thr_cmp.currentIndexChanged.connect(self._on_threshold_edit)
-        self._thr_val = QtWidgets.QSpinBox()
+        self._thr_val = NumberField()
         self._thr_val.setRange(0, 100)
         self._thr_val.setSuffix(" %")
         self._thr_val.setToolTip("The threshold, as a percentage of the expression's range")

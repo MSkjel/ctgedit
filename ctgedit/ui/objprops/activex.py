@@ -7,7 +7,7 @@ from typing import Dict, List, Tuple
 from PySide6 import QtCore, QtWidgets
 
 from .expression import ExpressionField
-from ..style.theme import set_note_role
+from ..style.theme import px, set_note_role
 from ..messages import inform, warn
 from ...infra.logsetup import note_exception as _note_exc
 
@@ -167,7 +167,7 @@ class TagAssociationEditor:
         left = QtWidgets.QVBoxLayout()
         left.addWidget(QtWidgets.QLabel("&Properties"))
         self.list = QtWidgets.QListWidget()
-        self.list.setMinimumWidth(170)
+        self.list.setMinimumWidth(px(170))
         self.list.currentRowChanged.connect(self._select)
         self.list.itemChanged.connect(self._item_checked)
         left.addWidget(self.list, 1)

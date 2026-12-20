@@ -209,7 +209,7 @@ def test_the_hint_shows_the_argument_being_typed(ctx):
     f = _field(ctx, text='PageDisplay("Main", ')
     f.setCursorPosition(len(f.inner_text()))
     hint = f.assist.hint_html()
-    assert "<b>[STRING ClusterName]</b>" in hint and "Displays a graphics page." in hint
+    assert "<strong>[STRING ClusterName]</strong>" in hint and "Displays a graphics page." in hint
     f.setText("FxSet(1, 2, 3")
     f.setCursorPosition(len(f.inner_text()))
     hint = f.assist.hint_html()
@@ -256,7 +256,7 @@ def test_hover_says_what_a_name_is(ctx):
         return CA.hover_html(text, toks, text.index(word) + 1, ctx, list(problems))
 
     tag = hover("FX_PUMP1")
-    assert "<b>FX_PUMP1</b>" in tag and "Variable tag, DIGITAL" in tag and "pump 1 running" in tag
+    assert "<strong>FX_PUMP1</strong>" in tag and "Variable tag, DIGITAL" in tag and "pump 1 running" in tag
     fn = hover("FxToggle")
     assert "INT FxToggle(INT tag)" in fn and "FxMain" in fn
     assert "not a tag in the project" in hover("Ghost")
@@ -497,7 +497,7 @@ def test_hover_shows_the_value_in_the_simulation(ctx, monkeypatch):
     values = {"FX_PUMP1": "1"}
     monkeypatch.setattr(ctx, "live_value", lambda name: values.get(name, ""), raising=False)
     f = _field(ctx, text="FX_PUMP1 + FX_PUMP2")
-    assert "Value in the simulation: <b>1</b>" in f.assist.hover_text(1)
+    assert "Value in the simulation: <strong>1</strong>" in f.assist.hover_text(1)
     assert "Value in the simulation: being read" in f.assist.hover_text(f.inner_text().index("FX_PUMP2"))
 
 

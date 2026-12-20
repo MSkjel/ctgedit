@@ -6,6 +6,8 @@ import os
 
 from PySide6 import QtGui, QtWidgets
 
+from ..number_field import NumberField
+
 from .colour_field import ColourPairField
 from .fields import L_COND, LINE_STYLES, Field, Sub
 from ...infra.logsetup import note_exception as _note_exc
@@ -138,7 +140,7 @@ class _LineSection(_Section):
         s = self.sheet
         box = QtWidgets.QGroupBox("Line")
         f = QtWidgets.QFormLayout(box)
-        s._sp_width = self.add(QtWidgets.QSpinBox())
+        s._sp_width = self.add(NumberField())
         s._sp_width.setRange(1, 32)
         s._sp_width.setSuffix(" px")
         s._sp_width.setToolTip("The line width (1 to 32)")
@@ -293,7 +295,7 @@ class _RectSection(_Section):
         f.addRow("", s._chk_extra)
         s._sp_radius = None
         if tail is not None and tail["kind"] == "rect":
-            s._sp_radius = self.add(QtWidgets.QSpinBox())
+            s._sp_radius = self.add(NumberField())
             s._sp_radius.setRange(0, 32)
             s._sp_radius.setSuffix(" px")
             s._sp_radius.setToolTip("0 = square corners (0 to 32)")
@@ -356,12 +358,12 @@ class _EllipseSection(_Section):
         s._cb_estyle = self.add(QtWidgets.QComboBox())
         s._cb_estyle.addItems(["Ellipse", "Pie-slice", "Arc"])
         f.addRow("Type:", s._cb_estyle)
-        s._sp_astart = self.add(QtWidgets.QSpinBox())
+        s._sp_astart = self.add(NumberField())
         s._sp_astart.setRange(-360, 360)
         s._sp_astart.setSuffix("°")
         s._sp_astart.setToolTip("Degrees clockwise from 12 o'clock")
         f.addRow("Start angle:", s._sp_astart)
-        s._sp_aend = self.add(QtWidgets.QSpinBox())
+        s._sp_aend = self.add(NumberField())
         s._sp_aend.setRange(-360, 360)
         s._sp_aend.setSuffix("°")
         s._sp_aend.setToolTip("Degrees clockwise from 12 o'clock")
@@ -451,7 +453,7 @@ class _FontSection(_Section):
         s._cb_fstyle = self.add(QtWidgets.QComboBox())
         s._cb_fstyle.addItems([n for n, _b, _i in FONT_STYLES])
         f.addRow("Style:", s._cb_fstyle)
-        s._sp_fsize = self.add(QtWidgets.QSpinBox())
+        s._sp_fsize = self.add(NumberField())
         s._sp_fsize.setRange(1, 255)
         s._sp_fsize.setSuffix(" pt")
         f.addRow("Size:", s._sp_fsize)
@@ -1091,7 +1093,7 @@ class EffectsEditor:
         drow = QtWidgets.QWidget()
         dh = QtWidgets.QHBoxLayout(drow)
         dh.setContentsMargins(0, 0, 0, 0)
-        s._sp_depth = QtWidgets.QSpinBox()
+        s._sp_depth = NumberField()
         s._sp_depth.setRange(0, 32)
         s._sp_depth.setSuffix(" px")
         s._sp_depth.setToolTip("How far the 3D edge or the shadow reaches")

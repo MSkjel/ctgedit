@@ -172,7 +172,7 @@ def signature_html(fn, argument: int) -> str:
         t = html.escape(a.text)
         if a.optional:
             t = "[%s]" % t
-        pieces.append("<b>%s</b>" % t if i == argument else t)
+        pieces.append("<strong>%s</strong>" % t if i == argument else t)
     lines = [html.escape(head) + ", ".join(pieces) + html.escape(tail)]
     if args and argument >= len(args):
         lines.append(
@@ -194,7 +194,7 @@ _KINDS = {"variable": "Variable tag", "local": "Local variable", "equipment": "E
 
 def _tag_html(name: str, context) -> str:
     if context is not None and not _names_ready(context):
-        return "<b>%s</b>: the project's tags are still being read." % html.escape(name)
+        return "<strong>%s</strong>: the project's tags are still being read." % html.escape(name)
     idx = context.tag_index() if context is not None else None
     e = idx.get(name) if idx is not None else None
     field = ""
@@ -203,7 +203,7 @@ def _tag_html(name: str, context) -> str:
         e = idx.get(head) if idx is not None else None
     if e is None:
         known = _known(context, "is_name", name)
-        return "<b>%s</b>: %s" % (
+        return "<strong>%s</strong>: %s" % (
             html.escape(name),
             "a name the project knows." if known else "not a tag in the project.",
         )
@@ -215,9 +215,9 @@ def _tag_html(name: str, context) -> str:
     if e.equip and e.kind != "equipment":
         bits.append("equipment %s" % (e.equip + ("." + e.item if e.item else "")))
     bits.append("in %s" % e.project)
-    out = "<b>%s</b>%s: %s." % (
+    out = "<strong>%s</strong>%s: %s." % (
         html.escape(e.name),
-        (" field <b>%s</b>" % html.escape(field)) if field else "",
+        (" field <strong>%s</strong>" % html.escape(field)) if field else "",
         html.escape(", ".join(bits)),
     )
     if e.comment:
@@ -228,12 +228,12 @@ def _tag_html(name: str, context) -> str:
 def _function_html(name: str, context) -> str:
     fn = context.function(name) if context is not None and hasattr(context, "function") else None
     if fn is None:
-        return "<b>%s</b>: not a known Cicode function." % html.escape(name)
+        return "<strong>%s</strong>: not a known Cicode function." % html.escape(name)
     sig = fn.signature if "(" in (fn.signature or "") else fn.name + (fn.args or "()")
     where = (
         "Built-in function" if fn.source == "built-in" else "Function in %s (%s)" % (fn.category, fn.source)
     )
-    out = "<b>%s</b><br>%s." % (html.escape(sig), html.escape(where))
+    out = "<strong>%s</strong><br>%s." % (html.escape(sig), html.escape(where))
     if fn.description:
         out += "<br>" + html.escape(fn.description)
     if getattr(fn, "path", ""):
@@ -260,7 +260,7 @@ def _live_html(name: str, context) -> str:
     v = _live_text(name, context)
     if v is None:
         return ""
-    return "Value in the simulation: %s" % ("<b>%s</b>" % html.escape(v) if v else "being read")
+    return "Value in the simulation: %s" % ("<strong>%s</strong>" % html.escape(v) if v else "being read")
 
 
 #: the hover help of a part of a name a genie makes ('%Tag%_PV')
@@ -382,7 +382,7 @@ def format_html(text: str, tokens: Sequence[L.Token], t: Optional[L.Token], cont
         k = tokens.index(t)
         colon = tokens[k - 1].start if k and text[tokens[k - 1].start] == ":" else t.start
     lines = [
-        "<b>Display format</b>: # is a digit, . the decimal point, 0 pads with zeros, "
+        "<strong>Display format</strong>: # is a digit, . the decimal point, 0 pads with zeros, "
         "- aligns to the left, EU adds the engineering units."
     ]
     if t is not None:
@@ -495,17 +495,12 @@ class HintPopup(QtWidgets.QLabel):
     def show_text(self, text: str, anchor: QtCore.QPoint) -> None:
         """Show ``text`` with its bottom left corner at ``anchor`` (global), kept on the
         screen (under the anchor when there is no room above)."""
-        from ..style.theme import COLORS, px
+        from ..style.theme import DARK, px, radius_qss
 
+        # (the design colours: the stylesheet hook maps them to the active scheme)
         self.setStyleSheet(
-            "QLabel#cicodeHint { background: %s; color: %s; border: 1px solid %s; padding: %dpx %dpx; }"
-            % (
-                COLORS.get("popup", "#23262b"),
-                COLORS.get("text", "#d6d9de"),
-                COLORS.get("border", "#3a3f46"),
-                px(3),
-                px(6),
-            )
+            "QLabel#cicodeHint { background: %s; color: %s; border: 1px solid %s; %s padding: %dpx %dpx; }"
+            % (DARK["popup"], DARK["text"], DARK["border"], radius_qss("surface"), px(3), px(6))
         )
         self.setText(text)
         screen = QtGui.QGuiApplication.screenAt(anchor) or QtGui.QGuiApplication.primaryScreen()
