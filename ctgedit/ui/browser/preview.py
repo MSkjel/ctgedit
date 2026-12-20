@@ -931,7 +931,7 @@ class PreviewPane(QtWidgets.QFrame):
         where = live.user_dir if live is not None else "another install"
         copy = self.catalog.live_copy_of(e.path) if e.kind == "page" else None
         self._banner(
-            "Other install. The Graphics Builder uses %s and does not see edits to this copy." % where,
+            "Other install: the Graphics Builder uses %s, not this copy." % where,
             "Open Active Copy" if copy else "",
             ("open", copy) if copy else (),
         )
@@ -943,8 +943,7 @@ class PreviewPane(QtWidgets.QFrame):
         if e.registered is False:
             if e.superseded_by:
                 self._banner(
-                    "Not registered in pages.DBF, so it is not compiled. It looks "
-                    "renamed to %s (registered, newer)." % e.superseded_by,
+                    "Not registered, so it is not compiled. It looks renamed to %s." % e.superseded_by,
                     "Show %s" % e.superseded_by,
                     ("select", e.superseded_by),
                 )

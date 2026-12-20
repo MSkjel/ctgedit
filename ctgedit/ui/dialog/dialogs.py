@@ -208,9 +208,7 @@ class GotoObjectDialog(QtWidgets.QDialog):
         row.addWidget(QtWidgets.QLabel("Object AN:"))
         self._filter = QtWidgets.QLineEdit()
         self._filter.setPlaceholderText("AN or the start of a name")
-        self._filter.setToolTip(
-            "A number finds the object with that AN. Text finds the objects whose name starts with it."
-        )
+        self._filter.setToolTip("An AN, or the start of an object name")
         row.addWidget(self._filter, 1)
         from ..style.theme import icon as _icon
 
@@ -227,7 +225,7 @@ class GotoObjectDialog(QtWidgets.QDialog):
         lay.addLayout(row)
         self._btn_cols = QtWidgets.QToolButton()
         self._btn_cols.setText("Columns")
-        self._btn_cols.setToolTip("Choose the columns to show (or right-click the column titles)")
+        self._btn_cols.setToolTip("Choose the columns to show")
         self._btn_cols.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         self._cols_menu = QtWidgets.QMenu(self._btn_cols)
         self._cols_menu.aboutToShow.connect(self._fill_columns_menu)
@@ -978,10 +976,7 @@ class GridSetupDialog(QtWidgets.QDialog):
         self._sp_major = NumberField()
         self._sp_major.setRange(*GRID_MAJOR_RANGE)
         self._sp_major.setSpecialValueText("None")
-        self._sp_major.setToolTip(
-            "A stronger line every so many grid lines (1: every "
-            "line). It still shows when the grid is too fine to draw"
-        )
+        self._sp_major.setToolTip("A stronger line every so many grid lines")
         self._cb_style = QtWidgets.QComboBox()
         for value, label in GRID_STYLES:
             self._cb_style.addItem(label, value)
@@ -1095,9 +1090,8 @@ class GuidelinesDialog(QtWidgets.QDialog):
 
     #: the note under the check boxes (what the canvas does with guidelines)
     ON_THE_PAGE = (
-        "On the page: drag a guideline to move it, hold Ctrl when you let go to "
-        "copy it, drop it at the page edge to delete it, drag from a ruler to add "
-        "one. Double-click a guideline, or right-click it, for this window."
+        "On the page: drag a guideline to move it, hold Ctrl as you drop to copy it, drop it at the "
+        "page edge to delete it, or drag from a ruler to add one."
     )
 
     def __init__(
@@ -1601,9 +1595,10 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         what, wl = section("Update", QtWidgets.QVBoxLayout)
         wl.addWidget(
             theme.note_label(
-                "Update the pages that use genies, symbols or templates changed since the "
-                "pages were saved. Compile afterwards. Pages open in the Graphics Builder "
-                "are skipped."
+                (
+                    "Update the pages that use changed genies, symbols or templates, then compile. Pages "
+                    "open in the Graphics Builder are skipped."
+                )
             )
         )
         self._make_update_checks()
@@ -1655,10 +1650,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         box, bl = section("Projects", QtWidgets.QVBoxLayout)
         form = QtWidgets.QFormLayout()
         self._root = QtWidgets.QComboBox()
-        self._root.setToolTip(
-            "Any project of the install, also one with no pages of its "
-            "own. The projects it includes are listed below."
-        )
+        self._root.setToolTip("Any project of the install. Its included projects are listed below.")
         for name, d in projects:
             self._root.addItem(name, d)
             # (two projects of one name, a listed one and a browsed copy, tell apart here)
@@ -1707,9 +1699,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
             "Placed genies whose genie changed, and the pages made from a changed super genie"
         )
         self._sym = QtWidgets.QCheckBox("Symbols")
-        self._sym.setToolTip(
-            "Placed symbols whose symbol changed. Each keeps its position and takes the new size and shape."
-        )
+        self._sym.setToolTip("Placed symbols whose symbol changed")
         self._tpl.setChecked(True)
         self._gen.setChecked(True)
         self._sym.setChecked(True)
@@ -1740,10 +1730,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         # on a changed template is saved by it too)
         self._chain = QtWidgets.QCheckBox("Save the library genies and templates in the chain first")
         self._chain.setToolTip(
-            (
-                "Genies and templates that place a changed genie or template are saved again first, "
-                "deepest first, as Update Users does. Then the pages are updated."
-            )
+            "Save the genies and templates that use a changed one first, then update the pages"
         )
         self._chain_stored = stored_bool(app_settings().value("updatepages/chain", True), True)
         self._chain_given = chain
@@ -1761,11 +1748,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
             "Also compose their nested genies again where they differ from their libraries"
         )
         self._chain_all.setToolTip(
-            (
-                "Composes each library genie to compare it with its libraries (slow). A genie whose "
-                "nested genies differ is saved with them composed again, as Edit > Library > Compose "
-                "Nested Genies Again does"
-            )
+            "Compose each library genie and save the ones whose nested genies differ (slow)"
         )
         self._chain_all.setChecked(
             stored_bool(app_settings().value("updatepages/chain_compose_all", False), False)
@@ -1800,13 +1783,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         # (every page opened, composed again and saved, current or not: off each time, it
         # rewrites the whole project; updatepages.update_pages' force)
         self._force = QtWidgets.QCheckBox("Update every page, also the ones that are up to date")
-        self._force.setToolTip(
-            (
-                "Opens each page, composes everything ticked above again from its library, and saves "
-                "it. Use it when a page does not show its library although it reads up to date. Much "
-                "slower"
-            )
-        )
+        self._force.setToolTip("Compose and save every page again, even up-to-date ones. Much slower")
         self._force.setChecked(False)
         wl.addWidget(self._force)
 
@@ -1895,8 +1872,8 @@ class UpdatePagesDialog(QtWidgets.QDialog):
             inform(
                 self,
                 "Update Pages",
-                "%s cannot be the root. Include, System and the projects of another "
-                "install are never changed here." % os.path.basename(os.path.normpath(d)),
+                "%s cannot be the root: AVEVA's projects and other installs are never changed."
+                % os.path.basename(os.path.normpath(d)),
             )
             return False
         self._root.addItem(os.path.basename(os.path.normpath(d)), d)
@@ -2289,8 +2266,7 @@ class UseTemplateDialog(QtWidgets.QDialog):
         self.empty = self.picker.note
         self.chk_linked = QtWidgets.QCheckBox("Linked")
         self.chk_linked.setToolTip(
-            "Keep the page linked to the template. Template objects stay locked and follow "
-            "template changes. The link cannot be added later."
+            "Template objects stay locked and follow the template. The link cannot be added later."
         )
         self.chk_linked.setChecked(app_settings().value("newpage/linked", True, type=bool))
         self.picker.side.insertWidget(self.picker.side.count() - 1, self.chk_linked)

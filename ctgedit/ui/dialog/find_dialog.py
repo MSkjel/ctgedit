@@ -285,10 +285,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._rb_all = QtWidgets.QRadioButton("All open pages")
         self._rb_project = QtWidgets.QRadioButton("All pages of a project")
         self._rb_project.setToolTip(
-            (
-                "Every page of the project, open or not. Replace All saves the closed pages, each "
-                "backed up first in the backups folder (Tools > Restore Backup)"
-            )
+            "Every page of the project, open or not. Replace All saves closed pages, with a backup first"
         )
         self._look_in = _radio_row((self._rb_page, self._rb_all, self._rb_project))
         self._rb_page.setChecked(True)
@@ -452,10 +449,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._b_undo_all = QtWidgets.QToolButton()
         self._b_undo_all.setText("Undo Replace All")
         self._b_undo_all.setAutoRaise(True)
-        self._b_undo_all.setToolTip(
-            "Undo the last Replace All: its step in each open page, and the closed pages it saved "
-            "put back from their backup"
-        )
+        self._b_undo_all.setToolTip("Undo the last Replace All, on open and closed pages")
         self._b_undo_all.setVisible(False)
         self._undo_set = None
         self._b_undo_all.clicked.connect(self.undo_replace_all)
@@ -914,9 +908,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         except Exception as e:  # noqa: BLE001 -- swallow-ok: said in the status line
             self._live_why = "%s could not be opened: %s" % (name, e)
             return None
-        self._live_why = (
-            "%s is open now, but that field no longer holds the text. Its matches are listed again." % name
-        )
+        self._live_why = "That field on %s no longer holds the text. Its matches are listed again." % name
         try:
             live = FR.find_hits(doc, self.options())
         except Exception:  # noqa: BLE001 -- swallow-ok: said in the status line
@@ -1660,9 +1652,10 @@ class FindReplaceDialog(QtWidgets.QDialog):
         if not confirm(
             self,
             "Replace All",
-            "Replace in every page of %s%s? The closed pages%s are changed and saved; each "
-            "is backed up first. The open pages change in their tabs. Undo Replace All, here "
-            "afterwards, puts both back."
+            (
+                "Replace in every page of %s%s? The closed pages%s are saved, each backed up first. Undo "
+                "Replace All puts them back."
+            )
             % (
                 self._cb_project.currentText(),
                 " and the projects it includes" if self._cb_includes.isChecked() else "",
@@ -1706,8 +1699,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         # (what was confirmed: the open pages of the project now, the text typed now)
         plan = {"opts": opts, "repl": repl, "docs": list(docs), "backup": self._backup_folder}
         self._helper.stop_button.setToolTip(
-            "Stop replacing in the closed pages. The pages saved so far stay saved; Undo Replace "
-            "All puts them back. The open pages are not changed."
+            "Stop replacing in the closed pages. Undo Replace All puts back the pages saved so far."
         )
         self._replacing = True
         self._replace_stopped = False
@@ -1775,8 +1767,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             # (the backup is named and opened from here; Tools > Restore Backup
             # puts the pages back)
             notes.append(
-                "Saved %d closed page%s, backed up first in %s (Undo Replace All puts them "
-                "back; later, Tools > Restore Backup)."
+                "Saved %d closed page%s, backed up first in %s. Undo Replace All puts them back."
                 % (len(upd), "" if len(upd) == 1 else "s", self._backup_folder)
             )
             self._b_backup.setVisible(bool(self._backup_folder) and os.path.isdir(self._backup_folder))
@@ -1934,9 +1925,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             self._opt_toggle.setToolTip(text)
             return
         self._opt_toggle.setText(text)
-        self._opt_toggle.setToolTip(
-            "Include, Search in, Match, Direction and Filters. Shown here when they are not the defaults"
-        )
+        self._opt_toggle.setToolTip("Options that are not at their defaults")
 
     def done(self, r) -> None:
         self._stop_inputs()

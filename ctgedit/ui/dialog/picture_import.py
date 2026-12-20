@@ -278,12 +278,7 @@ class PictureImportDialog(QtWidgets.QDialog):
 
         self.px_box, pl = section("Pixels", QtWidgets.QVBoxLayout)
         self.store = QtWidgets.QCheckBox("Store the picture at its size on the page")
-        self.store.setToolTip(
-            (
-                "A large picture takes less space in the page and looks sharper than the runtime's "
-                "stretching. Off: every pixel is kept and stretched."
-            )
-        )
+        self.store.setToolTip("Smaller and sharper than letting the runtime stretch it")
         self.store.setChecked(st.value(STORE_KEY, True, type=bool))
         pl.addWidget(self.store)
         self.stored = QtWidgets.QLabel()
@@ -303,20 +298,14 @@ class PictureImportDialog(QtWidgets.QDialog):
         self.mode = QtWidgets.QComboBox()
         for key, label in B.TRANSPARENCY:
             self.mode.addItem(label, key)
-        self.mode.setToolTip(
-            "None: every pixel shows. The picture's own: its transparent "
-            "pixels stay transparent. A colour: that colour becomes "
-            "transparent."
-        )
+        self.mode.setToolTip("Which pixels become transparent")
         tg.addWidget(self.mode, 0, 1, 1, 2)
         self.threshold_label = QtWidgets.QLabel("Clear below:")
         tg.addWidget(self.threshold_label, 1, 0)
         self.threshold = NumberField()
         self.threshold.setRange(1, 255)
         self.threshold.setValue(_setting_int(THRESHOLD_KEY, 128, 1, 255))
-        self.threshold.setToolTip(
-            "A pixel less opaque than this becomes transparent (a page bitmap has no half-transparent pixels)"
-        )
+        self.threshold.setToolTip("Pixels less opaque than this become transparent")
         tg.addWidget(self.threshold, 1, 1)
         self.colour_label = QtWidgets.QLabel("Colour:")
         tg.addWidget(self.colour_label, 2, 0)
@@ -325,9 +314,7 @@ class PictureImportDialog(QtWidgets.QDialog):
         self.pick = QtWidgets.QToolButton()
         self.pick.setText("Pick")
         self.pick.setCheckable(True)
-        self.pick.setToolTip(
-            "Click the preview to take the colour of a pixel, for example a screenshot's background"
-        )
+        self.pick.setToolTip("Click the preview to pick a colour")
         tg.addWidget(self.pick, 2, 2)
         self.tol_label = QtWidgets.QLabel("Tolerance:")
         tg.addWidget(self.tol_label, 3, 0)
@@ -344,7 +331,6 @@ class PictureImportDialog(QtWidgets.QDialog):
         buttons (OK named ``action``)."""
 
         self.again = QtWidgets.QCheckBox("Show these options at every import")
-        self.again.setToolTip("Settings > Canvas also chooses whether they show for a paste and a drop")
         self.again.setChecked(when() != "never")
         lay.addWidget(self.again)
         self.problem = theme.note_label("", "danger", self)
@@ -546,10 +532,7 @@ class PictureImportDialog(QtWidgets.QDialog):
             )
         big = n > large_bytes()
         self.large.setText(
-            "A large picture: every page that shows it loads it. Store it "
-            "at its size on the page, or make it smaller."
-            if big
-            else ""
+            "A large picture. Store it at its size on the page, or make it smaller." if big else ""
         )
         self.large.setVisible(big)
 

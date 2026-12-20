@@ -660,8 +660,7 @@ def test_a_truncated_librarys_whole_genies_still_use_what_they_place(app, cut):
     dlg = UsedByDialog(lib, "a", usage)
     try:
         assert dlg.problems_text(usage) == (
-            "Some library files could not be read in full: Proj\\cutlib.ctm. "
-            "Their genies are listed as far as they could be read, and Update skips them."
+            "Some library files could not be read in full: Proj\\cutlib.ctm. Update skips them."
         )
         assert ("cutlib.x", "Out of date", "") in dlg.users()
     finally:

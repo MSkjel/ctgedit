@@ -14,7 +14,7 @@ from PySide6 import QtCore, QtWidgets
 
 _LEVEL_ORDER = {"error": 0, "warning": 1, "info": 2}
 STOP_CHECK = "Stop checking: the findings so far stay"
-STOP_REPLACE = "Stop replacing after the page it is on: the pages saved so far stay changed"
+STOP_REPLACE = "Stop replacing after the current page; the pages saved so far stay changed"
 
 
 class CheckProjectDialog(QtWidgets.QDialog):
@@ -114,23 +114,14 @@ class CheckProjectDialog(QtWidgets.QDialog):
         lay.addLayout(srow)
 
         self._b_check = QtWidgets.QPushButton("Check")
-        self._b_check.setToolTip(
-            "Check every page of the project, as saved, and the Cicode of its page properties, "
-            "menu configuration, keyboard commands and Cicode files"
-        )
+        self._b_check.setToolTip("Check the project's saved pages, tables and Cicode files")
         self._b_check.clicked.connect(self.check)
         self._b_goto = QtWidgets.QPushButton("Go To")
         self._b_goto.setToolTip("Open the page of the selected row and select its object")
         self._b_goto.clicked.connect(self.go_to)
         self._b_replace = QtWidgets.QPushButton("Replace References")
-        from .menu_text import command
 
-        self._b_replace.setToolTip(
-            "Give every reference shown to a renamed page the page's new name. The closed "
-            "pages and the Cicode files are saved, each backed up first (%s); "
-            "the project's tables are changed in place"
-            % command(parent, "act_restore_backup", "Restore Backup")
-        )
+        self._b_replace.setToolTip("Give each reference shown the page's new name. Files are backed up first")
         self._b_replace.clicked.connect(self.replace_references)
         from ..dialog_buttons import close_buttons
 
@@ -237,7 +228,7 @@ class CheckProjectDialog(QtWidgets.QDialog):
         if self._checked == "failed":
             return "The pages could not be checked. The line below says why."
         if self._checked not in ("checked", "stopped"):
-            return "Not checked yet. Click Check to check the pages, tables and Cicode files of the project."
+            return "Not checked yet. Click Check to check the project."
         if not self._rows:
             if self._checked == "stopped":
                 return "Stopped. No problems found in the pages checked so far."
@@ -535,10 +526,7 @@ class CheckProjectDialog(QtWidgets.QDialog):
             % (replaced, "" if replaced == 1 else "s", "" if replaced == 1 else "s")
         ]
         if read_only:
-            parts.append(
-                "%d cannot be changed here (a genie's definition or parameter holds the name: "
-                "change it there)." % read_only
-            )
+            parts.append("%d cannot be changed here: change them in their genie." % read_only)
         if res.get("updated"):
             parts.append(
                 "Saved %d closed page%s, each backed up first."

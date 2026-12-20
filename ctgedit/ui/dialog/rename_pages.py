@@ -202,10 +202,7 @@ class RenamePagesDialog(QtWidgets.QDialog):
         )
         self._filter.setToolTip("Show only the pages whose name, title or project contains this")
         self._only_ticked = QtWidgets.QCheckBox("Only ticked")
-        self._only_ticked.setToolTip(
-            "Show only the pages ticked for renaming. A page unticked here stays shown until "
-            "the filter changes, so a slip can be ticked again"
-        )
+        self._only_ticked.setToolTip("Show only the pages ticked for renaming")
         show = QtWidgets.QHBoxLayout()
         show.addWidget(self._filter, 1)
         show.addWidget(self._only_ticked)
@@ -239,16 +236,12 @@ class RenamePagesDialog(QtWidgets.QDialog):
         from ..style.theme import note_label
 
         self._links = QtWidgets.QCheckBox("Update the pages that link to them")
-        self._links.setToolTip(
-            "The Previous, Next and Parent page (Page Properties) of the other pages of the project, "
-            "and of the projects it includes, take the new names"
-        )
+        self._links.setToolTip("Their Previous, Next and Parent page links, also in included projects")
         self._links.setChecked(bool(nm.remembered.get("links", True)))
         lay.addWidget(self._links)
         self._names = QtWidgets.QCheckBox("Update the project's tables that name them")
         self._names.setToolTip(
-            "Equipment pages, menu items, alarm help pages and the startup, home and splash page "
-            "(Parameters) of the project, and of the projects it includes, take the new names"
+            "Equipment, menus, alarm help and the startup, home and splash pages, also in included projects"
         )
         self._names.setChecked(bool(nm.remembered.get("names", True)))
         lay.addWidget(self._names)
@@ -259,10 +252,7 @@ class RenamePagesDialog(QtWidgets.QDialog):
         self._b_refs = QtWidgets.QToolButton()
         self._b_refs.setText("Check References")
         self._b_refs.setAutoRaise(True)
-        self._b_refs.setToolTip(
-            "Check the project for Cicode that still opens a page by its old name, such as "
-            'PageDisplay("Name"), and give it the new name'
-        )
+        self._b_refs.setToolTip("Find Cicode that opens a page by its old name and update it")
         self._b_undo = QtWidgets.QToolButton()
         self._b_undo.setText("Undo Rename")
         self._b_undo.setAutoRaise(True)

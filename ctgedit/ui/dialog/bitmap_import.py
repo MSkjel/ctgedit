@@ -195,10 +195,7 @@ class Source:
 
         eb = render_metafile(self.wmf, 0, w, h, max_dim=max(w, h))
         if eb is None:
-            raise PictureError(
-                "%s could not be drawn (it draws nothing, or this computer "
-                "cannot play metafiles)." % self.name
-            )
+            raise PictureError("%s could not be drawn." % self.name)
         return _image_of(eb.rgba, eb.width, eb.height)
 
 
@@ -380,9 +377,11 @@ def build(src: Source, opts: ImportOptions) -> Picture:
     sw, sh = stored_pixels(src, opts)
     if sw > MAX_SIDE or sh > MAX_SIDE:
         raise PictureError(
-            "%s would be %d x %d pixels; a bitmap can be at most %d pixels "
-            "wide and high. Import it smaller (File > Import lets you choose "
-            "its size)." % (src.name, sw, sh, MAX_SIDE)
+            (
+                "%s would be %d x %d pixels; a bitmap can be at most %d pixels wide and high. Import it "
+                "smaller."
+            )
+            % (src.name, sw, sh, MAX_SIDE)
         )
     rgba, sw, sh = qimage_rgba(src.image(sw, sh))
     rgba = make_transparent(rgba, opts)
@@ -477,10 +476,7 @@ class TransparentPasteDialog(QtWidgets.QDialog):
         from ..objprops.colour_field import ColourPairField
 
         lay = QtWidgets.QVBoxLayout(self)
-        info = QtWidgets.QLabel(
-            "The colour to make transparent in pasted and imported pictures, for example "
-            "the white background of an icon."
-        )
+        info = QtWidgets.QLabel("The colour made transparent in pasted and imported pictures")
         info.setWordWrap(True)
         lay.addWidget(info)
         cur = transparent_colour()

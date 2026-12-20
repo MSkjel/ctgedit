@@ -716,10 +716,10 @@ class QuickOpen(QtWidgets.QFrame):
         self._edit = SearchField(
             "Open a page, symbol, genie, tag or function",
             delay_ms=0,
-            tip="Opens the result. p: pages, s: symbols, g: genies, tpl: templates, sg: super "
-            "genies, t: tags, f: functions, @ objects of the page, : an AN, > commands. To "
-            "select many objects use the Objects panel's search; Edit > Find and Replace lists "
-            "each matching field",
+            tip=(
+                "Opens the result. p: pages, s: symbols, g: genies, tpl: templates, sg: super genies, t: "
+                "tags, f: functions, @ objects of the page, : an AN, > commands"
+            ),
             regex_key="Quick Open",
         )
         self._edit.setAccessibleName("Quick Open")

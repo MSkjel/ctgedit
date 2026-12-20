@@ -33,7 +33,7 @@ _LABELS = {
 #: substituted value is capped at 254 characters too)
 DEFAULT_MAX = 254
 
-AN_TIP = "The genie's animation number (AN). It is set when the genie is placed."
+AN_TIP = "The genie's animation number (AN)"
 #: the list forms whose values are variable tags: a text box with completion, not a
 #: drop-down of every tag (a large project scope has hundreds of thousands)
 _TAG_LIST_FORMS = ("variable tags", "variable")

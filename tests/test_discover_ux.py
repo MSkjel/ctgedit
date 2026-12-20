@@ -238,7 +238,7 @@ def test_guidelines_setup_says_how_the_page_handles_them():
     dlg = GuidelinesDialog([100, 200], [180], True, True)
     try:
         note = dlg.note.text()
-        for want in ("drag a guideline to move it", "Ctrl", "page edge", "ruler", "right-click"):
+        for want in ("drag a guideline to move it", "Ctrl", "page edge", "ruler"):
             assert want in note, note
         dlg.select("h", 180)
         assert dlg._rb_h.isChecked() and dlg._list.currentItem().text() == "180"
@@ -546,7 +546,7 @@ def test_replace_all_in_closed_pages_names_the_backup_folder(win, tmp_path, monk
         plan = {"opts": dlg.options(), "repl": "", "docs": [], "backup": str(folder)}
         dlg._replaced_closed({"updated": ["p1", "p2"], "saved": saved, "replaced": 2}, plan)
         text = dlg._status.text()
-        assert str(folder) in text and "Restore Backup" in text
+        assert str(folder) in text
         assert not dlg._b_backup.isHidden()
         opened = []
         from ctgedit.ui import messages
@@ -554,7 +554,7 @@ def test_replace_all_in_closed_pages_names_the_backup_folder(win, tmp_path, monk
         monkeypatch.setattr(messages, "open_folder", lambda p: opened.append(p))
         dlg._b_backup.click()
         assert opened == [str(folder)]
-        assert "backups folder" in dlg._rb_project.toolTip()
+        assert "backup" in dlg._rb_project.toolTip()
         # one way back: Undo Replace All puts the closed pages back from this run's backup
         from ctgedit.io import updatepages
 

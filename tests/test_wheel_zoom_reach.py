@@ -486,17 +486,13 @@ def test_the_navigation_bar_buttons_reach_every_window(bare):
 
 
 # ------------------------------------------------------------------ the manual
-def test_the_manual_canvas_keys_say_what_counts_as_a_touchpad():
-    """The keys table (Help > Keyboard Shortcuts, On the canvas) says the default and, as the
-    Settings, the window and the Simulate pages do, what counts as a touchpad."""
+def test_the_manual_canvas_keys_name_the_touchpad_setting():
+    """The keys table (Help > Keyboard Shortcuts, On the canvas) names the touchpad setting."""
     from ctgedit.ui.dialog.help_window import CANVAS_KEYS
 
     text = dict(CANVAS_KEYS)["Touchpad: two fingers, pinch"]
     for words in (
-        "off by default",
-        "Remote Desktop",
-        "smooth-scrolling mouse",
-        "small scroll steps count as a touchpad",
+        "touchpad setting",
         "A pinch zooms",
     ):
         assert words in text

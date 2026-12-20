@@ -736,6 +736,6 @@ def test_the_align_window_shows_what_it_aligns_to_and_changes_it(bare):
         left = next(b for b in dlg._groups["h"].buttons() if b.property("mode") == "left")
         assert "the object selected last" in left.toolTip()
         even = next(b for b in dlg._groups["h"].buttons() if b.property("mode") == "even")
-        assert even.text() == "Even (centres)" and "Space Equally" in even.toolTip()
+        assert even.text() == "Even (centres)" and "centres evenly" in even.toolTip()
     finally:
         dlg.deleteLater()

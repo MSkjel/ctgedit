@@ -63,12 +63,9 @@ _EVENT_WHEN = {
 _ASSOC_COLUMNS = ["Name", "Default", "Value on Error", "Description"]
 _ASSOC_IN_USE = len(_ASSOC_COLUMNS)  # the read-only 'In Use' column
 _ASSOC_TIPS = [
-    "The association name used as ?name? in this page's expressions: letters, "
-    "digits, _ and \\ only, at most 253 characters.",
-    "Used when the association is not made at runtime: a literal in single "
-    "quotes ('1.23') or a tag or equipment.item name.",
-    "Shown when there is no default and the association is not made, or does "
-    "not resolve to a valid tag. Plain text, no quotes.",
+    "Letters, digits, _ and \\, up to 253 characters",
+    "Used when not associated at runtime: a quoted literal ('1.23') or a tag name",
+    "Shown when the association has no value. Plain text, no quotes.",
     "A note for whoever maintains the page.",
 ]
 # CtDraw reads each Default / Value on Error / Description field into a
@@ -306,9 +303,7 @@ class PageKeyboardTab(QtWidgets.QWidget):
         right.addWidget(self.read_note)
         self.cmd_group, cg = section("Key sequence command", QtWidgets.QVBoxLayout)
         self.cmd = CommandEdit("", limit=254, min_lines=3)
-        self.cmd.setToolTip(
-            "Runs when the operator types the key sequence while the page is shown. At most 254 characters."
-        )
+        self.cmd.setToolTip("Runs when the key sequence is typed on this page. At most 254 characters.")
         cg.addWidget(self.cmd, 1)
         row = QtWidgets.QHBoxLayout()
         if context is not None:
@@ -328,9 +323,7 @@ class PageKeyboardTab(QtWidgets.QWidget):
         self.same_area = QtWidgets.QCheckBox("Same area as page")
         self.same_area.setToolTip("Only operators with access to the page's area can run the command")
         self.area = _combo(_AREAS, limit=16)
-        self.area.setToolTip(
-            "The area an operator needs access to (1 to 255, or an area name; at most 16 characters)"
-        )
+        self.area.setToolTip("An area number (1 to 255) or name, up to 16 characters")
         self.area.setMinimumWidth(120)  # room for '<All areas>'
         self.no_priv = QtWidgets.QCheckBox("No privilege restrictions")
         self.priv = _combo(_PRIVILEGES, limit=16)
@@ -350,9 +343,7 @@ class PageKeyboardTab(QtWidgets.QWidget):
         logg, lf = section("Logging", QtWidgets.QFormLayout)
         self.log = QtWidgets.QLineEdit()
         self.log.setMaxLength(32)
-        self.log.setToolTip(
-            "Written to the page's log device (General tab) when the command runs. At most 32 characters."
-        )
+        self.log.setToolTip("Logged when the command runs. At most 32 characters.")
         lf.addRow("Log message:", self.log)
         right.addWidget(logg)
         crow = QtWidgets.QHBoxLayout()
@@ -833,9 +824,10 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         if not self._db and not self._is_element():
             # said first, not only in a footer: nothing typed on the stored tabs is kept
             top = _theme.note_label(
-                "This page is not in a project folder: its title, description, events and "
-                "keyboard commands cannot be stored, and Plant SCADA does not compile it. "
-                "Its size, colour and template can be changed."
+                (
+                    "This page is not in a project folder, so only its size, colour and template can be "
+                    "changed."
+                )
             )
             _theme.set_note_role(top, "warn")
             layout.addWidget(top)
@@ -948,8 +940,8 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         # (no length cap: a longer title shows the counter in the danger colour, frames
         # the field and keeps OK / Apply off, as every input problem does)
         self._title.setToolTip(
-            "The window title at runtime: plain text and super genie "
-            "associations (?name?). At most %d characters." % self._width("TITLE")
+            "The runtime window title; ?name? associations work. At most %d characters."
+            % self._width("TITLE")
         )
         trow = QtWidgets.QHBoxLayout()
         trow.addWidget(self._title, 1)
@@ -996,10 +988,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         self._chk_all_areas.setToolTip("The page belongs to every area")
         self._cb_area = _combo(_AREAS, limit=self._width("AREA"))
         self._cb_area.setMinimumWidth(130)  # room for '<All areas>'
-        self._cb_area.setToolTip(
-            "Only operators with access to this area can see the page "
-            "(1 to 255, or an area name; at most 16 characters)"
-        )
+        self._cb_area.setToolTip("Who can see the page: an area 1 to 255 or a name, up to 16 characters")
         sf.addWidget(self._chk_all_areas, 0, 0, 1, 2)
         sf.addWidget(_buddy("&Area:", self._cb_area), 1, 0)
         sf.addWidget(self._cb_area, 1, 1)
@@ -1025,9 +1014,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         self._sp_scan.setRange(0, 60000)
         self._sp_scan.setSingleStep(50)
         self._sp_scan.setSuffix(" ms")
-        self._sp_scan.setToolTip(
-            "How often the page is updated and its While page shown command runs (at most 60000 ms)"
-        )
+        self._sp_scan.setToolTip("How often the page updates, up to 60000 ms")
         scan = self._dbf_value("SCANTIME")
         self._scan0 = scan
         self._chk_scan_default.setChecked(not scan)
@@ -1093,8 +1080,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         if not self._db:
             outer.addWidget(
                 _theme.note_label(
-                    "A library element has no page record in a project, so these properties "
-                    "do not apply to it."
+                    "These properties do not apply to a library element."
                     if self._is_element()
                     else "This page is not in a project folder, so these properties cannot be stored."
                 )
@@ -1368,8 +1354,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
                 _theme.note_label(
                     "A library element's keyboard commands are not edited here."
                     if self._is_element()
-                    else "Page keyboard commands are stored in the project, and this page is not "
-                    "in a project folder."
+                    else "This page is not in a project folder, so it cannot have keyboard commands."
                 )
             )
         elif not keys_ok:
@@ -1583,8 +1568,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         lay = QtWidgets.QVBoxLayout(w)
         lay.addWidget(
             QtWidgets.QLabel(
-                "Defaults for the super genie associations (?name?) "
-                "of this page. Double-click a cell to edit it."
+                "Defaults for this page's super genie associations. Double-click a cell to edit it."
             )
         )
         # the names the page's objects and keyboard commands use (In Use)

@@ -423,9 +423,10 @@ class GenieFormEditor(QtWidgets.QDialog):
 
     def _build_none(self) -> QtWidgets.QWidget:
         w = QtWidgets.QLabel(
-            "Select a prompt, field or rule to set it.\n\nDrag an item to "
-            "move it, its right edge to size a field or rule. Arrow keys "
-            "move the selection."
+            (
+                "Select a prompt, field or rule to set it.\n\nDrag an item to move it, or its right edge to "
+                "size it."
+            )
         )
         w.setWordWrap(True)
         w.setAlignment(QtCore.Qt.AlignTop)
@@ -466,9 +467,7 @@ class GenieFormEditor(QtWidgets.QDialog):
         fl.addRow("Width:", self.f_width)
         self.f_list_form = Q.QLineEdit()
         self.f_list_form.setPlaceholderText("None")
-        self.f_list_form.setToolTip(
-            "A drop-down from a project table, for example Variable Tags, or a help list such as SCADAHELP"
-        )
+        self.f_list_form.setToolTip("A project table or help list to pick from, such as SCADAHELP")
         self.f_list_field = Q.QLineEdit()
         self.f_list_field.setToolTip("The table's field the drop-down lists, for example NAME")
         self.f_list_filter = Q.QLineEdit()
@@ -580,10 +579,7 @@ class GenieFormEditor(QtWidgets.QDialog):
         except Exception:  # noqa: BLE001  # swallow-ok: the note only
             used = None
         if used is not None and used.source and path_key(used.source) != path_key(self.path):
-            s += (
-                "\nThe Graphics Builder uses the form in %s for this project: it is found "
-                "first." % used.source
-            )
+            s += "\nThis project uses the form in %s instead." % used.source
         if self._load_note:
             s += "\n" + self._load_note
         self.file_note.setText(s)
@@ -875,8 +871,8 @@ class GenieFormEditor(QtWidgets.QDialog):
         if len(blocks) > 1 and not confirm(
             self,
             "Genie Form",
-            "%s has %d forms for %s. The Graphics Builder uses the last one it can read. "
-            "Replace them all with this one?" % (os.path.basename(self.path), len(blocks), self.element),
+            "%s has %d forms for %s. Replace them all with this one?"
+            % (os.path.basename(self.path), len(blocks), self.element),
             "Replace All Forms",
         ):
             return False

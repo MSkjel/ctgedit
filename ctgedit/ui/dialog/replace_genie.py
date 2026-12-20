@@ -85,9 +85,10 @@ class ReplaceGenieDialog(QtWidgets.QDialog):
         self.rb_every = QtWidgets.QRadioButton()
         self.rb_project = QtWidgets.QRadioButton("All pages of the project:")
         self.rb_project.setToolTip(
-            "Every page and library genie of the project, open or not. "
-            "What is not open is changed in the background and saved, "
-            "backed up first (%s puts it back)" % command(parent, "act_restore_backup", "Restore Backup")
+            (
+                "Every page and library genie of the project, open or not. Closed ones are saved, with a "
+                "backup first"
+            )
         )
         self.scope = ProjectScopeField(
             doc.path or "",
@@ -126,14 +127,9 @@ class ReplaceGenieDialog(QtWidgets.QDialog):
         line = QtWidgets.QHBoxLayout()
         line.addWidget(QtWidgets.QLabel("Line up by:"))
         self.rb_hotspot = QtWidgets.QRadioButton("Hot spot")
-        self.rb_hotspot.setToolTip(
-            "The new genie's hot spot (the cross in the genie's "
-            "window) goes where the old genie's hot spot was"
-        )
+        self.rb_hotspot.setToolTip("Put the new genie's hot spot where the old one's was")
         self.rb_topleft = QtWidgets.QRadioButton("Top-left corner")
-        self.rb_topleft.setToolTip(
-            "The new genie's top-left corner goes where the old genie's top-left corner was"
-        )
+        self.rb_topleft.setToolTip("Put the new genie's top-left corner where the old one's was")
         from ..prefs.settings import app_settings
 
         (
@@ -708,9 +704,7 @@ class ProjectReplaceRun(QtCore.QObject):
         if opened:
             text += " Left (open in the editor): %s." % name_list(opened, 8)
         if res.get("chain_unregistered"):
-            text += " Left (not registered in their project, as Update Pages leaves them): %s." % name_list(
-                res["chain_unregistered"], 8
-            )
+            text += " Left (not registered in their project): %s." % name_list(res["chain_unregistered"], 8)
         if res.get("open_in_builder"):
             text += " Left (open in the Graphics Builder): %s." % name_list(res["open_in_builder"], 8)
         if res.get("stopped"):

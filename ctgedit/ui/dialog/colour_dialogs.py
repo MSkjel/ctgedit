@@ -670,10 +670,7 @@ class _ApplyTo(QtCore.QObject):
         self.box, row = section("Apply to", QtWidgets.QHBoxLayout, dialog)
         self.selection = QtWidgets.QRadioButton("Selection", self.box)
         self.page = QtWidgets.QRadioButton("Whole page", self.box)
-        self.page.setToolTip(
-            "Every object on the page. Locked objects, template objects "
-            "and the objects of genies and symbols keep their colours."
-        )
+        self.page.setToolTip("Every object on the page except locked, template, genie and symbol objects")
         row.addWidget(self.selection)
         row.addWidget(self.page)
         row.addStretch(1)
@@ -1021,13 +1018,11 @@ class HueRangeBar(QtWidgets.QWidget):
     def _sync_tip(self) -> None:
         if self._two:
             self.setToolTip(
-                "From %d° to %d°. Drag a handle or the band; Left and Right "
-                "move the chosen handle (Shift: 10°), Tab chooses the other" % (self._start, self._end)
+                "From %d° to %d°. Drag a handle or the band, or use the arrow keys" % (self._start, self._end)
             )
         else:
             self.setToolTip(
-                "Starts at %d° (to %d°). Drag the handle; Left and Right move "
-                "it (Shift: 10°)" % (self._start, self._end)
+                "Starts at %d° (to %d°). Drag the handle or use the arrow keys" % (self._start, self._end)
             )
         self.setAccessibleDescription(self.toolTip())
 

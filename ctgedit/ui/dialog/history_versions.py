@@ -27,8 +27,7 @@ def is_version(doc) -> bool:
 
 #: what a save of a version tab says
 VERSION_SAVE_TEXT = (
-    "This tab shows an earlier version of %s. Save As keeps it as a page of "
-    "its own; File > Page History > Restore puts it back on the page."
+    "An earlier version of %s. Save As keeps it as a new page; Page History > Restore puts it back."
 )
 
 
@@ -96,8 +95,7 @@ def clear_all_versions(parent) -> bool:
     if not confirm(
         parent,
         "Clear Earlier Versions",
-        "Remove the %d earlier version%s of every page? File > Page History then lists "
-        "none until the next save." % (n, "" if n == 1 else "s"),
+        "Remove the %d earlier version%s of every page?" % (n, "" if n == 1 else "s"),
         "Remove Versions",
     ):
         return False
@@ -203,7 +201,7 @@ class PageHistoryDialog(QtWidgets.QDialog):
                 (
                     "Underlay",
                     lambda: self._request("underlay"),
-                    "Draw this version faded on the canvas, under the page as it is now (View > Underlay)",
+                    "Show this version faded under the page",
                 ),
                 (
                     "Restore…",
@@ -218,8 +216,7 @@ class PageHistoryDialog(QtWidgets.QDialog):
                 (
                     "Settings…",
                     self.open_settings,
-                    "How many earlier versions each page keeps, and how much room they take "
-                    "(Settings > Editing > Safety)",
+                    "How many earlier versions each page keeps, and their size",
                 ),
             ),
         )
@@ -238,9 +235,7 @@ class PageHistoryDialog(QtWidgets.QDialog):
         use.addWidget(self.use_label, 1)
         self.btn_clear = QtWidgets.QPushButton("Clear This Page's Versions…")
         self.btn_clear.setAutoDefault(False)
-        self.btn_clear.setToolTip(
-            "Remove the earlier versions of this page. Settings > Editing > Safety clears every page's"
-        )
+        self.btn_clear.setToolTip("Remove the earlier versions of this page")
         self.btn_clear.clicked.connect(self.clear_page)
         use.addWidget(self.btn_clear)
         lay.addLayout(use)
@@ -272,7 +267,7 @@ class PageHistoryDialog(QtWidgets.QDialog):
             self.tree.addTopLevelItem(it)
         if not H.enabled():
             text = (
-                ("Earlier versions are off (Settings… turns them on). The versions kept before are listed.")
+                "Earlier versions are off (Settings… turns them on). The versions kept before are listed."
                 if self.versions
                 else "Earlier versions are off. Settings… turns them on."
             )
