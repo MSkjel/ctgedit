@@ -174,7 +174,7 @@ def test_genie_text_reads_as_the_genie_reads_it(ctx):
     assert ('%Line3=" Hello"%', "param") in [(text[t.start : t.end], t.kind) for t in f.assist.tokens()]
     hover = f.assist.hover_text(text.index("Line3"))
     assert "%Line3% is a genie parameter" in hover and "Its default is &quot; Hello&quot;." in hover
-    assert "part of a name the genie makes" in f.assist.hover_text(text.index("Area"))
+    assert "filled in when the genie is placed" in f.assist.hover_text(text.index("Area"))
     # (the name typed starts after the '%', the parameter, in the comment, in the format)
     for typed, start in (
         ("%FX_P", 1),

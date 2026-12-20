@@ -24,10 +24,9 @@ SUBS: list = []
 HELP_TOPIC = "properties#display-value"
 
 _TYPE_HELP = {
-    D.ON_OFF: "Shows the ON text while the condition is TRUE, else the OFF text (the object's text).",
-    D.MULTI_STATE: "Each combination of the conditions shows its own text. Condition A is "
-    "the lowest bit. Type ^n for a line break.",
-    D.ARRAY: "The expression picks a row, 0 to 255. Row 0 is the object's text. Type ^n for a line break.",
+    D.ON_OFF: "Shows the ON text while the condition is TRUE, else the OFF text.",
+    D.MULTI_STATE: "Each combination of the conditions shows its own text. Type ^n for a line break.",
+    D.ARRAY: "The expression picks a row, 0 to 255. Type ^n for a line break.",
     D.NUMERIC: "Shows the value in the chosen format. # is one digit, #! adds the engineering units.",
     D.STRING: "Shows the value of the expression as a string.",
 }
@@ -138,9 +137,7 @@ class DisplayValueEditor(ConditionsEditing):
             bl.addWidget(b)
         bl.addStretch(1)
         self._btn_clear = QtWidgets.QPushButton("Clear Property")
-        self._btn_clear.setToolTip(
-            "Clear this type's settings (applied with Apply / OK); the object's text stays"
-        )
+        self._btn_clear.setToolTip("Clear this type's settings; the object's text stays")
         self._btn_clear.clicked.connect(self._clear)
         bl.addWidget(self._btn_clear)
         row.addWidget(box)
@@ -213,10 +210,7 @@ class DisplayValueEditor(ConditionsEditing):
         self._format.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
         self._format.addItem(D.DEFAULT_FORMAT_LABEL)
         self._format.addItems(list(format_choices()))
-        self._format.setToolTip(
-            "# is one digit (####.# = four digits, one decimal); #! adds "
-            "the engineering units; <default> uses the tag's format"
-        )
+        self._format.setToolTip("# is one digit; #! adds the engineering units")
         self._format.lineEdit().setMaxLength(D.FORMAT_MAX)
         self._format.editTextChanged.connect(self._on_format)
         f.addRow("Format:", self._format)
@@ -393,12 +387,7 @@ class DisplayValueEditor(ConditionsEditing):
         text_type = self._td.mode in (D.ON_OFF, D.MULTI_STATE, D.ARRAY)
         self._caption.setEnabled(text_type)
         # (a text type's tip follows the setting: CaptionEdit.set_tip)
-        self._caption.set_tip(
-            enter_hint
-            if text_type
-            else "A %s display shows the value of its expression; set it on the Display Value "
-            "page." % D.TYPE_LABELS[self._td.mode].lower()
-        )
+        self._caption.set_tip(enter_hint if text_type else "Set on the Display Value page")
 
     def _on_general_caption(self) -> None:
         if not self._syncing:

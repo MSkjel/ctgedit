@@ -54,17 +54,13 @@ HELP_COLOUR = "properties#fill-colour"
 HELP_LEVEL = "properties#fill-level"
 
 _TYPE_HELP = {
-    F.ON_OFF: "Fills with the ON colour while the condition is TRUE, else with the OFF "
-    "colour (the object's own fill colour).",
-    F.MULTI_STATE: "Each combination of the conditions fills with its own colour. Condition "
-    "A is the lowest bit.",
-    F.ARRAY: "The expression picks a colour, 0 to 255. Colour 0 is the object's own fill colour.",
-    F.THRESHOLD: "The fill changes colour when the expression passes a threshold (a "
-    "percentage of its range).",
-    F.GRADIENT: "The fill fades from the At minimum colour (the object's own fill colour) "
-    "to the At maximum colour.",
+    F.ON_OFF: "Fills with the ON colour while the condition is TRUE, else the OFF colour.",
+    F.MULTI_STATE: "Each combination of the conditions fills with its own colour.",
+    F.ARRAY: "The expression picks a colour, 0 to 255.",
+    F.THRESHOLD: "The fill changes colour at each threshold, a percentage of the range.",
+    F.GRADIENT: "The fill fades from the At minimum colour to the At maximum colour.",
 }
-_NO_STATIC = "This object has no colour of its own (it comes from its genie or library element)."
+_NO_STATIC = "This object's colour comes from its genie or library element."
 _COMPARISONS = ("<", "<=", ">", ">=")
 
 
@@ -971,10 +967,7 @@ def build_fill_level(sheet, page):
 
     clear.clicked.connect(on_clear)
     form.addRow("", clear)
-    hint = QtWidgets.QLabel(
-        "The object fills from the At minimum level to the At maximum "
-        "level as the expression moves through its range."
-    )
+    hint = QtWidgets.QLabel("Fills from the At minimum level to the At maximum level.")
     note(hint)
     set_note_role(hint, "text_dim")
     form.addRow(hint)

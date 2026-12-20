@@ -450,9 +450,8 @@ def genie_member_reason(doc, index: int) -> str:
 
         pdir = os.path.dirname(os.path.abspath(doc.path)) if getattr(doc, "path", "") else ""
         tn = composite_template_name(name, pdir)
-        return (
-            "This object is part of the composite genie %s. Edit the genie (Genie "
-            "Parameters, or its template) to change it." % ("'%s'" % tn if tn else "on this page")
+        return "This object is part of the composite genie %s. Edit the genie to change it." % (
+            "'%s'" % tn if tn else "on this page"
         )
     return "This object is part of the genie %s. Edit the genie definition to change it." % (
         name or "on this page"

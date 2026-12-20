@@ -383,8 +383,7 @@ class LiveReload(QtCore.QObject):
                         S.LogEntry(
                             self._now(sw.session),
                             "log",
-                            "%s changed. This simulation was started by another program, which "
-                            "reloads its code: Reload Cicode reloads it from here." % os.path.basename(p),
+                            "%s changed. Reload Cicode loads it here." % os.path.basename(p),
                             file=p,
                         ),
                     )

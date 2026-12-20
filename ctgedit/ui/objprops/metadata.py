@@ -15,10 +15,7 @@ METADATA = Sub("General", [], family=("METADATA_*",))
 SUBS = [METADATA]
 
 HELP_TOPIC = "properties#metadata"
-_HINT = (
-    "A name that matches an association of a super genie this object opens passes "
-    "its value to the super genie."
-)
+_HINT = "A name that matches a super genie association passes its value to it."
 
 
 class MetadataEditor:
@@ -185,8 +182,7 @@ class MetadataEditor:
             return False
         if not done and rows != s._doc.metadata(s._index):
             s._fail(
-                "The metadata could not be stored: a placed genie keeps no metadata of "
-                "its own. Add it in the genie definition.",
+                "A placed genie keeps no metadata. Add it in the genie definition.",
                 self.table,
             )
             return False

@@ -434,7 +434,7 @@ def test_open_page_without_a_key_lets_the_page_have_ctrl_o(env):
     assert SimCanvas.RESERVED_KEYS == frozenset(
         ("Ctrl+Alt+I", "Ctrl+Shift+C", "Ctrl+0", "Ctrl+1", "Ctrl+=", "Ctrl++", "Ctrl+-")
     )
-    assert sw.clock.act_open_page.toolTip().endswith("clock)")  # (no key named)
+    assert sw.clock.act_open_page.toolTip().endswith("in this simulation")  # (no key named)
     assert _override(cv, QtCore.Qt.Key_O, Ctrl, "\x0f")  # the page's now
     assert _override(cv, QtCore.Qt.Key_I, Ctrl, "\x09")
     assert not _override(cv, QtCore.Qt.Key_I, Ctrl | QtCore.Qt.AltModifier)

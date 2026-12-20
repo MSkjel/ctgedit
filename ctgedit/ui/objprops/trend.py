@@ -100,10 +100,7 @@ class TrendEditor:
         # field: it keeps this size in a larger window)
         self.cluster.setMinimumContentsLength(18)
         self.cluster.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.cluster.setToolTip(
-            "The cluster that runs the pens' trends. Leave it blank "
-            "when the client connects to one cluster only"
-        )
+        self.cluster.setToolTip("The cluster of the pens' trends; blank for a single cluster")
         self.cluster.addItem("")
         try:
             from ...io.project import clusters
@@ -348,9 +345,7 @@ class TrendEditor:
         for wdg in (self.samples, self.spacing, self.pen_colour):
             wdg.setEnabled(free and not self._ro)
         if not free:
-            self.note.setText(
-                "This trend comes from a library. Its pen colours and size are set in the library element."
-            )
+            self.note.setText("Its pen colours and size are set in its library element.")
             self.note.show()
         if self.table.currentRow() < 0:
             self.table.setCurrentCell(0, 1)

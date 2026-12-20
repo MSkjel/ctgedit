@@ -633,9 +633,7 @@ class ManageStylesDialog(QtWidgets.QDialog):
         self._page = page_colour
         self._styles = store().user_styles()
         lay = QtWidgets.QVBoxLayout(self)
-        intro = QtWidgets.QLabel(
-            "Click a style on the ribbon or in Edit > Styles to apply it to the selection."
-        )
+        intro = QtWidgets.QLabel("Click a style on the ribbon to apply it to the selection.")
         intro.setWordWrap(True)
         lay.addWidget(intro)
         self.list = QtWidgets.QListWidget()
@@ -961,7 +959,7 @@ class StyleCommands:
         styles.append(Style(name, app, kind or ""))
         store().put_user_styles(sorted(styles, key=lambda s: s.name.lower()))
         self._rebuild_styles_menu()
-        notify.say(self, "Saved the style %s (Edit > Styles applies it)." % name, "success")
+        notify.say(self, "Saved the style %s." % name, "success")
 
     def apply_style(self, name: str, shared: bool = False) -> None:
         """Give the selection the look of style ``name`` (one undo step)."""

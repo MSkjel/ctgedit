@@ -136,10 +136,7 @@ class HistoryDock(QtWidgets.QWidget):
         self.list.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self.list.setUniformItemSizes(True)
         self.list.setItemDelegate(_StepDelegate(self.list))
-        self.list.setToolTip(
-            "Double-click a step to take the page to the state after it (the later "
-            "steps are undone; Redo brings them back)"
-        )
+        self.list.setToolTip("Double-click a step to undo the steps after it")
         self.list.itemDoubleClicked.connect(self._clicked)
         self.list.stepChosen.connect(self.goToRequested.emit)
         self.list.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)

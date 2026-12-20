@@ -422,10 +422,8 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         if not self._tabs.count():
             pages = R.pages_for(self.context)
             if pages:
-                text = (
-                    "ctgedit cannot edit this object's pages yet (%s). Its settings "
-                    "are listed in the Properties panel."
-                    % ", ".join("%s > %s" % (p.tab, p.sub) for p in pages)
+                text = "ctgedit cannot edit %s yet. Its settings are in the Properties panel." % ", ".join(
+                    "%s > %s" % (p.tab, p.sub) for p in pages
                 )
             else:
                 text = (
@@ -437,10 +435,7 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             note.setAlignment(QtCore.Qt.AlignTop | QtCore.Qt.AlignLeft)
             self._tabs.addTab(note, "General")
 
-    _ROOT_DROP_WHY = (
-        "A placed genie keeps only its name and alarm indicator. Set this in "
-        "the genie definition (Edit Definition)."
-    )
+    _ROOT_DROP_WHY = "Set this in the genie definition."
 
     def key_blocked(self, key: str) -> str:
         """Why ``key`` can't be edited here ('' if it can)."""
@@ -1391,8 +1386,8 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
                 text = w.text() if isinstance(w, QtWidgets.QLineEdit) else value
                 if f.limit and len(text) > f.limit:
                     return [], (
-                        "%s is too long: %d characters. The maximum is %d; shorten "
-                        "it and apply again." % (f.label.rstrip(":"), len(text), f.limit),
+                        "%s is too long: %d characters, the maximum is %d."
+                        % (f.label.rstrip(":"), len(text), f.limit),
                         w,
                     )
             fn = getattr(w, "range_problem", None)

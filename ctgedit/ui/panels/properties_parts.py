@@ -176,16 +176,16 @@ FAMILY_SCALE = [
 # are the 'centre' / 'anchor' rows of their group: _add_axis_rows)
 #: what each movement / scaling row means (the rows' tool tips: the long labels)
 ROW_TIPS = {
-    "MVXMINPT": "Offset at minimum (left). How far the object moves left at the minimum (negative = right)",
-    "MVXMAXPT": "Offset at maximum (right). How far the object moves right at the maximum (negative = left)",
-    "MVYMINPT": "Offset at minimum (down). How far the object moves down at the minimum (negative = up)",
-    "MVYMAXPT": "Offset at maximum (up). How far the object moves up at the maximum (negative = down)",
-    "ROTMINPC": "Angle at minimum (anticlockwise). How far the object turns anticlockwise at the minimum",
-    "ROTMAXPC": "Angle at maximum (clockwise). How far the object turns clockwise at the maximum",
-    "SZXMINPC": "Width at minimum. The width at the minimum, in % of the drawn width",
-    "SZXMAXPC": "Width at maximum. The width at the maximum, in % of the drawn width",
-    "SZYMINPC": "Height at minimum. The height at the minimum, in % of the drawn height",
-    "SZYMAXPC": "Height at maximum. The height at the maximum, in % of the drawn height",
+    "MVXMINPT": "Offset at minimum (left); negative moves right",
+    "MVXMAXPT": "Offset at maximum (right); negative moves left",
+    "MVYMINPT": "Offset at minimum (down); negative moves up",
+    "MVYMAXPT": "Offset at maximum (up); negative moves down",
+    "ROTMINPC": "Angle at minimum (anticlockwise)",
+    "ROTMAXPC": "Angle at maximum (clockwise)",
+    "SZXMINPC": "Width at minimum, in % of the drawn width",
+    "SZXMAXPC": "Width at maximum, in % of the drawn width",
+    "SZYMINPC": "Height at minimum, in % of the drawn height",
+    "SZYMAXPC": "Height at maximum, in % of the drawn height",
     "FILMINPC": "How full (0 to 100 %) the object is at the expression's minimum",
     "FILMAXPC": "How full (0 to 100 %) the object is at the expression's maximum",
 }
@@ -869,10 +869,7 @@ class RefGrid(QtWidgets.QWidget):
     def _sync_name(self) -> None:
         label = REF_BY_NAME[self._current][1].lower()
         self.setAccessibleName("Reference point: %s" % label)
-        self.setToolTip(
-            "X and Y show the %s point. It stays where it is when W or H "
-            "change. Click a square or use the arrow keys" % label
-        )
+        self.setToolTip("X and Y are the %s point; it stays put when W or H change" % label)
 
     def _square(self, fx: int, fy: int) -> QtCore.QRect:
         step = self.BOX + self.GAP
@@ -948,8 +945,7 @@ class RefGrid(QtWidgets.QWidget):
             name = self._at(e.pos())
             QtWidgets.QToolTip.showText(
                 e.globalPos(),
-                "X and Y show the %s point. It stays where it is when W or "
-                "H change" % REF_BY_NAME[name][1].lower(),
+                "X and Y are the %s point; it stays put when W or H change" % REF_BY_NAME[name][1].lower(),
                 self,
             )
             return True

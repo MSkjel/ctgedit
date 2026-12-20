@@ -49,11 +49,7 @@ class WatchPanel(QtWidgets.QWidget):
         self.add_edit.set_names(self.context.completion_model())
         self.add_edit.setPlaceholderText("A tag, or one function call")
         self.add_edit.setAccessibleName("Watch")
-        self.add_edit.setToolTip(
-            "A tag name, or one Cicode function call with literal "
-            'arguments (TagGetProperty("Level", "EngUnitsHigh")). '
-            "Press Enter to add it"
-        )
+        self.add_edit.setToolTip("A tag, or one function call with literal arguments. Enter adds it")
         self.add_edit.returnPressed.connect(self._add_typed)
         row.addWidget(self.add_edit, 1)
         add = QtWidgets.QPushButton("Add")
@@ -83,10 +79,7 @@ class WatchPanel(QtWidgets.QWidget):
         self.call_edit.set_names(self.context.completion_model())
         self.call_edit.setAccessibleName("Call")
         self.call_edit.setPlaceholderText("Function(arguments), then Enter")
-        self.call_edit.setToolTip(
-            "Runs one Cicode function call with literal arguments in the "
-            "simulated page's window, once; its result shows below"
-        )
+        self.call_edit.setToolTip("Run one function call with literal arguments; the result shows below")
         self.call_edit.returnPressed.connect(self._run_call)
         lay.addWidget(self.call_edit)
         self.output = QtWidgets.QPlainTextEdit()

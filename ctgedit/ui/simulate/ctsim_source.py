@@ -697,8 +697,7 @@ class EngineSimulation:
         if not self.page_path:
             self._set_status(
                 gen,
-                text=self._no_sim_prefix() + "the page is not saved in a "
-                "project, so the Cicode simulator cannot run it.",
+                text=self._no_sim_prefix() + "save the page in a project to run it.",
                 level="warn",
             )
             return
@@ -1236,9 +1235,8 @@ class EngineSimulation:
                 S.LogEntry(
                     self._now(),
                     "log",
-                    "The project's startup page did not "
-                    "show (%s): the page opens first, the startup code after "
-                    "it." % (sp.get("errorText") or "no startup page"),
+                    "The project's startup page did not show (%s)."
+                    % (sp.get("errorText") or "no startup page"),
                 )
             )
             return False
@@ -1345,8 +1343,7 @@ class EngineSimulation:
                 S.LogEntry(
                     self._now(),
                     "log",
-                    "The simulator runs the page as it is in "
-                    "the editor (its own compile of the page's expressions).",
+                    "The simulator runs the page as it is in the editor.",
                 )
             )
         elif src == "projectRows":
@@ -2187,8 +2184,7 @@ class EngineSimulation:
             self._subscribed = names
         quiet = self._quiet(
             "subscribe",
-            "Tag values do not follow the simulator: "
-            "subscribing is not available in this Cicode simulator yet.",
+            "Tag values do not update: this Cicode simulator cannot subscribe yet.",
         )
 
         def done(body, err):
@@ -3728,10 +3724,7 @@ class EngineSimulation:
                     s,
                     page=False,
                     retry=True,
-                    why=(
-                        "the simulator closed this page's window (the page's Cicode freed it); "
-                        "Reconnect opens the page again."
-                    ),
+                    why=("the page's Cicode closed its window; Reconnect opens it again."),
                 )
             return
         if w["page"] and not self._same_page(w["page"]):
@@ -3792,10 +3785,7 @@ class EngineSimulation:
                 gen,
                 s,
                 page=False,
-                why=(
-                    "the simulator now shows %s in this page's window (another tab opened it); "
-                    "Reconnect opens this page again." % page
-                ),
+                why=("%s now shows in this page's window; Reconnect opens this page again." % page),
             )
 
     def _reload_tags(self, gen: int) -> None:

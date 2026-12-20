@@ -843,10 +843,7 @@ class SelectionButton(ClickButton):
         super().__init__(window)
         self._win = window
         self.setAccessibleName("Selection")
-        self.setToolTip(
-            "The selection: its kind, size and position. Click to show the "
-            "Properties panel, double-click to adjust its position and size"
-        )
+        self.setToolTip("Click for the Properties panel, double-click to set position and size")
         self.clicked.connect(self._properties)
         self.doubleClicked.connect(self._adjust)
 
@@ -1024,9 +1021,7 @@ class ZoomButton(QtWidgets.QToolButton):
         self._holder = holder
         self.setAutoRaise(True)
         self.setToolButtonStyle(QtCore.Qt.ToolButtonTextOnly)
-        self.setToolTip(
-            "The zoom. Click for the zoom levels, double-click to fit the page, Ctrl+click to type a zoom"
-        )
+        self.setToolTip("Click for zoom levels, double-click to fit, Ctrl+click to type one")
         self.setAccessibleName("Zoom")
         self._opened_at = 0.0
         self._menu = None
@@ -1175,7 +1170,7 @@ class LabelsButton(QtWidgets.QToolButton):
         self.setToolButtonStyle(QtCore.Qt.ToolButtonTextOnly)
         self.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         self.setAccessibleName("Labels")
-        self.setToolTip("How the page's @( ) labels are shown (View > Labels)")
+        self.setToolTip("How the page's @( ) labels are shown")
         self.setStyleSheet(_NO_ARROW.strip())
         m = getattr(window, "labels_menu", None)
         if m is not None:

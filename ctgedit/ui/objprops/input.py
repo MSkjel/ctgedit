@@ -103,15 +103,11 @@ def command_argument_warnings(seq: str, command: str) -> List[str]:
     used = sorted({int(m) for m in _ARG_USE.findall(command or "")})
     out = []
     if n > MAX_KEY_ARGUMENTS:
-        out.append(
-            "The key sequence passes %d arguments; Plant SCADA passes at most %d "
-            "(Arg1 to Arg%d)." % (n, MAX_KEY_ARGUMENTS, MAX_KEY_ARGUMENTS)
-        )
+        out.append("The key sequence passes %d arguments; the maximum is %d." % (n, MAX_KEY_ARGUMENTS))
     over = [u for u in used if u > n]
     if over:
         out.append(
-            "The command uses Arg%d, but the key sequence passes %s. Add a '#' "
-            "for each character the operator types (for example F3 ### ENTER)."
+            "The command uses Arg%d, but the key sequence passes %s. Add a '#' for each typed character."
             % (over[0], "no argument" if n == 0 else "only %d argument%s" % (n, "" if n == 1 else "s"))
         )
     elif n and not used:
@@ -233,11 +229,7 @@ class KeySequenceDialog(QtWidgets.QDialog):
         self._others = list(others)
         self._where = where
         lay = QtWidgets.QVBoxLayout(self)
-        lay.addWidget(
-            QtWidgets.QLabel(
-                "Keys separated by spaces, '#' for each digit of an argument (for example ### ENTER)."
-            )
-        )
+        lay.addWidget(QtWidgets.QLabel("Keys separated by spaces, '#' for each typed character: ### ENTER"))
         row = QtWidgets.QHBoxLayout()
         self.combo = QtWidgets.QComboBox()
         self.combo.setEditable(True)
@@ -507,8 +499,7 @@ class InputCommandsTab(FitTabWidget):
         right = QtWidgets.QFormLayout()
         self.key_cmd = CommandEdit("")
         self.key_cmd.setToolTip(
-            "Runs when the operator types the key sequence over the "
-            "object (at most %d characters)." % IN.MAX_COMMAND
+            "Runs when the key sequence is typed. At most %d characters." % IN.MAX_COMMAND
         )
         cmd_cell = QtWidgets.QWidget()
         cc = QtWidgets.QVBoxLayout(cmd_cell)
@@ -663,9 +654,10 @@ class InputCommandsTab(FitTabWidget):
             )
             cmd = e.get("CMD") or ""
             if cmd != (before.get("CMD") or "") and len(cmd) > IN.MAX_COMMAND:
-                return (
-                    "The command of key sequence '%s' is %d characters long; Plant "
-                    "SCADA allows at most %d." % (e.get("KEY_SEQ", ""), len(cmd), IN.MAX_COMMAND)
+                return "The command of key sequence '%s' is %d characters; the maximum is %d." % (
+                    e.get("KEY_SEQ", ""),
+                    len(cmd),
+                    IN.MAX_COMMAND,
                 )
             if cmd and not e.get("KEY_SEQ"):
                 return "A keyboard command needs a key sequence (click Edit)."

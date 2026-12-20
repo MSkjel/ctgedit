@@ -148,8 +148,7 @@ class InputsPanel(QtWidgets.QWidget):
         lay.addWidget(self.page_only)
         self.simulate_undefined = QtWidgets.QCheckBox("Simulate undefined tags")
         self.simulate_undefined.setToolTip(
-            "Let you set tags the project does not define. They exist only in the "
-            "simulation. Off: they read as not found, as in the runtime."
+            "Let you set tags the project does not define, in the simulation only"
         )
         self.simulate_undefined.setChecked(simulate_undefined_setting())
         # set in Simulate Settings; the box stays as the switch the panel reads
@@ -256,9 +255,7 @@ class InputsPanel(QtWidgets.QWidget):
         self.quality.setToolTip("The tag's quality")
         g.addWidget(self.quality, 0, 1)
         self.lock = QtWidgets.QCheckBox("Lock")
-        self.lock.setToolTip(
-            "Keep this value: Cicode cannot change it (a simulator feature). You can still set it here."
-        )
+        self.lock.setToolTip("Keep this value: Cicode cannot change it")
         g.addWidget(self.lock, 0, 2)
         self.stack = QtWidgets.QStackedWidget()
         # number: slider over the range + a spin box
@@ -324,10 +321,7 @@ class InputsPanel(QtWidgets.QWidget):
         h.addWidget(lab, 0, 0)
         self.drive = QtWidgets.QComboBox()
         self.drive.setAccessibleName("Drive")
-        self.drive.setToolTip(
-            "Let the simulator write a signal to the tag on its clock (it "
-            "follows Run, Pause and Step). Off: the value stays as set"
-        )
+        self.drive.setToolTip("Drive the tag with a signal on the simulation clock")
         for label, kind in self.DRIVE_KINDS:
             self.drive.addItem(label, kind)
         lab.setBuddy(self.drive)
@@ -543,10 +537,7 @@ class InputsPanel(QtWidgets.QWidget):
         if why:
             self.prop_note.setText(why)
         elif over:
-            self.prop_note.setText(
-                "%d overridden (bold). Changes apply to this simulation "
-                "only; the project is not changed." % len(over)
-            )
+            self.prop_note.setText("%d overridden (bold). The project is not changed." % len(over))
         else:
             self.prop_note.setText(
                 "Type a value and press Enter. Changes apply to this "
@@ -627,10 +618,7 @@ class InputsPanel(QtWidgets.QWidget):
             self.tag_name.setText(t.name)
             if t.param:
                 self._set_info(
-                    (
-                        "Parameter from %s. %s.%s Set a value to change what ParameterGet returns from "
-                        "now on. Empty restores the project's value. The project is not changed."
-                    )
+                    ("Parameter from %s. %s.%s Empty restores the project's value.")
                     % (t.source or "?", t.comment, " Read by %s." % ", ".join(t.users) if t.users else ""),
                     shown=True,
                 )
@@ -643,8 +631,8 @@ class InputsPanel(QtWidgets.QWidget):
             if t.page_var:
                 word = "Str" if t.is_string() else "Int"
                 self._set_info(
-                    "%s page variable of this window (PageSet%s / PageGet%s). Setting it does "
-                    "what the page's code would." % ("Text" if t.is_string() else "Whole number", word, word)
+                    "%s page variable of this window (PageSet%s / PageGet%s)."
+                    % ("Text" if t.is_string() else "Whole number", word, word)
                 )
                 self.stack.setEnabled(True)
                 self.quality.setVisible(False)  # a page variable has none
@@ -868,30 +856,22 @@ class InputsPanel(QtWidgets.QWidget):
             if t.param:
                 parent = group(
                     PARAMS_GROUP,
-                    "The parameters ([Section]Name, ParameterGet) the "
-                    "page's Cicode read, where each value came from and "
-                    "who read it. Set one to change what the next read "
-                    "gets (the project is not changed).",
+                    "The parameters the page's Cicode read. Set one to change the next read.",
                 )
             elif t.page_var:
                 parent = group(
                     PAGE_VARS_GROUP,
-                    "Values the page's Cicode keeps for this "
-                    "window with PageSetInt / PageSetStr. A name "
-                    "shows once the page's code used it.",
+                    "Values the page's Cicode keeps for this window (PageSetInt / PageSetStr)",
                 )
             elif t.cicode_used:
                 parent = group(
                     CICODE_GROUP,
-                    "Tags the page does not name itself that its "
-                    "Cicode used while it ran (names built at run "
-                    "time too). A tag shows once its code has run.",
+                    "Tags the page's Cicode used that the page does not name",
                 )
             elif not t.defined:
                 parent = group(
                     UNDEFINED_GROUP,
-                    "Tags the page reads that the project does not "
-                    "define. Their type is guessed from the page.",
+                    "Tags the page reads that the project does not define",
                 )
             elif t.equipment:
                 parent = group(t.equipment)

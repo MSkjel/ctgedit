@@ -37,9 +37,7 @@ from ..messages import DISCARD, ask_save, choose, confirm, warn
 TICK_MS = 40
 SPEEDS = options.SPEEDS
 #: the note of a tab on the demo source alone
-DEMO_NOTE = (
-    "Demo values: the Cicode simulator is not connected, so the page moves on demo values, not the project's."
-)
+DEMO_NOTE = "Demo values: the Cicode simulator is not connected."
 #: the window without a page
 EMPTY_NOTE = "No page is simulated. Simulate Page in the editor opens one here."
 
@@ -1115,10 +1113,7 @@ class ClockBar(QtWidgets.QToolBar):
         self.addSeparator()
         self.user = QtWidgets.QComboBox()
         self.user.setAccessibleName("User")
-        self.user.setToolTip(
-            "Who is logged in to the simulation: Full access has every "
-            "privilege in every area, so every button works"
-        )
+        self.user.setToolTip("Who is logged in to the simulation")
         self.user.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToContents)
         self.addWidget(self._label("User:", self.user))
         self.addWidget(self.user)
@@ -1140,15 +1135,12 @@ class ClockBar(QtWidgets.QToolBar):
         self.act_open_page.setShortcut(QtGui.QKeySequence("Ctrl+O"))
         _set_tip(
             self.act_open_page,
-            "Open another page of the project in a new tab, in the same simulation (its "
-            "tags, alarms and clock)",
+            "Open another page of the project in this simulation",
         )
         self.act_open_page.setShortcutContext(QtCore.Qt.WindowShortcut)
         _help.set_help(self.act_open_page, "simulate#opening-other-pages")
         self.act_reload_cicode = bar.addAction(theme.icon("sync"), "Reload Cicode")
-        self.act_reload_cicode.setToolTip(
-            "Compile the project's changed .ci files again; the page keeps running with the new code"
-        )
+        self.act_reload_cicode.setToolTip("Compile the changed .ci files; the page keeps running")
         _help.set_help(self.act_reload_cicode, "simulate#editing-while-simulating")
 
     def _build_scenario_menu(self) -> None:
@@ -1159,20 +1151,13 @@ class ClockBar(QtWidgets.QToolBar):
         self.scenario_menu = QtWidgets.QMenu("Scenario", self)
         self.act_record = self.scenario_menu.addAction("Record")
         self.act_record.setCheckable(True)
-        self.act_record.setToolTip(
-            "Record the tag writes and clicks you make, with their "
-            "simulated times; stop to save them as a scenario"
-        )
+        self.act_record.setToolTip("Record your tag writes and clicks as a scenario")
         self.act_play = self.scenario_menu.addAction("Play Scenario…")
-        self.act_play.setToolTip(
-            "Play a scenario file (ctsim-scenario/0) from now; the tags you drive go on beside it"
-        )
+        self.act_play.setToolTip("Play a scenario file from now")
         self.act_stop_scenario = self.scenario_menu.addAction("Stop Scenario")
         self.scenario_menu.addSeparator()
         self.act_save_snapshot = self.scenario_menu.addAction("Save Snapshot…")
-        self.act_save_snapshot.setToolTip(
-            "Save the tag values, the tag property overrides and the page variables to a file"
-        )
+        self.act_save_snapshot.setToolTip("Save tag values, property overrides and page variables to a file")
         self.act_load_snapshot = self.scenario_menu.addAction("Load Snapshot…")
         self.act_load_snapshot.setToolTip(
             "Put a saved snapshot back: its tag values, property overrides and page variables"
@@ -1201,8 +1186,7 @@ class ClockBar(QtWidgets.QToolBar):
         self.act_copy.setShortcut(QtGui.QKeySequence("Ctrl+Shift+C"))
         _set_tip(
             self.act_copy,
-            "Copy a picture of the page to the clipboard, the windows it shows inside it "
-            "and its popups included",
+            "Copy a picture of the page, with its windows and popups",
         )
         self.act_copy.setShortcutContext(QtCore.Qt.WindowShortcut)
         _help.set_help(self.act_copy, "simulate#copying-a-picture-of-the-page")
@@ -1228,18 +1212,14 @@ class ClockBar(QtWidgets.QToolBar):
         self.act_page_keys = bar.addAction(theme.icon("keyboard_page"), "Page Keys")
         self.act_page_keys.setCheckable(True)
         self.act_page_keys.setToolTip(
-            (
-                "On: keys typed while the page has the focus go to its keyboard commands, as in the "
-                "runtime. Off: they go to ctgedit's shortcuts (mouse clicks still reach the page)"
-            )
+            ("On: keys go to the page's keyboard commands. Off: to ctgedit's shortcuts")
         )
         _help.set_help(self.act_page_keys, "simulate#the-page")
         self.act_inspect = bar.addAction(theme.icon("properties"), "Inspector")
         self.act_inspect.setShortcut(QtGui.QKeySequence("Ctrl+I"))
         _set_tip(
             self.act_inspect,
-            "What the page is made of and what it uses now: its objects and their state, "
-            "tags, associations, page variables and windows",
+            "The page's objects, tags, associations, page variables and windows",
         )
         self.act_inspect.setShortcutContext(QtCore.Qt.WindowShortcut)
         _help.set_help(self.act_inspect, "simulate#the-inspector")
@@ -1261,10 +1241,7 @@ class ClockBar(QtWidgets.QToolBar):
         self.panels_button.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
         bar.addWidget(self.panels_button)
         self.act_settings = bar.addAction(theme.icon("settings"), "Settings…")
-        self.act_settings.setToolTip(
-            "The Simulate settings (Settings > Simulate): tabs, the "
-            "start, the user, error marks, debugging, the simulator"
-        )
+        self.act_settings.setToolTip("The Simulate settings")
 
     @staticmethod
     def _label(text: str, buddy: QtWidgets.QWidget) -> QtWidgets.QLabel:
@@ -2568,8 +2545,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
         index = next((i for i, o in enumerate(doc.page.objects) if o.an == an), None)
         if index is None:
             self.status_message(
-                "Object AN %d is not on the page in the editor (the page "
-                "changed since it was simulated)." % an,
+                "Object AN %d is not on the page in the editor." % an,
                 "warning",
             )
             return False

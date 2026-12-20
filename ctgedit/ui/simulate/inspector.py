@@ -456,10 +456,7 @@ class PageInspector(QtWidgets.QWidget):
         top.addWidget(page_label)
         self.page_pick = QtWidgets.QComboBox(self)
         self.page_pick.setAccessibleName("Page")
-        self.page_pick.setToolTip(
-            "The tab's page, or a window shown in it (a pane, a popup): "
-            "an SA page runs in a pane of its workspace"
-        )
+        self.page_pick.setToolTip("The page or window to inspect")
         self.page_pick.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToContents)
         self.page_pick.activated.connect(self._page_picked)
         page_label.setBuddy(self.page_pick)
@@ -481,9 +478,7 @@ class PageInspector(QtWidgets.QWidget):
         self.errors_only.toggled.connect(self._filter_changed)
         top.addWidget(self.errors_only)
         self.copy_btn = QtWidgets.QPushButton("Copy", self)
-        self.copy_btn.setToolTip(
-            "Copy the selected rows (all shown rows when none is selected), tab separated"
-        )
+        self.copy_btn.setToolTip("Copy the selected rows, or all shown rows")
         self.copy_btn.clicked.connect(self._copy)
         top.addWidget(self.copy_btn)
         self.count = theme.note_label("", parent=self)
@@ -511,11 +506,7 @@ class PageInspector(QtWidgets.QWidget):
         bl.setSpacing(_sp(0))
         brow = QtWidgets.QHBoxLayout()
         self.eval_parts = QtWidgets.QPushButton("Evaluate Parts")
-        self.eval_parts.setToolTip(
-            "Run each function call in the object's expressions in its "
-            "window and show what it returns now (a call that changes "
-            "something changes it)"
-        )
+        self.eval_parts.setToolTip("Run each function call in the object's expressions and show its result")
         self.eval_parts.clicked.connect(self._evaluate_parts)
         brow.addWidget(self.eval_parts)
         self.show_users = QtWidgets.QPushButton("Show on Page")
