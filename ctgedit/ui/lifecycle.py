@@ -220,7 +220,8 @@ def ask_move_page(parent, path: str, targets: List[tuple]) -> Optional[str]:
     dlg.setWindowTitle("Move Page")
     dlg.setLabelText(
         "Move page '%s' from project '%s' to:\n\n"
-        "A backup is made first. Compile both projects afterwards." % (name, proj)
+        "A backup is made first. Pages that open it by name find it only where the new "
+        "project is included. Compile both projects afterwards." % (name, proj)
     )
     dlg.setComboBoxItems([t[0] for t in targets])
     dlg.setComboBoxEditable(False)
