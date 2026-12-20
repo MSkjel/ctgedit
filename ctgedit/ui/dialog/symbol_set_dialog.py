@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from typing import Callable, List, Optional, Tuple
 
+from .section import section
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...format import symbolset as S
@@ -216,8 +217,7 @@ class SymbolSetDialog(QtWidgets.QDialog):
 
     def _build_type_box(self, body: QtWidgets.QHBoxLayout) -> None:
         """The Type group: On / Off, Multi-state, Array, Animated (none for a V3/V4 set)."""
-        self._type_box = QtWidgets.QGroupBox("Type")
-        tl = QtWidgets.QVBoxLayout(self._type_box)
+        self._type_box, tl = section("Type", QtWidgets.QVBoxLayout)
         self._type_buttons = {}
         self._type_group = QtWidgets.QButtonGroup(self)
         for kind in (S.ON_OFF, S.MULTI_STATE, S.ARRAY, S.ANIMATED):
@@ -264,8 +264,7 @@ class SymbolSetDialog(QtWidgets.QDialog):
     def _build_conditions(self, right: QtWidgets.QVBoxLayout) -> None:
         """The Conditions group of a Multi-state set: the list with Add, Edit and Remove."""
         # the Multi-state condition list
-        self._cond_box = QtWidgets.QGroupBox("Conditions")
-        cl = QtWidgets.QHBoxLayout(self._cond_box)
+        self._cond_box, cl = section("Conditions", QtWidgets.QHBoxLayout)
         self._conds = QtWidgets.QTableWidget(0, 2)
         self._conds.setHorizontalHeaderLabels(["", "Condition (TRUE / FALSE expression)"])
         self._conds.verticalHeader().setVisible(False)
@@ -299,8 +298,7 @@ class SymbolSetDialog(QtWidgets.QDialog):
         from ..tables import make_resizable
 
         # the state symbols
-        self._states_box = QtWidgets.QGroupBox("Symbols")
-        sl = QtWidgets.QHBoxLayout(self._states_box)
+        self._states_box, sl = section("Symbols", QtWidgets.QHBoxLayout)
         self._list = _FitTable(0, 2)
         self._list.setHorizontalHeaderLabels(["State", "Symbol"])
         self._list.verticalHeader().setVisible(False)

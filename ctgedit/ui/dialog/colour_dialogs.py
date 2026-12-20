@@ -10,6 +10,8 @@ from ..style.theme import sp as _sp
 import math
 from typing import Optional, Tuple
 
+from ..number_field import NumberField
+from .section import section
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...format import colourpalette as CP
@@ -381,13 +383,13 @@ class FavoriteColorsDialog(QtWidgets.QDialog):
         self.spins = {}
         for row, (label, key, hi) in enumerate((("Hue:", "h", 359), ("Lum:", "l", 255), ("Sat:", "s", 255))):
             fields.addWidget(QtWidgets.QLabel(label), row, 0)
-            sp = QtWidgets.QSpinBox()
+            sp = NumberField()
             sp.setRange(0, hi)
             fields.addWidget(sp, row, 1)
             self.spins[key] = sp
         for row, (label, key) in enumerate((("Red:", "r"), ("Green:", "g"), ("Blue:", "b"))):
             fields.addWidget(QtWidgets.QLabel(label), row, 2)
-            sp = QtWidgets.QSpinBox()
+            sp = NumberField()
             sp.setRange(0, 255)
             fields.addWidget(sp, row, 3)
             self.spins[key] = sp
@@ -660,8 +662,7 @@ class _ApplyTo(QtCore.QObject):
         self._n = 0
         self._auto = True  # the whole page was not chosen by the user
         self._syncing = False
-        self.box = QtWidgets.QGroupBox("Apply to", dialog)
-        row = QtWidgets.QHBoxLayout(self.box)
+        self.box, row = section("Apply to", QtWidgets.QHBoxLayout, dialog)
         self.selection = QtWidgets.QRadioButton("Selection", self.box)
         self.page = QtWidgets.QRadioButton("Whole page", self.box)
         self.page.setToolTip(
@@ -768,8 +769,7 @@ class SwapColorsDialog(QtWidgets.QDialog):
         from ..style.theme import icon
 
         lay = QtWidgets.QVBoxLayout(self)
-        g1 = QtWidgets.QGroupBox("From")
-        v1 = QtWidgets.QVBoxLayout(g1)
+        g1, v1 = section("From", QtWidgets.QVBoxLayout)
         l1 = QtWidgets.QHBoxLayout()
         self._frm = ColourButton(start_from, self, title="Swap from")
         self._frm_drop = self._dropper_button("Pick the From colour from the page")
@@ -797,8 +797,7 @@ class SwapColorsDialog(QtWidgets.QDialog):
         swap_row.addSpacing(12)
         swap_row.addWidget(self._swap)
         swap_row.addStretch(1)
-        g2 = QtWidgets.QGroupBox("To")
-        l2 = QtWidgets.QHBoxLayout(g2)
+        g2, l2 = section("To", QtWidgets.QHBoxLayout)
         self._to = ColourButton(start_to, self, title="Swap to")
         self._to_drop = self._dropper_button("Pick the To colour from the page")
         self._to_drop.clicked.connect(lambda: self._pick_from_page(self.set_to))
@@ -1248,11 +1247,10 @@ class AdjustColorsDialog(QtWidgets.QDialog):
         self._to = st.value("colour/adjust/hue_to", 0, type=int) % 360
         lay = QtWidgets.QVBoxLayout(self)
 
-        hue = QtWidgets.QGroupBox("Hue")
-        hl = QtWidgets.QGridLayout(hue)
+        hue, hl = section("Hue", QtWidgets.QGridLayout)
 
         def spin(enabled: bool = True) -> QtWidgets.QSpinBox:
-            sp = QtWidgets.QSpinBox()
+            sp = NumberField()
             sp.setRange(0, 359)
             sp.setSuffix(" °")
             sp.setWrapping(True)
@@ -1283,11 +1281,10 @@ class AdjustColorsDialog(QtWidgets.QDialog):
         lay.addWidget(hue)
 
         def percent_row(title, key_val, key_sel):
-            box = QtWidgets.QGroupBox(title)
-            row = QtWidgets.QHBoxLayout(box)
+            box, row = section(title, QtWidgets.QHBoxLayout)
             sl = QtWidgets.QSlider(QtCore.Qt.Horizontal)
             sl.setRange(-100, 100)
-            sp = QtWidgets.QSpinBox()
+            sp = NumberField()
             sp.setRange(-100, 100)
             sp.setSuffix(" %")
             chk = QtWidgets.QCheckBox("Selected hues only")
@@ -1308,8 +1305,7 @@ class AdjustColorsDialog(QtWidgets.QDialog):
         self._sp_sat, self._chk_sat = percent_row(
             "Saturation", "colour/adjust/saturation", "colour/adjust/sat_selected"
         )
-        self._preview_box = QtWidgets.QGroupBox("Before / after")
-        pl = QtWidgets.QVBoxLayout(self._preview_box)
+        self._preview_box, pl = section("Before / after", QtWidgets.QVBoxLayout)
         self.preview = _BeforeAfter(self)
         pl.addWidget(self.preview)
         lay.addWidget(self._preview_box)

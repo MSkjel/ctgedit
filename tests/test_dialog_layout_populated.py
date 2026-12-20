@@ -50,6 +50,7 @@ def _in_view(w, dlg):
 def test_find_and_replace_with_its_options_and_results(fx_install, big_text):
     from ctgedit.editing import EditableDocument
     from ctgedit.ui.dialog.find_dialog import FindReplaceDialog
+    from ctgedit.ui.dialog.section import Section
 
     doc = EditableDocument.open(fx_install.page("FxShapes"))
     dlg = FindReplaceDialog(doc, replace_mode=True)
@@ -59,7 +60,7 @@ def test_find_and_replace_with_its_options_and_results(fx_install, big_text):
         dlg.find_all()
         dlg._opt_toggle.setChecked(True)
         _settle(dlg)
-        for box in dlg._opt_box.findChildren(QtWidgets.QGroupBox):
+        for box in dlg._opt_box.findChildren(Section):
             assert box.height() >= box.minimumSizeHint().height(), box.title()
         assert _in_view(dlg._list, dlg)
         # one page: Text and Becomes get the width, the page is named in the status line

@@ -12,6 +12,7 @@ from ..style.theme import sp as _sp
 import json
 import os
 
+from .section import section
 from PySide6 import QtCore, QtGui, QtWidgets
 from ..elide import elided
 
@@ -57,8 +58,7 @@ _MATCH_TIPS = {
 
 def _group(title: str):
     """(a titled box, its column layout): one group of the Options."""
-    box = QtWidgets.QGroupBox(title)
-    lay = QtWidgets.QVBoxLayout(box)
+    box, lay = section(title, QtWidgets.QVBoxLayout)
     lay.setSpacing(_sp(1))
     return box, lay
 

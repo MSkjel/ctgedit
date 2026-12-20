@@ -10,6 +10,8 @@ from ..style.theme import sp as _sp
 
 import os
 
+from ..number_field import NumberField
+from .section import section
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..prefs.settings import app_settings
@@ -813,7 +815,7 @@ class FontDialog(QtWidgets.QDialog):
         self._cb_face = QtWidgets.QFontComboBox()
         self._cb_face.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
         form.addRow("Font:", self._cb_face)
-        self._sp_size = QtWidgets.QSpinBox()
+        self._sp_size = NumberField()
         self._sp_size.setRange(1, 255)
         self._sp_size.setSuffix(" pt")
         form.addRow("Size:", self._sp_size)
@@ -934,15 +936,14 @@ class GridSetupDialog(QtWidgets.QDialog):
         lay = QtWidgets.QVBoxLayout(self)
 
         def spin(lo, hi, value, tip):
-            sp = QtWidgets.QSpinBox()
+            sp = NumberField()
             sp.setRange(lo, hi)
             sp.setValue(max(lo, min(hi, int(value))))
             sp.setSuffix(" px")
             sp.setToolTip(tip)
             return sp
 
-        pitch_box = QtWidgets.QGroupBox("Pitch")
-        pf = QtWidgets.QFormLayout(pitch_box)
+        pitch_box, pf = section("Pitch", QtWidgets.QFormLayout)
         self._sp_pitch = spin(1, self.PITCH_MAX, pitch, "Distance between the vertical grid lines, in pixels")
         self._sp_pitch_y = spin(
             1,
@@ -954,8 +955,7 @@ class GridSetupDialog(QtWidgets.QDialog):
         pf.addRow("Vertical (y):", self._sp_pitch_y)
         lay.addWidget(pitch_box)
 
-        origin_box = QtWidgets.QGroupBox("Origin")
-        of = QtWidgets.QFormLayout(origin_box)
+        origin_box, of = section("Origin", QtWidgets.QFormLayout)
         ox, oy = (list(origin) + [0, 0])[:2]
         self._sp_origin_x = spin(
             0, self.ORIGIN_MAX, ox, "The grid's base point: a vertical grid line runs through this x position"
@@ -973,9 +973,8 @@ class GridSetupDialog(QtWidgets.QDialog):
         # the look of the grid (editor-only: Settings > Canvas shows the same)
         from ..prefs.settings import GRID_MAJOR_RANGE, GRID_STYLES, canvas_look
 
-        look_box = QtWidgets.QGroupBox("Look")
-        lf = QtWidgets.QFormLayout(look_box)
-        self._sp_major = QtWidgets.QSpinBox()
+        look_box, lf = section("Look", QtWidgets.QFormLayout)
+        self._sp_major = NumberField()
         self._sp_major.setRange(*GRID_MAJOR_RANGE)
         self._sp_major.setSpecialValueText("None")
         self._sp_major.setToolTip(
@@ -1110,8 +1109,7 @@ class GuidelinesDialog(QtWidgets.QDialog):
         self._loaded = None
 
         lay = QtWidgets.QVBoxLayout(self)
-        grp = QtWidgets.QGroupBox("Direction")
-        gl = QtWidgets.QHBoxLayout(grp)
+        grp, gl = section("Direction", QtWidgets.QHBoxLayout)
         self._rb_h = QtWidgets.QRadioButton("Horizontal")
         self._rb_v = QtWidgets.QRadioButton("Vertical")
         self._rb_v.setChecked(True)
@@ -1123,7 +1121,7 @@ class GuidelinesDialog(QtWidgets.QDialog):
         self._list = QtWidgets.QListWidget()
         mid.addWidget(self._list, 1)
         side = QtWidgets.QVBoxLayout()
-        self._sp_pos = QtWidgets.QSpinBox()
+        self._sp_pos = NumberField()
         self._sp_pos.setRange(1, 32767)  # CtDraw keeps 0 for 'no guideline'
         self._sp_pos.setSuffix(" px")
         self._sp_pos.setToolTip(
@@ -1593,8 +1591,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         lay, outer = theme.scroll_body(self)
         box = self._build_projects_box(projects)
         lay.addWidget(box, 1)
-        what = QtWidgets.QGroupBox("Update")
-        wl = QtWidgets.QVBoxLayout(what)
+        what, wl = section("Update", QtWidgets.QVBoxLayout)
         wl.addWidget(
             theme.note_label(
                 "Update the pages that use genies, symbols or templates changed since the "
@@ -1648,13 +1645,12 @@ class UpdatePagesDialog(QtWidgets.QDialog):
                 projects.append((os.path.basename(os.path.normpath(loose)), os.path.abspath(loose)))
         return projects
 
-    def _build_projects_box(self, projects: list) -> QtWidgets.QGroupBox:
+    def _build_projects_box(self, projects: list) -> QtWidgets.QWidget:
         """The Projects group: the root project, the projects to update with their page
         counts, Tick All and Untick All."""
         from ..style import theme
 
-        box = QtWidgets.QGroupBox("Projects")
-        bl = QtWidgets.QVBoxLayout(box)
+        box, bl = section("Projects", QtWidgets.QVBoxLayout)
         form = QtWidgets.QFormLayout()
         self._root = QtWidgets.QComboBox()
         self._root.setToolTip(
@@ -1825,7 +1821,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         )
         return backup
 
-    def _set_tab_order(self, what: QtWidgets.QGroupBox, buttons: QtWidgets.QDialogButtonBox) -> None:
+    def _set_tab_order(self, what: QtWidgets.QWidget, buttons: QtWidgets.QDialogButtonBox) -> None:
         """Tab goes down the window as it is laid out: the projects, the choices,
         the backup and the buttons."""
         chain = (
@@ -2371,8 +2367,7 @@ class PageDefaultsDialog(QtWidgets.QDialog):
         )
         where.setWordWrap(True)
         lay.addWidget(where)
-        grp = QtWidgets.QGroupBox("Template")
-        form = QtWidgets.QFormLayout(grp)
+        grp, form = section("Template", QtWidgets.QFormLayout)
         self.cb_style = QtWidgets.QComboBox()
         self.cb_style.setEditable(False)
         for s in self._catalog.styles():
