@@ -294,6 +294,11 @@ class ShortcutsWindow(QtWidgets.QDialog):
         self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self.table.setWordWrap(False)
         self.table.setItemDelegateForColumn(2, KeyCapDelegate(self.table))
+        from ..tables import enable_row_copy
+
+        # (Ctrl+C copies the command, its menu and its keys)
+        enable_row_copy(self.table)
+        self.table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         # (a double-click changes the keys, as in Settings > Keyboard: a key reference never
         # runs Delete on the page; Run Command does that on purpose)
         self.table.itemDoubleClicked.connect(lambda _i: self.change_current())

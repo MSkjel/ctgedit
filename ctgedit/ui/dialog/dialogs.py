@@ -251,6 +251,11 @@ class GotoObjectDialog(QtWidgets.QDialog):
         from ..tables import make_resizable
 
         make_resizable(self._tree, "GotoObjectDialog/objects")
+        from ..tables import enable_row_copy
+
+        # (Ctrl+C copies the row; one object is gone to at a time)
+        enable_row_copy(self._tree)
+        self._tree.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         lay.addWidget(self._tree, 1)
         from ..style.theme import note_label
 
@@ -663,7 +668,7 @@ class GotoObjectDialog(QtWidgets.QDialog):
                     self._searching = False
                 an = self._typed_an(t)
                 self._status.setText(
-                    "Cannot find object AN %s" % self._an_text(t)
+                    "No object has AN %s." % self._an_text(t)
                     if an is not None
                     else "No object's name starts with '%s', and no object's text contains it." % t
                 )
@@ -771,7 +776,7 @@ class GotoObjectDialog(QtWidgets.QDialog):
             if not t:
                 msg = "Pick an object in the list, or type its AN or name."
             elif self._typed_an(t) is not None:
-                msg = "Cannot find object AN %s" % self._an_text(t)
+                msg = "No object has AN %s." % self._an_text(t)
             else:
                 msg = "No object's name starts with '%s', and no object's text contains it." % t
             self._status.setText(msg)

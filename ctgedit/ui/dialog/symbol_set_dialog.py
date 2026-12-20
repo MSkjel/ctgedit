@@ -11,6 +11,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from ...format import symbolset as S
 from ...infra.logsetup import note_exception as _note_exc
 from ..dialog_buttons import dialog_buttons
+from ..names import plural
 from ..style import theme
 from ..style.theme import px, row_height, sp
 
@@ -347,7 +348,7 @@ class SymbolSetDialog(QtWidgets.QDialog):
             accept=self._ok,
             apply=self.apply,
             extra=(
-                ("Clear Property", self._clear_property, "Blank the expression(s) and clear every symbol"),
+                ("Clear Property", self._clear_property, "Blank the expressions and clear every symbol"),
                 (
                     "Other Properties…",
                     self._other_properties,
@@ -521,12 +522,17 @@ class SymbolSetDialog(QtWidgets.QDialog):
             msg = (
                 "Condition %s is blank. Blank conditions at the end are dropped when "
                 "you click OK%s. Enter an expression or delete the condition."
-                % ("ABCDE"[n], ", together with %d symbol(s) that need them TRUE" % lost if lost else "")
+                % (
+                    "ABCDE"[n],
+                    ", together with %s that need them TRUE" % plural(lost, "symbol") if lost else "",
+                )
             )
         elif lost:
-            msg = (
-                "%s addresses %d state(s): %d symbol(s) after state %d will be "
-                "removed when you click OK." % (S.TYPE_LABELS[self._kind], cap, lost, cap - 1)
+            msg = "%s addresses %s: %s after state %d will be removed when you click OK." % (
+                S.TYPE_LABELS[self._kind],
+                plural(cap, "state"),
+                plural(lost, "symbol"),
+                cap - 1,
             )
         elif not any(s is not None for s in self._states):
             msg = "No symbols set yet: the set shows nothing at runtime."
