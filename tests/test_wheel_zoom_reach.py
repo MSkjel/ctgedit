@@ -475,11 +475,11 @@ def test_the_navigation_bar_position_reaches_every_window(bare):
 def test_the_navigation_bar_buttons_reach_every_window(bare):
     w1, w2 = _window(), _window()
     every = w1.navbar.chosen()
-    assert "smart_guides" in every and w2.navbar.chosen() == every
+    assert "rulers" in every and w2.navbar.chosen() == every
     w2.navbar.set_chosen(["zoom", "grid"])
     for w in (w1, w2):
         assert w.navbar.chosen() == {"zoom", "grid"}
-        assert not w.navbar._buttons["smart_guides"].isVisibleTo(w.navbar)
+        assert not w.navbar._buttons["rulers"].isVisibleTo(w.navbar)
     w1.navbar.set_chosen(every)
     for w in (w1, w2):
         assert w.navbar.chosen() == every
