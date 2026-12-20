@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from .. import help as _help
+from ..banner import Banner
 from ..style import theme
 from ...infra.logsetup import note_exception as _note_exc
 from . import options
@@ -165,7 +166,7 @@ class _Table(QtWidgets.QWidget):
         self.view.setAlternatingRowColors(True)
         self.view.setWordWrap(False)
         self.view.verticalHeader().setVisible(False)
-        self.view.verticalHeader().setDefaultSectionSize(self.view.fontMetrics().height() + 6)
+        self.view.verticalHeader().setDefaultSectionSize(theme.row_height())
         # the columns of every table: drag or double-click a
         # divider, the main text column takes the width, the widths set are remembered
         from .. import tables
@@ -441,7 +442,7 @@ class PageInspector(QtWidgets.QWidget):
         self.setWindowTitle("Inspector")
         self.setAccessibleName("Inspector")
         _help.set_help(self, "simulate#the-inspector")
-        self.resize(980, 640)
+        self.resize(theme.px(980), theme.px(640))
         self._geometry_restored = False
         self._index: Optional[PageIndex] = None
         self._index_for = None
@@ -469,8 +470,8 @@ class PageInspector(QtWidgets.QWidget):
         self._picked = None  # the SimulatedPage chosen, None = the default
         # the search field of every list: Ctrl+F, Esc clears it,
         # Up / Down move in the list shown; its placeholder names that list
-        self.filter = theme.SearchField(
-            "Search objects", self, tip="A name, a tag, an AN or a value, in any column"
+        self.filter = theme.search_field(
+            theme.search_placeholder("objects"), self, tip="A name, a tag, an AN or a value, in any column"
         )
         self.filter.bind_find_shortcut(self)
         self.filter.searchChanged.connect(self._filter_changed)
@@ -564,9 +565,17 @@ class PageInspector(QtWidgets.QWidget):
 
         lay = QtWidgets.QVBoxLayout(self)
         lay.addLayout(top)
-        lay.addWidget(self.tabs, 1)
+        # the debugger's pause: a banner over the lists while it lasts
+        self.pause_banner = Banner(level="warning", parent=self)
+        self.pause_banner.hide()
+        lay.addWidget(self.pause_banner)
+        # no page simulated: the lists give way to the empty note
+        self.body = QtWidgets.QStackedWidget(self)
+        self.body.addWidget(self.tabs)
+        self.empty = theme.empty_state("simulate", "No page is simulated.")
+        self.body.addWidget(self.empty)
+        lay.addWidget(self.body, 1)
         self.note = theme.note_label("", parent=self)
-        self._note_is_state = False
         lay.addWidget(self.note)
         self._list_shown()
         self._timer = QtCore.QTimer(self)
@@ -585,15 +594,13 @@ class PageInspector(QtWidgets.QWidget):
     def _list_shown(self) -> None:
         """The search field follows the tab's list: its placeholder, Up / Down."""
         k = max(0, self.tabs.currentIndex())
-        self.filter.setPlaceholderText("Search %s" % self._LIST_NAMES[k])
+        self.filter.setPlaceholderText(theme.search_placeholder(self._LIST_NAMES[k]))
         t = self._current_table()
         # (the Performance tab: Up / Down move in its Functions list)
         self.filter.set_list_view(t.view if t is not None else self.perf.funcs)
 
-    def _set_note(self, text: str, role: str = "text_dim", state: bool = False) -> None:
-        """The line under the lists: what a command did (it stays until the next one), or the
-        page's state (``state``: the debugger's pause, no page; gone when it ends)."""
-        self._note_is_state = state
+    def _set_note(self, text: str, role: str = "text_dim") -> None:
+        """The line under the lists: what a command did (it stays until the next one)."""
         theme.set_note_role(self.note, role)
         if self.note.text() != text:
             self.note.setText(text)
@@ -912,8 +919,10 @@ class PageInspector(QtWidgets.QWidget):
         sp = self._tab()
         if sp is None:
             self.setWindowTitle("Inspector")
-            self._set_note("No page is simulated.", state=True)
+            self.pause_banner.hide()
+            self.body.setCurrentWidget(self.empty)
             return
+        self.body.setCurrentWidget(self.tabs)
         self.setWindowTitle("Inspector - %s" % sp.title())
         idx = self._page_index(sp)
         sim = sp.sim
@@ -922,14 +931,12 @@ class PageInspector(QtWidgets.QWidget):
         if p is not None:
             from .ctsim_source import debug_pause_where
 
-            self._set_note(
-                "Paused by the debugger in %s: the values are the ones before "
-                "the stop." % debug_pause_where(p),
-                "warn",
-                state=True,
+            self.pause_banner.show_message(
+                "Paused by the debugger in %s: the values are the ones before the stop."
+                % debug_pause_where(p)
             )
-        elif self._note_is_state:
-            self._set_note("")
+        elif not self.pause_banner.isHidden():
+            self.pause_banner.hide()
         k = self.tabs.currentIndex()
         try:
             if k == 0:

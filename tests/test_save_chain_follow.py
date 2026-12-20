@@ -396,7 +396,7 @@ def test_the_warm_worker_starts_again_when_a_setting_changed(monkeypatch):
     w.submit("r1", "a1")
     w.submit("r2", "a2")
     assert len(procs) == 1 and w.current()
-    # Settings > Pages and libraries: the nested-copies mode (apply_library_folders)
+    # Settings > Pages: the nested-copies mode (apply_library_folders)
     monkeypatch.setenv("CTG_GENIE_NESTED_COPIES", "1")
     assert not w.current()
     w.submit("r3", "a3")
@@ -558,7 +558,7 @@ def test_the_memo_key_holds_the_digest_of_the_composition_code(tmp_path, monkeyp
 
 
 def test_a_composition_setting_change_looks_at_the_open_genies_again(fx_install, win, monkeypatch):
-    """Settings > Pages and libraries: the nested-copies mode changed. The open pages that
+    """Settings > Pages: the nested-copies mode changed. The open pages that
     were updated in the old mode are looked at again (their memo emptied, the genie updates
     queued), as View > Refresh does; a setting the composition does not read leaves them."""
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
@@ -580,10 +580,12 @@ def test_a_composition_setting_change_looks_at_the_open_genies_again(fx_install,
     apply_library_folders()  # (the environment as the settings say)
     dlg = SettingsDialog(win)
     try:
-        dlg._flags["show_auto_changes"].setChecked(not dlg._flags["show_auto_changes"].isChecked())
+        dlg._row_widgets["opt/show_auto_changes"].setChecked(
+            not dlg._row_widgets["opt/show_auto_changes"].isChecked()
+        )
         dlg._apply(accept=False)
         assert queued == [] and done == {"x": 1}
-        dlg._flags["genie_nested_full"].setChecked(False)
+        dlg._row_widgets["opt/genie_nested_full"].setChecked(False)
         dlg._apply(accept=False)
         assert os.environ.get("CTG_GENIE_NESTED_COPIES") == "1"
         assert queued and done == {}

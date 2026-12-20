@@ -252,7 +252,7 @@ def test_a_pasted_genie_takes_the_handles_ctdraw_gives(fx_install):
 
 def test_the_library_search_takes_sibling_projects_only_when_asked(fx_page, monkeypatch):
     """The Graphics Builder looks in the page's project and the projects it includes; the
-    other projects of the install are an option (Settings > Pages and libraries). FxMain
+    other projects of the install are an option (Settings > Libraries). FxMain
     includes FxLib and FxStyle, never FxSim."""
     from ctgedit.format.symbols import SymbolResolver
 

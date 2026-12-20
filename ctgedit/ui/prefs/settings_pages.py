@@ -84,17 +84,15 @@ def highlight_html(text: str, pattern) -> str:
     colour."""
     if pattern is None:
         return html.escape(text, quote=False)
-    from ..style.theme import COLORS
+    from ..style.theme import color
 
+    accent = color("accent").name()
     out, pos = [], 0
     for m in pattern.finditer(text):
         if m.end() <= m.start():
             continue
         out.append(html.escape(text[pos : m.start()], quote=False))
-        out.append(
-            "<span style='color:%s; font-weight:600;'>%s</span>"
-            % (COLORS.get("accent", "#4da3ff"), html.escape(m.group(0), quote=False))
-        )
+        out.append("<span style='color:%s;'>%s</span>" % (accent, html.escape(m.group(0), quote=False)))
         pos = m.end()
     out.append(html.escape(text[pos:], quote=False))
     return "".join(out)
@@ -294,13 +292,10 @@ class _Row(QtWidgets.QWidget):
     def paintEvent(self, e):  # noqa: N802 -- Qt naming
         super().paintEvent(e)
         if self.modified:
-            from ..style.theme import COLORS
+            from ..style.theme import color
 
             p = QtGui.QPainter(self)
-            p.fillRect(
-                QtCore.QRect(0, 3, 2, max(4, self.height() - 6)),
-                QtGui.QColor(COLORS.get("accent", "#4da3ff")),
-            )
+            p.fillRect(QtCore.QRect(0, 3, 2, max(4, self.height() - 6)), color("accent"))
             p.end()
 
     def contextMenuEvent(self, e):  # noqa: N802 -- Qt naming
@@ -357,10 +352,7 @@ class Section(QtWidgets.QWidget):
         if title:
             from ..style import theme
 
-            self.heading = QtWidgets.QLabel(title)
-            self.heading.setObjectName("SettingsSectionHeading")
-            # (through the theme's stylesheet hook: the size scales with the text size)
-            theme.set_note_role(self.heading, "head", theme.type_qss("body_strong") + " padding-top: 6px;")
+            self.heading = theme.section_heading(title)
             self._lay.addWidget(self.heading)
 
     def row(self, label: str, field, extra: str = "", key: str = "") -> _Row:
@@ -446,7 +438,7 @@ class SettingsPages(QtWidgets.QWidget):
         top = QtWidgets.QHBoxLayout()
         top.addStretch(1)
         self.search = theme.SearchField(search_placeholder, regex_key="settings", enter_filters=True)
-        self.search.setMinimumWidth(260)
+        self.search.setMinimumWidth(theme.px(260))
         self.search.setToolTip(
             "Shows the settings whose name, choices or description "
             "contain the text, on every page. @modified shows the ones "
@@ -454,17 +446,20 @@ class SettingsPages(QtWidgets.QWidget):
         )
         self.search.searchChanged.connect(self._filter)
         top.addWidget(self.search)
-        # the funnel: Show Modified Settings Only
-        self.funnel = QtWidgets.QPushButton("Filter")
-        self.funnel.setAutoDefault(False)
-        self.funnel.setToolTip("Filter the settings")
-        self.funnel.setAccessibleName("Filter the settings")
-        fm = QtWidgets.QMenu(self.funnel)
-        self.act_modified_only = fm.addAction("Show Modified Settings Only")
+        # the funnel at the end of the search box (as the Objects panel's): Show Modified
+        # Settings Only
+        self.filter_menu = QtWidgets.QMenu(self.search)
+        self.act_modified_only = self.filter_menu.addAction("Show Modified Settings Only")
         self.act_modified_only.setCheckable(True)
         self.act_modified_only.toggled.connect(lambda _on: self._filter())
-        self.funnel.setMenu(fm)
-        top.addWidget(self.funnel)
+        self.funnel = QtGui.QAction(theme.icon("filter"), "Filter", self.search)
+        self.funnel.setToolTip("Filter the settings")
+        self.funnel.triggered.connect(
+            lambda: self.filter_menu.popup(
+                self.search.mapToGlobal(QtCore.QPoint(self.search.width(), self.search.height()))
+            )
+        )
+        self.search.addAction(self.funnel, QtWidgets.QLineEdit.TrailingPosition)
         outer.addLayout(top)
         body = QtWidgets.QHBoxLayout()
         body.setSpacing(0)
@@ -495,8 +490,7 @@ class SettingsPages(QtWidgets.QWidget):
         self.scroll.verticalScrollBar().valueChanged.connect(self._scrolled)
         self.scroll.viewport().installEventFilter(self)
         fl.addWidget(self.scroll)
-        self.empty = QtWidgets.QLabel("No setting matches the search.")
-        self.empty.setAlignment(QtCore.Qt.AlignCenter)
+        self.empty = theme.empty_state("", "No setting matches the search.")
         self.empty.hide()
         fl.addWidget(self.empty)
         body.addWidget(self.list)
@@ -525,7 +519,7 @@ class SettingsPages(QtWidgets.QWidget):
 
     def _fit_list(self) -> None:
         fm = self.list.fontMetrics()
-        # (room for a count during a search: 'Pages and libraries (12)')
+        # (room for a count during a search: 'Libraries (12)')
         w = max([fm.horizontalAdvance(p.title + " (99)") for p in self.pages] + [80]) + 36
         self.list.setFixedWidth(w)
 

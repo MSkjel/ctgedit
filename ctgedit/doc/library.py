@@ -79,7 +79,7 @@ def _libraries_moved() -> bool:
     return hold is not None and bool(hold.changed())
 
 
-#: the environment switches a genie composition reads (Settings > Pages and libraries,
+#: the environment switches a genie composition reads (Settings > Pages and Libraries,
 #: ui/prefs/settings.apply_library_folders): the nested-copies mode, the extra library folders,
 #: the sibling libraries, the text replacement
 COMPOSITION_ENV = ("CTG_GENIE_NESTED_COPIES", "CTG_LIB_PATH", "CTG_LIB_SIBLINGS", "CTG_TEXT_REPLACE")

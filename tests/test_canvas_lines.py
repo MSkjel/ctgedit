@@ -62,13 +62,13 @@ def test_the_settings_and_their_rows():
     rows = {r.key: r for r in SettingsDialog.ROWS}
     assert (rows["view/guide_width"].page, rows["view/guide_width"].section) == (
         "Canvas",
-        "Grid and guidelines",
+        "Guidelines",
     )
     assert (rows["view/guide_reach"].page, rows["view/guide_reach"].section) == (
         "Canvas",
-        "Grid and guidelines",
+        "Guidelines",
     )
-    assert (rows["view/outline_width"].page, rows["view/outline_width"].section) == ("Appearance", "Canvas")
+    assert (rows["view/outline_width"].page, rows["view/outline_width"].section) == ("Canvas", "Selection")
     for key in ("view/guide_width", "view/guide_reach", "view/outline_width"):
         assert rows[key].apply == "window:apply_select_options" and rows[key].tip
 

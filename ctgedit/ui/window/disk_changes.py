@@ -218,7 +218,7 @@ class DiskChanges:
             text = "%s was changed by another program." % name
             detail = "Reload it to see that version?"
             ok_label = "Reload"
-        # (Don't ask again: remembered as Settings > Pages and libraries, reload it / do
+        # (Don't ask again: remembered as Settings > Pages, reload it / do
         # nothing; a page with unsaved changes is always asked about)
         choice, again = ask_with_again(
             self,

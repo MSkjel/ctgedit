@@ -625,7 +625,7 @@ def select_objects(window, indices) -> None:
 
 def make_page_from_template(window, style: str, element: str) -> None:
     """A new page of the current project from template ``style.element`` (named 'NewPage'
-    or as Settings > Pages and libraries 'Name new pages:' says, or the first free
+    or as Settings > Pages 'Name new pages:' says, or the first free
     'NewPage_2' ...), linked as File > New links it."""
     from ..browser.naming import unique_page_name
     from ..prefs.settings import app_settings

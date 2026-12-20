@@ -200,8 +200,7 @@ class _ShareDelegate(QtWidgets.QStyledItemDelegate):
             r = option.rect.adjusted(2, 3, -2, -3)
             w = int(r.width() * float(share))
             if w > 0:
-                c = QtGui.QColor(theme.COLORS.get("accent", "#3d8fd1"))
-                c.setAlpha(70)
+                c = theme.accent_colour("tint")
                 painter.fillRect(QtCore.QRect(r.left(), r.top(), w, r.height()), c)
         super().paint(painter, option, index)
 
@@ -252,7 +251,6 @@ class FlameGraph(QtWidgets.QWidget):
         self._hover: Optional[dict] = None
         self._match = TextMatch("")
         self._total = 0.0
-        self.empty_text = "Start the profiler to see where the time goes."
 
     def set_tree(self, roots: List[dict], keep_zoom: bool = True) -> None:
         old = path_of(self._zoom) if (keep_zoom and self._zoom is not None) else None
@@ -266,6 +264,9 @@ class FlameGraph(QtWidgets.QWidget):
     def set_matcher(self, m: TextMatch) -> None:
         self._match = m
         self.update()
+
+    def has_tree(self) -> bool:
+        return bool(self._roots)
 
     def _find(self, path: List[str]) -> Optional[dict]:
         level = self._roots
@@ -320,9 +321,9 @@ class FlameGraph(QtWidgets.QWidget):
     def _colour(n: dict) -> QtGui.QColor:
         kind = n.get("kind")
         if kind == "origin":
-            return QtGui.QColor(110, 118, 128)
+            return theme.fixed("flame_origin")
         if kind == "other":
-            return QtGui.QColor(85, 90, 98)
+            return theme.fixed("flame_other")
         h = sum(ord(ch) for ch in str(n.get("name") or "")) % 40
         if kind == "builtin":
             return QtGui.QColor.fromHsv(200 + h, 120, 200)
@@ -330,13 +331,11 @@ class FlameGraph(QtWidgets.QWidget):
 
     def paintEvent(self, ev):  # noqa: N802 -- Qt naming
         p = QtGui.QPainter(self)
-        p.fillRect(self.rect(), QtGui.QColor(theme.COLORS.get("bg", "#1e2126")))
+        p.fillRect(self.rect(), theme.color("bg"))
         fm = p.fontMetrics()
-        text_c = QtGui.QColor(theme.COLORS.get("text", "#eeeeee"))
+        text_c = theme.color("text")
         if not self._roots:
-            p.setPen(text_c)
-            p.drawText(self.rect(), QtCore.Qt.AlignCenter, self.empty_text)
-            return
+            return  # (the view shows its empty note instead: PerformanceView)
         # the path the view is zoomed into (click a step to go back)
         self._crumbs = []
         x = 6.0
@@ -346,11 +345,11 @@ class FlameGraph(QtWidgets.QWidget):
             wt = fm.horizontalAdvance(t) + 10
             r = QtCore.QRectF(x, 3, wt, self.CRUMB - 6)
             self._crumbs.append((r, node))
-            p.setPen(text_c if k == len(steps) - 1 else QtGui.QColor(theme.COLORS.get("accent", "#3d8fd1")))
+            p.setPen(text_c if k == len(steps) - 1 else theme.color("accent"))
             p.drawText(r, QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft, t)
             x += wt
         searching = not self._match.empty
-        hit_c = QtGui.QColor(theme.COLORS.get("warn", "#d9a441"))
+        hit_c = theme.color("warn")
         for r, n in self._boxes:
             c = self._colour(n)
             if searching:
@@ -359,11 +358,11 @@ class FlameGraph(QtWidgets.QWidget):
             if n is self._hover:
                 c = c.lighter(125)
             p.fillRect(r, c)
-            p.setPen(QtGui.QColor(0, 0, 0, 90))
+            p.setPen(theme.fixed("flame_edge"))
             p.drawRect(r)
             if r.width() > 28:
                 label = elided(fm, str(n.get("name") or ""), QtCore.Qt.ElideRight, int(r.width() - 6))
-                p.setPen(QtGui.QColor(20, 20, 20))
+                p.setPen(theme.fixed("flame_text"))
                 p.drawText(r.adjusted(3, 0, -3, 0), QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft, label)
 
     def match_summary(self) -> str:
@@ -418,7 +417,7 @@ class FlameGraph(QtWidgets.QWidget):
             ms = _num(n.get("ms"))
             share = ms / self._total * 100 if self._total else 0.0
             kind = KINDS.get(n.get("kind"), "")
-            tip = "<b>%s</b>%s<br>%s ms total (%.1f %% of all), %s ms own, %d calls<br>%s" % (
+            tip = "%s%s\n%s ms total (%.1f %% of all), %s ms own, %d calls\n%s" % (
                 n.get("name"),
                 (" (%s)" % kind) if kind else "",
                 _f(ms, 3),
@@ -532,6 +531,7 @@ class PerformanceView(QtWidgets.QWidget):
         fb.setContentsMargins(_sp(1), _sp(0), _sp(1), _sp(0))
         self.focus_text = QtWidgets.QLabel("")
         self.focus_text.setWordWrap(True)
+        self.focus_text.setTextFormat(QtCore.Qt.PlainText)
         self.focus_clear = QtWidgets.QPushButton("Show All")
         self.focus_clear.setAutoDefault(False)
         self.focus_clear.clicked.connect(lambda: self.set_focus(""))
@@ -602,7 +602,13 @@ class PerformanceView(QtWidgets.QWidget):
         self.flame_match = theme.note_label("", "warn")
         self.flame_match.hide()
         fl.addWidget(self.flame_match)
-        fl.addWidget(scroll, 1)
+        self.flame_scroll = scroll
+        self.flame_empty = theme.empty_state("run", "Start the profiler to see where the time goes.")
+        self.flame_stack = QtWidgets.QStackedWidget()
+        self.flame_stack.addWidget(scroll)
+        self.flame_stack.addWidget(self.flame_empty)
+        self.flame_stack.setCurrentWidget(self.flame_empty)
+        fl.addWidget(self.flame_stack, 1)
         fl.addWidget(
             theme.note_label(
                 "Each bar is a function, as wide as its time, under the function that called it. "
@@ -691,7 +697,7 @@ class PerformanceView(QtWidgets.QWidget):
         self._focus = name or ""
         if self._focus:
             self.focus_text.setText(
-                "Focused on <b>%s</b>: the Call tree shows what it calls (all its calls "
+                "Focused on %s: the Call tree shows what it calls (all its calls "
                 "together) and who calls it, the Flame graph and Functions what it calls." % self._focus
             )
         self.focus_bar.setVisible(bool(self._focus))
@@ -818,7 +824,7 @@ class PerformanceView(QtWidgets.QWidget):
             self._nodes[key] = n
             it.setData(key, NODE_ROLE)
             if n.get("kind") == "builtin":
-                it.setForeground(QtGui.QColor(theme.COLORS.get("text_dim", "#9aa0a6")))
+                it.setForeground(theme.dim_colour())
             row = [
                 it,
                 _Item(_f(ms, 3), sort=ms),
@@ -876,7 +882,7 @@ class PerformanceView(QtWidgets.QWidget):
         text = self.flame.match_summary()
         self.flame_match.setText(text)
         self.flame_match.setVisible(bool(text))
-        self.flame.empty_text = "Start the profiler to see where the time goes."
+        self.flame_stack.setCurrentWidget(self.flame_scroll if self.flame.has_tree() else self.flame_empty)
 
     def _fill_expressions(self) -> None:
         rows = []

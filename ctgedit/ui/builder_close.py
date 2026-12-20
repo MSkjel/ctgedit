@@ -154,7 +154,7 @@ def close_builder(parent: QtWidgets.QWidget, report=None) -> Optional[BuilderClo
 
 
 def auto_close(parent: QtWidgets.QWidget, warn: str) -> str:
-    """Settings > Pages and libraries > Close the Graphics Builder after saving a library:
+    """Settings > Libraries > Close the Graphics Builder after saving a library:
     when ``warn`` (a save's warnings) says the builder holds old elements and the option is
     on, close it (asking first when it has a page open). Returns the rest of ``warn``."""
     from ..editing_base import CTDRAW_CACHE_WARNING

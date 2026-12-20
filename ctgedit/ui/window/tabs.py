@@ -201,7 +201,7 @@ class DocumentTabs:
 
     @staticmethod
     def _tabs_wait_for_runs() -> bool:
-        """Settings > Pages and libraries > When a page opens: 'Open tabs wait for the update
+        """Settings > Libraries > After saving: 'Open tabs wait for the update
         of what uses a saved genie' (opt/tabs_wait_for_runs, off by default: what is open
         comes first)."""
         return option("tabs_wait_for_runs")

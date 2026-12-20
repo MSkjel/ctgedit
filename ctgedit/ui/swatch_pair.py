@@ -8,7 +8,8 @@ from typing import Callable, Dict, Optional
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from .editor import draw_styles as DS
-from .colour_picker import ColourButton, ColourPicker, remember_colour
+from .colour_picker import ColourPicker, remember_colour
+from .segmented import SegmentedControl
 
 #: what the popover's title says for each swatch
 TITLES = {
@@ -108,7 +109,7 @@ class SwatchPair(QtWidgets.QToolButton):
 
     # -- painting -------------------------------------------------------------------------
     def paintEvent(self, _e) -> None:  # noqa: N802 -- Qt API
-        from .style.theme import color, has_keyboard_focus
+        from .style.theme import color, font, has_keyboard_focus, radius
 
         st = self.state()
         reg = self._layout()
@@ -118,7 +119,11 @@ class SwatchPair(QtWidgets.QToolButton):
         if self.underMouse() or self._pressed:
             p.setPen(QtCore.Qt.NoPen)
             p.setBrush(color("hover"))
-            p.drawRoundedRect(QtCore.QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
+            p.drawRoundedRect(
+                QtCore.QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5),
+                radius("control"),
+                radius("control"),
+            )
         edge = color("control_edge")
         fg = color("text")
         # the line swatch: a thick frame in the line colour (behind the fill)
@@ -174,8 +179,7 @@ class SwatchPair(QtWidgets.QToolButton):
         # the text colour: an 'A' and a bar in the colour
         tr = reg["text"]
         text_c = QtGui.QColor((st["text"] >> 16) & 0xFF, (st["text"] >> 8) & 0xFF, st["text"] & 0xFF)
-        f = QtGui.QFont(self.font())
-        f.setBold(True)
+        f = font("body_strong")
         f.setPixelSize(max(8, int(tr.height())))
         p.setFont(f)
         p.setPen(QtGui.QPen(color("accent") if hover == "text" else fg))
@@ -195,7 +199,9 @@ class SwatchPair(QtWidgets.QToolButton):
         if has_keyboard_focus(self):
             p.setPen(QtGui.QPen(color("accent"), 2))
             p.setBrush(QtCore.Qt.NoBrush)
-            p.drawRoundedRect(QtCore.QRectF(self.rect()).adjusted(1, 1, -1, -1), 4, 4)
+            p.drawRoundedRect(
+                QtCore.QRectF(self.rect()).adjusted(1, 1, -1, -1), radius("control"), radius("control")
+            )
         p.end()
 
     # -- the mouse and keys -----------------------------------------------------------------
@@ -270,24 +276,15 @@ class NewColourPopover(ColourPicker):
         c = int(self._colours.get(self._target, 0)) & 0xFFFFFF
         super().__init__((c, c), parent, title=TITLES[self._target], flash=False, transparent=False)
         lay = self.layout()
+        # Fill / Line / Text: which colour the picker sets (one segmented control)
         row = QtWidgets.QHBoxLayout()
         row.setSpacing(_sp(0))
-        self.target_buttons: Dict[str, QtWidgets.QToolButton] = {}
-        group = QtWidgets.QButtonGroup(self)
-        group.setExclusive(True)
+        self.targets = SegmentedControl(self, accessible_name="Colour to set")
         for key, text in (("fill", "Fill"), ("line", "Line"), ("text", "Text")):
-            b = QtWidgets.QToolButton(self)
-            b.setText(text)
-            b.setCheckable(True)
-            b.setChecked(key == self._target)
-            b.setToolTip(TITLES[key])
-            b.setAutoRaise(True)
-            b.setIcon(QtGui.QIcon(_chip(self._colours.get(key, 0))))
-            b.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-            b.clicked.connect(lambda _=False, k=key: self.set_target(k))
-            group.addButton(b)
-            row.addWidget(b)
-            self.target_buttons[key] = b
+            self.targets.add_segment(key, text, QtGui.QIcon(_chip(self._colours.get(key, 0))), TITLES[key])
+        self.targets.set_current(self._target, emit=False)
+        self.targets.changed.connect(self.set_target)
+        row.addWidget(self.targets)
         row.addStretch(1)
         lay.insertLayout(1, row)
         extras = QtWidgets.QHBoxLayout()
@@ -323,8 +320,7 @@ class NewColourPopover(ColourPicker):
         self.head.setText(TITLES[self._target])
         self.grid.set_selected(self._palette.index_of(c, c))
         self._show_value(self._current)
-        for key, b in self.target_buttons.items():
-            b.setChecked(key == self._target)
+        self.targets.set_current(self._target, emit=False)
         self.no_fill.setVisible(self._target == "fill")
 
     def pick_pair(self, on: int, off=None) -> bool:
@@ -351,105 +347,3 @@ def _chip(colour: int, size: int = 12) -> QtGui.QPixmap:
 
     c = int(colour) & 0xFFFFFF
     return swatch_pixmap(c, c, size, size)
-
-
-class NewColoursRow(QtWidgets.QWidget):
-    """Settings > Editing > New objects: 'Colours of new objects:' (Contrast with the page /
-    The colours I picked), the fill, line and text colours and No fill. ``changed`` after
-    any of them; :meth:`choices` gives the settings."""
-
-    changed = QtCore.Signal()
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        outer = QtWidgets.QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(_sp(1))
-        top = QtWidgets.QHBoxLayout()
-        self.mode = QtWidgets.QComboBox()
-        for value, text in DS.COLOUR_MODES:
-            self.mode.addItem(text, value)
-        self.mode.setToolTip(
-            "Contrast with the page: dark lines and text on a light page, light ones on a dark page"
-        )
-        top.addWidget(self.mode)
-        top.addStretch(1)
-        outer.addLayout(top)
-        lay = QtWidgets.QHBoxLayout()
-        lay.setSpacing(_sp(1))
-        outer.addLayout(lay)
-        self.buttons: Dict[str, ColourButton] = {}
-        for key, text in (("fill", "Fill"), ("line", "Line"), ("text", "Text")):
-            lab = QtWidgets.QLabel(text)
-            b = ColourButton(0, title=TITLES[key].capitalize(), flash=False, transparent=False, size=(36, 22))
-            lab.setBuddy(b)
-            lay.addWidget(lab)
-            lay.addWidget(b)
-            self.buttons[key] = b
-            b.changed.connect(self._picked)
-        self.no_fill = QtWidgets.QCheckBox("No fill")
-        self.no_fill.setToolTip("New shapes are drawn hollow")
-        lay.addWidget(self.no_fill)
-        lay.addStretch(1)
-        self.mode.currentIndexChanged.connect(self._mode_changed)
-        self.no_fill.toggled.connect(lambda _on: self.changed.emit())
-        self.load()
-
-    def _picked(self) -> None:
-        # (a colour picked here is a colour of the user's own, as on the ribbon)
-        k = self.mode.findData("fixed")
-        if self.mode.currentIndex() != k:
-            self.mode.setCurrentIndex(k)
-        self.changed.emit()
-
-    def _mode_changed(self, _i) -> None:
-        self.changed.emit()
-
-    def load(self) -> None:
-        """Show the stored colours (the light-page ones while they follow the page)."""
-        from .prefs.settings import app_settings
-
-        st = app_settings()
-        blocked = self.blockSignals(True)
-        try:
-            self.mode.setCurrentIndex(max(0, self.mode.findData(DS.colour_mode())))
-            light = dict(zip(("fill", "line", "text"), DS.LIGHT_PAGE))
-            for key, b in self.buttons.items():
-                v = DS.packed(st.value(DS.KEYS[key], None))
-                c = light[key] if v is None else v
-                b.set_pair((c, c))
-            self.no_fill.setChecked(DS.no_fill())
-        finally:
-            self.blockSignals(blocked)
-
-    def defaults(self) -> None:
-        blocked = self.blockSignals(True)
-        try:
-            self.mode.setCurrentIndex(max(0, self.mode.findData("auto")))
-            for key, c in zip(("fill", "line", "text"), DS.LIGHT_PAGE):
-                self.buttons[key].set_pair((c, c))
-            self.no_fill.setChecked(False)
-        finally:
-            self.blockSignals(blocked)
-
-    def choices(self) -> Dict:
-        out = {DS.COLOUR_MODE_KEY: self.mode.currentData(), DS.NO_FILL_KEY: self.no_fill.isChecked()}
-        for key, b in self.buttons.items():
-            pair = b.pair()
-            if pair is not None:
-                out[DS.KEYS[key]] = int(pair[0]) & 0xFFFFFF
-        return out
-
-    def state(self) -> tuple:
-        """The three colours (the Settings window's Undo Changes and Reset to Default put
-        them back; the mode and No fill are the row's own controls)."""
-        return tuple(None if b.pair() is None else int(b.pair()[0]) & 0xFFFFFF for b in self.buttons.values())
-
-    def set_state(self, state) -> None:
-        blocked = self.blockSignals(True)
-        try:
-            for b, c in zip(self.buttons.values(), state or ()):
-                if c is not None:
-                    b.set_pair((int(c), int(c)))
-        finally:
-            self.blockSignals(blocked)

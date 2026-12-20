@@ -169,7 +169,7 @@ class UpdatePagesRun(QtCore.QObject):
         if not self.pages:
             QtCore.QTimer.singleShot(0, self, lambda: self._end(None))
             return True
-        # (the budget of every job's helpers: Settings > Pages and libraries > Helper
+        # (the budget of every job's helpers: Settings > Jobs > Helper
         # processes; a count given (tests) is taken as it is)
         n = self._parts or helper_budget.parts_for(len(self.pages))
         self.parts = n = max(1, min(int(n), len(self.pages)))

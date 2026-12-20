@@ -19,13 +19,13 @@ ALARM_STATES = (
     ("off", "Off"),
     ("disabled", "Disabled"),
 )
-#: a listed state (ctsim/alarms) -> (its name, the setAlarm word, the badge colour)
+#: a listed state (ctsim/alarms) -> (its name, the setAlarm word, the badge colour: theme.FIXED)
 STATE_SHOWN = {
-    "unack_on": ("On", "on", "#e0402a"),
-    "ack_on": ("Acknowledged", "on_ack", "#e0a030"),
-    "unack_off": ("Off unacknowledged", "off_unack", "#d6c341"),
-    "off": ("Off", "off", "#6aa36f"),
-    "disabled": ("Disabled", "disabled", "#969ca5"),
+    "unack_on": ("On", "on", "alarm_on"),
+    "ack_on": ("Acknowledged", "on_ack", "alarm_ack"),
+    "unack_off": ("Off unacknowledged", "off_unack", "alarm_unack_off"),
+    "off": ("Off", "off", "alarm_off"),
+    "disabled": ("Disabled", "disabled", "alarm_disabled"),
 }
 _ROW_ROLE = QtCore.Qt.UserRole + 1
 EQUIPMENT_FIELDS = ("MODE", "STATE", "DRMODE")
@@ -47,8 +47,8 @@ def _badge(colour: str) -> QtGui.QIcon:
     pm.fill(QtCore.Qt.transparent)
     p = QtGui.QPainter(pm)
     p.setRenderHint(QtGui.QPainter.Antialiasing)
-    p.setBrush(QtGui.QColor(colour))
-    p.setPen(QtGui.QPen(QtGui.QColor("#202020"), 1))
+    p.setBrush(theme.fixed(colour))
+    p.setPen(QtGui.QPen(theme.fixed("mark_edge"), 1))
     p.drawEllipse(1, 1, 10, 10)
     p.end()
     return QtGui.QIcon(pm)
@@ -88,7 +88,9 @@ class _ListPanel(QtWidgets.QWidget):
 
     COLUMNS: tuple = ()
     KEY = ""
-    PLACEHOLDER = ""
+    #: what the search box searches (search_placeholder) and its tip
+    THINGS = ""
+    SEARCH_TIP = ""
     PAGE_ONLY = ""
 
     def __init__(self, parent=None):
@@ -98,9 +100,7 @@ class _ListPanel(QtWidgets.QWidget):
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(_sp(1), _sp(1), _sp(1), _sp(1))
         lay.setSpacing(_sp(1))
-        self.search = theme.SearchField(
-            self.PLACEHOLDER, tip="A part of the name or equipment; * and ? match the whole name"
-        )
+        self.search = theme.search_field(theme.search_placeholder(self.THINGS), tip=self.SEARCH_TIP)
         lay.addWidget(self.search)
         self.page_only = QtWidgets.QCheckBox(self.PAGE_ONLY)
         self.page_only.setChecked(True)
@@ -168,7 +168,8 @@ class _ListPanel(QtWidgets.QWidget):
 class AlarmsPanel(_ListPanel):
     COLUMNS = ("Alarm", "State", "Priority", "Equipment", "Name")
     KEY = "Alarms"
-    PLACEHOLDER = "Search alarms"
+    THINGS = "alarms"
+    SEARCH_TIP = "Searches the alarm tags, names and equipment"
     PAGE_ONLY = "Only alarms of this page"
 
     def __init__(self, parent=None):
@@ -307,7 +308,8 @@ class AlarmsPanel(_ListPanel):
 class EquipmentPanel(_ListPanel):
     COLUMNS = ("Equipment", "Type", "MODE", "STATE", "DRMODE", "Scheduled")
     KEY = "Equipment"
-    PLACEHOLDER = "Search equipment"
+    THINGS = "equipment"
+    SEARCH_TIP = "Searches the equipment names"
     PAGE_ONLY = "Only equipment of this page"
 
     def __init__(self, parent=None):

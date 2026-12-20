@@ -73,7 +73,6 @@ DIALOG_TOPICS = {
     "GenieSubstitutionDialog": _genie_topic("genies#genie-parameters"),
     "ReplaceGenieDialog": "genies#replace-a-genie",
     "PathMappingsDialog": "settings#path-mappings",
-    "SimSettingsDialog": "simulate#simulate-settings",
     "SimFormDialog": "simulate#dialogs-the-page-shows",
     "PermissionDialog": "simulate#dlls-and-databases",
     "AllowedListDialog": "simulate#dlls-and-databases",
@@ -701,7 +700,9 @@ def _help_status(message: str) -> None:
 
     win = getattr(HelpWindow, "_inst", None)
     if alive(win):
-        win.statusBar().showMessage(message, 8000)
+        from .notify import hint
+
+        hint(win, message, 8000)
 
 
 def run_action(name: str) -> None:
@@ -759,13 +760,16 @@ def show_help(topic: str = "index", parent=None, main=None) -> "QtWidgets.QMainW
 #: the pages of the Settings window (a help text's 'Settings > <page>' links to one;
 #: tests/test_help_search.py keeps it in step with the window)
 SETTINGS_PAGES = (
-    "Editing",
-    "Canvas",
-    "Drawing",
     "Appearance",
+    "Canvas",
+    "Mouse",
     "Keyboard",
+    "Editing",
+    "Drawing",
+    "Pages",
+    "Libraries",
+    "Jobs",
     "Ribbon",
-    "Pages and libraries",
     "Simulate",
     "Advanced",
 )
@@ -933,9 +937,9 @@ def show_command(main, action, run: bool = False, front: bool = True) -> str:
             if action.isEnabled():
                 action.trigger()
                 return "ran"
-            main.statusBar().showMessage(
-                "%s is not available right now." % _norm_label(action.text()).capitalize(), 5000
-            )
+            from .notify import say
+
+            say(main, "%s is not available right now." % _norm_label(action.text()).capitalize(), "warning")
             return ""
         flashed = flash_action(main, action)
         if open_menu_at(main, action):

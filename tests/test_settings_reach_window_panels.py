@@ -177,7 +177,7 @@ def test_the_selection_toolbar_takes_overlay_opacity_the_theme_and_the_text_size
         assert hud._buttons[0].iconSize() == QtCore.QSize(14, 14)
         m = hud.layout().contentsMargins()
         assert (m.left(), m.top(), m.right(), m.bottom()) == (4, 2, 4, 2)
-        # Settings > Canvas > Overlay opacity, applied by the dialog's OK: the alpha only
+        # Settings > Mouse > Overlay opacity, applied by the dialog's OK: the alpha only
         app_settings().setValue("ui/overlay_opacity", 60)
         apply_canvas_nav(types.SimpleNamespace(hud=hud))
         assert surface(153) in hud.styleSheet()  # (255 x 60 %)

@@ -8,12 +8,6 @@ ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 
 #: data colours, by file: literal -> why it is not a theme colour
 DATA = {
-    "colour_picker.py": {
-        "#ffffff": "the checkerboard / a white swatch (data)",
-        "#c8c8c8": "the checkerboard (data)",
-        "#000000": "the 'no colour' cross on a swatch (data)",
-        "#555555": "a swatch's frame: neutral on any colour",
-    },
     "dialog/colour_dialogs.py": {
         "#555555": "a swatch's frame: neutral on any colour",
         "128,128,128,255": "the colour wheel's shading (data)",
@@ -21,14 +15,6 @@ DATA = {
     },
     "objprops/fill.py": {"#555555": "a swatch's frame: neutral on any colour"},
     "panels/properties_parts.py": {"#555555": "a colour swatch's frame: neutral on any colour"},
-    "prefs/settings_dialog.py": {
-        "#ffffff": "the page in the theme tiles and the preview (page art)",
-        "#808080": "the page edge in the preview, as the canvas draws it (page art)",
-        "0,0,0,28": "the grid lines on the preview's white page (page art)",
-        "0,0,0,90": "the grid dots on the preview's white page (page art)",
-        "#3a6ea5": "a sample rectangle on the preview's page (page art)",
-        "#9fc4e8": "a sample rectangle on the preview's page (page art)",
-    },
     "dialog/bitmap_editor.py": {
         "255,255,255": "picture pixels / the transparency checkerboard (data)",
         "0,0,0": "picture pixels / the pen cursor over them (data)",
@@ -39,20 +25,7 @@ DATA = {
         "255,255,255": "the transparency checkerboard (data)",
         "204,204,204": "the transparency checkerboard (data)",
     },
-    "browser/preview.py": {"#d4d0c8": "a page's default colour (CtDraw's)"},
     "window/view.py": {"#d4d0c8": "a page's default colour (CtDraw's)"},
-    "simulate/alarm_panels.py": {"#202020": "a swatch's frame"},
-    "simulate/canvas.py": {
-        "220,30,30": "the simulator's error mark over the page (page art)",
-        "230,140,0": "the simulator's warning mark over the page (page art)",
-        "255,255,255": "the mark's text",
-    },
-    "simulate/perf_view.py": {
-        "110,118,128": "a flame chart block (chart data)",
-        "85,90,98": "a flame chart block (chart data)",
-        "0,0,0,90": "a flame chart block's edge (chart data)",
-        "20,20,20": "the label on a flame chart block (chart data)",
-    },
 }
 #: files whose literals other packages replace (may only shrink)
 TEMPORARY = {"editor/navbar.py"}

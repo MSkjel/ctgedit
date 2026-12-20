@@ -35,7 +35,7 @@ File > Save As… saves it into another library or under another name (at most 3
 
 > **Warning:** libraries that ship with Plant SCADA (Include, the style projects, SA_Library …)
 > are replaced on upgrade and shared by every project. ctgedit warns before saving into one
-> (Settings > Pages and libraries > "Warn before saving into a library supplied with Plant
+> (Settings > Libraries > "Warn before saving into a library supplied with Plant
 > SCADA"). Save a copy into your own library instead.
 
 ## Hot spot
@@ -148,7 +148,7 @@ Update Users:
 - **Order**: the tab you're looking at, then tabs you show while waiting, then genies nearest the
   saved one, then pages, smaller first. Several tabs update at once, as many as
   [Helper processes](settings.md#helper-processes) allows.
-- **Library genies and closed pages** follow Settings > Pages and libraries > Genies and closed
+- **Library genies and closed pages** follow Settings > Libraries > Genies and closed
   pages that use a saved genie: ask, update in the background, or leave them. The background
   update works like Update Users: genies, templates and super genies that place it are saved
   again, then closed pages are updated. Every file is backed up first. The status bar shows
@@ -161,7 +161,7 @@ Update Users:
 Tools > Update Pages with "Save the library genies and templates in the chain first" saves every
 changed genie of the projects at once (see [The chain](update-pages.md#the-chain)).
 
-Saving a symbol works the same way, per Settings > Pages and libraries > Genies and closed pages
+Saving a symbol works the same way, per Settings > Libraries > Genies and closed pages
 that use a saved symbol. "Don't ask again" in the Symbol Saved question remembers your answer.
 Open pages and genies take the new symbol as an automatic change you can undo.
 

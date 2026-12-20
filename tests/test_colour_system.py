@@ -444,7 +444,8 @@ def test_transparent_swatch_is_a_checkerboard_and_flashing_splits():
 
     img = swatch_pixmap(T.TRANSPARENT, None, 16, 16).toImage()
     px = {img.pixel(x, y) & 0xFFFFFF for x in range(1, 15) for y in range(1, 15)}
-    assert {0xFFFFFF, 0xC8C8C8} <= px
+    # (white and Qt's light grey: the checkerboard is page art, the same in every theme)
+    assert {0xFFFFFF, 0xC0C0C0} <= px
     img = swatch_pixmap(0xFF0000, 0x0000FF, 16, 16).toImage()
     assert img.pixel(3, 3) & 0xFFFFFF == 0xFF0000 and img.pixel(12, 12) & 0xFFFFFF == 0x0000FF
 
@@ -510,7 +511,7 @@ def test_the_same_picker_opens_from_ribbon_panel_and_sheet(fx_install, tmp_path,
     _app()
     from ctgedit.ui import colour_picker as C
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.popover import ColourPopover
+    from ctgedit.ui.swatch_pair import NewColourPopover
     from ctgedit.ui.panels.properties import PropertyPanel
     from ctgedit.ui.objprops.colour_field import ColourPairField
 
@@ -523,11 +524,11 @@ def test_the_same_picker_opens_from_ribbon_panel_and_sheet(fx_install, tmp_path,
 
     monkeypatch.setattr(C, "choose_colour", fake)
     # the ribbon's drawing colour: the picker itself
-    assert issubclass(ColourPopover, C.ColourPicker)
+    assert issubclass(NewColourPopover, C.ColourPicker)
     w = MainWindow()
     try:
         w.open_page(page)
-        pop = ColourPopover(w._draw_colour, w)
+        pop = NewColourPopover("fill", w.new_object_colours(), w)
         assert pop.palette_().source == "project"  # the page's project palette
         # the Properties panel
         doc = w.doc

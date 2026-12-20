@@ -416,12 +416,12 @@ def test_the_settings_rows():
     w = MainWindow()
     try:
         dlg = SettingsDialog(w)
-        rows = dlg._tab_rows
-        assert rows.zoom_max.currentData() == "200" and rows.startup.currentData() == "session"
-        assert dlg._open_zoom.currentData() == "last"
-        rows.close_buttons.setCurrentIndex(rows.close_buttons.findData("never"))
-        rows.ctrl_tab.setCurrentIndex(rows.ctrl_tab.findData("position"))
-        rows.compact.setChecked(False)
+        v = dlg._row_value
+        assert v("view/open_zoom_max") == "200" and v("opt/startup") == "session"
+        assert v("opt/open_zoom") == "last"
+        dlg._set_row_value("ui/tab_close_button", "never")
+        dlg._set_row_value("ui/ctrl_tab_order", "position")
+        dlg._set_row_value("ui/pinned_tab_compact", False)
         dlg._apply()
         st = app_settings()
         assert st.value("ui/tab_close_button") == "never"
@@ -429,8 +429,8 @@ def test_the_settings_rows():
         assert st.value("ui/pinned_tab_compact", True, type=bool) is False
         dlg = SettingsDialog(w)
         dlg.restore_defaults()
-        assert dlg._tab_rows.close_buttons.currentData() == "hover"
-        assert dlg._tab_rows.compact.isChecked() and dlg._open_zoom.currentData() == "last"
+        assert dlg._row_value("ui/tab_close_button") == "hover"
+        assert dlg._row_value("ui/pinned_tab_compact") and dlg._row_value("opt/open_zoom") == "last"
         # the Settings search finds them
         labels = []
         for lab in dlg.findChildren(QtWidgets.QLabel):

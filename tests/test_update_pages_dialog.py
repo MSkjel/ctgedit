@@ -124,11 +124,11 @@ def test_the_settings_row_writes_the_key(app):
     w = MainWindow()
     try:
         d = SettingsDialog(w)
-        assert d._helper_procs.text() == "Automatic"
-        d._helper_procs.setValue(5)
-        d._store()
+        assert d._row_widgets["opt/helper_processes"].text() == "Automatic"
+        d._row_widgets["opt/helper_processes"].setValue(5)
+        d._apply(accept=False)
         assert int(str(app_settings().value("opt/helper_processes"))) == 5
-        assert SettingsDialog(w)._helper_procs.value() == 5
+        assert SettingsDialog(w)._row_value("opt/helper_processes") == 5
     finally:
         if w in MainWindow.instances:
             MainWindow.instances.remove(w)

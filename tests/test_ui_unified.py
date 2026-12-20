@@ -199,81 +199,27 @@ def fixed_row_heights(rel, text):
 
 #: raw QMessageBox (ui/messages: confirm, confirm_destructive, choose, ask_save, warn, inform,
 #: error_box)
-MESSAGE_BOX_ALLOW = {
-    "browser/dialog.py",
-    "prefs/settings_dialog.py",
-    "simulate/sim_dialogs.py",
-    "simulate/window.py",
-}
+MESSAGE_BOX_ALLOW: set = set()
 #: QDialogButtonBox built by hand (ui/dialog_buttons: dialog_buttons, close_buttons)
-BUTTON_BOX_ALLOW = {
-    "prefs/keymap_page.py",
-    "prefs/settings_dialog.py",
-    "simulate/outside_access.py",
-    "simulate/sim_dialogs.py",
-}
+BUTTON_BOX_ALLOW: set = set()
 #: hex / rgb colour literals (theme.color, theme.DARK in a stylesheet, theme.fixed)
 COLOUR_LITERAL_ALLOW = {
-    "browser/dialog.py",
-    "browser/preview.py",
-    "colour_picker.py",
     "dialog/colour_dialogs.py",
-    "prefs/keymap_page.py",
-    "prefs/settings_dialog.py",
-    "prefs/settings_pages.py",
-    "simulate/alarm_panels.py",
-    "simulate/canvas.py",
-    "simulate/controls.py",
-    "simulate/perf_view.py",
 }
 #: hand-made bold headings (theme.section_heading, theme.font)
-HEADING_ALLOW = {
-    "browser/dialog.py",
-    "browser/project_tree.py",
-    "pick_fields.py",
-    "prefs/keymap_page.py",
-    "prefs/settings_pages.py",
-    "simulate/canvas.py",
-    "simulate/outside_access.py",
-    "simulate/panels.py",
-    "simulate/perf_view.py",
-    "simulate/sim_dialogs.py",
-    "simulate/window.py",
-    "swatch_pair.py",
-}
+HEADING_ALLOW: set = set()
 #: QLineEdit as a search box (theme.SearchField, theme.search_placeholder)
-SEARCH_BOX_ALLOW = {
-    "prefs/keymap_page.py",
-    "simulate/inspector.py",
-}
+SEARCH_BOX_ALLOW: set = set()
 #: statusBar().showMessage (notify.say, notify.hint)
-STATUS_MESSAGE_ALLOW = {
-    "help.py",
-    "colour_picker.py",
-    "prefs/settings_dialog.py",
-    "simulate/sim_dialogs.py",
-    "simulate/window.py",
-}
+STATUS_MESSAGE_ALLOW: set = set()
 #: border radius numbers (theme.radius_qss, theme.surface_qss / banner_qss / chip_qss ...)
-RADIUS_ALLOW = {
-    "browser/preview.py",
-    "colour_picker.py",
-    "simulate/window.py",
-}
+RADIUS_ALLOW: set = set()
 #: plain spin boxes (number_field.NumberField)
 SPIN_BOX_ALLOW = {
     "editor/underlay_panel.py",
-    "prefs/job_options.py",
-    "prefs/settings_dialog.py",
-    "simulate/outside_access.py",
-    "simulate/panels.py",
-    "simulate/settings_dialog.py",
 }
 #: fixed row heights (theme.row_height)
-ROW_HEIGHT_ALLOW = {
-    "prefs/keymap_page.py",
-    "simulate/inspector.py",
-}
+ROW_HEIGHT_ALLOW: set = set()
 
 CONTRACTS = {
     "raw_message_boxes": (raw_message_boxes, "MESSAGE_BOX_ALLOW"),

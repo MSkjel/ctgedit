@@ -122,41 +122,28 @@ def _arrow_keeper() -> _ArrowKeeper:
     return _KEEPER[0]
 
 
-class NumberField(QtWidgets.QSpinBox):
-    """A spin box that takes a number or a sum (module doc). ``orig`` = the value it was
-    loaded with (:meth:`load`); Esc in the Properties panel puts it back."""
+class _TypedField:
+    """What the number fields share (:class:`NumberField`, :class:`DecimalField`): a typed
+    number or sum, the value loaded and committed, the tool tip, the steps and the arrows.
+    The concrete class is a QSpinBox or a QDoubleSpinBox and says how a value is written."""
 
-    #: the value was applied (Enter, leaving the field, the pause after arrow steps), once
-    #: per change from the value loaded or last committed
-    valueCommitted = QtCore.Signal(int)
+    #: a plain number as typed (no sum)
+    _PLAIN_RX = _PLAIN
 
-    def __init__(
-        self,
-        parent=None,
-        *,
-        lo: int = -32000,
-        hi: int = 32000,
-        suffix: str = "",
-        step: int = 1,
-        value: Optional[int] = None,
-        grid_step: Optional[Callable[[], int]] = None,
-        live_steps: bool = False,
-        clamp: bool = True,
-    ):
-        super().__init__(parent)
+    def _setup(self, lo, hi, suffix, step, value, grid_step, live_steps, clamp) -> None:
         #: a typed result outside the range is brought into it (False: it is bad input)
         self.clamp = bool(clamp)
         self._tip = ""
-        self._orig: Optional[int] = None
-        self.setRange(int(lo), int(hi))
+        self._orig = None
+        self.setRange(self._num(lo), self._num(hi))
         if suffix:
             self.setSuffix(suffix)
-        self.setSingleStep(max(1, int(step)))
+        self.setSingleStep(self._step(step))
         # the value changes on Enter, on leaving the field and on a step, not at each key:
         # a sum typed after a number ('3+') must not apply the '3' it starts with, and a
         # leading operator works on the value shown before the typing
         self.setKeyboardTracking(False)
-        #: ``fn() -> int``: the pitch Ctrl + an arrow steps by (None: Ctrl steps 1)
+        #: ``fn() -> int``: the pitch Ctrl + an arrow steps by (None: Ctrl steps 10 times)
         self.grid_step = grid_step
         #: arrow steps apply after a pause (STEP_PAUSE_MS) as one commit
         self.live_steps = bool(live_steps)
@@ -173,18 +160,29 @@ class NumberField(QtWidgets.QSpinBox):
         if value is not None:
             self.load(value)
 
+    # -- the kind of number (the concrete class) ------------------------------------------
+    def _num(self, v):
+        """``v`` as the field's kind of number."""
+        raise NotImplementedError
+
+    def _step(self, step):
+        raise NotImplementedError
+
+    def _range_text(self, v) -> str:
+        return self.textFromValue(v)
+
     # -- the value loaded / committed ---------------------------------------------------
-    def load(self, value: int) -> None:
+    def load(self, value) -> None:
         """Show ``value`` as the field's own (the baseline Esc goes back to), quietly."""
         blocked = self.blockSignals(True)
         try:
-            self.setValue(int(value))
+            self.setValue(self._num(value))
         finally:
             self.blockSignals(blocked)
         self._orig = self.value()
         self.setProperty("orig", self._orig)
 
-    def orig(self) -> Optional[int]:
+    def orig(self):
         return self._orig
 
     def is_modified(self) -> bool:
@@ -194,7 +192,7 @@ class NumberField(QtWidgets.QSpinBox):
             return False
         return self.lineEdit().text() != self.shown_text(self._orig)
 
-    def shown_text(self, value: int) -> str:
+    def shown_text(self, value) -> str:
         """The text the field shows for ``value``."""
         if self.specialValueText() and value == self.minimum():
             return self.specialValueText()
@@ -239,9 +237,9 @@ class NumberField(QtWidgets.QSpinBox):
         """The caller's tip, with how to type a sum under it (not on a read-only field)."""
         self._tip = str(text or "")
         if self.isReadOnly():
-            QtWidgets.QSpinBox.setToolTip(self, self._tip)
+            QtWidgets.QWidget.setToolTip(self, self._tip)
             return
-        QtWidgets.QSpinBox.setToolTip(self, (self._tip + "\n" if self._tip else "") + TIP)
+        QtWidgets.QWidget.setToolTip(self, (self._tip + "\n" if self._tip else "") + TIP)
 
     def setReadOnly(self, ro: bool) -> None:  # noqa: N802 -- Qt naming
         super().setReadOnly(ro)
@@ -249,8 +247,7 @@ class NumberField(QtWidgets.QSpinBox):
 
     # -- typing ---------------------------------------------------------------------------
     def _negative_ok(self) -> bool:
-        lo = self.minimum() + (1 if self.specialValueText() else 0)
-        return lo < 0
+        return self._least() < 0
 
     def _body(self, text: str) -> str:
         t = text
@@ -266,16 +263,23 @@ class NumberField(QtWidgets.QSpinBox):
         v = evaluate(body, self.value(), self._negative_ok())
         if v is None:
             return None
-        lo = self.minimum() + (1 if self.specialValueText() else 0)
-        n = round_half_away(v)
+        lo = self._least()
+        n = self._num(v)
         if not self.clamp and not lo <= n <= self.maximum():
             return None
         return max(lo, min(self.maximum(), n))
 
+    def _least(self):
+        """The least value a typed number takes (the minimum shows the special text)."""
+        return self.minimum() + (self.singleStep() if self.specialValueText() else 0)
+
     def range_tip(self) -> str:
         """The message of a typed result outside the range (``clamp=False``)."""
-        lo = self.minimum() + (1 if self.specialValueText() else 0)
-        return "Type a number from %d to %d. The value was not changed." % (lo, self.maximum())
+        lo = self._least()
+        return "Type a number from %s to %s. The value was not changed." % (
+            self._range_text(lo),
+            self._range_text(self.maximum()),
+        )
 
     def validate(self, text: str, pos: int):  # noqa: D102 -- Qt API
         V = QtGui.QValidator
@@ -286,8 +290,8 @@ class NumberField(QtWidgets.QSpinBox):
             return V.Intermediate, text, pos
         if not _ALLOWED.fullmatch(body):
             return V.Invalid, text, pos
-        if _PLAIN.fullmatch(body) and not is_relative(body, self._negative_ok()):
-            n = int(body)
+        if self._PLAIN_RX.fullmatch(body) and not is_relative(body, self._negative_ok()):
+            n = self._num(float(body))
             ok = self.minimum() <= n <= self.maximum()
             return (V.Acceptable if ok else V.Intermediate), text, pos
         return V.Intermediate, text, pos  # a sum: worked out on Enter (fixup)
@@ -306,12 +310,12 @@ class NumberField(QtWidgets.QSpinBox):
         self.clear_invalid()
         return self.prefix() + self.textFromValue(v) + self.suffix()
 
-    def valueFromText(self, text: str) -> int:  # noqa: N802 -- Qt API
+    def valueFromText(self, text: str):  # noqa: N802 -- Qt API
         if self.specialValueText() and text == self.specialValueText():
             return self.minimum()
         body = self._body(text)
-        if _PLAIN.fullmatch(body) and not is_relative(body, self._negative_ok()):
-            return int(body)
+        if self._PLAIN_RX.fullmatch(body) and not is_relative(body, self._negative_ok()):
+            return self._num(float(body))
         v = self._evaluate(body)
         return self.value() if v is None else v
 
@@ -342,7 +346,7 @@ class NumberField(QtWidgets.QSpinBox):
                 pitch = max(1, int(self.grid_step()))
             except Exception:  # noqa: BLE001  # swallow-ok: no grid known, a plain step
                 pitch = self.singleStep()
-            return steps * max(1, pitch // max(1, self.singleStep()))
+            return steps * max(1, int(pitch // max(1, self.singleStep())))
         return steps
 
     def keyPressEvent(self, e: QtGui.QKeyEvent) -> None:  # noqa: N802 -- Qt API
@@ -413,6 +417,82 @@ class NumberField(QtWidgets.QSpinBox):
     def note_drag(self) -> None:
         """A label drag (:class:`ScrubLabel`) is about to change the value (a field of
         several objects takes it as a change of each one's own value)."""
+
+
+class NumberField(_TypedField, QtWidgets.QSpinBox):
+    """A spin box that takes a whole number or a sum (module doc). ``orig`` = the value it
+    was loaded with (:meth:`load`); Esc in the Properties panel puts it back."""
+
+    #: the value was applied (Enter, leaving the field, the pause after arrow steps), once
+    #: per change from the value loaded or last committed
+    valueCommitted = QtCore.Signal(int)
+
+    def __init__(
+        self,
+        parent=None,
+        *,
+        lo: int = -32000,
+        hi: int = 32000,
+        suffix: str = "",
+        step: int = 1,
+        value: Optional[int] = None,
+        grid_step: Optional[Callable[[], int]] = None,
+        live_steps: bool = False,
+        clamp: bool = True,
+    ):
+        super().__init__(parent)
+        self._setup(lo, hi, suffix, step, value, grid_step, live_steps, clamp)
+
+    def _num(self, v) -> int:
+        return round_half_away(float(v))
+
+    def _step(self, step) -> int:
+        return max(1, int(step))
+
+
+#: a plain decimal number as typed
+_PLAIN_DECIMAL = re.compile(r"-?(?:\d+\.?\d*|\.\d+)")
+
+
+class DecimalField(_TypedField, QtWidgets.QDoubleSpinBox):
+    """A spin box that takes a decimal number or a sum (module doc), rounded to
+    ``decimals`` places; otherwise as :class:`NumberField`."""
+
+    _PLAIN_RX = _PLAIN_DECIMAL
+
+    valueCommitted = QtCore.Signal(float)
+
+    def __init__(
+        self,
+        parent=None,
+        *,
+        lo: float = -1e12,
+        hi: float = 1e12,
+        decimals: int = 3,
+        suffix: str = "",
+        step: float = 1.0,
+        value: Optional[float] = None,
+        grid_step: Optional[Callable[[], int]] = None,
+        live_steps: bool = False,
+        clamp: bool = True,
+    ):
+        super().__init__(parent)
+        self.setDecimals(max(0, int(decimals)))
+        self._setup(lo, hi, suffix, step, value, grid_step, live_steps, clamp)
+
+    def _num(self, v) -> float:
+        return round(float(v), self.decimals())
+
+    def _step(self, step) -> float:
+        return max(10.0 ** -self.decimals(), float(step))
+
+    def textFromValue(self, v: float) -> str:  # noqa: N802 -- Qt API
+        """Without trailing zeros (2.5, not 2.500), and without the locale's group marks
+        (a sum is typed with '.')."""
+        t = "%.*f" % (self.decimals(), v)
+        if "." in t:
+            t = t.rstrip("0").rstrip(".")
+        return "0" if t in ("-0", "") else t
 
 
 class ScrubLabel(QtWidgets.QLabel):

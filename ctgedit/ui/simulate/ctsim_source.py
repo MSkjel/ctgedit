@@ -2262,6 +2262,7 @@ class EngineSimulation:
                 return
             self._search_busy = True
         text, regex = want
+        flt, rx = S.engine_filter(text, regex)
         limit = _tag_rows()
 
         def done(body, err):
@@ -2303,7 +2304,7 @@ class EngineSimulation:
         try:
             s.request_async(
                 "tags",
-                C.Session.tag_args(text or None, None, 0, limit, regex=bool(regex)),
+                C.Session.tag_args(flt, None, 0, limit, regex=rx),
                 callback=done,
                 timeout=C.TAGS_TIMEOUT,
             )
@@ -2839,12 +2840,13 @@ class EngineSimulation:
             if again:
                 self._alarm_next()
 
+        flt, rx = S.engine_filter(text, regex)
         args = C.Session.alarms_args(
-            filter=text or None,
+            filter=flt,
             window=window if page_only and window is not None else None,
             page=self.page_name if page_only and window is None else None,
             count=self.ALARM_LIMIT,
-            regex=bool(regex),
+            regex=rx,
         )
         try:
             s.request_async("alarms", args, callback=done, timeout=C.TAGS_TIMEOUT)
@@ -2921,6 +2923,7 @@ class EngineSimulation:
                 return
             self._equip_busy = True
         text, regex = want[0], want[3]
+        flt, rx = S.engine_filter(text, regex)
 
         def done(body, err):
             with self._lock:
@@ -2950,9 +2953,9 @@ class EngineSimulation:
             s.request_async(
                 "equipment",
                 C.Session.equipment_args(
-                    text or None,
+                    flt,
                     count=self.ALARM_LIMIT,
-                    regex=bool(regex),
+                    regex=rx,
                 ),
                 callback=done,
                 timeout=C.TAGS_TIMEOUT,

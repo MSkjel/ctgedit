@@ -16,6 +16,7 @@ from typing import Dict, List, Optional
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from .. import tables
+from ..number_field import DecimalField
 from ..style import theme
 from .sources import (
     CATEGORIES,
@@ -26,6 +27,7 @@ from .sources import (
     TagInfo,
     category_of,
     severity_of,
+    TAG_SEARCH_TIP,
     tag_matches,
 )
 
@@ -139,7 +141,7 @@ class InputsPanel(QtWidgets.QWidget):
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(_sp(1), _sp(1), _sp(1), _sp(1))
         lay.setSpacing(_sp(1))
-        self.search = theme.SearchField("Search tags", tip="Tag, equipment or comment")
+        self.search = theme.search_field(theme.search_placeholder("tags"), tip=TAG_SEARCH_TIP)
         lay.addWidget(self.search)
         self.page_only = QtWidgets.QCheckBox("Only tags this page reads")
         self.page_only.setChecked(True)
@@ -243,9 +245,7 @@ class InputsPanel(QtWidgets.QWidget):
         g.setHorizontalSpacing(_sp(1))
         g.setVerticalSpacing(_sp(0))
         self.tag_name = QtWidgets.QLabel("")
-        f = self.tag_name.font()
-        f.setBold(True)
-        self.tag_name.setFont(f)
+        self.tag_name.setFont(theme.font("body_strong"))
         self.tag_name.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         # (a long name is cut to the panel's width; the whole name is in the tool tip)
         self.tag_name.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
@@ -268,10 +268,8 @@ class InputsPanel(QtWidgets.QWidget):
         self.slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
         self.slider.setRange(0, 1000)
         self.slider.setAccessibleName("Value")
-        self.spin = QtWidgets.QDoubleSpinBox()
-        self.spin.setDecimals(3)
+        self.spin = DecimalField(decimals=3)
         self.spin.setAccessibleName("Value")
-        self.spin.setKeyboardTracking(False)
         h.addWidget(self.slider, 1)
         h.addWidget(self.spin)
         self.stack.addWidget(num)
@@ -336,13 +334,11 @@ class InputsPanel(QtWidgets.QWidget):
         h.addWidget(self.drive, 0, 1, 1, 3)
 
         def spin(name, tip, lo=-1e12, hi=1e12, dec=3):
-            b = QtWidgets.QDoubleSpinBox()
-            b.setRange(lo, hi)
-            b.setDecimals(dec)
+            b = DecimalField(lo=lo, hi=hi, decimals=dec)
             b.setAccessibleName(name)
             b.setToolTip(tip)
-            b.setKeyboardTracking(False)
-            b.setMinimumWidth(60)
+            # (room for a few digits: the docked panel is narrow)
+            b.setMinimumWidth(b.fontMetrics().horizontalAdvance("0" * 6))
             return b
 
         self.drive_min = spin("Min", "The lowest value")
@@ -534,10 +530,8 @@ class InputsPanel(QtWidgets.QWidget):
             edit.setEnabled(ok)
             on = field_ in over
             for w in (lab, edit):
-                f = w.font()
-                if f.bold() != on:
-                    f.setBold(on)
-                    w.setFont(f)
+                if w.font().bold() != on:
+                    w.setFont(theme.font("body_strong" if on else "body"))
             reset.setEnabled(ok and on)
             tip = (
                 ("Overridden in this simulation. The project's value: %s" % (conf.get(field_) or "(blank)"))
@@ -861,9 +855,7 @@ class InputsPanel(QtWidgets.QWidget):
             g = groups.get(title)
             if g is None:
                 g = QtGui.QStandardItem(title)
-                f = g.font()
-                f.setBold(True)
-                g.setFont(f)
+                g.setFont(theme.font("body_strong"))
                 if tip:
                     g.setToolTip(tip)
                 groups[title] = g
@@ -1429,22 +1421,6 @@ def _fill_row(
         it.setForeground(COL_MSG, QtGui.QBrush(theme.color(colour)))
 
 
-def _parse_filter(text: str):
-    """VS Code's filter: comma-separated terms, '!term' leaves those lines out; a line shows
-    when it holds one of the other terms (or there are none) and none of the '!' ones."""
-    keep, drop = [], []
-    for part in (text or "").split(","):
-        t = part.strip().lower()
-        if not t:
-            continue
-        if t.startswith("!"):
-            if t[1:].strip():
-                drop.append(t[1:].strip())
-        else:
-            keep.append(t)
-    return keep, drop
-
-
 class OutputsPanel(QtWidgets.QWidget):
     """The Outputs panel: tag writes, log lines, errors and unsimulated calls."""
 
@@ -1527,15 +1503,12 @@ class OutputsPanel(QtWidgets.QWidget):
         self.types_menu.aboutToShow.connect(self._fill_types_menu)
         self.types_button.setMenu(self.types_menu)
         bar.addWidget(self.types_button)
-        # (the search field of every list: its syntax in the tip)
-        self.search = theme.SearchField("Search the log")
-        self.search.setToolTip(
-            "Show the lines whose message, place or call holds one of the "
-            "comma-separated words; a word starting with ! leaves its lines "
-            "out (for example: Bad tag, !FIL1)"
+        self.search = theme.search_field(
+            theme.search_placeholder("the log"),
+            tip="Searches the messages, places, calls, pages and types of the lines",
         )
-        self.search.setMinimumWidth(160)
-        self.search.setFixedWidth(220)
+        # (the bar wraps: the box keeps room for a few words)
+        self.search.setMinimumWidth(self.search.fontMetrics().averageCharWidth() * 24)
         bar.addWidget(self.search)
         self.hidden_button = QtWidgets.QPushButton("Hidden")
         self.hidden_button.setToolTip("The messages you hid: show them again")
@@ -2078,38 +2051,16 @@ class OutputsPanel(QtWidgets.QWidget):
             return "type"
         if self._hidden_by(e) is not None:
             return "hidden"
-        if self.search.regex:
-            # the '.*': the text is one regular expression; '!' first leaves those lines out
-            text = self.search.text().strip()
-            drop = text.startswith("!")
-            m = self.search.matcher(text[1:] if drop else text)
-            if not m.empty:
-                short, where = where_text(e)
-                hit = m(
-                    e.text or "",
-                    where or "",
-                    call_text(e),
-                    getattr(e, "page", "") or "",
-                    CATEGORY_LABELS.get(category_of(e), ""),
-                )
-                if hit == drop or not m.ok:
-                    return "filter"
-            return ""
-        keep, drop = _parse_filter(self.search.text())
-        if keep or drop:
-            short, where = where_text(e)
-            hay = " ".join(
-                (
-                    e.text or "",
-                    where or "",
-                    call_text(e),
-                    getattr(e, "page", "") or "",
-                    CATEGORY_LABELS.get(category_of(e), ""),
-                )
-            ).lower()
-            if any(t in hay for t in drop):
-                return "filter"
-            if keep and not any(t in hay for t in keep):
+        m = self.search.matcher()
+        if not m.empty:
+            _short, where = where_text(e)
+            if not m(
+                e.text or "",
+                where or "",
+                call_text(e),
+                getattr(e, "page", "") or "",
+                CATEGORY_LABELS.get(category_of(e), ""),
+            ):
                 return "filter"
         return ""
 

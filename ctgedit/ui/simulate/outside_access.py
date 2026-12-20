@@ -1,13 +1,13 @@
 """DLLs and SQL databases in the simulator."""
 
 from __future__ import annotations
-from ..style.theme import sp as _sp
 
 from typing import Any, Dict, List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from .. import help as _help
+from ..dialog_buttons import dialog_buttons
 from ..style import theme
 from . import options
 
@@ -74,13 +74,10 @@ class AllowedListDialog(QtWidgets.QDialog):
         row.addWidget(self.remove_button)
         row.addStretch(1)
         lay.addLayout(row)
-        bb = Q.QDialogButtonBox(Q.QDialogButtonBox.Ok | Q.QDialogButtonBox.Cancel)
-        bb.accepted.connect(self.accept)
-        bb.rejected.connect(self.reject)
-        lay.addWidget(bb)
+        lay.addWidget(dialog_buttons(self))
         self.list.itemSelectionChanged.connect(self._sync)
         self._sync()
-        self.resize(560, 360)
+        self.resize(theme.px(560), theme.px(360))
 
     def _sync(self) -> None:
         self.remove_button.setEnabled(bool(self.list.selectedItems()))
@@ -119,90 +116,6 @@ class AllowedListDialog(QtWidgets.QDialog):
     def _remove(self) -> None:
         for it in self.list.selectedItems():
             self.list.takeItem(self.list.row(it))
-
-
-class AccessControls(QtCore.QObject):
-    """One setting (``kind`` 'dll' or 'sql'): the Off / Ask / On box, its notice and the
-    button that opens its allowed list."""
-
-    def __init__(self, kind: str, parent=None):
-        super().__init__(parent)
-        Q = QtWidgets
-        self.kind = kind
-        dll = kind == "dll"
-        self.mode = Q.QComboBox()
-        for label, value in MODES:
-            self.mode.addItem(label, value)
-        self.mode.setAccessibleName("DLLs" if dll else "SQL databases")
-        self.mode.setToolTip(
-            "Whether the page's Cicode may load DLLs (DLLOpen, DllClassCreate)"
-            if dll
-            else "Whether the page's Cicode may reach SQL databases (SQLConnect and the other SQL functions)"
-        )
-        self.notice = theme.note_label("", "warn")
-        self.notice.setObjectName("OutsideAccessNotice")
-        self.allowed: List[str] = []
-        self.allowed_button = Q.QPushButton()
-        self.allowed_button.setAutoDefault(False)
-        self.allowed_button.setToolTip(
-            "The DLLs that Ask loads without a question"
-            if dll
-            else "The databases that Ask connects to and changes without a question"
-        )
-        self.allowed_button.clicked.connect(self._edit)
-        # DLLs: how long a call may take (the runtime waits as long as the library takes)
-        self.timeout = Q.QSpinBox() if dll else None
-        if self.timeout is not None:
-            self.timeout.setRange(0, options.DLL_TIMEOUT_MAX)
-            self.timeout.setSpecialValueText("No limit")
-            self.timeout.setSuffix(" s")
-            self.timeout.setAccessibleName("DLL call time limit")
-            self.timeout.setToolTip(
-                "How long a DLL call may take. No limit: as long as the DLL takes, as in the "
-                "runtime (a message box a DLL shows waits for its click). With a limit, a call "
-                "that takes longer fails and the DLLs are loaded again at the next call"
-            )
-        self.mode.currentIndexChanged.connect(self._sync)
-        self._sync()
-
-    def value(self) -> str:
-        return str(self.mode.currentData() or "off")
-
-    def set_value(self, mode: str) -> None:
-        k = self.mode.findData(mode if mode in options.ACCESS_MODES else "off")
-        self.mode.setCurrentIndex(k if k >= 0 else 0)
-        self._sync()
-
-    def set_allowed(self, items) -> None:
-        self.allowed = options.parse_list(list(items))
-        self._sync()
-
-    def _sync(self, *_a) -> None:
-        mode = self.value()
-        self.notice.setText(NOTICES[self.kind][mode])
-        theme.set_note_role(self.notice, NOTICE_ROLES[mode])
-        n = len(self.allowed)
-        what = "Allowed DLLs" if self.kind == "dll" else "Allowed Databases"
-        self.allowed_button.setText("%s (%d)…" % (what, n) if n else what + "…")
-
-    def _edit(self) -> None:
-        dlg = AllowedListDialog(self.kind, self.allowed, self.allowed_button.window())
-        if dlg.exec() == QtWidgets.QDialog.Accepted:
-            self.set_allowed(dlg.items())
-
-    def lay_out(self, section, label: str) -> None:
-        """The box, then the notice and the button under it."""
-        section.row(label, self.mode, extra=" ".join(NOTICES[self.kind].values()))
-        self.notice.setContentsMargins(0, 0, 0, _sp(0))
-        section.sub(self.notice)
-        row = QtWidgets.QHBoxLayout()
-        row.addWidget(self.allowed_button)
-        if self.timeout is not None:
-            row.addSpacing(12)
-            row.addWidget(QtWidgets.QLabel("Call time limit:"))
-            row.addWidget(self.timeout)
-        row.addStretch(1)
-        section.sub(row)
 
 
 #: the question's texts by (access, action): title, what is asked, the warning
@@ -249,9 +162,7 @@ class PermissionDialog(QtWidgets.QDialog):
         self.target_label = Q.QLabel(self.target)
         self.target_label.setWordWrap(True)
         self.target_label.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
-        f = self.target_label.font()
-        f.setBold(True)
-        self.target_label.setFont(f)
+        self.target_label.setFont(theme.font("body_strong"))
         lay.addWidget(self.target_label)
         self.detail_view: Optional[QtWidgets.QWidget] = None
         if self.action == "write":
@@ -259,7 +170,7 @@ class PermissionDialog(QtWidgets.QDialog):
             box.setReadOnly(True)
             box.setAccessibleName("The statement")
             box.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
-            box.setMaximumHeight(120)
+            box.setMaximumHeight(box.fontMetrics().lineSpacing() * 6 + theme.sp(2))
             lay.addWidget(box)
             self.detail_view = box
         elif self.detail and self.access == "dll":
@@ -270,37 +181,38 @@ class PermissionDialog(QtWidgets.QDialog):
         if warning:
             self.warning_label = theme.note_label(warning, "caution")
             lay.addWidget(self.warning_label)
-        bb = Q.QDialogButtonBox()
         dll = self.access == "dll"
-        self.once_button = bb.addButton("Allow Once", Q.QDialogButtonBox.ActionRole)
-        self.session_button = bb.addButton("Allow for This Simulation", Q.QDialogButtonBox.ActionRole)
-        self.always_button = bb.addButton("Always Allow", Q.QDialogButtonBox.ActionRole)
-        self.deny_button = bb.addButton("Deny", Q.QDialogButtonBox.RejectRole)
-        self.once_button.setToolTip("This one time only")
-        self.session_button.setToolTip(
+        session_tip = (
             "This DLL loads without a question until the simulation ends"
             if dll
             else "This database is connected to and changed without a question until the simulation ends"
             if self.action == "write"
             else "This database is connected to without a question until the simulation ends"
         )
-        self.always_button.setToolTip(
+        always_tip = (
             "Adds this DLL to the allowed DLLs (Settings, Simulate)"
             if dll
             else "Adds this database to the allowed databases (Settings, Simulate): it is "
             "connected to and changed without a question"
         )
-        for b, c in (
-            (self.once_button, "once"),
-            (self.session_button, "session"),
-            (self.always_button, "always"),
-        ):
-            b.setAutoDefault(False)
-            b.clicked.connect(lambda _=False, c=c: self._choose(c))
-        self.deny_button.setDefault(True)
-        self.deny_button.clicked.connect(self.reject)
+        # (Deny is the Enter default: nothing is allowed by a stray key)
+        bb = dialog_buttons(
+            self,
+            ok="Allow Once",
+            accept=lambda: self._choose("once"),
+            safe_default=True,
+            extra=(
+                ("Allow for This Simulation", lambda: self._choose("session"), session_tip),
+                ("Always Allow", lambda: self._choose("always"), always_tip),
+            ),
+        )
+        self.once_button = bb.button(Q.QDialogButtonBox.Ok)
+        self.deny_button = bb.button(Q.QDialogButtonBox.Cancel)
+        self.session_button, self.always_button = bb.extra
+        self.once_button.setToolTip("This one time only")
+        self.deny_button.setText("Deny")
         lay.addWidget(bb)
-        self.setMinimumWidth(460)
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 64)
 
     def _choose(self, choice: str) -> None:
         self.choice = choice

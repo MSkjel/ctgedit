@@ -204,7 +204,7 @@ def test_undo_past_a_save_that_composed_takes_the_old_stamps_back(fx_install):
 
 
 def test_the_users_of_a_genie_in_a_library_folder_are_found(fx_install, monkeypatch, tmp_path):
-    """A genie in a library folder of Settings > Pages and libraries (CTG_LIB_PATH) is
+    """A genie in a library folder of Settings > Libraries (CTG_LIB_PATH) is
     searched by every project: a genie of a project that places it is one of its users."""
     from ctgedit.editing import libraries_changed
     from ctgedit.io import genieusage as GU

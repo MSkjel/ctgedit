@@ -38,7 +38,7 @@ With a library element shown, the command is **Open Runtime Manager**: an elemen
 own. **Simulate Page** ([[Ctrl+F5]]) is the other way to see a page run: it saves, compiles and
 starts nothing.
 
-Settings > Pages and libraries can make Run ask before compiling, offering **Run Without
+Settings > Jobs can make Run ask before compiling, offering **Run Without
 Compiling**.
 
 After every save, a running runtime showing the page is told to reload it.
@@ -47,7 +47,7 @@ After every save, a running runtime showing the page is told to reload it.
 
 The runtime draws a page from its `.ctF` when there is one, else from its `.ctg`. A save rebuilds
 the `.ctF` when ctgedit can make it exactly, and otherwise removes it so the runtime never shows a
-stale drawing. With Settings > Pages and libraries > Write fast display files off (Plant SCADA's
+stale drawing. With Settings > Libraries > Write fast display files off (Plant SCADA's
 `[Animator] FastDisplay`), every save removes it.
 
 > **Coming from the Graphics Builder:** Compile ([[Alt+F10]]) and Run ([[F5]]) are the same

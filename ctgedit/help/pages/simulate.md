@@ -198,7 +198,9 @@ when the user has it.
 
 The Inputs panel lists the tags the page reads, grouped by equipment.
 
-- **Search tags** filters by name, equipment or comment.
+- **Search tags** searches the tag names, types, equipment, projects and comments, as every
+  search box does ([regular expressions](the-window.md#searching-with-a-regular-expression)
+  too).
 - Tags the page's Cicode reads while it runs are added under **Read by the page's Cicode** as
   they're used.
 - Clear **Only tags this page reads** to list every tag in the simulation.
@@ -238,6 +240,8 @@ at startup must run again to update that variable.
 - **Alarms**: the configured alarms and their state. Select one and set its **State**. It holds
   until one of its tags changes.
 - **Equipment**: MODE, STATE and DRMODE for each equipment. Double-click a value to set it.
+- Their search boxes find a part of the name, as every search box does: `*` and `?` are plain
+  characters. Use **.\*** for a pattern.
 - **Watch**: see below.
 
 ### Driving a tag
@@ -272,12 +276,13 @@ arguments. Hold the pointer over a tag to see its value now.
 
 ## Simulate settings
 
-**Settings…** on the toolbar opens Tools > Settings at its Simulate page:
+**Settings…** on the toolbar opens Tools > Settings at its Simulate page, also when no editor
+window is open. A change applies at once:
 
 - **Open each page in a new tab** and **Open each window in a tab of its own**.
 - **Run the clock when a page opens**.
 - **Ask before closing a simulation with a recording or changed tags**.
-- **Space + drag pans the page** (on). Off sends [[Space]] to the page.
+- **Space+drag pans the page** (on). Off sends [[Space]] to the page.
 - **User at start**.
 - **Simulate undefined tags**.
 - **Run the project's startup code** (on) and **Run the startup code on a fast clock** (on).
@@ -319,7 +324,8 @@ the call stack.
 
 - The **error**, **warning** and **info** buttons show counts and toggle each.
 - **Types** toggles each type. Task lines are hidden by default.
-- The search box takes comma-separated words; `!word` excludes. For example `Bad tag, !FIL1`.
+- **Search the log** finds the lines whose message, place, call, page or type holds the text.
+  To leave lines out, right-click them and hide their message.
 - Right-click a line to hide that message, hide or show only its type, copy it, or
   **Show on Page**.
 - **Group repeats** (on) folds identical lines from the same place into one row with a

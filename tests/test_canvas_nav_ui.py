@@ -309,15 +309,17 @@ def test_settings_canvas_navigation_round_trip(win):
 
     dlg = SettingsDialog(win)
     try:
-        nav = dlg._nav
-        nav.wheel_step.setValue(25)
-        nav.touchpad.setChecked(True)  # (off by default)
-        nav.zoom_steps.setCurrentIndex(nav.zoom_steps.findData("factor"))
-        nav.middle.setCurrentIndex(nav.middle.findData("fit_page"))
-        nav.scrollbars.setCurrentIndex(nav.scrollbars.findData("always"))
-        nav.navbar_pos.setCurrentIndex(nav.navbar_pos.findData("top_centre"))
-        nav.cross_style.setCurrentIndex(nav.cross_style.findData("short"))
-        nav.autoscroll.setChecked(False)
+        for key, value in (
+            ("opt/wheel_zoom_step", 25),
+            ("opt/touchpad_pans", True),  # (off by default)
+            ("opt/zoom_steps", "factor"),
+            ("opt/middle_double_click", "fit_page"),
+            ("view/canvas_scrollbars", "always"),
+            ("view/navbar_pos", "top_centre"),
+            ("opt/crosshair_style", "short"),
+            ("opt/drag_autoscroll", False),
+        ):
+            dlg._set_row_value(key, value)
         dlg._apply(accept=False)
         st = app_settings()
         assert int(st.value("opt/wheel_zoom_step")) == 25 and option("touchpad_pans")
@@ -328,8 +330,8 @@ def test_settings_canvas_navigation_round_trip(win):
         assert v.overlay_bars.mode == "always"
         assert win.navbar.position() == "top_centre"
         dlg.restore_defaults()
-        assert nav.wheel_step.value() == 15 and not nav.touchpad.isChecked()
-        assert nav.scrollbars.currentData() == "auto"
+        assert dlg._row_value("opt/wheel_zoom_step") == 15 and not dlg._row_value("opt/touchpad_pans")
+        assert dlg._row_value("view/canvas_scrollbars") == "auto"
         dlg._apply(accept=False)
         assert v.WHEEL_ZOOM_STEP == 15 and v.overlay_bars.mode == "auto"
         assert not v.TOUCHPAD_PANS and not option("touchpad_pans")

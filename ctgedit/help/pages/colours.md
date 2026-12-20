@@ -83,7 +83,7 @@ Style**, **Select Objects with This Style**, **Set as Default for New Objects** 
 **Manage Styles…** (rename, reorder, import and export `.ctgstyles` files).
 
 Styles are kept in ctgedit's settings, not the project. To share styles with a team, export them
-to a shared folder and set Settings > Pages and libraries > "Shared styles file". Shared styles
+to a shared folder and set Settings > Libraries > "Shared styles file". Shared styles
 appear under **Shared** and are read-only here.
 
 ## Transparent paste colour

@@ -29,7 +29,7 @@ NOT_NESTED = 99
 
 
 def jobs_order() -> str:
-    """Settings > Pages and libraries > When a page opens: the order the open tabs take a
+    """Settings > Libraries > After saving: the order the open tabs take a
     saved genie in after the tab shown (opt/genie_jobs_order): 'near' (the element tabs
     nearest the saved element first, then the pages, smaller ones first) or 'tabs' (tab
     order)."""
@@ -750,7 +750,7 @@ class GenieJobs(QtCore.QObject):
         from . import helper_budget
 
         # (the window's own helper always; another one only while the budget of every
-        # job's helpers has room: Settings > Pages and libraries > Helper processes)
+        # job's helpers has room: Settings > Jobs > Helper processes)
         pool = self.helpers()
         free_mb = None
         for w in pool:

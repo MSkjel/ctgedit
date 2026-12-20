@@ -61,7 +61,7 @@ Delete. Settings > Ribbon changes its commands; **View > Show Selection Toolbar*
 - [[Alt]]+drag moves without snapping.
 - [[Shift]] while dragging keeps the move horizontal or vertical.
 - [[Ctrl]] when you let go drops a copy instead.
-- Settings > Canvas can switch to design-tool modifier keys and copy with [[Alt]]:
+- Settings > Mouse can switch to design-tool modifier keys and copy with [[Alt]]:
 
 | While you drag | Default (Graphics Builder keys) | Design tools keys | Copy with Alt |
 |---|---|---|---|
@@ -70,7 +70,7 @@ Delete. Settings > Ribbon changes its commands; **View > Show Selection Toolbar*
 | Move without snapping | [[Alt]] | [[Alt]] | [[Alt+Shift]] |
 
 - Arrow keys move one step; [[Home]], [[Page Up]], [[End]] and [[Page Down]] move diagonally.
-  [[Ctrl]] + arrow moves one step, one large step or one grid step (Settings > Editing). Quick
+  [[Ctrl]] + arrow moves one step, one large step or one grid step (Settings > Keyboard). Quick
   presses join into one undo step.
 - With nothing selected, arrow keys scroll the page.
 
@@ -80,7 +80,7 @@ Delete. Settings > Ribbon changes its commands; **View > Show Selection Toolbar*
 - [[Ctrl]] keeps proportions; [[Shift]] resizes about the centre. With design-tool keys,
   [[Shift]] keeps proportions and [[Alt]] works from the centre.
 - On thin objects the handles move outside, so dragging the middle still moves it. Handle size
-  and colour are in Settings > Appearance.
+  and colour are in Settings > Canvas.
 - With several objects selected, one box surrounds them all. Dragging its handles scales the
   whole selection.
 - [[Shift]] + arrow resizes from the top-left corner; [[Ctrl+Shift]] + arrow keeps proportions.
@@ -115,7 +115,7 @@ Duplicate ([[Ctrl+D]]) copies next to the original.
 - Copies get new ANs. A genie that refers to its own AN is updated, and clashing names get `_1`,
   `_2` and so on.
 - Copied genies and symbols stay linked to their library.
-- Paste lands next to the original, or at the pointer (Settings > Canvas).
+- Paste lands next to the original, or at the pointer (Settings > Mouse).
 - Pasting a picture from another program makes a bitmap (see [Pictures and bitmaps](bitmaps.md)).
 
 ## Paste special
@@ -140,7 +140,7 @@ Locked objects can't be selected, moved or changed. Template objects are locked 
 - Edit > Unlock All Objects ([[Ctrl+Alt+L]]).
 - Right-click a locked object to unlock it.
 - Edit > Break Lock Mode ignores locks while it's on.
-- Settings > Canvas > Selecting > **Show a padlock pointer over locked objects** (off by
+- Settings > Canvas > Selection > **Show a padlock pointer over locked objects** (off by
   default) shows a padlock pointer over a locked object, and the status bar says how to unlock
   it.
 

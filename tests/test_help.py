@@ -165,13 +165,16 @@ def test_every_dialog_has_a_help_topic():
 
 #: the Settings dialog's tabs (ui/prefs/settings_dialog.SettingsDialog)
 SETTINGS_TABS = (
-    "Editing",
-    "Canvas",
-    "Drawing",
     "Appearance",
+    "Canvas",
+    "Mouse",
     "Keyboard",
+    "Editing",
+    "Drawing",
+    "Pages",
+    "Libraries",
+    "Jobs",
     "Ribbon",
-    "Pages and libraries",
     "Simulate",
     "Advanced",
 )

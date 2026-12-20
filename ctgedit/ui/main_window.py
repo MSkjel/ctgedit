@@ -356,7 +356,7 @@ class MainWindow(
         self._disk_timer.setInterval(600)  # a save arrives as several events
         self._disk_timer.timeout.connect(self._check_disk_changes)
         # a library saved by another program: the pages that use it are drawn again
-        # (window/libwatch.py; Settings > Pages and libraries > Files and folders)
+        # (window/libwatch.py; Settings > Libraries > Library folders)
         self._install_library_watch()
 
     def _install_start_page(self) -> None:

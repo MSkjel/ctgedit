@@ -173,9 +173,9 @@ def test_settings_rows_and_keys():
     assert ST.SETTINGS_KEYS["opt/history_versions"] == 10
     assert ST.SETTINGS_KEYS["opt/history_mb"] == 200
     rows = {r.key: r for r in SettingsDialog.ROWS}
-    assert rows["ui/undo_reveal"].page == "Canvas"
-    assert rows["opt/history_versions"].page == "Editing"
-    assert rows["opt/history_versions"].section == rows["opt/history_mb"].section == "Safety"
+    assert (rows["ui/undo_reveal"].page, rows["ui/undo_reveal"].section) == ("Editing", "Undo and redo")
+    assert rows["opt/history_versions"].page == "Pages"
+    assert rows["opt/history_versions"].section == rows["opt/history_mb"].section == "Recovery and history"
 
 
 def test_the_help_has_the_sections():

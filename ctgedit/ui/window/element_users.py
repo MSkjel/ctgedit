@@ -1055,7 +1055,7 @@ class ElementUsers:
         )
         if again and choice in ("Update in Background", None):
             # (the choice is remembered; Show Users and Update Pages are no answer to the
-            # question: it stays asked. Settings > Pages and libraries changes it)
+            # question: it stays asked. Settings > Libraries changes it)
             put("always" if choice else "never")
         if choice == "Update in Background":
             self._update_closed_pages(doc)
@@ -1178,7 +1178,7 @@ def warm_element_users(lib_path: str) -> None:
 
 def _shared_pages_step(pages, **kw):
     """Update Users' pages step: this window does its share and helper processes the rest,
-    as far as the budget of every job's helpers goes (Settings > Pages and libraries >
+    as far as the budget of every job's helpers goes (Settings > Jobs >
     Helper processes); with no room, or few pages, this window does them all."""
     from ...io import genieusage as GU
     from ...workers import genie_worker as GW

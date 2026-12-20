@@ -15,7 +15,7 @@ and picking templates or library elements.
 
 ### Tree or flat project list
 
-The buttons above the project list switch between **Tree** (projects nested under the projects
+The **Tree** and **Flat** buttons above the project list switch between **Tree** (projects nested under the projects
 that include them) and **Flat** (every project once, with who includes it). Tick **With included
 projects** to list a project's pages together with its includes'.
 
@@ -25,9 +25,12 @@ Search matches names, titles, comments, areas, projects and libraries; every wor
 Letters in order also work (`mtr` finds `motor`). Field filters: `tpl:normal`, `res:HD1080`,
 `proj:Example`. A lone `!` shows only system pages.
 
-The list next to the search shows all pages, hides system pages, or shows only them.
+Below the results, **Show** lists all pages, hides system pages, or shows only them; **Sort**
+orders the results; the **Grid** and **List** buttons switch the view, and the slider sets the
+card size (or [[Ctrl]] + wheel over the cards). When nothing is listed, the middle says why and
+what to do.
 
-Pages not registered in their project are marked "Not registered"; a button above the results
+Pages not registered in their project are marked "Not registered"; the chip above the results
 hides or shows them.
 
 ### Open
@@ -130,7 +133,7 @@ project). File > Page History… lists them, newest first, with a picture. For a
 - **Underlay** draws it faded under the page (see [The underlay](underlay.md)).
 - **Restore…** puts it back as unsaved changes.
 
-Settings > Editing > Safety sets how many versions to keep (10), how much space they may use
+Settings > Pages > Recovery and history sets how many versions to keep (10), how much space they may use
 (200 MB), and how often a new one is kept. **Clear…** removes them all.
 
 ## Unsaved changes
@@ -139,7 +142,7 @@ Closing a page with unsaved changes asks **Save**, **Don't Save** or **Cancel**.
 only by automatic updates says so, and defaults to **Don't Save**.
 
 When several pages close at once, one list shows them all with what changed. Pages changed only by
-automatic updates start unticked (see [When a page opens](settings.md#pages-and-libraries)).
+automatic updates start unticked (see [When a page opens](settings.md#pages)).
 
 - **Save All** saves every page. With some unticked, the button says what it does, for example
   **Save 1, Discard 1**: it saves the ticked pages and closes the rest without saving. It stops at
@@ -153,7 +156,7 @@ Pages open at the zoom and position you left them (Settings > Canvas > **Open a 
 left it**). A small page fitted on opening isn't zoomed in past **Largest zoom when a page
 opens** (200 %).
 
-On start, ctgedit reopens the last session's tabs. Settings > Pages and libraries > **On start**
+On start, ctgedit reopens the last session's tabs. Settings > Pages > **On start**
 can show the start page or nothing instead.
 
 When another program changes an open page, ctgedit shows a notice with **Reload** or **Ignore**

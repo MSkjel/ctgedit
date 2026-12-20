@@ -905,7 +905,7 @@ class WorkspaceTools:
 
     def compile_project_command(self) -> None:
         """File > Compile (Alt+F10, its buttons and palette row): the results window opens
-        as Settings > Pages and libraries > Run 'After Compile, show the results' says (by
+        as Settings > Jobs > Compile and run 'After Compile, show the results' says (by
         default with errors only)."""
         from ..prefs.window_options import compile_results
 

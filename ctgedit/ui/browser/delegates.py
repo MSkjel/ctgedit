@@ -14,10 +14,6 @@ from ..style.theme import fixed
 from .model import BadgesRole, CardPixmapRole, EntryRole, ResolutionRole, SubtitleRole, ThumbStateRole
 from .thumbs import CARD_SIZE
 
-#: the card's text area below the well (px at 100 %: the name and the second line grow
-#: with the text size)
-_TEXT_H = 50
-CELL = QtCore.QSize(CARD_SIZE.width() + 16, CARD_SIZE.height() + _TEXT_H)
 #: card (well) widths the size slider offers
 CARD_MIN, CARD_MAX = 112, 272
 #: the card well behind a library element (CtDraw's element window background)
@@ -36,11 +32,13 @@ def card_size(width: int) -> QtCore.QSize:
     return QtCore.QSize(w, int(round(w * CARD_SIZE.height() / float(CARD_SIZE.width()))))
 
 
-def cell_size(width: int) -> QtCore.QSize:
-    """The grid cell of a card ``width`` pixels wide (its text area grows with the text
-    size)."""
+def cell_size(width: int, lines: int = 2) -> QtCore.QSize:
+    """The grid cell of a card whose well is ``width`` pixels wide: the gaps around the card
+    and the well (ui/cards), and the ``lines`` of text below the well (they grow with the
+    text size). Every card grid (Open, File > New's templates) sizes its cells so."""
     s = card_size(width)
-    return QtCore.QSize(s.width() + 16, s.height() + _theme.px(_TEXT_H))
+    frame = 2 * (_theme.px(cards.CELL_GAP) + _theme.px(cards.WELL_PAD))
+    return QtCore.QSize(s.width() + frame, s.height() + frame + cards.text_height(lines))
 
 
 def fold_name(name: str, prefix: str) -> str:
@@ -121,11 +119,11 @@ class CardDelegate(QtWidgets.QStyledItemDelegate):
             # (no preview: the well shows the whole name, the one thing left to compare by)
             cards.paint_well(p, well, None, ground)
             fm_s = QtGui.QFontMetrics(self._sub_font)
-            note_h = fm_s.height() + 4
+            note_h = fm_s.height() + pad
             p.setPen(theme_color("text"))
             p.setFont(self._name_font)
             p.drawText(
-                well.adjusted(8, 6, -8, -note_h - 2),
+                well.adjusted(2 * pad, pad, -2 * pad, -note_h),
                 QtCore.Qt.AlignCenter | QtCore.Qt.TextWrapAnywhere,
                 getattr(e, "name", "") or "",
             )
@@ -169,6 +167,8 @@ class CardDelegate(QtWidgets.QStyledItemDelegate):
 
         # text lines
         name = fold_name(e.name, self._prefix()) if e.kind == "page" else e.name
-        tr = QtCore.QRect(r.left() + 6, well.bottom() + 4, r.width() - 12, r.bottom() - well.bottom() - 4)
+        tr = QtCore.QRect(
+            r.left() + 2 * pad, well.bottom() + pad, r.width() - 4 * pad, r.bottom() - well.bottom() - pad
+        )
         cards.paint_card_text(p, tr, name, index.data(SubtitleRole) or "", sel)
         p.restore()

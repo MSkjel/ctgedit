@@ -1784,7 +1784,7 @@ class LibraryPanel(QtWidgets.QWidget):
         # under the cursor right after a double-click)
 
     def trim_recent(self) -> None:
-        """Settings > Pages and libraries > Recent elements kept lowered: the oldest beyond
+        """Settings > Libraries > Recent elements kept lowered: the oldest beyond
         it go now (the Settings window's hook), not after the next placement."""
         from ..prefs import timing_options
 
@@ -2327,7 +2327,7 @@ class LibraryPanel(QtWidgets.QWidget):
 
     def _ranks(self) -> list:
         """Per-entry rank tuple (None = no match) for the current query, cached (with the
-        letters in order matches or without: Settings > Pages and libraries > Searching)."""
+        letters in order matches or without: Settings > Pages > Open and Save As)."""
         key = (self._kind, " ".join(self._tokens), self._regex, _search.FUZZY)
         if self._scores and self._scores[0] == key:
             return self._scores[1]
@@ -2698,7 +2698,7 @@ class LibraryPanel(QtWidgets.QWidget):
 
     @staticmethod
     def preview_on() -> bool:
-        """Settings > Pages and libraries > Library panel > Preview of a card you point at
+        """Settings > Libraries > Library panel > Preview of a card you point at
         is not Off."""
         return _panels.LIBRARY_PREVIEW != "off"
 

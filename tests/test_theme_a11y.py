@@ -215,16 +215,16 @@ def test_settings_appearance_tab_applies_the_theme(theme, win):
     assert "Appearance" in tabs and "SettingsDialog" in DIALOG_TOPICS
     dlg._tabs.setCurrentIndex(tabs.index("Appearance"))
     assert dialog_topic(dlg) == "settings#appearance"
-    assert dlg._theme.currentData() == "dark" and dlg._text_size.value() == 100
-    dlg._theme.setCurrentIndex(dlg._theme.findData("light"))
-    dlg._high_contrast.setChecked(False)
-    dlg._follow_text.setChecked(False)
+    assert dlg._row_value("ui/style/theme") == "dark" and dlg._row_widgets["ui/text_size"].value() == 100
+    dlg._set_row_value("ui/style/theme", "light")
+    dlg._row_widgets["ui/high_contrast"].setChecked(False)
+    dlg._row_widgets["ui/follow_text_size"].setChecked(False)
     dlg._apply(accept=False)
     assert theme.current_scheme() == "light" and theme.appearance()["ui/style/theme"] == "light"
     assert win.ribbon.height() == win.ribbon.expanded_height()
     # Restore Defaults puts the Appearance choices back too
     dlg.restore_defaults()
-    assert dlg._theme.currentData() == "dark" and dlg._follow_text.isChecked()
+    assert dlg._row_value("ui/style/theme") == "dark" and dlg._row_widgets["ui/follow_text_size"].isChecked()
     dlg.close()
 
 
@@ -237,7 +237,7 @@ def test_imported_appearance_applies_at_once(theme, win, tmp_path, monkeypatch):
     export_groups(path, overrides={"ui/style/theme": "light", "ui/follow_text_size": False})
     dlg = SettingsDialog(win)
     assert dlg.import_from(path)
-    assert theme.current_scheme() == "light" and dlg._theme.currentData() == "light"
+    assert theme.current_scheme() == "light" and dlg._row_value("ui/style/theme") == "light"
     dlg.close()
 
 

@@ -100,7 +100,7 @@ class OpenCommands:
             self._open_element(r.path, r.element)
 
     #: ms a step on the GUI thread runs before its busy note shows over the canvas
-    #: (Settings > Pages and libraries > Long jobs, ui/prefs/job_options)
+    #: (Settings > Jobs > Long jobs, ui/prefs/job_options)
     BUSY_NOTE_MS = 400
 
     @contextlib.contextmanager

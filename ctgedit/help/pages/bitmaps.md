@@ -31,7 +31,7 @@ Before a picture is placed:
   **Tolerance**.
 - Keep it in File > Import Recent as a favourite.
 
-The options open however a picture arrives: File > Import, a paste or a drop. Settings > Canvas can
+The options open however a picture arrives: File > Import, a paste or a drop. Settings > Drawing can
 open them at File > Import only, or never.
 
 ## Replace, export and resample a picture
@@ -68,8 +68,8 @@ skipped. Only the pages' own pictures count.
 ## Transparent paste colour
 
 Tools > Colours > Transparent Paste Colour… picks a colour, such as the white around an icon,
-that becomes transparent in pasted and imported pictures. It's also in Settings > Canvas > "Make a
-colour transparent in pasted pictures".
+that becomes transparent in pasted and imported pictures. It's also in Settings > Drawing > "Transparent
+colour in pasted pictures".
 
 ## Convert to bitmap
 

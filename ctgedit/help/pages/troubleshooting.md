@@ -37,7 +37,7 @@ the element's name.
 
 When the page opens, a template or genie with a missing library becomes a placeholder, as the
 Graphics Builder does: one object that keeps the library name, position and parameter values.
-Undo brings the original back, and Settings > Pages and libraries can turn this off. Once the
+Undo brings the original back, and Settings > Libraries can turn this off. Once the
 library is found again, the next open or Update Pages places the genie again.
 
 ## Tags or equipment are missing from a list
@@ -180,7 +180,7 @@ When a page file is incomplete, ctgedit opens what it can and says so. Saving as
 
 ## Recover unsaved changes
 
-ctgedit keeps recovery copies of unsaved pages (Settings > Editing sets how often). If it didn't
+ctgedit keeps recovery copies of unsaved pages (Settings > Pages sets how often). If it didn't
 close normally, the next start offers **Recover Unsaved Changes**:
 
 - **Restore Selected** opens the copies as unsaved changes;
@@ -196,7 +196,7 @@ Update Pages, Pack Libraries, Replace All on closed pages, Delete Page and Dupli
 up every file they rewrite to `%LOCALAPPDATA%\ctgedit\backups` first. Their results have **Open
 Backup Folder** ([The summary](update-pages.md#the-summary)). Tools > Restore Backup… lists the
 backups; **Restore** puts the files back, including the pages' database rows. ctgedit keeps the
-last 10 backups for up to 30 days (Settings > Editing).
+last 10 backups for up to 30 days (Settings > Pages).
 
 Every failure message has **Open Log**, and **Copy Details** for a report.
 

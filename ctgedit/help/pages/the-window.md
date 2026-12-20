@@ -70,7 +70,7 @@ space for Paste, Fit Page, Fit All Objects and Page Properties.
 ## Zoom and pan
 
 - **Mouse wheel**: zooms about the pointer. [[Alt]] + wheel zooms finely, [[Shift]] + wheel
-  scrolls sideways. Settings > Canvas can make the wheel scroll instead, with [[Ctrl]] + wheel
+  scrolls sideways. Settings > Mouse can make the wheel scroll instead, with [[Ctrl]] + wheel
   zooming.
 - **Touchpad**: pinch zooms. Two-finger panning is off by default; turn it on in Settings >
   Canvas.
@@ -134,7 +134,7 @@ page too, within the -32000 to 32000 range a page can store.
 
 View > Outside the Page chooses what surrounds the page: a desk with the page on it (default),
 the shaded page colour, the page colour, or the workspace colour. The page edge and shadow are
-set in Settings > Appearance. None of this is saved, printed or put in thumbnails.
+set in Settings > Canvas. None of this is saved, printed or put in thumbnails.
 
 Animation points (old V3 / V4 records that reserve an AN, often kept by templates just off the
 page) show as a small cross with their AN, in the editor only.

@@ -202,17 +202,24 @@ def test_a_hidden_message_stays_hidden_counts_and_comes_back():
     p.unhide(None)
 
 
-def test_the_filter_takes_vscode_words_and_not_words():
+def test_the_log_search_keeps_to_the_search_rule():
+    """The log's box matches as every search box (TextMatch): plain text is a part of the
+    line, without case; '.*' makes it a regular expression. No word lists, no '!'."""
     p = _panel()
     p.add_entries(
         [_err(1.0), _err(2.0, an=5, text="Divide by zero (275)"), LogEntry(3.0, "log", "Pump started")]
     )
-    p.search.setText("bad tag, divide")
+    p.search.setText("DIVIDE")
+    p.search.flush()
+    assert [r.text(P.COL_MSG) for r in p.visible_entries()] == ["Divide by zero (275)"]
+    p.search.setText("bad tag, divide")  # (one text, not two words)
+    p.search.flush()
+    assert p.visible_entries() == []
+    p.search.set_regex(True)
+    p.search.setText("bad tag|divide")
     p.search.flush()
     assert len(p.visible_entries()) == 2
-    p.search.setText("!divide")
-    p.search.flush()
-    assert sorted(r.text(P.COL_MSG) for r in p.visible_entries()) == ["Bad tag (274)", "Pump started"]
+    p.search.set_regex(False)
     p.show_all()
 
 

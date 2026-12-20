@@ -95,7 +95,7 @@ class WatchPanel(QtWidgets.QWidget):
         self.output.setAccessibleName("Call results")
         f = QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont)
         self.output.setFont(f)
-        self.output.setMaximumHeight(110)
+        self.output.setMaximumHeight(self.output.fontMetrics().lineSpacing() * 6 + theme.sp(2))
         lay.addWidget(self.output)
         self._calls: List[str] = []  # the calls sent from the Call box
         self._timer = QtCore.QTimer(self)

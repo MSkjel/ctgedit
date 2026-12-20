@@ -721,7 +721,8 @@ def test_empty_picker_says_so(tmp_path, catalog):
     dlg = _dlg(PageBrowserDialog.PICK_ELEMENT, catalog, project_dir=str(bare), kinds=("genie",))
     try:
         assert dlg.model.total == 0
-        assert dlg.status.text() == "No genies on this page's include path"
+        assert dlg.empty_text() == "No genies on this page's include path."
+        assert dlg.grid_empty.is_shown() and dlg.status.text() == ""
         assert not dlg.ok_button.isEnabled()
     finally:
         dlg.deleteLater()
@@ -895,7 +896,7 @@ def test_open_texts(catalog):
         assert dlg.btn_browse.toolTip() == "Open a page from another folder"
         dlg.set_kind("page")
         n = dlg.model.total
-        assert dlg.search.placeholderText() == "Search %d pages" % n
+        assert dlg.search.placeholderText() == "Search pages"
         assert "tpl:" in dlg.search.toolTip() and "proj:" in dlg.search.toolTip()
         assert dlg.scope_lbl.text() == "%s · %d pages" % (PROJECT, n)
         menu = dlg.build_context_menu(dlg.current_entry())
@@ -1182,7 +1183,7 @@ def test_a_start_scope_without_the_kind_shows_its_includes(catalog):
         assert dlg.current_scope().kind == "chain" and dlg.model.total
         # unticked by hand: the project alone, and the status says why it is empty
         dlg.set_with_includes(False)
-        assert dlg.model.total == 0 and "And the projects it includes" in dlg.status.text()
+        assert dlg.model.total == 0 and "And the projects it includes" in dlg.empty_text()
     finally:
         dlg.deleteLater()
     st.setValue("pagebrowser/pick/with_includes", True)
@@ -1191,7 +1192,7 @@ def test_a_start_scope_without_the_kind_shows_its_includes(catalog):
         dlg.set_with_includes(False)
         assert dlg.model.total == 0
         # a picker on one project: not 'nothing on the include path'
-        assert "And the projects it includes" in dlg.status.text()
+        assert "And the projects it includes" in dlg.empty_text()
     finally:
         dlg.deleteLater()
 

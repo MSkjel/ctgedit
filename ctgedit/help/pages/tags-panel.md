@@ -32,7 +32,7 @@ When the panel opens, Type fits its text and Tag, Equipment and Project share th
 (Comment follows them; the scroll bar shows it). Tag and equipment names longer than their
 column are cut: point at a cell for the whole text, drag a divider, or right-click the column
 titles and choose **Fit Columns to Contents** for every column at its text's width. The
-widths you set come back the next time. Settings > Appearance > "Tag column" and the other
+widths you set come back the next time. Settings > Advanced > "Tag column" and the other
 rows of its Tags panel section change the first widths.
 
 ## Find a tag

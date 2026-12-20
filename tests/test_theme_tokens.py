@@ -467,21 +467,20 @@ def test_settings_dialog_appearance_and_canvas_round_trip(theme, win):
     from ctgedit.ui.prefs.settings import app_settings, canvas_look
 
     d = SettingsDialog(win)
-    assert d._accent.currentData() == "blue" and d._density.currentData() == "comfortable"
-    assert d._focus_ring.currentData() == "keyboard" and d._accent_custom.isHidden()
-    d._accent.setCurrentIndex(d._accent.findData("orange"))
-    d._density.setCurrentIndex(d._density.findData("compact"))
-    d._grid_style.setCurrentIndex(d._grid_style.findData("dots"))
-    d._grid_major.setValue(5)
-    d._grid_outside.setChecked(True)
-    d._pixel_grid.setChecked(False)
-    d._page_edge.setCurrentIndex(d._page_edge.findData("line"))
-    d._page_shadow.setChecked(False)
-    # (Settings > Appearance > Canvas > Selection colour: the canvas reads it)
-    assert d.SELECTION_COLOUR_ROW and not d._sel_colour_row.isHidden()
-    d._sel_colour.setCurrentIndex(d._sel_colour.findData("custom"))
-    assert not d._sel_custom.isHidden()
-    d._sel_custom.set_pair((0xFF00FF, 0xFF00FF))
+    assert d._row_value("ui/accent") == "blue" and d._row_value("ui/density") == "comfortable"
+    assert d._row_value("ui/focus_ring") == "keyboard" and d._row_widgets["ui/accent"].button.isHidden()
+    d._set_row_value("ui/accent", "orange")
+    d._set_row_value("ui/density", "compact")
+    d._set_row_value("view/grid_style", "dots")
+    d._row_widgets["view/grid_major"].setValue(5)
+    d._row_widgets["opt/grid_outside_page"].setChecked(True)
+    d._row_widgets["view/pixel_grid"].setChecked(False)
+    d._set_row_value("view/page_edge", "line")
+    d._row_widgets["opt/page_shadow"].setChecked(False)
+    # (Settings > Canvas > Selection > Selection colour: the canvas reads it)
+    sel = d._row_widgets["view/selection_colour"]
+    d._set_row_value("view/selection_colour", "#ff00ff")
+    assert not sel.button.isHidden()
     d._apply(accept=False)
     st = app_settings()
     assert st.value("ui/accent") == "orange" and st.value("ui/density") == "compact"
@@ -501,8 +500,8 @@ def test_settings_dialog_appearance_and_canvas_round_trip(theme, win):
     assert app_settings().value("view/selection_colour") == "#ff00ff"
     _set("view/selection_colour", "accent")
     d.restore_defaults()
-    assert d._accent.currentData() == "blue" and d._grid_major.value() == 8
-    assert d._surround.currentData() == "desk" and d._page_shadow.isChecked()
+    assert d._row_value("ui/accent") == "blue" and d._row_widgets["view/grid_major"].value() == 8
+    assert d._row_value("view/surround") == "desk" and d._row_widgets["opt/page_shadow"].isChecked()
     d._apply(accept=False)
     assert win.scene.look() == canvas_look() and canvas_look()["grid_major"] == 8
     d.close()
@@ -555,13 +554,13 @@ def test_settings_ok_updates_an_open_grid_setup(win):
     dlg = win._dialogs.get("grid")
     assert dlg.look() == (8, "lines")
     d = SettingsDialog(win)
-    d._grid_style.setCurrentIndex(d._grid_style.findData("dots"))
-    d._grid_major.setValue(5)
+    d._set_row_value("view/grid_style", "dots")
+    d._row_widgets["view/grid_major"].setValue(5)
     d._apply(accept=False)
     assert dlg.look() == (5, "dots") and not dlg.has_pending_edits()
     # with a pitch typed (pending) the look still follows, the pitch stays typed
     dlg._sp_pitch.setValue(12)
-    d._grid_style.setCurrentIndex(d._grid_style.findData("lines"))
+    d._set_row_value("view/grid_style", "lines")
     d._apply(accept=False)
     assert dlg.look() == (5, "lines") and dlg._sp_pitch.value() == 12
     assert dlg.has_pending_edits()
@@ -569,7 +568,7 @@ def test_settings_ok_updates_an_open_grid_setup(win):
     assert canvas_look()["grid_style"] == "lines" and canvas_look()["grid_major"] == 5
     # a look changed in Grid Setup and not applied is kept
     dlg._cb_style.setCurrentIndex(dlg._cb_style.findData("dots"))
-    d._grid_major.setValue(6)
+    d._row_widgets["view/grid_major"].setValue(6)
     d._apply(accept=False)
     assert dlg.look() == (5, "dots")
     d.restore_defaults()

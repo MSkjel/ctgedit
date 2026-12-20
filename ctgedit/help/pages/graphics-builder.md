@@ -36,7 +36,7 @@ libraries again when it next opens. Studio goes on without it.
   answer its question about saving; **End It** ends it at once, and what it has not saved is
   lost; **Cancel** leaves it open.
 
-Settings > Pages and libraries > **Close the Graphics Builder after saving a library** does
+Settings > Libraries > **Close the Graphics Builder after saving a library** does
 this by itself each time you save a library element, rename or delete one, or update genies.
 It warns about open pages in the same way.
 
@@ -49,7 +49,7 @@ overwrites the other program's changes.
 
 - Tick **Don't ask again** to keep your answer: Reload then reloads such a page by itself, and
   Not Now leaves it. A page with unsaved changes is always asked about.
-- Settings > Pages and libraries > **When another program changes an open page** sets it
+- Settings > Pages > **When another program changes an open page** sets it
   again: **Ask me**, **Reload it** or **Do nothing**.
 - You aren't asked about a library element that ctgedit itself has just saved over.
 - A page that is being simulated follows: when ctgedit reloads it, the Simulate window shows
