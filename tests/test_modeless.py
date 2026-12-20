@@ -342,7 +342,7 @@ def test_element_member_sheet_stays_one_window_after_its_apply(win, fx_install):
 def test_two_windows_closing_at_once_say_so_in_one_line(win, fx_install):
     win.open_document(_copy(fx_install, MIXER))
     a, b = _rects(win, (20, 20, 60, 50), (80, 20, 120, 50))
-    win.object_properties(a)
+    win.object_properties(a, pin=True)  # (pinned: it stays when b's opens)
     win.object_properties(b)
     win._delete_indices([a, b])
     _pump()

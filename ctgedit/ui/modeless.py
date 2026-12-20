@@ -258,6 +258,10 @@ class ModelessMixin:
             k = getattr(d, "_ctg_wkey", k)
             if dict.get(host._dialogs, k) is d:
                 dict.pop(host._dialogs, k, None)
+            if getattr(d, "_ctg_kind", "") == "objprops":
+                marks = getattr(host, "_update_sheet_marks", None)
+                if marks is not None:
+                    QtCore.QTimer.singleShot(0, host, marks)
             fn = getattr(d, "_ctg_on_accept", None)
             try:
                 if (
@@ -758,7 +762,12 @@ class ModelessMixin:
 
     # -- selection and window windows ----------------------------------------------------
     def _sync_selection_windows(self) -> None:
-        """The selection windows show the current selection of the page shown."""
+        """The selection windows show the current selection of the page shown; so does the
+        Object Properties sheet that is not pinned."""
+        for name in ("_follow_selection_sheet", "_update_sheet_marks"):
+            fn = getattr(self, name, None)
+            if fn is not None:
+                fn()
         doc = getattr(self, "doc", None)
         sel = list(getattr(self, "_sel", []) or [])
         for dlg in list(self._dialogs.values()):

@@ -516,12 +516,52 @@ class CanvasPainting:
             painter.drawPixmap(box.adjusted(2, 2, -2, -2).toRect(), pm)
             painter.restore()
 
+    def set_sheet_marks(self, indices) -> None:
+        """The objects whose pinned Object Properties sheets are open (each gets a frame and
+        a pin badge)."""
+        marks = tuple(sorted(set(indices or ())))
+        if marks != getattr(self, "_sheet_marks", ()):
+            self._sheet_marks = marks
+            self.viewport().update()
+
+    def _paint_sheet_marks(self, painter, accent) -> None:
+        """A pinned sheet's object: a dotted frame in the selection colour and a pin badge at
+        its top-left corner (viewport coordinates)."""
+        marks = getattr(self, "_sheet_marks", ())
+        if not marks or self._moving:
+            return
+        from ..style.theme import color, icon
+
+        n = len(self._page_objects())
+        s = self.LOCK_BADGE_PX
+        pm = icon("pin").pixmap(s - 4, s - 4)
+        for i in marks:
+            if not 0 <= i < n:
+                continue
+            outline = self._unit_outline(self._resolve_subtree(i))
+            if outline is None:
+                continue
+            r = self.mapFromScene(outline.boundingRect()).boundingRect().adjusted(-3, -3, 3, 3)
+            painter.save()
+            pen = QtGui.QPen(accent, 1.0, QtCore.Qt.DotLine)
+            painter.setPen(pen)
+            painter.setBrush(QtCore.Qt.NoBrush)
+            painter.drawRect(r)
+            box = QtCore.QRectF(r.left() - s / 2.0, r.top() - s / 2.0, s, s)
+            painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
+            painter.setPen(QtGui.QPen(accent, 1.0))
+            painter.setBrush(color("panel"))
+            painter.drawRoundedRect(box, 3.0, 3.0)
+            painter.drawPixmap(box.adjusted(2, 2, -2, -2).toRect(), pm)
+            painter.restore()
+
     def _paint_selection_chips(self, painter, accent) -> None:
         """Viewport marks of the selection: a multi-selection's count at the top-left of its
         box, and the '+' or '+/-' of a selection box that adds or toggles."""
         from ..style.theme import color
 
         self._paint_lock_badges(painter)
+        self._paint_sheet_marks(painter, accent)
         multi = self._multi_box()
         if multi is not None and self._resizing is None and self._rotating is None and not self._moving:
             r = self.mapFromScene(multi).boundingRect()

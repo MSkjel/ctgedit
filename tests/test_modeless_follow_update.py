@@ -126,7 +126,7 @@ def test_windows_on_an_updated_genie_follow_it_and_keep_what_was_typed(
     assert _spin_until(lambda: not win._genie_job_runner().busy(), 30)
     win2._open_element(fx_install.file("FxLib", "fxnest.ctm"), "n1")
     r1 = page.find_objects_by_name("FxRow1")[0]
-    win.object_properties(r1)
+    win.object_properties(r1, pin=True)  # (pinned: it stays when FxMixed1's opens)
     sheet = win._dialogs.get(("objprops", r1))
     _type(_name_field(sheet), "zz")
     r2 = page.find_objects_by_name("FxRow2")[0]
