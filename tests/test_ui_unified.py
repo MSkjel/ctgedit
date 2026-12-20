@@ -236,7 +236,6 @@ COLOUR_LITERAL_ALLOW = {
     "browser/preview.py",
     "colour_picker.py",
     "dialog/colour_dialogs.py",
-    "dialog/help_window.py",
     "editor/toolbox.py",
     "objprops/cicode_assist.py",
     "objprops/expression.py",
@@ -260,8 +259,6 @@ COLOUR_LITERAL_ALLOW = {
 HEADING_ALLOW = {
     "browser/dialog.py",
     "browser/project_tree.py",
-    "dialog/help_window.py",
-    "dialog/palette.py",
     "objprops/cicode_assist.py",
     "panels/doc_tabs.py",
     "panels/history_dock.py",
@@ -286,8 +283,6 @@ HEADING_ALLOW = {
 }
 #: QLineEdit as a search box (theme.SearchField, theme.search_placeholder)
 SEARCH_BOX_ALLOW = {
-    "dialog/help_window.py",
-    "dialog/palette.py",
     "panels/preview_states.py",
     "prefs/keymap_page.py",
     "simulate/inspector.py",
@@ -295,8 +290,6 @@ SEARCH_BOX_ALLOW = {
 #: statusBar().showMessage (notify.say, notify.hint)
 STATUS_MESSAGE_ALLOW = {
     "colour_picker.py",
-    "dialog/help_window.py",
-    "dialog/quick_open.py",
     "editor/underlay.py",
     "help.py",
     "main_window.py",
@@ -349,9 +342,6 @@ STATUS_MESSAGE_ALLOW = {
 RADIUS_ALLOW = {
     "browser/preview.py",
     "colour_picker.py",
-    "dialog/colour_dialogs.py",
-    "dialog/palette.py",
-    "dialog/quick_open.py",
     "editor/navbar.py",
     "panels/doc_tabs.py",
     "panels/library_panel.py",

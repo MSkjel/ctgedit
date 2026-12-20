@@ -5,6 +5,7 @@ from __future__ import annotations
 from ..dialog_buttons import dialog_buttons
 
 from ..names import plural
+from ..style import theme as _theme
 from ..style.theme import sp as _sp
 
 import math
@@ -47,7 +48,7 @@ class ColourSample(QtWidgets.QWidget):
 
     def paintEvent(self, ev) -> None:  # noqa: N802
         p = QtGui.QPainter(self)
-        paint_colour(p, self.rect(), self._pair[0], self._pair[1], border=QtGui.QColor("#555555"))
+        paint_colour(p, self.rect(), self._pair[0], self._pair[1], border=_theme.color("border"))
         p.end()
 
 
@@ -87,8 +88,11 @@ class ColourWheel(QtWidgets.QWidget):
             p.setPen(QtCore.Qt.NoPen)
             p.drawEllipse(c, r, r)
             rad = QtGui.QRadialGradient(c, r)
-            rad.setColorAt(0.0, QtGui.QColor(128, 128, 128, 255))
-            rad.setColorAt(1.0, QtGui.QColor(128, 128, 128, 0))
+            # (the centre is the grey of no saturation: the colour model's, not a design colour)
+            grey = QtGui.QColor(*T.hls_to_rgb(0, 128, 0))
+            rad.setColorAt(0.0, grey)
+            grey.setAlpha(0)
+            rad.setColorAt(1.0, grey)
             p.setBrush(QtGui.QBrush(rad))
             p.drawEllipse(c, r, r)
             p.end()
@@ -104,8 +108,9 @@ class ColourWheel(QtWidgets.QWidget):
         x = self.width() / 2.0 + r * math.cos(a)
         y = self.height() / 2.0 - r * math.sin(a)
         p.setRenderHint(QtGui.QPainter.Antialiasing)
-        for colour, width in (("#000000", 3), ("#ffffff", 1)):
-            p.setPen(QtGui.QPen(QtGui.QColor(colour), width))
+        # (a black and white ring: it shows on any colour of the wheel)
+        for colour, width in ((QtCore.Qt.black, 3), (QtCore.Qt.white, 1)):
+            p.setPen(QtGui.QPen(colour, width))
             p.setBrush(QtCore.Qt.NoBrush)
             p.drawEllipse(QtCore.QPointF(x, y), 4, 4)
         p.end()
@@ -150,7 +155,7 @@ class BrightnessBar(QtWidgets.QWidget):
             lv = 255 - (k * 255) // max(1, n - 1)
             r, g, b = T.hls_to_rgb(h10, lv, sat)
             p.fillRect(QtCore.QRect(bar.left(), bar.top() + k, bar.width(), 1), QtGui.QColor(r, g, b))
-        p.setPen(QtGui.QPen(QtGui.QColor("#555555"), 1))
+        p.setPen(QtGui.QPen(_theme.color("border"), 1))
         p.drawRect(bar.adjusted(0, 0, -1, -1))
         y = bar.top() + (255 - lum) * (n - 1) // 255
         p.setPen(QtCore.Qt.NoPen)
@@ -741,11 +746,13 @@ def _rgb_text(pair: Pair) -> str:
     return one(a) if a == b else "%s flashing with %s" % (one(a), one(b))
 
 
-_DIALOG_QSS = """
-QToolButton#useSwatch { border: 1px solid transparent; border-radius: 2px; padding: 0px; }
-QToolButton#useSwatch:hover { border-color: #4da3ff; }
-QToolButton#useSwatch[kbdFocus="true"] { border: 2px solid #4da3ff; }
-"""
+def _dialog_qss() -> str:
+    """A swatch of the colours in use: the accent edge on hover and on the keyboard focus."""
+    return (
+        "QToolButton#useSwatch { border: 1px solid transparent; %(r)s padding: 0px; }\n"
+        "QToolButton#useSwatch:hover { border-color: %(a)s; }\n"
+        'QToolButton#useSwatch[kbdFocus="true"] { border: 2px solid %(a)s; }\n'
+    ) % {"r": _theme.radius_qss("control"), "a": _theme.DARK["accent"]}
 
 
 class SwapColorsDialog(QtWidgets.QDialog):
@@ -759,7 +766,7 @@ class SwapColorsDialog(QtWidgets.QDialog):
     def __init__(self, parent=None, frm=None, count_of=None, colours_of=None):
         super().__init__(parent)
         self.setWindowTitle("Swap Colours")
-        self.setStyleSheet(_DIALOG_QSS)
+        self.setStyleSheet(_dialog_qss())
         st = app_settings()
         start_from = as_pair(frm) or _load_pair(st, "colour/swap/from", (0xFF0000, 0xFF0000))
         start_to = _load_pair(st, "colour/swap/to", (0x00FF00, 0x00FF00))
@@ -1196,7 +1203,7 @@ class _BeforeAfter(QtWidgets.QWidget):
         super().__init__(parent)
         self._pairs: list = []
         self.setFixedHeight(34)
-        self.setMinimumWidth(240)
+        self.setMinimumWidth(_theme.px(240))
 
     def set_colours(self, before: list, after: list) -> None:
         self._pairs = list(zip(before, after))[:16]
@@ -1223,7 +1230,7 @@ class _BeforeAfter(QtWidgets.QWidget):
             for y, c in ((1, a), (17, b)):
                 rr = QtCore.QRectF(x, y, w - 2, 15)
                 p.fillRect(rr, QtGui.QColor((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF))
-                p.setPen(QtGui.QPen(QtGui.QColor("#555555"), 1))
+                p.setPen(QtGui.QPen(_theme.color("border"), 1))
                 p.drawRect(rr)
         p.end()
 

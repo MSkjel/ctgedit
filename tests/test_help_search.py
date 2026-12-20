@@ -113,7 +113,7 @@ def test_the_window_lists_commands_then_sections(win):
     # the snippet's words in bold, its keys as key caps
     dl = hw.results.itemDelegate()
     html = dl.snippet_html(sec)
-    assert "<b>Smart Guides</b>" in html or "<b>Smart</b>" in html
+    assert "<strong>Smart Guides</strong>" in html or "<strong>Smart</strong>" in html
     hw.search_for("without snapping")
     mv = next(r for r in hw.result_rows() if r.kind == "help" and r.data.anchor == "move")
     assert "background-color" in dl.snippet_html(mv) and "Alt" in dl.snippet_html(mv)
