@@ -20,6 +20,7 @@ from ...infra import logsetup
 from ..prefs.settings import option
 from ...editing import ui_state
 from ..messages import inform
+from .. import notify
 
 DISPLAY_OUT_OF_DATE = "The display of this page may be out of date. Use View > Refresh."
 
@@ -76,25 +77,26 @@ class UnresolvedReferencesDialog(QtWidgets.QDialog):
             set_note_role(warn, "warn", "padding: 0 4px;")
             warn.setWordWrap(True)
             lay.addWidget(warn)
-        bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
-        self.btn_copy = bb.addButton("Copy", QtWidgets.QDialogButtonBox.ActionRole)
-        self.btn_copy.clicked.connect(self.copy)
-        self.btn_copy.setAutoDefault(False)
         # (a reason that points at the log comes with the button that opens it)
         from ...diag.open_report import REASON_UNREADABLE
+        from ..dialog_buttons import close_buttons
+        from ..notify import open_log
 
-        if any(u.reason == REASON_UNREADABLE for u in report.unresolved):
-            self.btn_log = bb.addButton("Open Log", QtWidgets.QDialogButtonBox.ActionRole)
-            self.btn_log.setToolTip(
-                "Open ctgedit's activity log, which says why the library could not be read"
+        extra = [("Copy", self.copy, "Copy the list of references not found")]
+        log = any(u.reason == REASON_UNREADABLE for u in report.unresolved)
+        if log:
+            extra.append(
+                (
+                    "Open Log",
+                    open_log,
+                    "Open ctgedit's activity log, which says why the library could not be read",
+                )
             )
-            self.btn_log.setAutoDefault(False)
-            from ..notify import open_log
-
-            self.btn_log.clicked.connect(open_log)
+        bb = close_buttons(self, extra=extra)
+        self.btn_copy = bb.extra[0]
+        if log:
+            self.btn_log = bb.extra[1]
         bb.button(QtWidgets.QDialogButtonBox.Close).setDefault(True)
-        bb.rejected.connect(self.reject)
-        bb.accepted.connect(self.accept)
         lay.addWidget(bb)
         self.resize(760, 460)
 
@@ -610,7 +612,7 @@ class DiagnosticsMixin:
             )
             logsetup.remember("check", "%s: differs: %s" % (doc.path, "; ".join(out.differences[:3])))
             if doc is getattr(self, "doc", None):
-                self.statusBar().showMessage(DISPLAY_OUT_OF_DATE, 20000)
+                notify.say(self, DISPLAY_OUT_OF_DATE, "warning")
         if doc is getattr(self, "doc", None):
             self._update_diag_chips()
 
@@ -638,7 +640,7 @@ class DiagnosticsMixin:
             finally:
                 self._display_manual = False
             if res is False:
-                self.statusBar().showMessage("Check Page Display cancelled.", 4000)
+                notify.say(self, "Check Page Display cancelled.")
                 return None
         fallback = ""
         if res is None or "error" in res:
@@ -681,26 +683,26 @@ class DiagnosticsMixin:
             prog.close()
 
     def _show_display_outcome(self, out) -> QtWidgets.QMessageBox:
+        """The outcome in the messages' result box (ui/messages.ErrorBox: Copy Details and
+        Open Log), shown without blocking."""
+        from ..messages import ErrorBox
+
         old = getattr(self, "_display_check_box", None)
         if old is not None:
             with contextlib.suppress(RuntimeError):
                 old.close()
-        icon = (
-            QtWidgets.QMessageBox.Information if out.identical and out.ok else QtWidgets.QMessageBox.Warning
+        stale = out.ok and not out.identical
+        box = ErrorBox(
+            self,
+            "Check Page Display",
+            out.text(),
+            next_steps=[DISPLAY_OUT_OF_DATE] if stale else (),
+            actions=[("Refresh Now", self._refresh_view)] if stale else (),
+            icon=QtWidgets.QMessageBox.Information
+            if out.identical and out.ok
+            else QtWidgets.QMessageBox.Warning,
         )
-        box = QtWidgets.QMessageBox(icon, "Check Page Display", out.text(), QtWidgets.QMessageBox.Ok, self)
-        if out.ok and not out.identical:
-            b = box.addButton("Refresh Now", QtWidgets.QMessageBox.ActionRole)
-            b.clicked.connect(self._refresh_view)
-            from ..notify import open_log
-
-            lb = box.addButton("Open Log", QtWidgets.QMessageBox.HelpRole)
-            lb.setToolTip("The difference is written to the activity log too")
-            lb.clicked.connect(open_log)
-            box.setInformativeText(DISPLAY_OUT_OF_DATE)
-        box.setModal(False)
-        box.setAttribute(QtCore.Qt.WA_DeleteOnClose)
-        box.show()
+        box.show_modeless()
         self._display_check_box = box
         return box
 

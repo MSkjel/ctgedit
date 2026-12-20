@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..style.theme import set_note_role
+from ..style.theme import font, set_note_role
 from ..style.theme import sp as _sp  # (the spacing scale)
 
 from typing import Optional
@@ -829,16 +829,16 @@ class TabSwitcher(QtWidgets.QFrame):
         self._restyle()
 
     def _restyle(self) -> None:
-        from ..style.theme import COLORS
+        from ..style.theme import DARK, surface_qss
 
+        # the one popup surface (theme.surface_qss), its list in the selection colours
         self.setStyleSheet(
-            "#TabSwitcher { background: %(popup)s; border: 1px solid %(border)s; "
-            "border-radius: 8px; } #TabSwitcher QLabel { color: %(text_dim)s; "
-            "background: transparent; } "
+            surface_qss("TabSwitcher")
+            + "#TabSwitcher QLabel { color: %(text_dim)s; background: transparent; } "
             "#TabSwitcherList { background: transparent; border: none; } "
             "#TabSwitcherList::item { padding: 4px 6px; } "
             "#TabSwitcherList::item:selected { background: %(selection)s; "
-            "color: %(sel_text)s; }" % COLORS
+            "color: %(on_selection)s; }" % DARK
         )
 
     def open(self, rows, start: int = 1) -> None:
@@ -996,9 +996,7 @@ class OpenPagesMenu(QtWidgets.QMenu):
             a.setCheckable(True)
             a.setChecked(current)
             if current:
-                f = QtGui.QFont(self.font())
-                f.setBold(True)
-                a.setFont(f)
+                a.setFont(font("body_strong"))
             a.setIconVisibleInMenu(True)
             a.setData(i)
             a.setToolTip("%s%s" % (name, (" (" + project + ")") if project else ""))
