@@ -177,15 +177,16 @@ class MessageField(QtWidgets.QWidget):
 
 
 def _qss_action() -> str:
-    from ..style.theme import DARK
+    from ..style.theme import DARK, radius_qss
 
     return (
         "QToolButton#StatusMessageAction { color: %(a)s; border: 1px solid transparent; "
-        "border-radius: 3px; padding: 0px 6px; }"
+        "%(rc)s padding: 0px 6px; }"
         "QToolButton#StatusMessageAction:hover { border-color: %(e)s; }"
         "QToolButton#StatusMessageAction:disabled { color: %(d)s; }"
         'QToolButton#StatusMessageAction[kbdFocus="true"] { border: 2px solid %(a)s; '
-        "padding: 0px 5px; }" % {"a": DARK["accent"], "e": DARK["border"], "d": DARK["text_dim"]}
+        "padding: 0px 5px; }"
+        % {"a": DARK["accent"], "e": DARK["border"], "d": DARK["text_dim"], "rc": radius_qss("control")}
     )
 
 
@@ -1128,17 +1129,15 @@ class ChipButton(QtWidgets.QToolButton):
 
 
 def _chip_qss() -> str:
-    from ..style.theme import DARK
+    """The status bar's toggles: the one toggle look (theme.toggle_qss), dim text until on."""
+    from ..style.theme import DARK, toggle_qss
 
+    sel = "QToolButton#StatusChip"
     return (
-        "QToolButton#StatusChip { border: 1px solid transparent; border-radius: 3px; "
-        "padding: 0px 6px; color: %(dim)s; }"
-        "QToolButton#StatusChip:hover { border-color: %(edge)s; }"
-        "QToolButton#StatusChip:checked { color: %(a)s; border-color: transparent; "
-        "background: rgba(77, 163, 255, 0.16); }"
-        "QToolButton#StatusChip:checked:hover { border-color: %(edge)s; }"
-        'QToolButton#StatusChip[kbdFocus="true"] { border: 2px solid %(a)s; '
-        "padding: 0px 5px; }" % {"dim": DARK["text_dim"], "edge": DARK["border"], "a": DARK["accent"]}
+        toggle_qss(sel) + "%(s)s { padding: 0px 6px; color: %(dim)s; }"
+        "%(s)s:checked { color: %(a)s; }"
+        '%(s)s[kbdFocus="true"] { border: 2px solid %(a)s; padding: 0px 5px; }'
+        % {"s": sel, "dim": DARK["text_dim"], "a": DARK["accent"]}
     )
 
 

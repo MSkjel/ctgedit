@@ -39,7 +39,20 @@ from ..browser.thumbs import ThumbnailService
 from . import panel_options as _panels
 from ..style import theme as _theme
 from ..prefs.settings import app_settings
-from ..style.theme import COLORS, SearchField, TextMatch, fixed, icon, tracked, type_qss
+from ..style.theme import (
+    COLORS,
+    SearchField,
+    TextMatch,
+    empty_overlay,
+    fixed,
+    icon,
+    note_label,
+    search_placeholder,
+    type_qss,
+)
+from .. import cards
+from ..segmented import SegmentedControl
+from .panel_kit import count_text, link_button, panel_button, status_line
 
 __all__ = [
     "LIBELEM_MIME",
@@ -88,20 +101,14 @@ _LibKeysRole = QtCore.Qt.UserRole + 43  # a project row: its libraries' keys
 _CycleRole = QtCore.Qt.UserRole + 44  # a project row already on the path above
 
 _WELL = fixed("well")  # light well: white page bg keyed out
-_WELL_EDGE = fixed("well_edge")
-_CARD = tracked("#262a30")  # follow the theme (updated in place)
-_HOVER = tracked("#2d3238")
 _GOLD = fixed("star_gold")
 
 # card geometry (grid mode)
 _PAD = 6  # card inner padding
-# the text lines, a section header, a list row and a chip (px at 100 %: times the text size,
-# Settings > Appearance > Text size, as the page browser's cards)
-_NAME_H = 17
-_SUB_H = 14
+# a section header's and a list row's least height and a list row's well (px at 100 %: times
+# the text size, Settings > Appearance > Text size); the text lines are ui/cards'
 _HEADER_H = 28
 _LIST_H = 38
-_CHIP_H = 13
 _LIST_WELL = QtCore.QSize(46, 32)
 _SPACING = 3
 
@@ -141,10 +148,7 @@ _prep = _search.prep
 score_tokens = _search.score_tokens
 
 
-# --------------------------------------------------------------------------- glyphs
-_GLYPHS: Dict[tuple, QtGui.QIcon] = {}
-
-
+# --------------------------------------------------------------------------- the favourite star
 def _star_path(cx: float, cy: float, r: float) -> QtGui.QPainterPath:
     path = QtGui.QPainterPath()
     for k in range(10):
@@ -171,84 +175,6 @@ def _paint_star(p: QtGui.QPainter, rect: QtCore.QRectF, filled: bool, colour: Qt
         p.setBrush(QtCore.Qt.NoBrush)
     p.drawPath(path)
     p.restore()
-
-
-def glyph(name: str, size: int = 16, colour: Optional[str] = None) -> QtGui.QIcon:
-    """Small panel glyphs painted like :func:`theme.icon` (20-unit box)."""
-    key = (name, size, colour)
-    hit = _GLYPHS.get(key)
-    if hit is not None:
-        return hit
-    pm = QtGui.QPixmap(size, size)
-    pm.fill(QtCore.Qt.transparent)
-    p = QtGui.QPainter(pm)
-    p.setRenderHint(QtGui.QPainter.Antialiasing, True)
-    p.scale(size / 20.0, size / 20.0)
-    fg = QtGui.QColor(colour or COLORS["text"])
-    pen = QtGui.QPen(fg, 1.6)
-    pen.setCapStyle(QtCore.Qt.RoundCap)
-    pen.setJoinStyle(QtCore.Qt.RoundJoin)
-    p.setPen(pen)
-    p.setBrush(QtCore.Qt.NoBrush)
-    R = QtCore.QRectF
-    if name == "star":
-        _paint_star(p, R(2, 2, 16, 16), True, _GOLD)
-    elif name == "star_outline":
-        _paint_star(p, R(2.5, 2.5, 15, 15), False, fg)
-    elif name == "clock":
-        p.drawEllipse(R(3, 3, 14, 14))
-        p.drawLine(QtCore.QPointF(10, 10), QtCore.QPointF(10, 5.8))
-        p.drawLine(QtCore.QPointF(10, 10), QtCore.QPointF(13.2, 11.8))
-    elif name in ("all", "grid_view"):
-        for x, y in ((3.5, 3.5), (11, 3.5), (3.5, 11), (11, 11)):
-            p.drawRoundedRect(R(x, y, 5.5, 5.5), 1.2, 1.2)
-    elif name == "list_view":
-        for y in (5.0, 10.0, 15.0):
-            p.drawRoundedRect(R(3, y - 1.6, 3.2, 3.2), 0.8, 0.8)
-            p.drawLine(QtCore.QPointF(8.5, y), QtCore.QPointF(17, y))
-    elif name == "project":
-        path = QtGui.QPainterPath()
-        path.moveTo(2.5, 5.5)
-        path.lineTo(7.5, 5.5)
-        path.lineTo(9, 7)
-        path.lineTo(17.5, 7)
-        path.lineTo(17.5, 15.5)
-        path.lineTo(2.5, 15.5)
-        path.closeSubpath()
-        p.drawPath(path)
-    elif name == "library":
-        p.drawRoundedRect(R(3, 4, 3.6, 12), 0.8, 0.8)
-        p.drawRoundedRect(R(8, 4, 3.6, 12), 0.8, 0.8)
-        p.save()
-        p.translate(15.3, 4.4)
-        p.rotate(14)
-        p.drawRoundedRect(R(0, 0, 3.4, 11.6), 0.8, 0.8)
-        p.restore()
-    elif name == "sidebar":
-        p.drawRoundedRect(R(2.5, 3.5, 15, 13), 1.6, 1.6)
-        p.drawLine(QtCore.QPointF(7.5, 3.8), QtCore.QPointF(7.5, 16.2))
-    elif name == "more":
-        p.setBrush(fg)
-        p.setPen(QtCore.Qt.NoPen)
-        for x in (4.5, 10, 15.5):
-            p.drawEllipse(QtCore.QPointF(x, 10), 1.6, 1.6)
-    elif name == "close":
-        p.drawLine(QtCore.QPointF(6, 6), QtCore.QPointF(14, 14))
-        p.drawLine(QtCore.QPointF(14, 6), QtCore.QPointF(6, 14))
-    elif name == "chevron":
-        p.drawPolyline([QtCore.QPointF(8, 5.5), QtCore.QPointF(12.5, 10), QtCore.QPointF(8, 14.5)])
-    elif name == "link":
-        # two chain links (the Linked paste toggle)
-        for dx in (0.0, 6.0):
-            p.save()
-            p.translate(3.2 + dx, 10)
-            p.rotate(-35)
-            p.drawRoundedRect(R(-1.0, -2.6, 8.0, 5.2), 2.6, 2.6)
-            p.restore()
-    p.end()
-    out = QtGui.QIcon(pm)
-    _GLYPHS[key] = out
-    return out
 
 
 # --------------------------------------------------------------------------- thumbnails
@@ -451,40 +377,20 @@ class _GridModel(QtCore.QAbstractListModel):
 
 # --------------------------------------------------------------------------- delegate
 class _CardDelegate(QtWidgets.QStyledItemDelegate):
-    """Cards (grid), rows (list) and section headers."""
+    """Cards (grid), rows (list) and section headers, drawn with the shared card painters
+    (ui/cards: the frame, the well, the badges and the text lines)."""
 
     def __init__(self, view: "_GridView", panel: "LibraryPanel"):
         super().__init__(view)
         self._view = view
         self._panel = panel
-        self._fonts_for = None  # the text size the fonts were made at
-        self._fonts()
-
-    def _fonts(self) -> None:
-        """The fonts from the type scale (theme.TYPE) at the text size, made again when it
-        changed: the name (body), the library line (caption), the headers (body, bold) and
-        the chips (9 px at 100 %, bold)."""
-        scale = _theme.ui_scale()
-        if self._fonts_for == scale:
-            return
-        self._fonts_for = scale
-        self.f_name = _theme.font("body")
-        self.f_sub = _theme.font("caption")
-        self.f_head = _theme.font("body")
-        self.f_head.setBold(True)
-        self.f_chip = QtGui.QFont("Segoe UI")
-        self.f_chip.setPixelSize(max(6, _theme.px(9)))
-        self.f_chip.setBold(True)
 
     # -- geometry (shared with the view's hit tests) -------------------------------
     def well_rect(self, r: QtCore.QRect) -> QtCore.QRect:
         if self._panel.view_mode() == "list":
-            return QtCore.QRect(
-                r.left() + 6,
-                r.top() + (r.height() - _LIST_WELL.height()) // 2,
-                _LIST_WELL.width(),
-                _LIST_WELL.height(),
-            )
+            lw, lh = _theme.px(_LIST_WELL.width()), _theme.px(_LIST_WELL.height())
+            return QtCore.QRect(r.left() + _theme.px(_PAD), r.top() + (r.height() - lh) // 2, lw, lh)
+        # (the grid's pad is the view's: the cell width counts it at 100 %)
         ww = r.width() - 2 * _PAD
         return QtCore.QRect(r.left() + _PAD, r.top() + _PAD, ww, self.well_height(ww))
 
@@ -498,21 +404,15 @@ class _CardDelegate(QtWidgets.QStyledItemDelegate):
 
     def card_height(self, cell_w: int) -> int:
         ww = cell_w - 2 * _PAD
-        return (
-            _PAD
-            + self.well_height(ww)
-            + 4
-            + _theme.px(_NAME_H)
-            + (_theme.px(_SUB_H) if self.shows_library(ww) else 0)
-            + _PAD
-            - 2
-        )
+        lines = 2 if self.shows_library(ww) else 1
+        return _PAD + self.well_height(ww) + cards.text_height(lines) + _PAD - 2
 
     def star_rect(self, r: QtCore.QRect) -> QtCore.QRect:
+        s = _theme.px(18)
         if self._panel.view_mode() == "list":
-            return QtCore.QRect(r.right() - 26, r.center().y() - 9, 18, 18)
+            return QtCore.QRect(r.right() - s - _theme.px(8), r.center().y() - s // 2, s, s)
         w = self.well_rect(r)
-        return QtCore.QRect(w.right() - 19, w.top() + 2, 18, 18)
+        return QtCore.QRect(w.right() - s - 1, w.top() + 2, s, s)
 
     def sizeHint(self, option, index) -> QtCore.QSize:  # noqa: N802 (Qt API)
         # (Qt asks every row laid out: the sizes of a header and of a row, made once for
@@ -525,14 +425,14 @@ class _CardDelegate(QtWidgets.QStyledItemDelegate):
         full = max(40, self._view.usable_width() - 2 * _SPACING)
         head = (full, _theme.px(_HEADER_H))
         if self._panel.view_mode() == "list":
-            return head, (full, _theme.px(_LIST_H))
+            text = cards.text_height(2) - _theme.px(cards.WELL_PAD)
+            return head, (full, max(_theme.px(_LIST_H), text + 2 * _theme.sp(1)))
         cw = self._view.cell_width()
         return head, (cw, self.card_height(cw))
 
     # -- paint -------------------------------------------------------------------------
     def paint(self, p: QtGui.QPainter, opt, index) -> None:
         hdr = index.data(HeaderRole)
-        self._fonts()
         p.save()
         p.setRenderHint(QtGui.QPainter.Antialiasing, True)
         try:
@@ -554,87 +454,66 @@ class _CardDelegate(QtWidgets.QStyledItemDelegate):
         hot = hdr.scope is not None and self._view.hover_row() == index.row()
         base = QtCore.QRect(r.left() + 2, r.top() + 4, r.width() - 4, r.height() - 6)
         if hot:
+            rc = _theme.radius("control")
             p.setPen(QtCore.Qt.NoPen)
-            p.setBrush(QtGui.QColor(COLORS["hover"]))
-            p.drawRoundedRect(QtCore.QRectF(base), 4, 4)
-        x = base.left() + 4
-        gl = glyph(hdr.glyph, 14, COLORS["accent"] if hot else COLORS["text_dim"])
-        gl.paint(p, QtCore.QRect(x, base.center().y() - 7, 14, 14))
-        x += 20
-        p.setFont(self.f_sub)
-        fm_s = QtGui.QFontMetrics(self.f_sub)
+            p.setBrush(_theme.color("hover"))
+            p.drawRoundedRect(QtCore.QRectF(base), rc, rc)
+        x = base.left() + _theme.sp(1)
+        s = _theme.px(14)
+        # (a section that scopes the cards reads as a link while pointed at)
+        mode = QtGui.QIcon.Normal if hot else QtGui.QIcon.Disabled
+        icon(hdr.glyph).paint(
+            p, QtCore.QRect(x, base.center().y() - s // 2, s, s), QtCore.Qt.AlignCenter, mode
+        )
+        x += s + _theme.sp(1)
+        f = cards.card_fonts()
+        f_head = _theme.font("body_strong")
+        p.setFont(f.sub)
+        fm_s = QtGui.QFontMetrics(f.sub)
         cnt = str(hdr.count) if hdr.count else ""
         cw = fm_s.horizontalAdvance(cnt) + 6 if cnt else 0
         right = base.right() - 6 - cw
-        p.setFont(self.f_head)
-        fm = QtGui.QFontMetrics(self.f_head)
+        p.setFont(f_head)
+        fm = QtGui.QFontMetrics(f_head)
         title_w = min(fm.horizontalAdvance(hdr.title), max(20, right - x))
-        p.setPen(QtGui.QColor(COLORS["accent"]) if hot else QtGui.QColor(COLORS["text"]))
+        p.setPen(_theme.color("accent" if hot else "text"))
         p.drawText(
             QtCore.QRect(x, base.top(), title_w, base.height()),
             QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
             elided(fm, hdr.title, QtCore.Qt.ElideRight, title_w),
         )
-        x += title_w + 8
+        x += title_w + _theme.sp(2)
+        p.setFont(f.sub)
+        p.setPen(_theme.dim_colour())
         if hdr.subtitle and right - x > 24:
-            p.setFont(self.f_sub)
-            p.setPen(QtGui.QColor(COLORS["text_dim"]))
             p.drawText(
                 QtCore.QRect(x, base.top(), right - x, base.height()),
                 QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
                 elided(fm_s, hdr.subtitle, QtCore.Qt.ElideRight, right - x),
             )
         if cnt:
-            p.setFont(self.f_sub)
-            p.setPen(QtGui.QColor(COLORS["text_dim"]))
             p.drawText(
                 QtCore.QRect(base.right() - 6 - cw, base.top(), cw, base.height()),
                 QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter,
                 cnt,
             )
-        p.setPen(QtGui.QPen(QtGui.QColor(COLORS["border"]), 1))
+        p.setPen(QtGui.QPen(_theme.color("border"), 1))
         p.drawLine(
             QtCore.QPointF(base.left() + 2, base.bottom() + 0.5),
             QtCore.QPointF(base.right() - 2, base.bottom() + 0.5),
         )
 
-    def _frame(self, p, opt, r: QtCore.QRect) -> Tuple[bool, bool]:
-        sel = bool(opt.state & QtWidgets.QStyle.State_Selected)
-        hov = bool(opt.state & QtWidgets.QStyle.State_MouseOver)
-        p.setPen(
-            QtGui.QPen(QtGui.QColor(COLORS["accent"]), 1.6)
-            if sel
-            else QtGui.QPen(QtGui.QColor(COLORS["border"]) if hov else _CARD, 1.0)
-        )
-        p.setBrush(QtGui.QColor(COLORS["selection"]) if sel else (_HOVER if hov else _CARD))
-        p.drawRoundedRect(QtCore.QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6)
-        return sel, hov
-
     def _paint_well(self, p, well: QtCore.QRect, e: Entry) -> None:
-        p.setPen(QtGui.QPen(_WELL_EDGE, 1))
-        p.setBrush(_WELL)
-        p.drawRoundedRect(QtCore.QRectF(well).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
         inner = well.adjusted(4, 4, -4, -4)
         pm = self._panel.card_pixmap(e, inner.width(), inner.height())
-        if pm is not None and not pm.isNull():
-            p.drawPixmap(
-                inner.left() + (inner.width() - pm.width()) // 2,
-                inner.top() + (inner.height() - pm.height()) // 2,
-                pm,
-            )
-        else:
-            p.setFont(self.f_sub)
-            # (on the light well whatever the theme: a grey that reads there)
-            p.setPen(fixed("well_text"))
-            p.drawText(well, QtCore.Qt.AlignCenter, "No preview" if self._panel.has_no_thumbnail(e) else "…")
+        empty = "No preview" if self._panel.has_no_thumbnail(e) else "…"
+        cards.paint_well(p, well, pm, _WELL, "" if pm is not None and not pm.isNull() else empty)
 
     def _paint_star(self, p, rect: QtCore.QRect, fav: bool, hov: bool) -> None:
         if fav:
             _paint_star(p, QtCore.QRectF(rect).adjusted(2, 2, -2, -2), True, _GOLD)
         elif hov:
-            _paint_star(
-                p, QtCore.QRectF(rect).adjusted(2.5, 2.5, -2.5, -2.5), False, QtGui.QColor(COLORS["text_dim"])
-            )
+            _paint_star(p, QtCore.QRectF(rect).adjusted(2.5, 2.5, -2.5, -2.5), False, _theme.dim_colour())
 
     @staticmethod
     def _diamond(p, rect: QtCore.QRect) -> None:
@@ -653,79 +532,51 @@ class _CardDelegate(QtWidgets.QStyledItemDelegate):
         p.setBrush(QtCore.Qt.NoBrush)
         p.drawPolygon(QtGui.QPolygonF([top, right, bottom, left]))
 
-    def _chip(self, p, x: int, y: int, text: str, col: QtGui.QColor) -> None:
-        p.setFont(self.f_chip)
-        fm = QtGui.QFontMetrics(self.f_chip)
-        br = QtCore.QRect(x, y, fm.horizontalAdvance(text) + 8, _theme.px(_CHIP_H))
-        p.setPen(QtCore.Qt.NoPen)
-        p.setBrush(col)
-        p.drawRoundedRect(QtCore.QRectF(br), 3, 3)
-        p.setPen(fixed("badge_text"))
-        p.drawText(br, QtCore.Qt.AlignCenter, text)
-
     def _paint_card(self, p, opt, index, e: Entry) -> None:
         r = opt.rect
-        sel, hov = self._frame(p, opt, r)
+        sel, hov = cards.card_state(opt)
+        cards.paint_card_frame(p, r, sel, hov)
         well = self.well_rect(r)
         self._paint_well(p, well, e)
         self._paint_star(p, self.star_rect(r), self._panel.is_favourite(e), hov)
+        gap = _theme.px(3)
         if e.shadowed_by:
-            self._chip(
-                p, well.left() + 3, well.bottom() - 2 - _theme.px(_CHIP_H), "Hidden", fixed("badge_grey")
+            sz = cards.badge_size("Hidden")
+            cards.paint_badge(
+                p,
+                QtCore.QRect(well.left() + gap, well.bottom() - gap - sz.height(), sz.width(), sz.height()),
+                "Hidden",
+                fixed("badge_grey"),
             )
         if self._panel.is_flashing(e):
-            self._diamond(p, QtCore.QRect(well.left() + 3, well.top() + 3, 12, 12))
-        y = well.bottom() + 4
-        p.setFont(self.f_name)
-        fm = QtGui.QFontMetrics(self.f_name)
-        nr = QtCore.QRect(r.left() + _PAD + 1, y, r.width() - 2 * _PAD - 2, _theme.px(_NAME_H))
-        p.setPen(QtGui.QColor(COLORS["sel_text"] if sel else COLORS["text"]))
-        p.drawText(
-            nr,
-            QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-            elided(fm, e.name, QtCore.Qt.ElideMiddle, nr.width()),
+            d = _theme.px(12)
+            self._diamond(p, QtCore.QRect(well.left() + gap, well.top() + gap, d, d))
+        pad = _PAD
+        tr = QtCore.QRect(
+            r.left() + pad + 1, well.bottom() + _theme.px(cards.WELL_PAD), r.width() - 2 * pad - 2, 0
         )
-        if self.shows_library(well.width()):
-            p.setFont(self.f_sub)
-            fm2 = QtGui.QFontMetrics(self.f_sub)
-            sr = QtCore.QRect(nr.left(), nr.bottom() + 1, nr.width(), _theme.px(_SUB_H))
-            p.setPen(QtGui.QColor(COLORS["sel_text_dim" if sel else "text_dim"]))
-            p.drawText(
-                sr,
-                QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-                elided(fm2, self._panel.card_subtitle(e), QtCore.Qt.ElideRight, sr.width()),
-            )
+        tr.setBottom(r.bottom())
+        sub = self._panel.card_subtitle(e) if self.shows_library(well.width()) else ""
+        cards.paint_card_text(p, tr, e.name, sub, sel)
 
     def _paint_row(self, p, opt, index, e: Entry) -> None:
         r = opt.rect
-        sel, hov = self._frame(p, opt, r)
+        sel, hov = cards.card_state(opt)
+        cards.paint_card_frame(p, r, sel, hov)
         well = self.well_rect(r)
         self._paint_well(p, well, e)
         star = self.star_rect(r)
         self._paint_star(p, star, self._panel.is_favourite(e), hov)
         if self._panel.is_flashing(e):
-            self._diamond(p, QtCore.QRect(well.left() + 1, well.top() + 1, 10, 10))
-        x = well.right() + 10
-        w = star.left() - 6 - x
-        p.setFont(self.f_name)
-        fm = QtGui.QFontMetrics(self.f_name)
-        p.setPen(QtGui.QColor(COLORS["sel_text"] if sel else COLORS["text"]))
-        px = _theme.px
-        p.drawText(
-            QtCore.QRect(x, r.top() + px(3), w, px(17)),
-            QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-            elided(fm, e.name, QtCore.Qt.ElideMiddle, w),
-        )
-        p.setFont(self.f_sub)
-        fm2 = QtGui.QFontMetrics(self.f_sub)
+            d = _theme.px(10)
+            self._diamond(p, QtCore.QRect(well.left() + 1, well.top() + 1, d, d))
+        x = well.right() + _theme.sp(2)
         sub = "%s  ·  %s" % (e.library, e.project)
         if e.shadowed_by:
             sub += "  ·  hidden by %s" % e.shadowed_by
-        p.setPen(QtGui.QColor(COLORS["sel_text_dim" if sel else "text_dim"]))
-        p.drawText(
-            QtCore.QRect(x, r.top() + px(19), w, px(15)),
-            QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-            elided(fm2, sub, QtCore.Qt.ElideRight, w),
+        h = cards.text_height(2) - _theme.px(cards.WELL_PAD)
+        cards.paint_card_text(
+            p, QtCore.QRect(x, r.top() + (r.height() - h) // 2, star.left() - 6 - x, h), e.name, sub, sel
         )
 
 
@@ -981,15 +832,15 @@ class _HoverPreview(QtWidgets.QFrame):
         super().__init__(parent, QtCore.Qt.ToolTip | QtCore.Qt.FramelessWindowHint)
         self.setAttribute(QtCore.Qt.WA_ShowWithoutActivating, True)
         self.setObjectName("libPreview")
-        # (the light well of the library cards: theme.FIXED 'well', as the page browser's)
+        # the one popup surface; the picture on the light well of the library cards
+        # (theme.FIXED 'well', as the page browser's)
         self.setStyleSheet(
-            "QFrame#libPreview { background:%(panel)s; border:1px solid %(border)s; }"
-            "QLabel { background:transparent; color:%(text)s; }"
-            % COLORS
-            + "QLabel#pvImage { background:%s; border:1px solid %s; border-radius:4px; }"
-            % (fixed("well").name(), fixed("well_edge").name())
+            _theme.surface_qss("libPreview")
+            + "QFrame#libPreview QLabel { background: transparent; color: %s; }" % _theme.DARK["text"]
+            + "QLabel#pvImage { background: %s; border: 1px solid %s; %s }"
+            % (fixed("well").name(), fixed("well_edge").name(), _theme.radius_qss("control"))
             + "QLabel#pvTitle { %s }" % type_qss("subtitle")
-            + "QLabel#pvInfo { color:%s; %s }" % (COLORS["text_dim"], type_qss("caption"))
+            + "QLabel#pvInfo { color: %s; %s }" % (_theme.DARK["text_dim"], type_qss("caption"))
         )
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(_sp(2), _sp(2), _sp(2), _sp(2))
@@ -1043,45 +894,40 @@ class _HoverPreview(QtWidgets.QFrame):
 
 
 # --------------------------------------------------------------------------- panel
-_QSS = """
-#LibraryPanel { background:%(bg)s; }
-QToolButton#segL, QToolButton#segR { background:%(panel)s; color:%(text_dim)s;
-    border:1px solid %(border)s; padding:3px 12px; font-weight:600; }
-QToolButton#segL { border-top-left-radius:5px; border-bottom-left-radius:5px; }
-QToolButton#segR { border-top-right-radius:5px; border-bottom-right-radius:5px;
-    border-left:none; }
-QToolButton#segL:hover, QToolButton#segR:hover { color:%(text)s; }
-QToolButton#segL:checked, QToolButton#segR:checked { background:%(selection)s;
-    color:%(sel_text)s; border-color:%(accent)s; }
-QToolButton#segL[kbdFocus="true"], QToolButton#segR[kbdFocus="true"] {
-    border:2px solid %(accent)s; padding:2px 11px; }
-QToolButton#libTool { background:transparent; border:1px solid transparent;
-    border-radius:4px; padding:3px; }
-QToolButton#libTool:hover { background:#2c3036; border-color:%(border)s; }
-QToolButton#libTool:checked { background:rgba(77,163,255,50); border-color:%(accent)s; }
-QToolButton#libTool[kbdFocus="true"] { border:2px solid %(accent)s; padding:2px; }
-QToolButton#libTool::menu-indicator { image:none; width:0px; }
-QTreeWidget#libTree { background:%(bg)s; border:1px solid %(bg)s; outline:none; }
-QTreeWidget#libTree[kbdFocus="true"], QListView#libGrid[kbdFocus="true"] {
-    border:1px solid %(accent)s; }
-QTreeWidget#libTree::item { padding:2px 2px; border:none; }
-QTreeWidget#libTree::item:hover { background:#2c3036; }
-QTreeWidget#libTree::item:selected { background:%(selection)s; color:%(sel_text)s; }
-QListView#libGrid { background:%(bg)s; border:1px solid %(bg)s; outline:none; }
-QFrame#libScopeBar { background:%(panel)s; border:1px solid %(border)s; border-radius:5px; }
-QLabel#libScopeLabel { font-weight:600; background:transparent; }
-QLabel#libScopeCount { color:%(text_dim)s; background:transparent; }
-QLabel#libStatus, QLabel#libEmpty { color:%(text_dim)s; background:transparent; }
-QPushButton#libLink { background:transparent; border:none; color:%(accent)s;
-    text-decoration:underline; padding:2px; }
-QPushButton#libLink[kbdFocus="true"] { border:1px solid %(accent)s; padding:1px; }
-QSlider::groove:horizontal { height:4px; background:%(border)s; border-radius:2px; }
-QSlider::handle:horizontal { width:12px; margin:-5px 0; border-radius:6px;
-    background:%(text_dim)s; }
-QSlider::handle:horizontal:hover { background:%(accent)s; }
-QSlider[kbdFocus="true"]::handle:horizontal { border:2px solid %(accent)s; width:8px; }
-QSplitter::handle { background:%(border)s; }
-"""
+#: the card size slider's knob (px)
+_KNOB = 12
+
+
+def _qss() -> str:
+    """The panel's own rules in the active colours (made again on a theme change: the text
+    on the selection, 'sel_text', is no design colour a recolour could map): its ground, the lists' frames and focus edge and the scope bar. The buttons, the rows, the
+    menus, the slider and the splitter are the application's."""
+    return (
+        "#LibraryPanel { background: %(bg)s; }"
+        "QTreeWidget#libTree, QListView#libGrid { background: %(bg)s; border: 1px solid %(bg)s; "
+        "outline: none; }"
+        'QTreeWidget#libTree[kbdFocus="true"], QListView#libGrid[kbdFocus="true"] { '
+        "border: 1px solid %(accent)s; }"
+        "QTreeWidget#libTree::item:selected { background: %(selection)s; color: %(sel_text)s; }"
+        "QFrame#libScopeBar { background: %(panel)s; border: 1px solid %(border)s; %(rs)s }"
+        "QLabel#libScopeLabel { background: transparent; %(strong)s }"
+        # the card size slider: a thin groove and a round knob (its radius half its
+        # width), ringed in the accent after keyboard use
+        "QSlider::groove:horizontal { height: 4px; background: %(border)s; %(rc)s }"
+        "QSlider::handle:horizontal { width: %(knob)dpx; margin: -5px 0; "
+        "border-radius: %(knob_r)dpx; background: %(text_dim)s; }"
+        "QSlider::handle:horizontal:hover { background: %(accent)s; }"
+        'QSlider[kbdFocus="true"]::handle:horizontal { border: 2px solid %(accent)s; '
+        "width: %(knob_ring)dpx; }"
+    ) % dict(
+        COLORS,
+        rs=_theme.radius_qss("surface"),
+        rc=_theme.radius_qss("control"),
+        strong=type_qss("body_strong"),
+        knob=_KNOB,
+        knob_r=_KNOB // 2,
+        knob_ring=_KNOB - 4,
+    )
 
 
 class LibraryPanel(QtWidgets.QWidget):
@@ -1143,7 +989,7 @@ class LibraryPanel(QtWidgets.QWidget):
         }
 
         self._build()
-        self.setStyleSheet(_QSS % COLORS)
+        self.setStyleSheet(_qss())
         self._relayout_timer = QtCore.QTimer(self)
         self._relayout_timer.setSingleShot(True)
         self._relayout_timer.setInterval(0)
@@ -1170,10 +1016,13 @@ class LibraryPanel(QtWidgets.QWidget):
         """apply_theme: the sheet again from the new scheme's colours (the text on the
         selection, 'sel_text', is no design colour a recolour could map); the cards laid
         out again at the text size (their fonts and line heights)."""
-        self.setStyleSheet(_QSS % COLORS)
+        self.setStyleSheet(_qss())
         grid = getattr(self, "_grid", None)
         if grid is not None:
             grid.relayout()
+        # (the scope bar's icon is a picture in the old text colour)
+        if getattr(self, "_chain", None) and self._kind in getattr(self, "_data", {}):
+            self._update_scope_bar(getattr(self, "_last_counts", (0, 0))[0])
 
     # ------------------------------------------------------------------ settings helpers
     @staticmethod
@@ -1233,7 +1082,12 @@ class LibraryPanel(QtWidgets.QWidget):
 
         # the one search box of the UI guide (theme.SearchField: its pause, its clear
         # button and its '.*' toggle); the panel's own keys move the grid from it
-        self._search = SearchField("", self, delay_ms=120, regex_key="Search the libraries")
+        self._search = SearchField(
+            search_placeholder(_KIND_NOUN[self._kind][1]),
+            self,
+            delay_ms=120,
+            regex_key="Search the libraries",
+        )
         self._search.setObjectName("libSearch")
         self._search.setAccessibleName("Search the libraries")
         self._search.searchChanged.connect(lambda _t: self._apply_search_text())
@@ -1276,46 +1130,46 @@ class LibraryPanel(QtWidgets.QWidget):
             *self._btn_kind.values(),
         ):
             w.installEventFilter(self)
+        # Ctrl+F in the cards or the tree goes to the search (the window's Edit > Find
+        # elsewhere); typing in the cards refines the search
+        self._search.attach(self._grid, self._tree)
 
     def _build_top_row(self, lay: QtWidgets.QVBoxLayout) -> None:
         """The row under the search: Symbols or Genies, Linked, the library tree and the
         view options."""
         row = QtWidgets.QHBoxLayout()
-        row.setSpacing(0)
-        self._seg = QtWidgets.QButtonGroup(self)
-        self._seg.setExclusive(True)
-        self._btn_kind: Dict[str, QtWidgets.QToolButton] = {}
-        for kind, name, obj in (("symbol", "Symbols", "segL"), ("genie", "Genies", "segR")):
-            b = QtWidgets.QToolButton(self)
-            b.setObjectName(obj)
-            b.setText(name)
-            b.setCheckable(True)
-            b.setCursor(QtCore.Qt.PointingHandCursor)
-            b.clicked.connect(lambda _c=False, k=kind: self.set_kind(k))
-            self._seg.addButton(b)
-            self._btn_kind[kind] = b
-            row.addWidget(b)
-        row.addSpacing(6)
+        row.setSpacing(_sp(1))
+        self._seg_kind = SegmentedControl(self, "Symbols or genies")
+        for kind, name in (("symbol", "Symbols"), ("genie", "Genies")):
+            self._seg_kind.add_segment(kind, name)
+        self._seg_kind.changed.connect(self.set_kind)
+        self._btn_kind: Dict[str, QtWidgets.QToolButton] = {
+            k: self._seg_kind.button(k) for k in self._seg_kind.keys()
+        }
+        row.addWidget(self._seg_kind)
         # CtDraw's Paste Symbol 'Linked' check box: a placed symbol follows its
-        # library (linked) or is an unlinked copy of it -- an icon toggle, so
-        # the panel stays narrow
-        self._btn_linked = self._tool(
-            "link", "Paste symbols linked to their library. Genies are always linked."
+        # library (linked) or is an unlinked copy of it -- a toggle, so the panel
+        # stays narrow
+        # (the icon alone: the row fits the dock's narrowest width)
+        self._btn_linked = panel_button(
+            icon_name="link",
+            tip="Linked: paste symbols linked to their library. Genies are always linked.",
+            parent=self,
         )
-        self._btn_linked.setText("Linked")
         self._btn_linked.setAccessibleName("Paste symbols linked")
         self._btn_linked.setCheckable(True)
         self._btn_linked.setChecked(paste_linked())
         self._btn_linked.toggled.connect(self._linked_toggled)
         row.addWidget(self._btn_linked)
         row.addStretch(1)
-        self._btn_tree = self._tool("sidebar", "Show / hide the library tree")
+        self._btn_tree = panel_button(icon_name="sidebar", tip="Show or hide the library tree", parent=self)
+        self._btn_tree.setAccessibleName("Library tree")
         self._btn_tree.setCheckable(True)
         self._btn_tree.setChecked(self._tree_visible)
         self._btn_tree.toggled.connect(self.set_tree_visible)
         row.addWidget(self._btn_tree)
-        row.addSpacing(2)
-        self._btn_more = self._tool("more", "View options")
+        self._btn_more = panel_button(icon_name="more", tip="View options", parent=self)
+        self._btn_more.setAccessibleName("View options")
         self._btn_more.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         self._btn_more.setMenu(self._build_menu())
         row.addWidget(self._btn_more)
@@ -1327,11 +1181,11 @@ class LibraryPanel(QtWidgets.QWidget):
         self._tree.setObjectName("libTree")
         self._tree.setColumnCount(2)
         self._tree.setHeaderHidden(True)
-        self._tree.setIndentation(14)
+        self._tree.setIndentation(_theme.px(14))
         self._tree.setUniformRowHeights(True)
-        self._tree.setIconSize(QtCore.QSize(16, 16))
-        self._tree.setMinimumHeight(90)
-        self._tree.setMinimumWidth(150)
+        self._tree.setIconSize(QtCore.QSize(_theme.px(16), _theme.px(16)))
+        self._tree.setMinimumHeight(4 * _theme.row_height())
+        self._tree.setMinimumWidth(_theme.px(150))
         self._tree.setVerticalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
         self._tree.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         hdr = self._tree.header()
@@ -1351,16 +1205,18 @@ class LibraryPanel(QtWidgets.QWidget):
         bl.setContentsMargins(_sp(2), _sp(0), _sp(0), _sp(0))
         bl.setSpacing(_sp(1))
         self._scope_icon = QtWidgets.QLabel(bar)
-        self._scope_icon.setFixedSize(16, 16)
+        self._scope_icon.setFixedSize(_theme.px(16), _theme.px(16))
         self._scope_label = QtWidgets.QLabel(bar)
         self._scope_label.setObjectName("libScopeLabel")
-        self._scope_label.setMinimumWidth(40)
+        self._scope_label.setMinimumWidth(_theme.px(40))
         self._scope_label.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
-        self._scope_count = QtWidgets.QLabel(bar)
+        self._scope_count = note_label("", "text_dim", bar)
         self._scope_count.setObjectName("libScopeCount")
-        self._btn_scope_clear = self._tool("close", "Show all libraries")
-        self._btn_scope_clear.setIconSize(QtCore.QSize(12, 12))
-        self._btn_scope_clear.clicked.connect(lambda: self.set_scope(_ALL))
+        self._scope_count.setWordWrap(False)
+        self._btn_scope_clear = panel_button(
+            icon_name="close", tip="Show all libraries", slot=lambda: self.set_scope(_ALL), parent=self
+        )
+        self._btn_scope_clear.setAccessibleName("Show all libraries")
         bl.addWidget(self._scope_icon)
         bl.addWidget(self._scope_label, 1)
         bl.addWidget(self._scope_count)
@@ -1370,7 +1226,6 @@ class LibraryPanel(QtWidgets.QWidget):
 
     def _build_card_stack(self, right: QtWidgets.QWidget, rl: QtWidgets.QVBoxLayout) -> None:
         """The cards (the grid or the list) and the note shown when there are none."""
-        self._stack = QtWidgets.QStackedWidget(right)
         self._model = _GridModel(self)
         self._grid = _GridView(self)
         self._delegate = _CardDelegate(self._grid, self)
@@ -1381,59 +1236,41 @@ class LibraryPanel(QtWidgets.QWidget):
         self._grid.customContextMenuRequested.connect(self._context_menu)
         self._grid.selectionModel().currentChanged.connect(lambda *_a: self._update_status())
         self._grid.apply_mode(self._view_mode)
-        self._stack.addWidget(self._grid)
-        empty = QtWidgets.QWidget(right)
-        el = QtWidgets.QVBoxLayout(empty)
-        el.addStretch(1)
-        self._empty_label = QtWidgets.QLabel(empty)
-        self._empty_label.setObjectName("libEmpty")
-        self._empty_label.setAlignment(QtCore.Qt.AlignCenter)
-        self._empty_label.setWordWrap(True)
-        el.addWidget(self._empty_label)
-        self._empty_link = QtWidgets.QPushButton(empty)
-        self._empty_link.setObjectName("libLink")
-        self._empty_link.setCursor(QtCore.Qt.PointingHandCursor)
-        self._empty_link.clicked.connect(lambda: self.set_scope(_ALL))
-        el.addWidget(self._empty_link, 0, QtCore.Qt.AlignHCenter)
-        el.addStretch(2)
-        self._stack.addWidget(empty)
-        rl.addWidget(self._stack, 1)
+        # the note while there are no cards to show (no page, no library, no match)
+        self._empty_text: Optional[str] = None
+        self._empty_link = link_button("", lambda: self.set_scope(_ALL), parent=self._grid)
+        self._empty = empty_overlay(
+            self._grid, "", "library", self._empty_link, when=lambda: self._empty_text is not None
+        )
+        rl.addWidget(self._grid, 1)
 
     def _build_footer(self, lay: QtWidgets.QVBoxLayout) -> None:
-        """The footer: the status, the grid or list view and the card size."""
+        """The footer: the status line, the grid or list view and the card size."""
         foot = QtWidgets.QHBoxLayout()
-        foot.setSpacing(_sp(0))
-        self._status = QtWidgets.QLabel(self)
-        self._status.setObjectName("libStatus")
+        foot.setSpacing(_sp(1))
+        self._status = status_line(self)
+        self._status.setWordWrap(False)
         self._status.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
         foot.addWidget(self._status, 1)
-        self._btn_grid = self._tool("grid_view", "Thumbnail grid")
-        self._btn_list = self._tool("list_view", "List")
-        for b, mode in ((self._btn_grid, "grid"), (self._btn_list, "list")):
-            b.setCheckable(True)
-            b.clicked.connect(lambda _c=False, m=mode: self.set_view_mode(m))
-            foot.addWidget(b)
+        self._seg_view = SegmentedControl(self, "Cards or list")
+        self._seg_view.add_segment("grid", icon=icon("grid_view"), tip="Thumbnail grid")
+        self._seg_view.add_segment("list", icon=icon("list_view"), tip="List")
+        self._seg_view.changed.connect(self.set_view_mode)
+        self._btn_grid = self._seg_view.button("grid")
+        self._btn_list = self._seg_view.button("list")
+        foot.addWidget(self._seg_view)
         self._slider = QtWidgets.QSlider(QtCore.Qt.Horizontal, self)
         self._slider.setRange(CARD_MIN, CARD_MAX)
         self._slider.setSingleStep(8)
         self._slider.setPageStep(24)
-        self._slider.setFixedWidth(84)
+        self._slider.setFixedWidth(_theme.px(84))
         self._slider.setToolTip("Card size (Ctrl+wheel over the grid)")
+        self._slider.setAccessibleName("Card size")
         self._slider.setValue(self._card)
         self._slider.valueChanged.connect(self.set_card_size)
-        foot.addSpacing(4)
         foot.addWidget(self._slider)
         lay.addLayout(foot)
         self._sync_view_buttons()
-
-    def _tool(self, glyph_name: str, tip: str) -> QtWidgets.QToolButton:
-        b = QtWidgets.QToolButton(self)
-        b.setObjectName("libTool")
-        b.setIcon(glyph(glyph_name, 16))
-        b.setIconSize(QtCore.QSize(16, 16))
-        b.setToolTip(tip)
-        b.setAutoRaise(True)
-        return b
 
     def _build_menu(self) -> QtWidgets.QMenu:
         m = QtWidgets.QMenu(self)
@@ -1441,9 +1278,9 @@ class LibraryPanel(QtWidgets.QWidget):
         # the keys work while the panel has the focus (eventFilter): shown as
         # text only, so they never compete with the window's own shortcuts
         self._act_grid = m.addAction(
-            glyph("grid_view"), "Thumbnail Grid\tCtrl+1", lambda: self.set_view_mode("grid")
+            icon("grid_view"), "Thumbnail Grid\tCtrl+1", lambda: self.set_view_mode("grid")
         )
-        self._act_list = m.addAction(glyph("list_view"), "List\tCtrl+2", lambda: self.set_view_mode("list"))
+        self._act_list = m.addAction(icon("list_view"), "List\tCtrl+2", lambda: self.set_view_mode("list"))
         for a in (self._act_grid, self._act_list):
             a.setCheckable(True)
             grp.addAction(a)
@@ -2172,18 +2009,11 @@ class LibraryPanel(QtWidgets.QWidget):
             it.setData(0, ScopeRole, scope)
         else:
             it.setFlags(QtCore.Qt.ItemIsEnabled)
-        it.setIcon(
-            0,
-            glyph(
-                gl, 16, COLORS["text_dim"] if gl in ("library", "clock", "all") or style == "dim" else None
-            ),
-        )
+        it.setIcon(0, icon(gl))
         it.setTextAlignment(1, QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-        it.setForeground(1, QtGui.QBrush(QtGui.QColor(COLORS["text_dim"])))
+        it.setForeground(1, QtGui.QBrush(_theme.dim_colour()))
         if bold:
-            f = it.font(0)
-            f.setBold(True)
-            it.setFont(0, f)
+            it.setFont(0, _theme.font("body_strong"))
         if tip:
             it.setToolTip(0, tip)
         if parent is None:
@@ -2229,7 +2059,7 @@ class LibraryPanel(QtWidgets.QWidget):
             pr.name,
             total,
             ("project", pr.name),
-            "project",
+            "folder",
             parent=parent,
             bold=bold,
             tip=self._project_tip(pr, len(libs)),
@@ -2287,7 +2117,7 @@ class LibraryPanel(QtWidgets.QWidget):
                     pr.name,
                     0,
                     None,
-                    "project",
+                    "folder",
                     parent=parent,
                     tip=self._project_tip(pr, 0, INCLUDE_MISSING),
                     note="(not found)",
@@ -2343,7 +2173,7 @@ class LibraryPanel(QtWidgets.QWidget):
                 "All libraries",
                 0,
                 _ALL,
-                "all",
+                "grid_view",
                 tip="Every %s on the page's include chain" % _KIND_NOUN[self._kind][0],
             )
             if tree_mode:
@@ -2643,7 +2473,7 @@ class LibraryPanel(QtWidgets.QWidget):
                 rows.extend(grouped_rows(idx))
             else:
                 if rows:
-                    rows.append(_Header("All %s" % noun, "", len(idx), None, "all"))
+                    rows.append(_Header("All %s" % noun, "", len(idx), None, "grid_view"))
                 rows.extend(flat(idx))
         self._model.set_rows(rows)
         n = len(idx)
@@ -2653,7 +2483,7 @@ class LibraryPanel(QtWidgets.QWidget):
         if not rows:
             self._show_no_results(noun)
         else:
-            self._stack.setCurrentIndex(0)
+            self._hide_empty()
         # selection
         target = -1
         if keep is not None:
@@ -2675,11 +2505,22 @@ class LibraryPanel(QtWidgets.QWidget):
         self._update_status()
 
     # ------------------------------------------------------------------ chrome
-    def _show_empty(self, text: str, link: str = "") -> None:
-        self._empty_label.setText(text)
+    def _show_empty(self, text: str, link: str = "", icon_name: str = "library") -> None:
+        """The note over the cards (``link``: Search all libraries)."""
+        self._empty_text = text
+        self._empty.set_text(text)
+        self._empty.state.set_icon(icon_name)
         self._empty_link.setText(link)
         self._empty_link.setVisible(bool(link))
-        self._stack.setCurrentIndex(1)
+        self._empty.refresh()
+
+    def _hide_empty(self) -> None:
+        self._empty_text = None
+        self._empty.refresh()
+
+    def empty_text(self) -> str:
+        """The note shown over the cards ('' while there are cards)."""
+        return self._empty_text or ""
 
     def _show_no_results(self, noun: str) -> None:
         sc = self._scope
@@ -2687,10 +2528,12 @@ class LibraryPanel(QtWidgets.QWidget):
             self._show_empty("No %s libraries on this project's include chain." % _KIND_NOUN[self._kind][0])
             return
         if sc == _FAV and not self._tokens:
-            self._show_empty("No favourite %s yet.\nStar a card (or press Ctrl+D) to keep it here." % noun)
+            self._show_empty(
+                "No favourite %s yet.\nStar a card (or press Ctrl+D) to keep it here." % noun, "", "star"
+            )
             return
         if sc == _RECENT and not self._tokens:
-            self._show_empty("Nothing placed yet.\nDouble-click or drag a card onto the page.")
+            self._show_empty("Nothing placed yet.\nDouble-click or drag a card onto the page.", "", "clock")
             return
         link = ""
         if sc != _ALL and self._tokens:
@@ -2698,7 +2541,9 @@ class LibraryPanel(QtWidgets.QWidget):
             n_all = sum(1 for i in self._scope_indices(_ALL) if ranks[i] is not None)
             if n_all:
                 link = "Search all libraries (%d)" % n_all
-        self._show_empty("No %s match '%s'%s." % (noun, self._query, "" if sc == _ALL else " here"), link)
+        self._show_empty(
+            "No %s match '%s'%s." % (noun, self._query, "" if sc == _ALL else " here"), link, "search"
+        )
 
     def _scope_title(self, sc: Scope) -> Tuple[str, str]:
         if sc == _FAV:
@@ -2706,17 +2551,18 @@ class LibraryPanel(QtWidgets.QWidget):
         if sc == _RECENT:
             return "Recently placed", "clock"
         if sc[0] == "project":
-            return sc[1], "project"
+            return sc[1], "folder"
         if sc[0] == "library":
             for pr, li in self._kind_data().get("libs", []):
                 if os.path.normcase(li.path) == sc[1]:
                     return "%s  ›  %s" % (pr.name, li.stem), "library"
             return os.path.basename(sc[1]), "library"
-        return "All libraries", "all"
+        return "All libraries", "grid_view"
 
     def _update_scope_bar(self, n: int) -> None:
         title, gl = self._scope_title(self._scope)
-        self._scope_icon.setPixmap(glyph(gl, 16, None if gl == "star" else COLORS["text_dim"]).pixmap(16, 16))
+        n_px = _theme.px(16)
+        self._scope_icon.setPixmap(icon(gl).pixmap(n_px, n_px))
         self._scope_label.setText(title)
         self._scope_label.setToolTip(title)
         noun = _KIND_NOUN[self._kind][1 if n != 1 else 0]
@@ -2726,14 +2572,11 @@ class LibraryPanel(QtWidgets.QWidget):
         self._btn_scope_clear.setVisible(self._scope != _ALL)
 
     def _update_placeholder(self) -> None:
-        n = sum(1 for e in self._kind_data().get("entries", []) if not e.shadowed_by)
-        noun = _KIND_NOUN[self._kind][1]
-        one = _KIND_NOUN[self._kind][0]
-        self._search.setPlaceholderText(
-            ("Search %d %s   (Ctrl+F)" % (n, one if n == 1 else noun)) if n else "Search %s   (Ctrl+F)" % noun
-        )
+        self._search.setPlaceholderText(search_placeholder(_KIND_NOUN[self._kind][1]))
 
     def _update_status(self) -> None:
+        """The status line: the card chosen, else how many cards show ('3 of 40 symbols
+        in 2 libraries')."""
         e = self.current_entry()
         if e is not None:
             s = self._thumbs.summary(e) or self._thumbs.request_summary(e)
@@ -2741,39 +2584,21 @@ class LibraryPanel(QtWidgets.QWidget):
             if s is not None and getattr(s, "width", 0) and getattr(s, "height", 0):
                 size = "  ·  %d × %d" % (s.width, s.height)
             text = "%s%s  ·  %s" % (e.reference, size, e.project)
+        elif not self._chain:
+            text = ""
         else:
             n, libs = getattr(self, "_last_counts", (0, 0))
-            noun = _KIND_NOUN[self._kind]
-            if not self._chain:
-                text = ""
-            elif self._tokens:
-                text = "%d match%s in %d librar%s" % (
-                    n,
-                    "" if n == 1 else "es",
-                    libs,
-                    "y" if libs == 1 else "ies",
-                )
-            else:
-                text = "%d %s  ·  %d librar%s" % (
-                    n,
-                    noun[1 if n != 1 else 0],
-                    libs,
-                    "y" if libs == 1 else "ies",
-                )
+            total = sum(1 for x in self._kind_data().get("entries", []) if not x.shadowed_by)
+            text = "%s in %s" % (count_text(n, total, _KIND_NOUN[self._kind][0]), plural(libs, "library"))
         fm = QtGui.QFontMetrics(self._status.font())
         self._status.setToolTip(text)
         self._status.setText(elided(fm, text, QtCore.Qt.ElideRight, max(60, self._status.width())))
 
     def _sync_kind_buttons(self, kind: Optional[str] = None) -> None:
-        kind = kind or self._kind
-        for k, b in self._btn_kind.items():
-            b.blockSignals(True)
-            b.setChecked(k == kind)
-            b.blockSignals(False)
+        self._seg_kind.set_current(kind or self._kind, emit=False)
 
     def _sync_view_buttons(self) -> None:
-        self._btn_grid.setChecked(self._view_mode == "grid")
-        self._btn_list.setChecked(self._view_mode == "list")
+        self._seg_view.set_current(self._view_mode, emit=False)
         self._act_grid.setChecked(self._view_mode == "grid")
         self._act_list.setChecked(self._view_mode == "list")
         self._slider.setEnabled(self._view_mode == "grid")
@@ -2814,13 +2639,13 @@ class LibraryPanel(QtWidgets.QWidget):
         p = QtGui.QPainter(out)
         p.setRenderHint(QtGui.QPainter.Antialiasing, True)
         p.setOpacity(0.9)
-        p.setPen(QtGui.QPen(QtGui.QColor(COLORS["accent"]), 1.5))
+        p.setPen(QtGui.QPen(_theme.color("accent"), 1.5))
         p.setBrush(_WELL)
         p.drawRoundedRect(QtCore.QRectF(1, 1, 82, 66), 6, 6)
         if pm is not None and not pm.isNull():
             p.drawPixmap((84 - pm.width()) // 2, (68 - pm.height()) // 2, pm)
         else:
-            glyph("library", 32, "#555").paint(p, QtCore.QRect(26, 18, 32, 32))
+            icon("library").paint(p, QtCore.QRect(26, 18, 32, 32))
         p.end()
         return out
 
@@ -2914,10 +2739,8 @@ class LibraryPanel(QtWidgets.QWidget):
 
     def build_context_menu(self, e: Entry, row: int = -1) -> QtWidgets.QMenu:
         m = QtWidgets.QMenu(self)
-        a = m.addAction("Place on Page", lambda: self.place(e))
-        f = a.font()
-        f.setBold(True)
-        a.setFont(f)
+        # (the double-click's command: the menu shows its default in bold)
+        m.setDefaultAction(m.addAction("Place on Page", lambda: self.place(e)))
         m.addAction("Edit Element", lambda: self.edit(e))
         if e.kind == "genie":
             m.addAction("Edit Genie Form…", lambda: self.formRequested.emit(e.path, e.name))
@@ -2936,7 +2759,7 @@ class LibraryPanel(QtWidgets.QWidget):
         m.addSeparator()
         fav = self.is_favourite(e)
         m.addAction(
-            glyph("star" if not fav else "star_outline", 16),
+            icon("star" if not fav else "star_outline"),
             "Remove from Favourites" if fav else "Add to Favourites",
             lambda: self.set_favourite(e, not fav),
         )
@@ -2947,9 +2770,7 @@ class LibraryPanel(QtWidgets.QWidget):
             m.addAction("Remove from Recent", lambda: self.remove_recent(e))
         lib_scope = ("library", os.path.normcase(e.path))
         if self._scope != lib_scope:
-            m.addAction(
-                glyph("library", 16), "Show Library '%s'" % e.library, lambda: self._show_library_of(e)
-            )
+            m.addAction(icon("library"), "Show Library '%s'" % e.library, lambda: self._show_library_of(e))
         m.addSeparator()
         clip = QtWidgets.QApplication.clipboard()
         m.addAction("Copy Reference (%s)" % e.reference, lambda: clip.setText(e.reference))
@@ -3057,9 +2878,6 @@ class LibraryPanel(QtWidgets.QWidget):
         t = ev.type()
         if t == QtCore.QEvent.ShortcutOverride:
             key, mods = ev.key(), ev.modifiers() & ~QtCore.Qt.KeypadModifier
-            if key == QtCore.Qt.Key_F and mods == QtCore.Qt.ControlModifier:
-                ev.accept()  # beat the window's Edit > Find
-                return True
             if self._panel_key(key, mods) is not None:
                 ev.accept()  # the page browser's keys, while here
                 return True
@@ -3078,9 +2896,6 @@ class LibraryPanel(QtWidgets.QWidget):
             return super().eventFilter(obj, ev)
         key = ev.key()
         mods = ev.modifiers() & ~QtCore.Qt.KeypadModifier
-        if key == QtCore.Qt.Key_F and mods == QtCore.Qt.ControlModifier:
-            self.focus_search()
-            return True
         act = self._panel_key(key, mods)
         if act is not None:
             act()
@@ -3155,27 +2970,5 @@ class LibraryPanel(QtWidgets.QWidget):
         if key == QtCore.Qt.Key_Escape and (self._search.text() or self._scope != _ALL):
             self._escape()
             return True
-        if key == QtCore.Qt.Key_Backspace and not mods:
-            self._search.setFocus()
-            self._search.deselect()
-            self._search.end(False)
-            self._search.backspace()
-            return True
-        text = ev.text()
-        if (
-            text
-            and text.isprintable()
-            and not text.isspace()
-            and not (mods & (QtCore.Qt.ControlModifier | QtCore.Qt.AltModifier | QtCore.Qt.MetaModifier))
-        ):
-            self._search.setFocus()  # type-to-search REFINES the query
-            self._search.deselect()
-            self._search.end(False)
-            self._search.insert(text)
-            return True
+        # (typing in the cards refines the search: the search box's own filter, attach)
         return False
-
-
-from ...infra import caches as _caches  # noqa: E402
-
-_caches.register("library_panel.glyphs", _GLYPHS, on=("tests",))

@@ -14,7 +14,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..browser.thumbs import CARD_SIZE
 from ..prefs.settings import MRU_RANGE, app_settings, whole
-from ..style.theme import COLORS
+from ..style.theme import COLORS, note_label, section_heading
 
 
 def max_cards() -> int:
@@ -24,25 +24,29 @@ def max_cards() -> int:
 
 
 def _qss() -> str:
-    return (
-        """
+    from ..style.theme import radius_qss, type_qss
+
+    return """
 QWidget#StartPage { background: %(bg)s; }
-QLabel#title { color: %(head)s; font: 600 20px 'Segoe UI'; }
-QLabel#dim { color: %(text_dim)s; font: 12px 'Segoe UI'; }
+QLabel#title { color: %(head)s; %(t_title)s }
 QPushButton#big {
-    background: %(selection)s; color: %(on_selection)s; border: none; border-radius: 4px;
-    padding: 8px 18px; font: 13px 'Segoe UI';
+    background: %(selection)s; color: %(on_selection)s; border: none; %(r_control)s
+    padding: 8px 18px; %(t_subtitle)s
 }
 QPushButton#big:hover { background: %(selection_hover)s; }
 QPushButton#big[kbdFocus="true"] { border: 2px solid %(accent)s; padding: 6px 16px; }
 QToolButton#card {
     background: %(card)s; color: %(text)s; border: 1px solid %(border)s;
-    border-radius: 6px; padding: 6px; font: 12px 'Segoe UI';
+    %(r_surface)s padding: 6px;
 }
 QToolButton#card:hover { border: 1px solid %(accent)s; background: %(hover)s; }
 QToolButton#card[kbdFocus="true"] { border: 2px solid %(accent)s; padding: 5px; }
-"""
-        % COLORS
+""" % dict(
+        COLORS,
+        t_title=type_qss("title"),
+        t_subtitle=type_qss("subtitle"),
+        r_control=radius_qss("control"),
+        r_surface=radius_qss("surface"),
     )
 
 
@@ -117,22 +121,23 @@ class StartPage(QtWidgets.QWidget):
         title = QtWidgets.QLabel("ctgedit")
         title.setObjectName("title")
         outer.addWidget(title)
-        sub = QtWidgets.QLabel("Open a page from a project, or start a new one.")
-        sub.setObjectName("dim")
+        sub = note_label("Open a page from a project, or start a new one.")
         outer.addWidget(sub)
         row = QtWidgets.QHBoxLayout()
-        b_open = QtWidgets.QPushButton("Open Page…  (Ctrl+O)")
+        b_open = QtWidgets.QPushButton("Open Page…")
         b_open.setObjectName("big")
+        b_open.setProperty("command", "act_open")
         b_open.clicked.connect(self.browseRequested)
-        b_new = QtWidgets.QPushButton("New…  (Ctrl+N)")
+        b_new = QtWidgets.QPushButton("New…")
         b_new.setObjectName("big")
+        b_new.setProperty("command", "act_new")
+        self._big = (b_open, b_new)
         b_new.clicked.connect(self.newRequested)
         row.addWidget(b_open)
         row.addWidget(b_new)
         row.addStretch(1)
         outer.addLayout(row)
-        self._recent_label = QtWidgets.QLabel("Recent pages")
-        self._recent_label.setObjectName("dim")
+        self._recent_label = section_heading("Recent pages")
         outer.addSpacing(10)
         outer.addWidget(self._recent_label)
         self._grid_host = QtWidgets.QWidget(self)
@@ -148,6 +153,20 @@ class StartPage(QtWidgets.QWidget):
         self._cards: List[QtWidgets.QToolButton] = []
         viewport.installEventFilter(self)
         self.setGeometry(viewport.rect())
+
+    def showEvent(self, e) -> None:  # noqa: N802 (Qt API)
+        """The buttons name their keys as the menus show them now (keymap.key_text)."""
+        super().showEvent(e)
+        from ..prefs.keymap import key_text
+
+        for b in self._big:
+            base = b.text().split("  (")[0]
+            try:
+                key = key_text(b.property("command"), self.window())
+            except Exception:  # noqa: BLE001
+                _note_exc("start_page.showEvent")
+                key = ""
+            b.setText("%s  (%s)" % (base, key) if key else base)
 
     def _theme_changed(self) -> None:
         # ui/style/theme calls this on a theme change: the colours are COLORS tokens

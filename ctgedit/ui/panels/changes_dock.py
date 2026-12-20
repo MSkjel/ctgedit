@@ -16,7 +16,8 @@ from typing import Dict, List, Optional, Tuple
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..style import theme
-from ..style.theme import set_note_role
+from .. import notify
+from .panel_kit import header_row, panel_button, status_line
 
 HELP_TOPIC = "the-window#changes-panel"
 KINDS = ("new", "changed", "removed", "page")
@@ -695,18 +696,17 @@ class ChangesDock(QtWidgets.QWidget):
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(_sp(1), _sp(1), _sp(1), _sp(1))
         lay.setSpacing(_sp(1))
-        top = QtWidgets.QHBoxLayout()
-        top.setSpacing(_sp(1))
-        self.note = QtWidgets.QLabel("")
-        self.note.setWordWrap(True)
-        set_note_role(self.note, "text_dim")
-        top.addWidget(self.note, 1)
-        self.back_btn = QtWidgets.QPushButton("Compare with the Save")
-        self.back_btn.setToolTip("Compare the page with its saved file again")
-        self.back_btn.clicked.connect(self.baseResetRequested.emit)
+        self.back_btn = panel_button(
+            "Compare with the Save",
+            self.baseResetRequested.emit,
+            icon_name="revert",
+            tip="Compare the page with its saved file again",
+            parent=self,
+        )
         self.back_btn.hide()
-        top.addWidget(self.back_btn)
-        lay.addLayout(top)
+        lay.addLayout(header_row(self.back_btn, stretch_first=False))
+        self.note = status_line(self)
+        lay.addWidget(self.note)
         self.tree = QtWidgets.QTreeWidget(self)
         self.tree.setAccessibleName("Changes")
         self.tree.setRootIsDecorated(False)
@@ -719,14 +719,15 @@ class ChangesDock(QtWidgets.QWidget):
         enable_row_copy(self.tree)
         self.tree.itemActivated.connect(self._activated)
         lay.addWidget(self.tree, 1)
+        self.empty = theme.empty_overlay(
+            self.tree, "Open a page to see what changed since its save.", "mark_changes"
+        )
         foot = QtWidgets.QHBoxLayout()
-        foot.setSpacing(_sp(0))
-        self.select_btn = QtWidgets.QToolButton(self)
-        self.prev_btn = QtWidgets.QToolButton(self)
-        self.next_btn = QtWidgets.QToolButton(self)
+        foot.setSpacing(_sp(1))
+        self.select_btn = panel_button(parent=self)
+        self.prev_btn = panel_button(parent=self)
+        self.next_btn = panel_button(parent=self)
         for b in (self.select_btn, self.prev_btn, self.next_btn):
-            b.setAutoRaise(True)
-            b.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
             foot.addWidget(b)
         foot.addStretch(1)
         lay.addLayout(foot)
@@ -742,9 +743,9 @@ class ChangesDock(QtWidgets.QWidget):
 
     def set_actions(self, select_all, prev, nxt) -> None:
         """The buttons are View's own Select All Changed / Previous / Next Change."""
-        self.select_btn.setDefaultAction(select_all)
-        self.prev_btn.setDefaultAction(prev)
-        self.next_btn.setDefaultAction(nxt)
+        for b, act in ((self.select_btn, select_all), (self.prev_btn, prev), (self.next_btn, nxt)):
+            b.setDefaultAction(act)
+            b.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
 
     def show_changes(self, changes: Optional[ChangeSet], comparing: bool = False, current_key=None) -> None:
         key = (
@@ -764,13 +765,16 @@ class ChangesDock(QtWidgets.QWidget):
         self._key = key
         self.changes = changes
         self.tree.clear()
-        if changes is None:
-            self.note.setText("Open a page to see what changed since its save.")
-            return
-        if changes.error:
-            self.note.setText(changes.error)
+        if changes is None or changes.error:
+            self.note.hide()
+            self.empty.set_text(
+                changes.error if changes is not None else "Open a page to see what changed since its save."
+            )
+            self.empty.refresh()
             return
         self.note.setText(changes.message())
+        self.note.show()
+        self.empty.set_text(changes.nothing())
         for c in changes.ordered():
             it = QtWidgets.QTreeWidgetItem(
                 [KIND_TEXT.get(c.kind, c.kind), c.label, str(c.an) if c.an > 0 else "", c.summary]
@@ -780,6 +784,7 @@ class ChangesDock(QtWidgets.QWidget):
             it.setToolTip(1, c.label)
             it.setData(0, QtCore.Qt.UserRole, c)
             self.tree.addTopLevelItem(it)
+        self.empty.refresh()
         self._select_key(current_key)
 
     def _select_key(self, key) -> None:
@@ -812,12 +817,6 @@ class ChangesCommands:
         self.changes_dock.baseResetRequested.connect(self.compare_with_save)
         self.dock_changes.visibilityChanged.connect(self._changes_dock_shown)
         _install_overlay()
-        try:
-            from .. import help as _help
-
-            _help.set_help(self.dock_changes, HELP_TOPIC)
-        except Exception:  # noqa: BLE001  # swallow-ok: the help link is an aid
-            pass
 
     def _make_changes_chip(self) -> QtWidgets.QToolButton:
         chip = QtWidgets.QToolButton(self)
@@ -851,8 +850,8 @@ class ChangesCommands:
         if base is not None and not os.path.isfile(base.file):
             # (the version compared with was removed since: a prune, Clear, Remove)
             self.doc.ui.changes_base = base = None
-            self.statusBar().showMessage(
-                "That version is no longer kept. The page is compared with its save again.", 8000
+            notify.say(
+                self, "That version is no longer kept. The page is compared with its save again.", "warning"
             )
         return changes_since_save(self.doc, base, detail=detail)
 
@@ -909,7 +908,7 @@ class ChangesCommands:
             return
         cs = self._current_changes()
         self._show_change_set(cs)
-        self.statusBar().showMessage(cs.error or cs.message(), 6000)
+        notify.say(self, cs.error or cs.message(), "error" if cs.error else "info")
 
     def _changes_dock_shown(self, on: bool) -> None:
         if on:
@@ -943,7 +942,7 @@ class ChangesCommands:
         if not order:
             self._change_focus = None
             self._show_change_set(cs)
-            self.statusBar().showMessage(cs.nothing(), 4000)
+            notify.say(self, cs.nothing())
             return
         focus = self._focus()
         keys = [c.key for c in order]
@@ -966,7 +965,7 @@ class ChangesCommands:
             cs = self._current_changes()
         self._show_change_set(cs)
         where = "Change %d of %d: " % n if n else ""
-        self.statusBar().showMessage("%s%s %s." % (where, c.label, c.summary), 6000)
+        notify.hint(self, "%s%s %s." % (where, c.label, c.summary), 6000)
 
     def _bring_box_into_view(self, b) -> None:
         """Centre ``b`` when it is not wholly in view; zoom out only when it does not fit."""
@@ -987,13 +986,11 @@ class ChangesCommands:
         cs = self._current_changes(detail=False)
         idx = [c.index for c in cs.changes if c.index is not None]
         if not idx:
-            self.statusBar().showMessage(cs.nothing(), 4000)
+            notify.say(self, cs.nothing())
             return
         self.view.set_selection(idx)
         self._on_canvas_selection(idx)
-        self.statusBar().showMessage(
-            "%d changed object%s selected." % (len(idx), "" if len(idx) == 1 else "s"), 4000
-        )
+        notify.hint(self, "%d changed object%s selected." % (len(idx), "" if len(idx) == 1 else "s"))
 
     # -- comparing with an earlier version -----------------------------------------------
     def compare_with_version(self, version) -> None:

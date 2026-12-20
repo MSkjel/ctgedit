@@ -348,8 +348,9 @@ scrolled into view and briefly flashed.
 View > Panels > History ([[Alt+5]]) lists the undo steps, oldest first. The current state is
 bold, steps you can redo are italic, and the saved state is marked **Saved**.
 
-- Click a row to go to that state. Nothing is lost: Redo brings later steps back.
-- Right-click for **Go to This Step**, **Select Objects of This Step** and **Copy Steps**.
+- Double-click a row (or press Enter) to go to that state. Nothing is lost: Redo brings later
+  steps back.
+- Right-click for **Go to This Step**, **Select Objects** and **Copy Steps**.
 
 ## Mark Changes Since Save
 

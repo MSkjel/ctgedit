@@ -645,7 +645,7 @@ class WindowState:
     preview_states: Any  # PreviewStatesPanel, set in window/page_debug.py
     props: Any  # PropertyPanel, set in main_window.py
     ribbon: Any  # RibbonBar, set in main_window.py
-    sa_checks: Any  # WorkspaceChecksPanel, set in main_window.py
+    sa_checks: Any  # ChecksPanel (WORKSPACE_CHECKS), set in main_window.py
     scene: Any  # set in main_window.py, window/tabs.py
     sel_filter: Any  # QComboBox, set in main_window.py
     sel_marquee: Any  # QComboBox, set in main_window.py

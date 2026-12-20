@@ -204,6 +204,34 @@ def test_kind_toggle_is_segmented_and_remembered(proj):
     assert all(e.kind == "genie" for e in q.visible_entries())
 
 
+def test_the_panel_takes_the_shared_pieces(proj):
+    """Symbols / Genies and Grid / List are segmented controls; the status line counts the
+    cards ('3 of 40 symbols'); the empty note lies over the cards; no glyphs of its own."""
+    from ctgedit.ui.panels import library_panel as L
+    from ctgedit.ui.segmented import SegmentedControl
+
+    assert not hasattr(L, "glyph")
+    p = _panel(proj, "symbol", show=True)
+    assert isinstance(p._seg_kind, SegmentedControl) and isinstance(p._seg_view, SegmentedControl)
+    assert p._seg_kind.current() == "symbol"
+    p._seg_view.set_current("list")
+    assert p.view_mode() == "list" and p._seg_view.current() == "list"
+    p._seg_view.set_current("grid")
+    p.grid_view().setCurrentIndex(p.grid_view().model().index(-1, 0))
+    p._update_status()
+    total = sum(1 for e in p.all_entries() if not e.shadowed_by)
+    assert p.status_text().startswith("%d symbols in " % total), p.status_text()
+    p.set_query("agitator")
+    p.grid_view().setCurrentIndex(p.grid_view().model().index(-1, 0))
+    p._update_status()
+    shown = len(p.visible_entries())
+    assert p.status_text().startswith("%d of %d symbols in " % (shown, total)), p.status_text()
+    assert not p._empty.is_shown()
+    p.set_query("zzzznothing")
+    assert p._empty.is_shown() and p.empty_text().startswith("No symbols match")
+    p.close()
+
+
 def test_library_scope_from_tree_header_and_api(proj):
     from PySide6 import QtCore
     from PySide6.QtTest import QTest
@@ -225,8 +253,11 @@ def test_library_scope_from_tree_header_and_api(proj):
 
     p.set_query("Agitation")  # only in fxagitation, not fxmixer
     assert not p.visible_entries()
+    assert "No genies match 'Agitation' here." == p.empty_text()
+    assert p._empty.is_shown()
     assert p._empty_link.isVisibleTo(p) and "all libraries" in p._empty_link.text().lower()
     p._empty_link.click()
+    assert not p._empty.is_shown() and p.empty_text() == ""
     assert p.scope() == ("all",) and [e.name for e in p.visible_entries()] == ["fx_agitation_tank"]
     # a project node scopes to its libraries (FxMain: fxback, fxmixer, fxagitation)
     p.set_query("")
@@ -390,10 +421,10 @@ def test_view_menu_wording_and_panel_keys(proj):
     p.refresh = lambda: rescans.append(1)
     QTest.keyClick(grid, QtCore.Qt.Key_F5)
     assert rescans == [1]
-    assert "(Ctrl+F)" in p.search_field().placeholderText()
-    assert "in all libraries" not in p.search_field().placeholderText()
+    # (the placeholder names the things: no count, no key)
+    assert p.search_field().placeholderText() == "Search symbols"
     tip = p._btn_linked.toolTip()
-    assert tip == "Paste symbols linked to their library. Genies are always linked."
+    assert tip == "Linked: paste symbols linked to their library. Genies are always linked."
     p.close()
 
 

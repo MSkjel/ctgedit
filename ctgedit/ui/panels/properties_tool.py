@@ -86,9 +86,7 @@ class ToolSection:
             DS.set_click_size(tool)  # (the tool's own click size: the factory one)
         else:
             DS.reset_tool(tool)
-        self.statusMessage.emit(
-            "New %s take the factory look again." % (DS.label(DS.kind_of_tool(tool), True).lower())
-        )
+        self._say("New %s take the factory look again." % (DS.label(DS.kind_of_tool(tool), True).lower()))
         QtCore.QTimer.singleShot(0, self, self.refresh)
 
     def _fill_tool_section(self, form: QtWidgets.QFormLayout, doc, kind: str, tool: str):

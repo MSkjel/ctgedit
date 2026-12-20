@@ -593,7 +593,7 @@ def test_searching_d100_lists_the_genies_bound_to_it(win, fx_install):
     dock._search.flush()
     listed = {doc.page.objects[i].an for i in dock._listed}
     assert {an[PUMP], an[LABELLED], an[LAMP]} <= listed
-    assert dock._count.text().endswith("of %d" % len(dock._items))
+    assert dock._count.text().endswith("of %d objects" % len(dock._items))
     assert dock._select_btn.text() == "Select %d" % len(dock.listed())
     # field words
     for text, want in (
@@ -610,7 +610,8 @@ def test_searching_d100_lists_the_genies_bound_to_it(win, fx_install):
     assert [doc.page.objects[i].an for i in dock._listed] == [an[HIDDEN]]
     dock._search.setText("")
     dock._search.flush()
-    assert not dock._count_row.isVisibleTo(dock)
+    assert dock._count.text() == "%d objects" % len(dock._items)
+    assert not dock._select_btn.isVisibleTo(dock)
 
 
 def test_tag_search_on_mixer_finds_the_valves(win, fx_install):
@@ -634,13 +635,12 @@ def test_the_filter_lists_kinds_and_states_and_is_remembered(win, fx_install):
         if o.kind.value == "text" and not o.raw.get("_non_drawable") and not o.raw.get("_pic_bytes")
     )
     assert counts["kind:text"] == texts
-    dock.open_filter()
-    pop = dock._popover
-    assert pop.boxes["kind:genie"].text() == "Genies (%d)" % counts["kind:genie"]
-    pop.boxes["kind:text"].setChecked(True)
+    acts = {a.text(): a for a in dock._filter.menu_actions()}
+    assert "Genies (%d)" % counts["kind:genie"] in acts
+    acts["Texts (%d)" % texts].setChecked(True)  # (as a click in the menu)
     assert dock.filters() == ["kind:text"]
     assert app_settings().value("objects/filter", type=list) == ["kind:text"]
-    assert "on" in dock._filter_action.toolTip()
+    assert dock._filter.text() == "Filter (1)" and "1 filter on" in dock._filter.toolTip()
     shown = [i for i, it in dock._items.items() if not it.isHidden() and dock._looks[i].kind_key == "text"]
     assert len(shown) == texts
     # the ancestors of a passing member stay
@@ -648,9 +648,8 @@ def test_the_filter_lists_kinds_and_states_and_is_remembered(win, fx_install):
         p = doc.page.objects[i].parent
         if p is not None:
             assert not dock._items[p].isHidden()
-    pop._clear()
+    next(a for a in dock._filter.menu_actions() if a.text() == "Clear Filters").trigger()
     assert dock.filters() == [] and all(not it.isHidden() for it in dock._items.values())
-    pop.close()
 
 
 def test_clearing_a_search_closes_the_rows_it_opened(win, fx_install):

@@ -8,6 +8,8 @@ from typing import Callable, Optional, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from ..style.theme import px
+
 #: a Cicode numeric literal with an optional sign (the tokenizer's 0x103
 #: integer / 0x104 float after an optional '-' / '+')
 NUMBER = re.compile(r"[+-]?\s*(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
@@ -139,7 +141,7 @@ class RangeField(QtWidgets.QWidget):
         for label, ed in (("Minimum:", self.minimum), ("Maximum:", self.maximum)):
             ed.setValidator(rx)
             ed.setMaxLength(MAX_NUMBER)
-            ed.setMaximumWidth(90)
+            ed.setMaximumWidth(px(90))
             lay.addWidget(QtWidgets.QLabel(label))
             lay.addWidget(ed)
             ed.textChanged.connect(self._emit)

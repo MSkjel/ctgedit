@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 from ...format.cnum import c_atoi
-from ..style.theme import sp as _sp  # (the spacing scale)
+from ..style.theme import note_label, px, sp as _sp  # (the spacing scale)
 
 import re
 from typing import Dict, List, NamedTuple, Optional, Tuple
@@ -325,7 +325,7 @@ class PointGrid(QtWidgets.QWidget):
         self.setFocusPolicy(QtCore.Qt.StrongFocus)
         self.setMouseTracking(True)
         w, h = {"xy": (104, 72), "x": (104, 44), "y": (60, 72)}[axes]
-        self.setFixedSize(w, h)
+        self.setFixedSize(px(w), px(h))
         self.setAccessibleName("Centre axis point")
 
     # -- the points ---------------------------------------------------------------------
@@ -495,9 +495,7 @@ class AxisPicker(QtWidgets.QWidget):
             h.addWidget(self.sp_y)
         h.addStretch(1)
         v.addWidget(self.custom)
-        self.summary = QtWidgets.QLabel()
-        self.summary.setObjectName("dim")
-        self.summary.setWordWrap(True)
+        self.summary = note_label()
         v.addWidget(self.summary)
         self.rb_custom.toggled.connect(self._on_mode)
         self.grid.changed.connect(self._emit)

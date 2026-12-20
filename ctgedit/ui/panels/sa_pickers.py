@@ -12,6 +12,8 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from ..dialog_buttons import dialog_buttons
+
 from ..dialog.genie_dialogs import BrowseField
 from ..messages import inform
 from ..style.theme import dim_colour
@@ -297,11 +299,9 @@ class EquipmentBrowserDialog(QtWidgets.QDialog):
         self.detail.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         self.detail.setMinimumHeight(34)
         lay.addWidget(self.detail)
-        self.buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Cancel)
-        self.select_btn = self.buttons.addButton("Select", QtWidgets.QDialogButtonBox.AcceptRole)
+        self.buttons = dialog_buttons(self, ok="Select", accept=self._accept)
+        self.select_btn = self.buttons.button(QtWidgets.QDialogButtonBox.Ok)
         self.select_btn.setDefault(True)
-        self.buttons.accepted.connect(self._accept)
-        self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
         counts: Dict[str, int] = {}
         for r in self.rows:
@@ -661,11 +661,9 @@ class MenuItemPickerDialog(QtWidgets.QDialog):
         self.detail.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         self.detail.setMinimumHeight(34)
         lay.addWidget(self.detail)
-        self.buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Cancel)
-        self.select_btn = self.buttons.addButton("Select", QtWidgets.QDialogButtonBox.AcceptRole)
+        self.buttons = dialog_buttons(self, ok="Select", accept=self._accept)
+        self.select_btn = self.buttons.button(QtWidgets.QDialogButtonBox.Ok)
         self.select_btn.setDefault(True)
-        self.buttons.accepted.connect(self._accept)
-        self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
         self._nodes: Dict[str, QtGui.QStandardItem] = {}
         self.menu.currentIndexChanged.connect(lambda _i: self._fill())

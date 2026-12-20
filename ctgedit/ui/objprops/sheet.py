@@ -273,17 +273,12 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         set_note_role(self._status, "danger")
         self._status.hide()
         lay.addWidget(self._status)
+        from ..dialog_buttons import close_buttons, dialog_buttons
+
         if self.read_only_reason and not self._partial:
-            buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
+            buttons = close_buttons(self)
         else:
-            buttons = QtWidgets.QDialogButtonBox(
-                QtWidgets.QDialogButtonBox.Ok
-                | QtWidgets.QDialogButtonBox.Cancel
-                | QtWidgets.QDialogButtonBox.Apply
-            )
-            buttons.accepted.connect(self._ok)
-            buttons.button(QtWidgets.QDialogButtonBox.Apply).clicked.connect(self.apply)
-        buttons.rejected.connect(self.reject)
+            buttons = dialog_buttons(self, accept=self._ok, apply=self.apply)
         self._buttons = buttons
         lay.addWidget(buttons)
         self._load_values()
@@ -1238,17 +1233,15 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
 
     # -- read-only ------------------------------------------------------------------
     def _build_read_only_banner(self) -> QtWidgets.QWidget:
-        box = QtWidgets.QFrame()
-        box.setFrameShape(QtWidgets.QFrame.StyledPanel)
-        h = QtWidgets.QHBoxLayout(box)
-        lab = QtWidgets.QLabel(self.read_only_reason)
-        lab.setWordWrap(True)
-        h.addWidget(lab, 1)
-        self._btn_definition = QtWidgets.QPushButton("Edit Definition")
-        self._btn_definition.setToolTip("Open the genie or template this object comes from")
-        self._btn_definition.clicked.connect(self._edit_definition)
+        from ..banner import Banner
+
+        box = Banner(
+            self.read_only_reason,
+            "readonly",
+            [("Edit Definition", self._edit_definition, "Open the genie or template this object comes from")],
+        )
+        self._btn_definition = box.buttons[0]
         self._btn_definition.setVisible(self._definition is not None)
-        h.addWidget(self._btn_definition, 0, QtCore.Qt.AlignTop)
         box.setVisible(bool(self.read_only_reason))
         return box
 

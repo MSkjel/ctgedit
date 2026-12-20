@@ -26,7 +26,6 @@ class ObjectsPanelSync:
         d.lockToggled.connect(self._on_lock_toggled)
         d.soloRequested.connect(self._solo_row)
         d.hideSelectionRequested.connect(self.hide_or_show_selection)
-        d.statusMessage.connect(self._tree_status)
         d.selectable = self._tree_selectable
         d.selectable_key = self._units_state_key
         d.name_problem = self._tree_name_problem
@@ -112,9 +111,6 @@ class ObjectsPanelSync:
         a.setObjectName("tree.local")
         a.triggered.connect(lambda _=False, d=defn: self._open_element(*d))
         return a
-
-    def _tree_status(self, text: str) -> None:
-        self.statusBar().showMessage(text, 8000)
 
     def _tree_selectable(self, root: int) -> bool:
         if self.doc is None or not 0 <= root < len(self.doc.page.objects):

@@ -13,7 +13,8 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from ..elide import elided
 
 from ..style import theme
-from ..style.theme import set_note_role
+from .. import notify
+from .panel_kit import panel_button, status_line
 
 HELP_TOPIC = "the-window#history-panel"
 #: the setting of the reveal after Undo / Redo
@@ -35,8 +36,7 @@ class _StepDelegate(QtWidgets.QStyledItemDelegate):
     current state bold, an undone step italic and dimmed, a line over the first undone one."""
 
     def sizeHint(self, option, index):  # noqa: N802 -- Qt naming
-        fm = QtGui.QFontMetrics(theme.font("body"))
-        return QtCore.QSize(120, fm.height() + 2 * theme.sp(2))
+        return QtCore.QSize(120, theme.row_height())
 
     def paint(self, p, option, index) -> None:
         opt = QtWidgets.QStyleOptionViewItem(option)
@@ -85,8 +85,7 @@ class _StepDelegate(QtWidgets.QStyledItemDelegate):
             )
             p.drawPixmap(QtCore.QRect(right - s, r.center().y() - s // 2 + 1, s, s), ic)
             right -= s + theme.sp(3)
-        font = theme.font("body")
-        font.setBold(bool(state.get("current")))
+        font = theme.font("body_strong" if state.get("current") else "body")
         font.setItalic(bool(state.get("undone")))
         p.setFont(font)
         fm = QtGui.QFontMetrics(font)
@@ -104,7 +103,8 @@ class _StepDelegate(QtWidgets.QStyledItemDelegate):
 
 
 class _StepList(QtWidgets.QListWidget):
-    """The steps: Up / Down move the highlight only, Enter (or a click) goes to the step."""
+    """The steps: Up / Down move the highlight only, Enter (or a double-click) goes to the
+    step."""
 
     stepChosen = QtCore.Signal(int)
 
@@ -129,9 +129,7 @@ class HistoryDock(QtWidgets.QWidget):
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(_sp(1), _sp(1), _sp(1), _sp(1))
         lay.setSpacing(_sp(1))
-        self.note = QtWidgets.QLabel("")
-        self.note.setWordWrap(True)
-        set_note_role(self.note, "text_dim")
+        self.note = status_line(self)
         lay.addWidget(self.note)
         self.list = _StepList(self)
         self.list.setAccessibleName("History")
@@ -139,22 +137,21 @@ class HistoryDock(QtWidgets.QWidget):
         self.list.setUniformItemSizes(True)
         self.list.setItemDelegate(_StepDelegate(self.list))
         self.list.setToolTip(
-            "Click a step to take the page to the state after it (the later "
+            "Double-click a step to take the page to the state after it (the later "
             "steps are undone; Redo brings them back)"
         )
-        self.list.itemClicked.connect(self._clicked)
+        self.list.itemDoubleClicked.connect(self._clicked)
         self.list.stepChosen.connect(self.goToRequested.emit)
         self.list.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
         self.list.customContextMenuRequested.connect(self._menu)
         lay.addWidget(self.list, 1)
+        self.empty = theme.empty_overlay(self.list, "Open a page to see its edits.", "page_history")
         foot = QtWidgets.QHBoxLayout()
         foot.setContentsMargins(0, 0, 0, 0)
-        foot.setSpacing(_sp(0))
-        self.undo_btn = QtWidgets.QToolButton(self)
-        self.redo_btn = QtWidgets.QToolButton(self)
+        foot.setSpacing(_sp(1))
+        self.undo_btn = panel_button("Undo", icon_name="undo", parent=self)
+        self.redo_btn = panel_button("Redo", icon_name="redo", parent=self)
         for b in (self.undo_btn, self.redo_btn):
-            b.setAutoRaise(True)
-            b.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
             foot.addWidget(b)
         foot.addStretch(1)
         lay.addLayout(foot)
@@ -170,8 +167,9 @@ class HistoryDock(QtWidgets.QWidget):
 
     def set_actions(self, undo: QtGui.QAction, redo: QtGui.QAction) -> None:
         """The footer's buttons are the Edit menu's Undo and Redo (no copies)."""
-        self.undo_btn.setDefaultAction(undo)
-        self.redo_btn.setDefaultAction(redo)
+        for b, act in ((self.undo_btn, undo), (self.redo_btn, redo)):
+            b.setDefaultAction(act)
+            b.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
 
     # -- the rows ----------------------------------------------------------------------
     def show_document(self, doc) -> None:
@@ -197,8 +195,11 @@ class HistoryDock(QtWidgets.QWidget):
         self.list.clear()
         self._steps = []
         if doc is None:
-            self.note.setText("No page open.")
+            self.note.setText("")
+            self.note.hide()
+            self.empty.refresh()
             return
+        self.note.show()
         saved_row = saved - trimmed if saved is not None else None
         first = (
             "Opened (%d earlier step%s dropped)" % (trimmed, "" if trimmed == 1 else "s")
@@ -229,7 +230,7 @@ class HistoryDock(QtWidgets.QWidget):
             if when:
                 tips.append(("Opened at %s" if cmd is None else "Made at %s") % _clock(when))
             if state["undone"]:
-                tips.append("Undone: click to do it again")
+                tips.append("Undone: double-click to do it again")
             if state["saved"]:
                 tips.append("The page was saved in this state")
             it.setToolTip(". ".join(tips))
@@ -248,6 +249,7 @@ class HistoryDock(QtWidgets.QWidget):
         self.list.setCurrentRow(current)
         self.list.scrollToItem(cur)
         self.note.setText(self._note_text(len(undo), len(redo), saved_row, other))
+        self.empty.refresh()
 
     @staticmethod
     def _note_text(n: int, can_redo: int, saved_row: Optional[int], other: bool) -> str:
@@ -301,7 +303,8 @@ class HistoryDock(QtWidgets.QWidget):
         go.setObjectName("history.go_to_step")
         go.setEnabled(row >= 0)
         go.triggered.connect(lambda: self.goToRequested.emit(row))
-        sel = m.addAction("Select Objects of This Step")
+        sel = m.addAction("Select Objects")
+        sel.setToolTip("Select the objects this step changed")
         sel.setObjectName("history.select_step")
         step = self.step_of(row)
         sel.setEnabled(bool(step is not None and _step_records(step)))
@@ -391,12 +394,6 @@ class HistoryCommands:
         hd.set_actions(self.act_undo, self.act_redo)
         hd.selectRequested.connect(self.select_history_step)
         _install_overlay()
-        try:
-            from .. import help as _help
-
-            _help.set_help(self.dock_history, HELP_TOPIC)
-        except Exception:  # noqa: BLE001  # swallow-ok: the help link is an aid
-            pass
 
     # -- the Edit menu and the steps' objects ----------------------------------------------
     def _history_update_actions(self) -> None:
@@ -493,15 +490,13 @@ class HistoryCommands:
         self._show_records(records + extra, quiet=True)
 
     def select_history_step(self, row: int) -> None:
-        """The History panel's Select Objects of This Step: the step's objects that are on
+        """The History panel's Select Objects: the step's objects that are on
         the page now, selected and brought into view."""
         step = self.history_dock.step_of(row)
         if step is None or self.doc is None:
             return
         if not self._show_records(_step_records(step)):
-            self.statusBar().showMessage(
-                "The objects of %s are not on the page now." % step_title(step.label), 5000
-            )
+            notify.say(self, "The objects of %s are not on the page now." % step_title(step.label), "warning")
 
     def _show_records(self, records, quiet: bool = False) -> bool:
         idx = self._record_indices(records)

@@ -102,8 +102,11 @@ def test_trend_sheet_stores_pens_cluster_periodic_command_and_samples(fx_install
     assert ed.cluster.lineEdit().maxLength() == 16 and ed.pen_tag.maxLength() == 79
     # the pen's Wizard = Insert Trend (help 1172143: trend tags of the include chain)
     assert [a.text() for a in ed.pen_tag._menu.actions()] == ["Insert Trend Tag…"]
-    # all 8 pens in view at once
-    assert all(ed.table.rowHeight(r) == 22 for r in range(8))
+    # all 8 pens in view at once, as high as the theme's rows (Density)
+    from ctgedit.ui.style.theme import row_height
+
+    assert all(ed.table.rowHeight(r) == row_height() for r in range(8))
+    assert ed.table.minimumHeight() >= 8 * row_height()
     ed.set_pen(0, "Tank1_Level", (0x0000FF, 0x0000FF))
     ed.set_pen(1, "Tank2_Level")
     ed.cluster.setCurrentText("Cluster1")

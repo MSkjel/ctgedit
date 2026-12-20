@@ -385,7 +385,7 @@ def test_searching_tool_tip_shows_the_row_and_the_sheet_page(page):
     links = [
         b
         for b in panel.widget().findChildren(QtWidgets.QToolButton)
-        if b.objectName() == "linkButton" and b.isVisibleTo(panel)
+        if b.objectName() == "panelLink" and b.isVisibleTo(panel)
     ]
     assert any(b.text() == "Access > General" and b.property("pageId") == "access" for b in links)
     got = []

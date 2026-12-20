@@ -60,11 +60,11 @@ def test_a_kind_turned_off_is_not_looked_for(doc):
 def test_the_menu_keeps_the_choice_and_every_window_follows_it():
     from ctgedit.features import page_checks as PC
     from ctgedit.ui.panels import check_filter as F
-    from ctgedit.ui.panels.page_checks import PageChecksPanel
+    from ctgedit.ui.panels.page_checks import PAGE_CHECKS, ChecksPanel
 
     _app()
     assert F.checks_off() == frozenset()
-    panel = PageChecksPanel()
+    panel = ChecksPanel(PAGE_CHECKS)
     try:
         fs = [
             PC.Finding("warning", "a", index=1, field="CMD", code="no_command", label="Button AN 1"),
@@ -79,7 +79,7 @@ def test_the_menu_keeps_the_choice_and_every_window_follows_it():
         assert F.checks_off() == {"off_page"}
         assert panel.tree.topLevelItemCount() == 1 and panel.finding(0) is fs[0]
         assert "1 hidden by the filter" in panel.summary.text()
-        assert panel.filter.text() == "Filter (1 off)"
+        assert panel.filter.text() == "Filter (1)"
         F.set_checks_off(())
         assert panel.tree.topLevelItemCount() == 2 and panel.filter.text() == "Filter"
     finally:

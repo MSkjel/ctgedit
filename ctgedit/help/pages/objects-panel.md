@@ -84,9 +84,11 @@ Fields narrow the search:
 
 The `.*` button switches to regular expressions.
 
-The funnel button filters by **Kinds** and **States** (hidden, locked, from the template,
-animated, has commands, large pictures, named, selected only). **Clear Filters** resets it. The
-filter is remembered between sessions.
+**Filter**, beside the search box, filters by **Kinds** and **States** (hidden, locked, from the
+template, animated, has commands, large pictures, named, selected only); it reads
+**Filter (2)** while two are on. **Clear Filters** resets it. The filter is remembered between
+sessions. The line under the search says how many objects are listed ("3 of 40 objects"), with
+**Select 3** to select them.
 
 ## Keys in the panel
 

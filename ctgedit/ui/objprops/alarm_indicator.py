@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from PySide6 import QtCore, QtWidgets
 
+from ..number_field import NumberField
+
 from ...format import alarmind as AI
 from ..panels.sa_pickers import EquipmentField, EquipmentPickerDialog  # noqa: F401 (re-exported)
 from .colour_field import ColourPairField
@@ -82,10 +84,10 @@ class AlarmIndicatorEditor:
         f = QtWidgets.QFormLayout(border)
         self.inside = QtWidgets.QCheckBox()
         self.inside.setToolTip("Draw the border inside the group's extent")
-        self.width = QtWidgets.QSpinBox()
+        self.width = NumberField()
         self.width.setRange(*AI.WIDTH_RANGE)
         self.width.setSuffix(" px")
-        self.padding = QtWidgets.QSpinBox()
+        self.padding = NumberField()
         self.padding.setRange(*AI.PADDING_RANGE)
         self.padding.setSuffix(" px")
         self.padding.setToolTip("The space between the group and the border")

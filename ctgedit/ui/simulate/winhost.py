@@ -142,11 +142,9 @@ class PopupFrame(QtWidgets.QFrame):
 
     def _close_glyph(self) -> None:
         """Close as a panel's title bar draws it, in the theme's text colour."""
-        from ..panels.docking import glyph
+        from ..style.theme import icon
 
-        colour = self.palette().color(QtGui.QPalette.WindowText)
-        dpr = self.devicePixelRatioF() or 1.0
-        self.close_button.setIcon(QtGui.QIcon(glyph("close", colour, dpr=dpr)))
+        self.close_button.setIcon(icon("close"))
 
     def changeEvent(self, ev):  # noqa: N802 -- Qt naming
         if (

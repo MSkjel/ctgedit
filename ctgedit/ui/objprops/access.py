@@ -6,7 +6,7 @@ import os
 
 from PySide6 import QtGui, QtWidgets
 
-from ..style.theme import set_note_role
+from ..style.theme import px, set_note_role
 from .fields import (
     GREY_STYLES,
     L_AX_CLASS,
@@ -124,7 +124,7 @@ class AccessEditor:
         self.an.setToolTip("The object's animation number (AN)")
         self._an_initial = self._current_an()
         self.an.setText(self._an_initial)
-        self.an.setMaximumWidth(90)
+        self.an.setMaximumWidth(px(90))
         # Settings > Modify AN field (CtDraw's ModifyAN): the field is editable
         # (CtDraw enables it; the apply renumbers)
         self._an_editable = False

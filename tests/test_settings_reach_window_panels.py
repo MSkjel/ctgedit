@@ -327,21 +327,26 @@ def test_the_library_cards_follow_the_text_size(theme):
             p.end()
 
     try:
+        from ctgedit.ui import cards
+
         paint_once()
-        assert d.f_name.pixelSize() == 12 and d.f_sub.pixelSize() == 11
+        f = cards.card_fonts()
+        assert f.name.pixelSize() == 12 and f.sub.pixelSize() == 11
         tall = d.card_height(120)
+        lines = cards.text_height(2)
         opt = QtWidgets.QStyleOptionViewItem()
         head_h = d.sizeHint(opt, model.index(1, 0)).height()
         assert head_h == 28
         theme.apply_theme(app, "dark", 1.5)
         _pump()
         paint_once()
-        assert d.f_name.pixelSize() == theme.type_px("body") == 18
-        assert d.f_sub.pixelSize() == theme.type_px("caption")
-        assert d.f_head.pixelSize() == 18 and d.f_head.bold()
-        assert d.f_chip.pixelSize() == 14  # (9 px at 100 %)
-        # the name and library lines grow with it: 17 + 14 px at 100 %
-        assert d.card_height(120) == tall + (theme.px(17) - 17) + (theme.px(14) - 14)
+        f = cards.card_fonts()
+        assert f.name.pixelSize() == theme.type_px("body") == 18
+        assert f.sub.pixelSize() == theme.type_px("caption")
+        assert f.badge.pixelSize() == theme.type_px("caption_strong") and f.badge.bold()
+        # the name and library lines (ui/cards) grow with it
+        assert cards.text_height(2) > lines
+        assert d.card_height(120) == tall + cards.text_height(2) - lines
         assert d.sizeHint(opt, model.index(1, 0)).height() == 42
     finally:
         _drop(panel)

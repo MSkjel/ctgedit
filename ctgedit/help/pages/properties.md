@@ -36,7 +36,7 @@ With one object selected the panel shows:
 With several objects selected:
 
 - an **Arrange** row with the align, distribute and size commands;
-- **Selection**: X, Y, W and H, either for the **Whole selection** or for **Each object**;
+- **Selection**: X, Y, W and H, either for the whole **Selection** or for **Each** object;
 - shared colours, line, font and animation fields.
 
 A value the objects don't share shows **Mixed**. Typing a value sets it on all of them.
