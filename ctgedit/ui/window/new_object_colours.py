@@ -20,9 +20,58 @@ from ..main_window_base import (
     QtGui,
     os,
 )
+import re
+
+from ...infra import caches as _caches
 from ..names import plural_word
 from ..notify import hint, say
 from .texts import OPEN_PAGE_FIRST
+
+#: the values last placed with each genie ('lib.element' lower case -> {parameter: value}),
+#: this session: the next Paste Genie form starts from them, a tag's number stepped
+_LAST_GENIE_VALUES: dict = {}
+_caches.register("window.new_object_colours._LAST_GENIE_VALUES", _LAST_GENIE_VALUES, on=("tests",))
+
+#: a value with a letter and a trailing number ('PUMP1', 'FX_PUMP09'): the number is stepped
+_STEPPED = re.compile(r"^(.*[A-Za-z_].*?)(\d+)$")
+
+
+def step_value(value: str) -> str:
+    """``value`` with its trailing number one higher, its width kept ('PUMP09' ->
+    'PUMP10'); a plain number or a value with no trailing number stays as it is."""
+    m = _STEPPED.match(value or "")
+    if m is None:
+        return value
+    digits = m.group(2)
+    return "%s%0*d" % (m.group(1), len(digits), int(digits) + 1)
+
+
+def next_genie_values(ref: str, decl: dict):
+    """The values the next placement of genie ``ref`` starts from: the last ones placed,
+    each tag stepped (None when it was not placed yet this session)."""
+    last = _LAST_GENIE_VALUES.get(ref.lower())
+    if last is None:
+        return None
+    if not decl:
+        return {k: step_value(str(v)) for k, v in last.items()}
+    low = {str(k).lower(): v for k, v in last.items()}
+    out = dict(decl)
+    for k in out:
+        v = low.get(str(k).lower())
+        if v is not None:
+            out[k] = step_value(str(v))
+    return out
+
+
+def note_genie_values(ref: str, values) -> None:
+    """Remember the values genie ``ref`` was placed with."""
+    if values is not None:
+        _LAST_GENIE_VALUES[ref.lower()] = dict(values)
+
+
+def shift_held() -> bool:
+    """Shift is held now (asked of the system: a drop's modifiers may be stale)."""
+    return bool(QtGui.QGuiApplication.queryKeyboardModifiers() & QtCore.Qt.ShiftModifier)
 
 
 class NewObjectColours:
@@ -204,13 +253,17 @@ class NewObjectColours:
         self._pending_symbol = (library, element, ext)
         self._pending_composite = None
         self._set_tool("symbol")
-        what = "genie" if ext == "ctm" else "symbol"
-        hint(
-            self,
-            "Click on the page to place the %s %s.%s%s (Esc cancels)."
-            % (what, library, element, "" if ext == "ctm" else ", or drag a box to size it"),
-            0,
-        )
+        if ext == "ctm":
+            text = "Click on the page to place the genie %s.%s. Shift+click reuses the last values." % (
+                library,
+                element,
+            )
+        else:
+            text = "Click on the page to place the symbol %s.%s, or drag a box to size it." % (
+                library,
+                element,
+            )
+        hint(self, text, 0)
 
     def _paste_library_dialog(self, kind: str) -> None:
         """Edit > Paste Symbol / Genie / Super Genie."""
@@ -356,13 +409,18 @@ class NewObjectColours:
                 # the genie's FORM (<library>.frm) when it has one -- CtDraw
                 # shows the same form on Paste as on Edit
                 form = self.doc.genie_form_for(library, element)
-                if decl or form is not None:
+                ref = "%s.%s" % (library, element)
+                last = next_genie_values(ref, decl or {})
+                if last is not None and shift_held():
+                    # Shift: the last values, a tag's number stepped, without the form
+                    params = last
+                elif decl or form is not None:
                     from ..dialog.genie_dialogs import GeniePasteDialog
 
                     problems = [] if form is not None else self.doc.genie_form_problems(library, element)
                     dlg = GeniePasteDialog(
-                        "%s.%s" % (library, element),
-                        decl,
+                        ref,
+                        decl if last is None else last,
                         self._tag_completion(),
                         self,
                         form=form,
@@ -392,6 +450,8 @@ class NewObjectColours:
             except Exception as e:  # noqa: BLE001
                 warn(self, "Place", "%s.%s: %s" % (library, element, e))
                 return None
+            if idx is not None and ext == "ctm":
+                note_genie_values("%s.%s" % (library, element), params)
             self._sel = [idx] if idx is not None else []
             self._refresh()
             with contextlib.suppress(Exception):

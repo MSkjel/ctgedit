@@ -514,6 +514,7 @@ def test_default_form_rows_and_lengths():
 
     heads = [lab.text() for lab in dlg.findChildren(QtWidgets.QLabel)]
     assert any("lib.genie" in t and "AN 17" in t for t in heads)
+    assert not any("&nbsp;" in t for t in heads)  # (plain text: no entity shows)
     other = GeniePasteDialog("lib.other", {"Tag": "T1"}, [], an=23)
     assert any(
         "lib.other" in lab.text() and "AN 23" in lab.text() for lab in other.findChildren(QtWidgets.QLabel)
