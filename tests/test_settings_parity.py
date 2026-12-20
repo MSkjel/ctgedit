@@ -127,7 +127,10 @@ def test_every_ctdraw_option_is_mapped_or_explained():
         assert o.note, o.label
         if o.setting.startswith("opt/"):
             key = o.setting[4:]
-            if key != "transparent_paste":
+            if key == "props_on_new":
+                # (off here: the Properties panel shows a new object already)
+                assert S.OPTION_DEFAULTS[key] is False and o.default == 1
+            elif key != "transparent_paste":
                 assert S.OPTION_DEFAULTS[key] == bool(o.default), o.label
         elif not o.setting:
             assert "Not needed" in o.note  # the n/a one says why
@@ -176,7 +179,7 @@ def test_settings_dialog_tabs_and_graphics_builder_options(win):
         assert page.isAncestorOf(dlg._row_widgets[key]), (title, key)
     assert not hasattr(dlg, "_na_note")  # (ActiveX page saving: not offered)
     # CtDraw's defaults
-    assert dlg._row_widgets["opt/props_on_new"].isChecked() and dlg._row_widgets["opt/xp_buttons"].isChecked()
+    assert not dlg._row_widgets["opt/props_on_new"].isChecked() and dlg._row_widgets["opt/xp_buttons"].isChecked()
     assert not dlg._row_widgets["opt/props_on_copy"].isChecked()
     assert not dlg._row_widgets["opt/list_system_pages"].isChecked()
     # a search for a Graphics Builder name finds its option
@@ -206,23 +209,23 @@ def test_restore_defaults_and_export_import(win, tmp_path, monkeypatch):
     monkeypatch.setattr(QtWidgets.QMessageBox, "warning", lambda *a, **k: None)
     dlg = SettingsDialog(win)
     dlg._row_widgets["opt/props_on_copy"].setChecked(True)
-    dlg._row_widgets["opt/props_on_new"].setChecked(False)
+    dlg._row_widgets["opt/props_on_new"].setChecked(True)
     dlg._row_widgets["view/nudge_step"].setValue(9)
     dlg._set_row_value("opt/transparent_paste", "00ff00")
     dlg._apply()
-    assert S.option("props_on_copy") and not S.option("props_on_new")
+    assert S.option("props_on_copy") and S.option("props_on_new")
     assert transparent_colour() == 0x00FF00 and win._nudge_step == 9
     path = str(tmp_path / "mine.ini")
     dlg = SettingsDialog(win)
     assert dlg.export_to(path) and os.path.isfile(path)
     # Restore Defaults: every option back, saved with OK
     dlg.restore_defaults()
-    assert dlg._row_widgets["opt/props_on_new"].isChecked()
+    assert not dlg._row_widgets["opt/props_on_new"].isChecked()
     assert not dlg._row_widgets["opt/props_on_copy"].isChecked()
     assert dlg._row_widgets["view/nudge_step"].value() == 1 and dlg.row_value("opt/transparent_paste") == ""
     assert S.option("props_on_copy")  # nothing saved yet
     dlg._apply()
-    assert not S.option("props_on_copy") and S.option("props_on_new")
+    assert not S.option("props_on_copy") and not S.option("props_on_new")
     assert transparent_colour() is None and win._nudge_step == 1
     # Import brings the exported settings back and applies them
     dlg = SettingsDialog(win)
@@ -230,7 +233,7 @@ def test_restore_defaults_and_export_import(win, tmp_path, monkeypatch):
     assert (
         dlg._row_widgets["opt/props_on_copy"].isChecked() and dlg._row_widgets["view/nudge_step"].value() == 9
     )
-    assert S.option("props_on_copy") and not S.option("props_on_new")
+    assert S.option("props_on_copy") and S.option("props_on_new")
     assert win._nudge_step == 9 and transparent_colour() == 0x00FF00
     # a file that is not a ctgedit settings export changes nothing
     bad = tmp_path / "other.ini"
@@ -496,10 +499,14 @@ def test_access_page_edits_the_an_only_with_the_option(fx_page):
 def test_display_properties_on_new_and_on_copy(win):
     from ctgedit.ui.objprops import ObjectPropertiesDialog
 
+    win._on_draw_committed("rectangle", {"rect": (20, 40, 60, 90)})
+    QtWidgets.QApplication.processEvents()
+    assert not win._dialogs  # default off: the Properties panel shows it
+    S.set_option("props_on_new", True)
     win._on_draw_committed("rectangle", {"rect": (40, 40, 120, 90)})
     QtWidgets.QApplication.processEvents()
     (i,) = win._sel
-    assert isinstance(win._dialogs.get(("objprops", i)), ObjectPropertiesDialog)  # default on
+    assert isinstance(win._dialogs.get(("objprops", i)), ObjectPropertiesDialog)
     _close_dialogs(win)
     assert not win._dialogs
     win.duplicate_selected()  # on copy: off by default

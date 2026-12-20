@@ -404,8 +404,12 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     #: 'nothing' or 'page_props' (pageDoubleClicked)
     EMPTY_DOUBLE_CLICK = "nothing"
     #: Settings > Editing > New objects > Esc while drawing point by point
-    #: (opt/esc_while_drawing): False throws the shape away, True keeps it as Enter does
-    ESC_FINISHES = False
+    #: (opt/esc_while_drawing): True keeps the shape as Enter does (Undo removes it), False
+    #: throws it away
+    ESC_FINISHES = True
+    #: the status bar's note when the first point of a polygon, polyline or pipe is placed
+    NODE_DRAW_HINT = "Enter, Esc or a double-click finishes. Backspace removes the last point."
+    NODE_DRAW_HINT_CANCEL = "Enter or a double-click finishes. Esc cancels. Backspace removes the last point."
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -3064,10 +3068,9 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 e.accept()
                 return
             if e.key() == QtCore.Qt.Key_Escape:
-                # Esc cancels, as the help and the shortcut list say; Enter or a
-                # double-click finishes it, Backspace takes the last point back.
-                # Settings > Editing > "Esc while drawing point by point" can make it
-                # keep the shape, as Enter does
+                # Esc keeps the shape, as Enter does (one Undo removes it); Backspace
+                # takes the last point back. Settings > Editing > "Esc while drawing point
+                # by point" can make it throw the shape away
                 if self.ESC_FINISHES:
                     self._commit_nodes()
                     e.accept()
@@ -3415,8 +3418,11 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         elif self._tool in _NODE_TOOLS:
             if left:
                 # a drag from the first vertex adds the second on release
-                self._node_press = vp if not self._nodes else None
+                first = not self._nodes
+                self._node_press = vp if first else None
                 self._draw_mods = e.modifiers()
+                if first:
+                    self.statusMessage.emit(self.NODE_DRAW_HINT if self.ESC_FINISHES else self.NODE_DRAW_HINT_CANCEL)
                 self._nodes.append(self._node_point(self.mapToScene(vp), e.modifiers()))
                 self._draw_cur = self._nodes[-1]
                 self.viewport().update()

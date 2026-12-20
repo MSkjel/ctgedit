@@ -32,12 +32,12 @@ def app_settings() -> QtCore.QSettings:
 
 #: every on / off option (``opt/<key>``) and its default. The Graphics
 #: Builder's own options keep the defaults CtDraw registers for
-#: them ([CtDraw.RSC] in citect.ini): DspAttNew 1, DspAttCopy 0, DspTmpWarn 1,
+#: them ([CtDraw.RSC] in citect.ini), but DspAttNew (off here: the Properties panel shows a new\n#: object already): DspAttCopy 0, DspTmpWarn 1,
 #: ModifyAN 0, DisableMacroForms 0, DspGroupButton 0, CompileEnquiry 0,
 #: ListSystemPages 0, OldTools 0, XPButtonsDefault 1.
 OPTION_DEFAULTS = {
     # the Graphics Builder's Tools > Options
-    "props_on_new": True,
+    "props_on_new": False,
     "props_on_copy": False,
     "save_template_warning": True,
     "modify_an": False,
@@ -506,7 +506,7 @@ SETTINGS_KEYS = {
     "opt/edge_scroll_speed": "normal",
     "view/navigator_size": "medium",
     "view/navigator_corner": "bottom_right",
-    "opt/esc_while_drawing": "cancel",
+    "opt/esc_while_drawing": "finish",
     "view/slow_mouse_factor": "quarter",
     "opt/text_enter": "newline",
     # Settings > Editing: the steps of the large arrow key move (Ctrl / Shift + arrow); the
