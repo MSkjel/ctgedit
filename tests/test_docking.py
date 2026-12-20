@@ -99,3 +99,30 @@ def test_a_floating_panel_maximizes_and_restores(editor):
     bar.float_btn.click()  # docked: no Maximize
     QtWidgets.QApplication.processEvents()
     assert not d.isFloating() and not bar.max_btn.isVisibleTo(bar)
+
+
+def test_a_tab_group_carries_float_and_close_on_its_tab_row(editor):
+    """Panels tabbed together show their names on their tabs: their own title rows fold away
+    and the tab row carries Float and Close of the panel shown."""
+    from PySide6 import QtWidgets
+    from ctgedit.ui.panels import docking
+
+    app = QtWidgets.QApplication.instance()
+    for _ in range(4):
+        app.processEvents()
+    d = editor.dock_objects
+    assert editor.tabifiedDockWidgets(d)
+    d.raise_()
+    for _ in range(4):
+        app.processEvents()
+    bar = d.titleBarWidget()
+    assert bar.folded and bar.height() == 0
+    corners = [c for c in editor.findChildren(docking.TabCorner) if c.isVisible()]
+    corner = next(c for c in corners if c.dock() is d)
+    corner.float_btn.click()
+    app.processEvents()
+    assert d.isFloating() and not bar.folded and bar.label.text() == d.windowTitle()
+    bar.float_btn.click()
+    for _ in range(4):
+        app.processEvents()
+    assert not d.isFloating() and bar.folded

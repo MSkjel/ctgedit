@@ -1094,3 +1094,29 @@ def show_value_starts(form) -> None:
                 ed.setToolTip(tip)
         except RuntimeError:  # swallow-ok: a field of a form being replaced
             continue
+
+
+def align_label_columns(root, beside: bool = True) -> None:
+    """Every form of ``root`` starts its fields at one edge, the widest label's over all its
+    sections (each form would size its own label column: three edges in one panel). Labels
+    above their fields (``beside`` False) take no width of their own. Run once laid out."""
+    labels = []
+    for form in root.findChildren(QtWidgets.QFormLayout):
+        pw = form.parentWidget()
+        if pw is None:
+            continue
+        try:
+            left = pw.mapTo(root, form.geometry().topLeft()).x() + form.contentsMargins().left()
+        except RuntimeError:  # swallow-ok: a form being replaced
+            continue
+        for r in range(form.rowCount()):
+            item = form.itemAt(r, QtWidgets.QFormLayout.LabelRole)
+            w = item.widget() if item is not None else None
+            if isinstance(w, QtWidgets.QLabel):
+                w.setMinimumWidth(0)
+                labels.append((left, w))
+    if not beside or not labels:
+        return
+    edge = max(left + w.sizeHint().width() for left, w in labels)
+    for left, w in labels:
+        w.setMinimumWidth(max(0, edge - left))

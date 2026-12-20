@@ -33,7 +33,8 @@ cancels, and an empty name removes it. To rename many at once, use Edit > Rename
 
 ## The eye and the padlock
 
-Point at a row to see an eye and a padlock.
+Point at a row, or select it, to see an eye and a padlock. A hidden or locked object always
+shows its eye or padlock. Settings > Appearance > Objects panel can show them on every row.
 
 - Click the **eye** to hide the object while you edit. Hidden objects are still saved and shown
   at runtime.
