@@ -1199,10 +1199,7 @@ class MainWindow(
         )
         self.act_open_logs = self._act("Open Log Folder", self._open_log_folder)
         self.act_copy_diag = self._act("Copy Diagnostics", self._copy_diagnostics)
-        self.act_copy_diag.setToolTip(
-            "Copy the version, the open documents and the end of "
-            "the logs to the clipboard, for a problem report"
-        )
+        self.act_copy_diag.setToolTip("Copy details for a problem report")
         self.act_check_updates = self._act("Check for Updates…", self._check_updates)
         self.act_about = self._act("About ctgedit…", self._about)
         # the command palette: Ctrl+K anywhere; at the pointer with
@@ -1224,10 +1221,7 @@ class MainWindow(
             self.panel_go_actions.append(a)
         self.act_next_panel = self._act("Next Panel", lambda: panel_nav.cycle(self, 1), "Ctrl+F6")
         self.act_prev_panel = self._act("Previous Panel", lambda: panel_nav.cycle(self, -1), "Ctrl+Shift+F6")
-        self.act_next_panel.setStatusTip(
-            "Move the keyboard to the page, the Properties panel, "
-            "the panel at the left and the page tabs in turn"
-        )
+        self.act_next_panel.setStatusTip("Move the keyboard focus to the next part of the window")
 
     def apply_keymap(self) -> list:
         """Every command's keys from the keymap (ui/prefs/keymap.apply_keymap): at the start, and

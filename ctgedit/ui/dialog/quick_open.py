@@ -717,7 +717,7 @@ class QuickOpen(QtWidgets.QFrame):
             "Open a page, symbol, genie, tag or function",
             delay_ms=0,
             tip=(
-                "Opens the result. p: pages, s: symbols, g: genies, tpl: templates, sg: super genies, t: "
+                "Opens the result. p: pages, s: symbols, g: genies, tpl: templates, sg: super genies, t: "  # text-ok
                 "tags, f: functions, @ objects of the page, : an AN, > commands"
             ),
             regex_key="Quick Open",

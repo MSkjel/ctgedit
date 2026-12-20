@@ -1497,10 +1497,7 @@ class OutputsPanel(QtWidgets.QWidget):
         self.hidden_button.setMenu(self.hidden_menu)
         bar.addWidget(self.hidden_button)
         self.group_box = QtWidgets.QCheckBox("Group repeats")
-        self.group_box.setToolTip(
-            "Show the same line from the same place once, with how "
-            "many times it happened; open the row to see each time"
-        )
+        self.group_box.setToolTip("Show repeated lines once, with a count")
         self.group_box.setChecked(bool(options.get("log_group")))
         bar.addWidget(self.group_box)
         self.show_button = QtWidgets.QPushButton("Show on Page")
@@ -1510,9 +1507,7 @@ class OutputsPanel(QtWidgets.QWidget):
         bar.addWidget(self.show_button)
         self.clear_button = QtWidgets.QPushButton("Clear Log")
         # (the log's own scope: the Not simulated list, another tab, stays)
-        self.clear_button.setToolTip(
-            "Clear the log and the error marks its lines put on the page. The Not simulated list stays"
-        )
+        self.clear_button.setToolTip("Clear the log and its marks on the page")
         bar.addWidget(self.clear_button)
         lv.addLayout(bar)
 

@@ -189,10 +189,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         self.search = theme.search_field(
             theme.search_placeholder("properties"),
             self,
-            tip=(
-                "Matches a property's name, key or value, and lists the Object Properties "
-                "pages that have it. Ctrl+F in the panel, Esc clears"
-            ),
+            tip="Search property names and values",
         )
         self.search.setObjectName("propSearch")
         self.search.setProperty("propKey", "@panelSearch")
