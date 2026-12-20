@@ -704,7 +704,7 @@ class ExpressionField(QtWidgets.QLineEdit):
         #: more advice on the value: value -> [Problem] (set_advice)
         self._more_advice = None
         # the Cicode check (ui/expression_check): at every pause in typing; the mark at the
-        # start of the field shows what it found (_update_advice)
+        # end of the field shows what it found (_update_advice)
         self._checker = None
         self._check_result: Optional[dict] = None
         self._checked_text: Optional[str] = None
@@ -944,7 +944,7 @@ class ExpressionField(QtWidgets.QLineEdit):
         return probs
 
     def _update_advice(self) -> None:
-        """The mark at the start of the field: the problems (a cross for an error, else a
+        """The mark at the end of the field: the problems (a cross for an error, else a
         warning sign), or a tick when a check found that the text compiles."""
         from ..notify import level_icon
 
@@ -953,7 +953,8 @@ class ExpressionField(QtWidgets.QLineEdit):
         compiles = not probs and r is not None and not r.get("error") and not r.get("errors")
         self._advice = V.summary(probs)
         if self._advice_action is None and (probs or compiles):
-            self._advice_action = self.addAction(level_icon("warning"), QtWidgets.QLineEdit.LeadingPosition)
+            # (at the end, before the Wizard: text at the start would shift when it shows)
+            self._advice_action = self.addAction(level_icon("warning"), QtWidgets.QLineEdit.TrailingPosition)
         if self._advice_action is None:
             return
         a = self._advice_action

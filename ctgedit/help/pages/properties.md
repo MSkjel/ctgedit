@@ -130,7 +130,7 @@ more text after it.
 ### Check
 
 Expression and command fields are compiled with the project's Cicode when you pause typing. The
-mark at the start of the field shows the result: a green tick, a warning sign or a red cross.
+mark at the end of the field shows the result: a green tick, a warning sign or a red cross.
 Hold the pointer over it to read the messages. A command box shows them under it. The first
 check can take a few seconds.
 

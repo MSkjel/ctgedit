@@ -42,7 +42,7 @@ class _FakeChecker:
 
 
 def _mark(f):
-    """The mark at the start of the field: None (hidden) or its level."""
+    """The mark at the end of the field: None (hidden) or its level."""
     from ctgedit.ui.notify import level_icon
 
     a = f._advice_action
@@ -229,3 +229,36 @@ def test_genie_parameters_and_associations_are_compiled_as_names(tmp_path):
     assert [e["name"] for e in got["%Tag% + )"]["errors"]] == ["E2041"]
     assert got['%Tag% + "x"']["ok"] is True  # (the parameter's type is the placed genie's)
     c.close()
+
+
+def test_the_mark_never_moves_the_text():
+    """The mark sits at the end of the field: the text keeps its place when it shows."""
+    _app()
+    from ctgedit.ui.objprops.expression import ExpressionField
+
+    f = ExpressionField(None)
+    f.set_checker(_FakeChecker())
+    f.resize(300, f.sizeHint().height())
+    f.show()
+    f.setText("IntToStr(1 + 2)")
+    f.setCursorPosition(0)
+    QtWidgets.QApplication.processEvents()
+    before = f.cursorRect().left()
+    assert f.check_now() and _mark(f) == "success"
+    QtWidgets.QApplication.processEvents()
+    f.setCursorPosition(0)
+    assert f.cursorRect().left() == before
+    f.close()
+
+
+def test_page_commands_are_compiled_like_object_commands(fx_project):
+    """Page Properties' event and keyboard commands get the project's Cicode check, its
+    verdict under the field."""
+    _app()
+    from ctgedit.ui.dialog import page_props as PP
+    from ctgedit.ui.objprops.expression import ExpressionContext
+
+    ctx = ExpressionContext(str(fx_project("FxMain")))
+    tab = PP.PageEventsTab({}, context=ctx)
+    assert tab.cmd.checker() is not None
+    assert tab.cmd.verdict.parent() is not None
