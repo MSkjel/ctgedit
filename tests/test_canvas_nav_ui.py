@@ -137,7 +137,9 @@ def test_the_bar_has_the_view_buttons_with_their_keys(win):
         assert a in acts, a.text()
     assert acts[0] is win.tool_actions["pan"]  # the Hand first
     b = next(b for b in nav.findChildren(NavButton) if b.defaultAction() is win.act_zoom_in)
-    assert b.tip() == "Zoom In (Ctrl+=)"
+    from ctgedit.ui.style import tips
+
+    assert b.tip() == tips.tip_for(b) and "Zoom In" in b.tip() and "Ctrl+=" in b.tip()  # (the ribbon's)
     grid = next(b for b in nav.findChildren(NavButton) if b.defaultAction() is win.act_grid)
     # (the major lines of the 8 px grid still show at 25 %: the adaptive grid; at 5 %
     # they are 3 px apart too)
@@ -248,12 +250,12 @@ def test_it_fades_near_the_pointer_and_during_a_drag(win):
 def test_the_surface_follows_the_theme_and_the_opacity_setting():
     from ctgedit.ui.editor.navbar import surface_qss
     from ctgedit.ui.prefs.settings import app_settings
-    from ctgedit.ui.style.theme import COLORS
+    from ctgedit.ui.style.theme import COLORS, radius_qss
 
     c = QtGui.QColor(COLORS["popup"])
     qss = surface_qss("NavBar")
     assert "rgba(%d, %d, %d, 255)" % (c.red(), c.green(), c.blue()) in qss
-    assert "border-radius: 8px" in qss and COLORS["border"] in qss
+    assert radius_qss("surface") in qss and COLORS["border"] in qss
     app_settings().setValue("ui/overlay_opacity", 60)
     assert ", 153)" in surface_qss("NavBar")
 

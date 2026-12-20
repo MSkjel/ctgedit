@@ -152,9 +152,13 @@ class Ruler(QtWidgets.QWidget):
             band(page.left() if horiz else page.top(), page.right() if horiz else page.bottom(), color("bg"))
         sel = v.selection_box()
         if sel is not None:
-            acc = QtGui.QColor(color("accent"))
-            acc.setAlpha(70)
-            band(sel.left() if horiz else sel.top(), sel.right() if horiz else sel.bottom(), acc)
+            from .canvas_look import wash
+
+            band(
+                sel.left() if horiz else sel.top(),
+                sel.right() if horiz else sel.bottom(),
+                wash(color("accent"), "tint"),
+            )
 
         # ticks and labels, in page px from the page's top-left (only those that reach the
         # area repainted: a label runs LABEL_REACH px past its tick)

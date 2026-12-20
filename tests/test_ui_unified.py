@@ -234,9 +234,6 @@ BUTTON_BOX_ALLOW = {
     "dialog/shortcuts_window.py",
     "dialog/symbol_set_dialog.py",
     "dialog/updates.py",
-    "editor/navbar.py",
-    "editor/saved_views.py",
-    "editor/underlay_panel.py",
     "jobs/run_results.py",
     "objprops/expression.py",
     "objprops/sheet.py",
@@ -261,7 +258,6 @@ COLOUR_LITERAL_ALLOW = {
     "dialog/library_dialogs.py",
     "dialog/picture_import.py",
     "dialog/shortcuts_window.py",
-    "editor/toolbox.py",
     "objprops/cicode_assist.py",
     "objprops/expression.py",
     "objprops/fill.py",
@@ -278,7 +274,6 @@ COLOUR_LITERAL_ALLOW = {
     "simulate/canvas.py",
     "simulate/controls.py",
     "simulate/perf_view.py",
-    "window/view.py",
 }
 #: hand-made bold headings (theme.section_heading, theme.font)
 HEADING_ALLOW = {
@@ -311,7 +306,6 @@ HEADING_ALLOW = {
     "simulate/sim_dialogs.py",
     "simulate/window.py",
     "swatch_pair.py",
-    "window/context_menu.py",
 }
 #: QLineEdit as a search box (theme.SearchField, theme.search_placeholder)
 SEARCH_BOX_ALLOW = {
@@ -348,7 +342,6 @@ RADIUS_ALLOW = {
     "dialog/colour_dialogs.py",
     "dialog/palette.py",
     "dialog/quick_open.py",
-    "editor/navbar.py",
     "panels/doc_tabs.py",
     "panels/library_panel.py",
     "panels/objects_dock.py",
@@ -357,9 +350,7 @@ RADIUS_ALLOW = {
     "panels/start_page.py",
     "panels/status_items.py",
     "panels/styles_gallery.py",
-    "ribbon.py",
     "simulate/window.py",
-    "toast.py",
 }
 #: plain spin boxes (number_field.NumberField)
 SPIN_BOX_ALLOW = {
@@ -373,9 +364,7 @@ SPIN_BOX_ALLOW = {
     "dialog/page_props.py",
     "dialog/picture_import.py",
     "dialog/rename_dialog.py",
-    "editor/canvas_options.py",
     "editor/underlay_panel.py",
-    "main_window.py",
     "objprops/alarm_indicator.py",
     "objprops/appearance.py",
     "objprops/fill.py",

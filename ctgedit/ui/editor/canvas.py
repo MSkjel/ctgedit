@@ -36,7 +36,7 @@ from .canvas_look import (
     slow_mouse_factor,
 )
 from .canvas_guides import SmartGuides
-from .canvas_paint import CanvasPainting
+from .canvas_paint import PAGE_CHIP_LEAD, CanvasPainting, chip_size
 from .canvas_select import CanvasSelection
 
 
@@ -4799,7 +4799,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             painter.restore()
 
     def _preview_fill(self, accent: QtGui.QColor) -> QtGui.QColor:
-        """The polygon preview's fill: the colour the polygon will get, at 12 %."""
+        """The polygon preview's fill: the colour the polygon will get, washed (canvas_look.wash)."""
         c = QtGui.QColor(accent)
         fn = self._fill_colour_source
         if fn is not None:
@@ -4808,8 +4808,9 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 c = QtGui.QColor((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF)
             except TypeError, ValueError:  # swallow-ok: no colour yet, the accent then
                 pass
-        c.setAlpha(31)
-        return c
+        from .canvas_look import wash
+
+        return wash(c)
 
     # -- viewport-space marks (the painter is reset to viewport pixels) -----------------
     @staticmethod
@@ -4819,31 +4820,19 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         lum = 0.299 * c.red() + 0.587 * c.green() + 0.114 * c.blue()
         return fixed("halo_dark") if lum > 110 else fixed("halo_light")
 
-    @staticmethod
-    def _pill_font() -> QtGui.QFont:
-        """The readouts' and badges' font: the caption type at Settings > Appearance > Text
-        size."""
-        from ..style.theme import font
-
-        return font("caption")
-
-    @staticmethod
-    def _chip_font() -> QtGui.QFont:
-        """The 'Page' chip's font: the body type at the text size."""
-        from ..style.theme import font
-
-        return font("body")
-
     def _pill_box(self, at: QtCore.QPoint, text: str) -> QtCore.QRectF:
         """Where a pill for the pointer at ``at`` is drawn: below right of it, flipped to the
         left or above near the right or bottom edge (kept on the canvas)."""
-        fm = QtGui.QFontMetricsF(self._pill_font())
-        box = QtCore.QRectF(at.x() + 14, at.y() + 18, fm.horizontalAdvance(text) + 12, fm.height() + 6)
+        from ..style.theme import px
+
+        # (clear of the arrow pointer: right of it and below its tip)
+        size = chip_size(text)
+        box = QtCore.QRectF(at.x() + px(14), at.y() + px(18), size.width(), size.height())
         vp = self.viewport().rect()
         if box.right() > vp.right() - 2:
-            box.moveRight(at.x() - 10)
+            box.moveRight(at.x() - px(10))
         if box.bottom() > vp.bottom() - 2:
-            box.moveBottom(at.y() - 10)
+            box.moveBottom(at.y() - px(10))
         return box
 
     def page_chip_rect(self) -> QtCore.QRectF | None:
@@ -4858,13 +4847,15 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         seen = self.mapToScene(vpr).boundingRect()
         if page.intersects(seen):
             return None
-        fm = QtGui.QFontMetricsF(self._chip_font())
-        w, h = fm.horizontalAdvance("Page") + 36, fm.height() + 10
+        from ..style.theme import px
+
+        size = chip_size("Page", px(PAGE_CHIP_LEAD))
+        w, h = size.width(), size.height()
         c = QtCore.QPointF(vpr.center())
         d = QtCore.QPointF(self.mapFromScene(page.center())) - c
         if abs(d.x()) < 1e-6 and abs(d.y()) < 1e-6:
             return None
-        hw, hh = vpr.width() / 2.0 - w / 2.0 - 14, vpr.height() / 2.0 - h / 2.0 - 14
+        hw, hh = vpr.width() / 2.0 - w / 2.0 - px(14), vpr.height() / 2.0 - h / 2.0 - px(14)
         t = min(
             hw / abs(d.x()) if abs(d.x()) > 1e-6 else 1e12, hh / abs(d.y()) if abs(d.y()) > 1e-6 else 1e12
         )
