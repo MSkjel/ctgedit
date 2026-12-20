@@ -8,6 +8,7 @@ default button, and the safe one when the action discards or overwrites.
 - :func:`close_buttons`: Close only (a window that shows, or applies as you go).
 - ``extra``: the dialog's own buttons, placed left (``ResetRole``).
 - ``help``: a Help button (``HelpRole``) that runs the given slot.
+- :func:`page_buttons`: the buttons a simulated page's own form names.
 """
 
 from __future__ import annotations
@@ -98,3 +99,9 @@ def close_buttons(
     _add_help(box, help)
     box.button(B.Close).setDefault(True)
     return box
+
+
+def page_buttons(dlg: QtWidgets.QDialog) -> QtWidgets.QDialogButtonBox:
+    """An empty button row for a form a simulated page's Cicode shows (FormNew, FormButton):
+    the runtime's form, so its buttons are the ones the page names; the caller adds them."""
+    return B(dlg)

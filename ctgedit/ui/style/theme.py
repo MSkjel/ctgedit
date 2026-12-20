@@ -623,6 +623,21 @@ FIXED = {
     # the underlay's Blue tint (ui/editor/underlay.py): its dark end and its light end
     "underlay_blue_dark": (16, 52, 120, 255),
     "underlay_blue_light": (150, 196, 255, 255),
+    # an alarm's state in the Simulate window's Alarms tab (its badge)
+    "alarm_on": (224, 64, 42, 255),
+    "alarm_ack": (224, 160, 48, 255),
+    "alarm_unack_off": (214, 195, 65, 255),
+    "alarm_off": (106, 163, 111, 255),
+    "alarm_disabled": (150, 156, 165, 255),
+    # the Simulate profiler's flame graph: the bars without a hue, their edge and their text
+    "flame_origin": (110, 118, 128, 255),
+    "flame_other": (85, 90, 98, 255),
+    "flame_edge": (0, 0, 0, 90),
+    "flame_text": (20, 20, 20, 255),
+    # a text box control on the simulated page: a Windows text box, as the runtime draws it
+    "runtime_box": (255, 255, 255, 255),
+    "runtime_text": (0, 0, 0, 255),
+    "runtime_edge": (122, 122, 122, 255),
 }
 
 
@@ -762,7 +777,7 @@ def canvas_selection_setting() -> str:
 
 
 def reload_canvas_colours() -> None:
-    """Read Settings > Canvas > Selection colour again (after the dialog's OK)."""
+    """Read Settings > Canvas > Selection colour again (after a change in Settings)."""
     _CANVAS["selection"] = canvas_selection_setting()
 
 

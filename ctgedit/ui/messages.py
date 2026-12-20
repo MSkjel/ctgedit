@@ -431,6 +431,14 @@ def open_log_button(parent=None) -> QtWidgets.QToolButton:
     return b
 
 
+def page_box(parent, title: str, text: str, icon=QtWidgets.QMessageBox.NoIcon) -> QtWidgets.QMessageBox:
+    """The message box a simulated page's Cicode shows (Message): the runtime's box, so its
+    buttons are the page's (OK, Yes / No, Abort / Retry / Ignore, or names it gives), not this
+    module's rules. Not shown: the caller adds the buttons, connects ``finished`` and opens it
+    (it never blocks the simulation)."""
+    return QtWidgets.QMessageBox(icon, title, text, QtWidgets.QMessageBox.NoButton, parent)
+
+
 def _unanswered() -> bool:
     """A box would wait for an answer no one gives: the tests (CTG_NO_MODAL_QUESTIONS=1) when
     no stand-in for QMessageBox.exec answers the boxes."""
