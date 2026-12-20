@@ -3,8 +3,7 @@
 ## Add text
 
 Choose the Text tool ([[T]]), click and type. [[Enter]] starts a new line; [[Ctrl+Enter]],
-[[Tab]] or clicking elsewhere finishes; [[Esc]] cancels. You can also type first and click where
-the text should go.
+[[Tab]] or clicking elsewhere finishes; [[Esc]] cancels.
 
 Settings > Editing can swap Enter and Ctrl+Enter for one-line labels.
 
@@ -12,24 +11,20 @@ Settings > Editing can swap Enter and Ctrl+Enter for one-line labels.
 
 Double-click a text or button, or select it and press [[F2]] (Text > Edit Text in Place), to edit
 its caption on the page. [[F2]] again finishes. Settings > Editing can make double-click open the
-properties instead, as in the Graphics Builder.
+properties instead.
 
-Numbers, value displays, genie texts and template texts can't be edited in place; ctgedit says
-what to do instead.
+Numbers, value displays, genie texts and template texts can't be edited in place.
 
 ## Fonts
 
 - The Text menu has **Bold** ([[Ctrl+B]]), **Italic** ([[Ctrl+I]]), **Underline** ([[Ctrl+U]]),
   **Strikeout**, the three justifications and the 3D effects.
 - Text > Font… sets **Font**, **Size**, **Style** and **Alignment** for every selected text,
-  number and button, including those in selected groups (not genie texts). It stays open and
-  follows the selection.
-- The ribbon's Text tab has the same controls.
-- Appearance > General also sets **Foreground** and **Script**. A warning shows when the font
-  lacks that script.
+  number and button, including those in selected groups. It stays open and follows the
+  selection.
+- Appearance > General also sets **Foreground** and **Script**.
 
-A text's box is measured from its font, so it matches what the runtime draws. The alignment
-decides which way it grows.
+The alignment decides which way a text's box grows.
 
 ## Display values
 
@@ -63,14 +58,14 @@ Captions written as `@(Label)` are translated at runtime from the project's lang
 - **Native Text**: `Full Milk`.
 - a project language: the translation, such as `Vollmilch`.
 
-This only changes the display; the page keeps `@(Full Milk)`.
+The page keeps `@(Full Milk)` either way.
 
 ## Characters a page can store
 
 Pages store text in the install's Windows code page (Windows-1252 for Western European languages).
-Characters it can't store are refused with a message rather than saved as `?`.
+Characters it can't store are refused with a message.
 
-> **Coming from the Graphics Builder:** the Text menu, Font dialog, display value types and
-> placeholders are the same. In-place editing ([[F2]]) and View > Labels are ctgedit's own.
+> **Coming from the Graphics Builder:** the Text menu, Font dialog and display value types are the
+> same.
 
 See the AVEVA help: [Add Text](aveva:1172129) and [Display Value (Numeric)](aveva:1172133).
