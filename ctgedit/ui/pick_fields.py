@@ -5,6 +5,7 @@ from __future__ import annotations
 from ..infra.logsetup import note_exception as _note_exc
 
 from ..infra.paths import lib_path_dirs
+from .style.theme import dim_colour
 from .style.theme import sp as _sp
 
 import os
@@ -457,7 +458,7 @@ class TemplatePicker(QtWidgets.QWidget):
             )
             it.setData(QtCore.Qt.UserRole, self._MISSING)
             it.setToolTip("This template is not on this project's include path")
-            it.setForeground(QtGui.QBrush(QtGui.QColor(_dim())))
+            it.setForeground(QtGui.QBrush(dim_colour()))
             self.list.insertItem(0, it)
             if select == self._MISSING:
                 chosen = it
@@ -617,12 +618,6 @@ class TemplatePicker(QtWidgets.QWidget):
             self.cb_style.blockSignals(False)
         self._style_changed(fill=False)
         self._fill(select=self._MISSING if self._missing else (name, res))
-
-
-def _dim() -> str:
-    from .style import theme
-
-    return theme.COLORS.get("text_dim", theme.DARK["text_dim"])
 
 
 # ------------------------------------------------------------------ PageField

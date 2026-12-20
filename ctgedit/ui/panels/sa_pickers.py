@@ -14,6 +14,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..dialog.genie_dialogs import BrowseField
 from ..messages import inform
+from ..style.theme import dim_colour
 
 #: the most matches a search in the equipment tree lists
 SEARCH_LIMIT = 500
@@ -51,15 +52,6 @@ def is_equipment_param(name: str) -> bool:
         return False
     stem = low.rstrip("0123456789")  # EquipTooltip9, EquipHeader8
     return not any(stem.endswith(s) for s in _NOT_EQUIPMENT)
-
-
-def _dim() -> QtGui.QColor:
-    try:
-        from ..style.theme import COLORS
-
-        return QtGui.QColor(COLORS.get("text_dim", "#969ca5"))
-    except Exception:  # noqa: BLE001  # swallow-ok: the theme's colour is optional
-        return QtGui.QColor(139, 145, 154)
 
 
 def scope_equipment(project_dir: str) -> tuple:
@@ -242,7 +234,7 @@ class EquipmentTreeModel(QtCore.QAbstractItemModel):
         if role == _ROW_ROLE:
             return node.row
         if role == QtCore.Qt.ForegroundRole and (node.row is None or col == 4):
-            return _dim()
+            return dim_colour()
         return None
 
     def headerData(self, section, orientation, role=QtCore.Qt.DisplayRole):  # noqa: N802

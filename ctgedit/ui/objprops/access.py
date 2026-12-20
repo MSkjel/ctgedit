@@ -103,8 +103,9 @@ class AccessEditor:
     # -- layout ------------------------------------------------------------------------
     def _menu_button(self, tip: str, fill) -> QtWidgets.QToolButton:
         b = QtWidgets.QToolButton()
-        b.setText("▾")
+        # (no text: the theme draws the menu arrow, centred in the button)
         b.setToolTip(tip)
+        b.setAccessibleName(tip)
         b.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         m = QtWidgets.QMenu(b)
         m.aboutToShow.connect(lambda m=m: fill(m))

@@ -173,6 +173,54 @@ def is_bare(key: str) -> bool:
     return not (QtCore.Qt.Key_F1 <= k <= QtCore.Qt.Key_F35)
 
 
+# ----------------------------------------------------------------------------- keys in texts
+def _action_of(win, ref):
+    """``ref`` as an action: an action itself, else the command id it names in ``win``."""
+    if ref is None or isinstance(ref, QtGui.QAction):
+        return ref
+    return find_action(win, str(ref)) if win is not None else None
+
+
+def key_text(ref, win=None) -> str:
+    """The key of a command as the menus show it now ('Ctrl+L'), for a message or a tip that
+    names the key: never write a key into a text, it goes stale when the user rebinds it.
+    ``ref`` = an action, or a command id with ``win``. '' when the command has no key."""
+    a = _action_of(win, ref)
+    if a is None:
+        return ""
+    keys = shown_keys(a)
+    return native(keys[0]) if keys else ""
+
+
+def menu_path(ref, win=None) -> str:
+    """Where a command is in the menus now ('Edit > Lock'), for a message that sends the user
+    there; ``ref`` = an action, or a command id with ``win``. Its own name when it is in no
+    menu."""
+    a = _action_of(win, ref)
+    if a is None:
+        return ""
+    host = win if win is not None else _top_window(a)
+    bar = host.menuBar() if host is not None and hasattr(host, "menuBar") else None
+    if bar is not None:
+        from ..dialog.palette import harvest_actions
+
+        for act, crumb, label in harvest_actions(bar):
+            if act is a:
+                return "%s > %s" % (crumb, label) if crumb else label
+    return label_of(a)
+
+
+def command_text(ref, win=None, where: bool = True) -> str:
+    """A command as a message names it: its menu path (``where``) or its name, with its key
+    when it has one: 'Edit > Lock (Ctrl+L)', 'Lock (Ctrl+L)'."""
+    a = _action_of(win, ref)
+    if a is None:
+        return ""
+    name = menu_path(a, win) if where else label_of(a)
+    key = key_text(a)
+    return "%s (%s)" % (name, key) if key else name
+
+
 # ----------------------------------------------------------------------------- command ids
 def label_of(action) -> str:
     """The command's own name (without '&', the tab text and a step name)."""

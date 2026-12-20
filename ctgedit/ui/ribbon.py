@@ -59,11 +59,10 @@ def ribbon_qss() -> str:
     dividers, flat split and menu arrows that never overlap their text, the Quick Access
     hover, captions and the greyed look of a command that cannot run."""
     c = dict(COLORS)
-    down = arrow_image("text", 8, 4) or ""
     dim = arrow_image("text_dim", 6, 3) or ""
     dis = color("text_dim")
     dis_text = "rgba(%d, %d, %d, 150)" % (dis.red(), dis.green(), dis.blue())
-    c.update(down=down, dim=dim, dis=dis_text)
+    c.update(dim=dim, dis=dis_text)
     rules = (
         """
 QWidget#RibbonBar, QWidget#RibbonBody, QWidget#RibbonPage, QFrame#RibbonFlyout {
@@ -77,15 +76,6 @@ QTabBar#RibbonTabs::tab { background: transparent; color: %(text_dim)s; padding:
 QTabBar#RibbonTabs::tab:selected { background: %(panel)s; color: %(text)s;
     border-color: %(border)s; }
 QTabBar#RibbonTabs::tab:hover:!selected { color: %(text)s; background: %(hover)s; }
-QToolButton[ctgMenu="true"] { padding-right: 14px; }
-QToolButton[popupMode="2"] { padding-right: 14px; }
-QToolButton[ctgMenu="true"]::menu-indicator, QToolButton[popupMode="2"]::menu-indicator {
-    subcontrol-origin: padding; subcontrol-position: center right; right: 3px;
-    width: 8px; height: 4px; }
-QToolButton[popupMode="1"]::menu-button { width: 12px; border: none;
-    background: transparent; }
-QToolButton[popupMode="1"]::menu-button:hover { border-left: 1px solid %(border)s;
-    background: %(hover)s; }
 QToolButton#RibbonCaption { color: %(text_dim)s; font-size: 11px; border: none;
     background: transparent; padding: 0px 10px 0px 2px; }
 QToolButton#RibbonCaption:hover { color: %(text)s; }
@@ -106,13 +96,6 @@ QLabel#RibbonEmptyText { color: %(text_dim)s; }
 """
         % c
     )
-    if down:
-        rules += (
-            'QToolButton[popupMode="1"]::menu-arrow { image: url("%(down)s"); '
-            "width: 8px; height: 4px; }\n"
-            'QToolButton[ctgMenu="true"]::menu-indicator, '
-            'QToolButton[popupMode="2"]::menu-indicator { image: url("%(down)s"); }\n' % c
-        )
     if dim:
         rules += 'QToolButton#RibbonCaption::menu-indicator { image: url("%(dim)s"); }\n' % c
     return rules

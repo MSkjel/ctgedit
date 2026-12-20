@@ -33,7 +33,8 @@ from ...io.catalog import (
     natural_key,
 )
 from ..browser import search as _search
-from ..browser.project_tree import FLAT, TREE, LabelRole, NoteRole, StyleRole, RowDelegate
+from ..browser.project_tree import FLAT, TREE
+from ..rows import LabelRole, NoteRole, NoteRowDelegate, StyleRole
 from ..browser.thumbs import ThumbnailService
 from . import panel_options as _panels
 from ..style import theme as _theme
@@ -1338,7 +1339,7 @@ class LibraryPanel(QtWidgets.QWidget):
         hdr.setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
         hdr.setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeToContents)
         # names with a dim note ('always included', '(included above)')
-        self._tree.setItemDelegateForColumn(0, RowDelegate(self._tree))
+        self._tree.setItemDelegateForColumn(0, NoteRowDelegate(self._tree))
         self._tree.setAccessibleName("Libraries")
         self._tree.currentItemChanged.connect(self._on_tree_current)
 

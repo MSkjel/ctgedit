@@ -21,6 +21,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from ...format.cnum import is_digits
 from ... import cicode_lex as L
 from ... import cicode_names as _cn
+from ..style.theme import dim_colour
 
 #: the longest description an argument hint shows
 DESCRIPTION_CHARS = 220
@@ -184,17 +185,8 @@ def signature_html(fn, argument: int) -> str:
         d = fn.description
         if len(d) > DESCRIPTION_CHARS:
             d = d[: DESCRIPTION_CHARS - 1].rstrip() + "…"
-        lines.append("<span style='color:%s'>%s</span>" % (_dim(), html.escape(d)))
+        lines.append("<span style='color:%s'>%s</span>" % (dim_colour().name(), html.escape(d)))
     return "<br>".join(lines)
-
-
-def _dim() -> str:
-    try:
-        from ..style.theme import COLORS
-
-        return COLORS.get("text_dim", "#969ca5")
-    except Exception:  # noqa: BLE001  # swallow-ok: the default colour
-        return "#969ca5"
 
 
 _KINDS = {"variable": "Variable tag", "local": "Local variable", "equipment": "Equipment item"}
@@ -246,7 +238,7 @@ def _function_html(name: str, context) -> str:
         out += "<br>" + html.escape(fn.description)
     if getattr(fn, "path", ""):
         out += "<br><span style='color:%s'>Ctrl+click or F12 opens it at line %d.</span>" % (
-            _dim(),
+            dim_colour().name(),
             fn.line,
         )
     return out

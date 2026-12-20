@@ -47,6 +47,7 @@ DARK = {
     "control_edge": "#6e7681",
     "sel_text_dim": "#c3d3e6",
     "scroll_handle": "#727a85",
+    "danger_bg": "#3a2427",
 }
 #: the same design in light colours, as Fluent layers: the window (bg) under white panels
 #: and cards, a darker desk around the page, a light selection with dark text. No value is
@@ -89,6 +90,7 @@ LIGHT = {
     "control_edge": "#767b83",
     "sel_text_dim": "#3e5270",
     "scroll_handle": "#858a92",
+    "danger_bg": "#fdeceb",
 }
 SCHEMES = ("dark", "light", "contrast")
 
@@ -189,6 +191,7 @@ FOCUS_RINGS = (("keyboard", "After keyboard use"), ("always", "Always"))
 # own stylesheet
 TYPE = {
     "caption": (11, 400),
+    "caption_strong": (11, 600),
     "body": (12, 400),
     "body_strong": (12, 600),
     "subtitle": (14, 600),
@@ -243,6 +246,27 @@ DENSITY = {
     },
 }
 DENSITIES = (("compact", "Compact"), ("comfortable", "Comfortable"), ("touch", "Touch"))
+
+#: the corner radius scale (px at 100 %): 'control' = a button, a field, a menu item, a
+#: badge or a chip's square corners; 'surface' = a popup, a card, a banner, a toast. A
+#: stylesheet writes no radius of its own: it takes theme.radius() or a QSS builder here
+#: (tests/test_ui_unified.py, the radius contract)
+RADIUS = {"control": 3, "surface": 6}
+
+#: how strongly the accent tints a ground (alpha 0..255 of the dark scheme; the light
+#: scheme takes LIGHT_ALPHA_FACTOR of it): 'wash' = a fill over the page or a list (the
+#: marquee, a drop target, the click map), 'tint' = a checked button, a chosen segment or
+#: chip, 'strong' = a mark that must read at a glance (a ruler's guide, a pressed segment)
+ACCENT_ALPHA = {"wash": 40, "tint": 56, "strong": 128}
+LIGHT_ALPHA_FACTOR = 0.82
+
+#: the levels of a banner (ui/banner.Banner): their ground, edge and text roles
+BANNER_LEVELS = {
+    "info": ("note_bg", "accent", "text"),
+    "warning": ("banner_bg", "banner_edge", "banner_text"),
+    "error": ("danger_bg", "danger", "text"),
+    "readonly": ("note_bg", "control_edge", "text"),
+}
 
 #: themed = apply_theme ran; recolour = a scheme other than dark, or the dark scheme with
 #: colours of its own (another accent), was applied in this run (until then the dark
@@ -392,6 +416,7 @@ def contrast_colours() -> Dict[str, str]:
             "note_bg": w,
             "tip_bg": w,
             "caution_bg": w,
+            "danger_bg": w,
             "shadow": t,
             "dark": t,
             "overlay": w,
@@ -654,6 +679,61 @@ def focus_ring() -> str:
     return _state.get("focus_ring") or "keyboard"
 
 
+# --------------------------------------------------------------------------- shape, emphasis
+def radius(kind: str = "control") -> int:
+    """The corner radius of ``kind`` ('control' or 'surface', :data:`RADIUS`) at the text
+    size, for a painter's drawRoundedRect; a stylesheet takes :func:`radius_qss`."""
+    return max(1, px(RADIUS.get(kind, RADIUS["control"])))
+
+
+def radius_qss(kind: str = "control") -> str:
+    """'border-radius: Npx;' of ``kind`` (:data:`RADIUS`), as written for 100 %."""
+    return "border-radius: %dpx;" % RADIUS.get(kind, RADIUS["control"])
+
+
+def accent_alpha(level: str = "tint") -> int:
+    """The alpha of an accent tint of ``level`` ('wash', 'tint', 'strong': :data:`ACCENT_ALPHA`)
+    in the active scheme (the light scheme a little fainter)."""
+    a = ACCENT_ALPHA.get(level, ACCENT_ALPHA["tint"])
+    if _state.get("scheme") == "light":
+        a = int(round(a * LIGHT_ALPHA_FACTOR))
+    return a
+
+
+def accent_colour(level: str = "tint") -> QtGui.QColor:
+    """The accent at the alpha of ``level`` (:func:`accent_alpha`), for a painter. The high
+    contrast scheme draws the selection colour, opaque, instead."""
+    if _state.get("scheme") == "contrast":
+        return color("selection")
+    c = color("accent")
+    c.setAlpha(accent_alpha(level))
+    return c
+
+
+def accent_rgba(level: str = "tint") -> str:
+    """'rgba(r, g, b, a)' of the accent at ``level``, in the design colour (a widget's own
+    stylesheet: the stylesheet hook maps it to the active accent and scheme, keeping the
+    alpha)."""
+    r, g, b = (int(DARK["accent"][i : i + 2], 16) for i in (1, 3, 5))
+    return "rgba(%d, %d, %d, %d)" % (r, g, b, ACCENT_ALPHA.get(level, ACCENT_ALPHA["tint"]))
+
+
+def dim_colour(selected: bool = False) -> QtGui.QColor:
+    """The dim text colour (a note, a count, a second line) of the active scheme; on a
+    selected row its readable twin. A label takes :func:`set_note_role` instead."""
+    return color("sel_text_dim" if selected else "text_dim")
+
+
+def row_height(role: str = "body", lines: int = 1) -> int:
+    """The height of a list, tree or table row at the text size and Settings > Appearance >
+    Density: ``lines`` lines of the type role plus the density's row padding. A view takes
+    it instead of a fixed 20 or 22 px (verticalHeader().setDefaultSectionSize(row_height()),
+    a delegate's sizeHint)."""
+    fm = QtGui.QFontMetrics(font(role))
+    line = max(px(16), fm.height())
+    return line * max(1, int(lines)) + 2 * (sp(1) + int(density("row_pad")))
+
+
 # --------------------------------------------------------------------------- canvas colours
 #: canvas overlay roles and the alpha each draws with (theme.canvas_colour)
 CANVAS_ALPHA = {"selection": 255, "hover": 170, "marquee": 40, "handle_edge": 255}
@@ -841,7 +921,7 @@ QMainWindow::separator { background: %(border)s; width: 3px; height: 3px; }
 QDialog { background: %(bg)s; }
 
 QMenuBar { background: %(panel)s; border-bottom: 1px solid %(border)s; padding: 1px 4px; }
-QMenuBar::item { background: transparent; padding: %(menubar_pad)dpx 9px; border-radius: 3px; }
+QMenuBar::item { background: transparent; padding: %(menubar_pad)dpx 9px; border-radius: %(r_control)dpx; }
 QMenuBar::item:selected { background: %(selection)s; color: %(sel_text)s; }
 QMenu { background: %(panel)s; border: 1px solid %(border)s; padding: 4px 0px; }
 QMenu::item { padding: %(menu_pad)dpx 24px; }
@@ -852,9 +932,15 @@ QMenu::separator { height: 1px; background: %(border)s; margin: 4px 8px; }
 QToolBar { background: %(bg)s; border: none; padding: 2px; spacing: 2px; }
 QToolBar::separator { background: %(border)s; width: 1px; margin: 3px 3px; }
 QToolButton { background: transparent; border: 1px solid transparent;
-              border-radius: 3px; padding: 2px; }
+              border-radius: %(r_control)dpx; padding: 2px; }
 QToolButton:hover { background: %(hover)s; border-color: %(border)s; }
-QToolButton[ctgMenu="true"] { padding-right: 14px; }
+QToolButton[ctgMenu="true"], QToolButton[popupMode="2"] { padding-right: 14px; }
+QToolButton[ctgMenu="true"]::menu-indicator, QToolButton[popupMode="2"]::menu-indicator {
+    subcontrol-origin: padding; subcontrol-position: center right; right: 3px;
+    width: 9px; height: 5px; }
+QToolButton[popupMode="1"]::menu-button { width: 12px; border: none; background: transparent; }
+QToolButton[popupMode="1"]::menu-button:hover { border-left: 1px solid %(border)s;
+    background: %(hover)s; }
 QToolButton:pressed { background: %(selection)s; }
 QToolButton:checked { background: %(checked)s; border-color: %(accent)s; }
 QToolButton:disabled { color: %(text_dim)s; }
@@ -884,7 +970,7 @@ QHeaderView::section { background: %(panel)s; color: %(text_dim)s; border: none;
     padding: 3px 6px; }
 
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {
-    background: %(field)s; border: 1px solid %(control_edge)s; border-radius: 3px;
+    background: %(field)s; border: 1px solid %(control_edge)s; border-radius: %(r_control)dpx;
     padding: 2px 6px; selection-background-color: %(selection)s;
     selection-color: %(sel_text)s; }
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus,
@@ -898,20 +984,23 @@ QComboBox QAbstractItemView { background: %(panel)s; border: 1px solid %(border)
     selection-background-color: %(selection)s; selection-color: %(sel_text)s; }
 
 QPushButton { background: %(hover)s; border: 1px solid %(control_edge)s;
-              border-radius: 3px; padding: %(btn_pad_v)dpx %(btn_pad_h)dpx; }
+              border-radius: %(r_control)dpx; padding: %(btn_pad_v)dpx %(btn_pad_h)dpx; }
 QPushButton:hover { background: %(raised)s; }
 QPushButton:pressed { background: %(selection)s; color: %(sel_text)s; }
 QPushButton:default { border-color: %(accent)s; }
+QPushButton::menu-indicator { subcontrol-origin: padding; subcontrol-position: center right;
+    right: 4px; width: 9px; height: 5px; }
+QPushButton[ctgMenu="true"] { padding-right: 18px; }
 QPushButton:disabled { color: %(text_dim)s; background: %(panel)s; border-color: %(border)s; }
 QPushButton[kbdFocus="true"] { border: 2px solid %(accent)s;
     padding: %(btn_kbd_v)dpx %(btn_kbd_h)dpx; }
 
 QScrollBar:vertical { background: transparent; width: 10px; margin: 0px; }
-QScrollBar::handle:vertical { background: %(scroll_handle)s; border-radius: 3px;
+QScrollBar::handle:vertical { background: %(scroll_handle)s; border-radius: %(r_control)dpx;
                               min-height: 24px; margin: 1px 2px; }
 QScrollBar[hot="true"]::handle:vertical { margin: 1px 0px; border-radius: 5px; }
 QScrollBar:horizontal { background: transparent; height: 10px; margin: 0px; }
-QScrollBar::handle:horizontal { background: %(scroll_handle)s; border-radius: 3px;
+QScrollBar::handle:horizontal { background: %(scroll_handle)s; border-radius: %(r_control)dpx;
                                 min-width: 24px; margin: 2px 1px; }
 QScrollBar[hot="true"]::handle:horizontal { margin: 0px 1px; border-radius: 5px; }
 QScrollBar::handle:hover { background: %(scroll_hover)s; }
@@ -937,7 +1026,7 @@ QStatusBar::item { border: none; }
 QToolTip { background: %(hover)s; color: %(text)s; border: 1px solid %(border)s;
            padding: 3px 6px; }
 
-QGroupBox { border: 1px solid %(border)s; border-radius: 4px;
+QGroupBox { border: 1px solid %(border)s; border-radius: %(r_control)dpx;
             margin-top: %(group_top)dpx; padding-top: %(group_pad)dpx; font-size: %(fs_body_strong)dpx;
             font-weight: %(fw_body_strong)d; }
 QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0px 4px; }
@@ -1219,8 +1308,10 @@ def _tokens(c: Dict[str, str], scheme: str, scale: float) -> dict:
     for role, (size, weight) in TYPE.items():
         tokens["fs_" + role] = max(6, int(round(size * scale)))
         tokens["fw_" + role] = weight
-    # the checked tool button: the accent at 22 % (dark) or 18 % (light) with its edge
-    alpha = 46 if scheme == "light" else 56
+    # the checked tool button: the accent's 'tint' (ACCENT_ALPHA) with its edge
+    alpha = ACCENT_ALPHA["tint"]
+    if scheme == "light":
+        alpha = int(round(alpha * LIGHT_ALPHA_FACTOR))
     tokens["checked"] = (
         "rgba(%d, %d, %d, %d)" % (acc.red(), acc.green(), acc.blue(), alpha)
         if scheme != "contrast"
@@ -1231,6 +1322,8 @@ def _tokens(c: Dict[str, str], scheme: str, scale: float) -> dict:
     gfs = tokens["fs_body_strong"]
     tokens["group_top"] = max(10, int(round(gfs * 0.85)))
     tokens["group_pad"] = max(4, int(round(gfs * 0.5)))
+    tokens["r_control"] = RADIUS["control"]
+    tokens["r_surface"] = RADIUS["surface"]
     d = DENSITY.get(_state.get("density")) or DENSITY["comfortable"]
     bv, bh = d["button_pad"]
     tv, th = d["tab_pad"]
@@ -1441,6 +1534,18 @@ def arrow_qss(c: Optional[Dict[str, str]] = None) -> str:
         'QComboBox::down-arrow { image: url("%s"); width: %dpx; height: %dpx; }' % (files["down"], w, h)
     )
     rules.append('QComboBox::down-arrow:disabled { image: url("%s"); }' % files["down_dim"])
+    # the menu arrow of a text button with a menu: centred at its right end, beside the text
+    menus = (
+        'QToolButton[ctgMenu="true"]::menu-indicator',
+        'QToolButton[popupMode="2"]::menu-indicator',
+        "QPushButton::menu-indicator",
+    )
+    rules.append('%s { image: url("%s"); }' % (", ".join(menus), files["down"]))
+    rules.append('%s { image: url("%s"); }' % (", ".join(m + ":disabled" for m in menus), files["down_dim"]))
+    rules.append(
+        'QToolButton[popupMode="1"]::menu-arrow { image: url("%s"); width: 9px; height: 5px; }'
+        % files["down"]
+    )
     for key, sub in (("spin_up", "up-arrow"), ("spin_down", "down-arrow")):
         w, h, _up = _ARROWS[key]
         rules.append(
@@ -1457,6 +1562,144 @@ def arrow_image(role: str = "text", w: int = 8, h: int = 4, up: bool = False) ->
     """A triangle PNG in the active scheme's ``role`` colour for a stylesheet ``image: url()``
     (the ribbon's menu arrows); None when it cannot be written."""
     return _arrow_file(COLORS.get(role) or DARK.get(role, DARK["text"]), w, h, up)
+
+
+# --------------------------------------------------------------------------- shared looks
+# Each builder returns a stylesheet written in the dark design colours: set it with
+# widget.setStyleSheet and the stylesheet hook maps it to the active scheme (and maps it
+# again on a theme change). ``name`` is the widget's objectName.
+
+
+def surface_qss(name: str) -> str:
+    """The one popup surface (#<name>, a QFrame): the popup colour, a 1 px edge, the
+    'surface' radius; its title (QLabel#PopoverTitle) in body_strong; its small text buttons
+    (QToolButton) in the accent colour. Every popup, popover and floating list takes it."""
+    return (
+        "QFrame#%(n)s { background: %(bg)s; border: 1px solid %(edge)s; %(rs)s }"
+        "QFrame#%(n)s QLabel#PopoverTitle { %(title)s }"
+        "QFrame#%(n)s QToolButton { border: 1px solid transparent; %(rc)s "
+        "padding: 2px 6px; color: %(accent)s; background: transparent; }"
+        "QFrame#%(n)s QToolButton:hover { background: %(hover)s; border-color: %(edge)s; }"
+        "QFrame#%(n)s QToolButton:checked { background: %(tint)s; border-color: %(accent)s; }"
+        "QFrame#%(n)s QToolButton:disabled { color: %(dim)s; }"
+        'QFrame#%(n)s QToolButton[kbdFocus="true"] { border: 2px solid %(accent)s; '
+        "padding: 1px 5px; }"
+        "QFrame#%(n)s QScrollArea { background: transparent; border: none; }"
+        "QFrame#%(n)s QWidget#PopoverRows { background: transparent; }"
+        % {
+            "n": name,
+            "bg": DARK["popup"],
+            "edge": DARK["border"],
+            "accent": DARK["accent"],
+            "hover": DARK["hover"],
+            "dim": DARK["text_dim"],
+            "tint": accent_rgba("tint"),
+            "title": type_qss("body_strong"),
+            "rs": radius_qss("surface"),
+            "rc": radius_qss("control"),
+        }
+    )
+
+
+def banner_qss(name: str, level: str = "info") -> str:
+    """A banner's frame (#<name>, a QFrame) at ``level`` (:data:`BANNER_LEVELS`: info,
+    warning, error, readonly): the level's ground, a 1 px edge in its colour, the 'surface'
+    radius; its labels in the level's text colour. ui/banner.Banner uses it."""
+    bg, edge, text = BANNER_LEVELS.get(level, BANNER_LEVELS["info"])
+    return (
+        "QFrame#%(n)s { background: %(bg)s; border: 1px solid %(edge)s; %(rs)s }"
+        "QFrame#%(n)s QLabel { background: transparent; border: none; color: %(text)s; }"
+        % {"n": name, "bg": DARK[bg], "edge": DARK[edge], "text": DARK[text], "rs": radius_qss("surface")}
+    )
+
+
+def toggle_qss(selector: str) -> str:
+    """The one checked look of a toggle button (``selector``: 'QToolButton#snapChip'), for a
+    widget whose own stylesheet would hide the application rule: the accent tint with an
+    accent edge. A toggle is never a solid accent fill."""
+    return (
+        "%(s)s { border: 1px solid transparent; %(rc)s }"
+        "%(s)s:hover { background: %(hover)s; border-color: %(edge)s; }"
+        "%(s)s:checked { background: %(tint)s; border-color: %(accent)s; }"
+        "%(s)s:checked:hover { background: %(strong)s; }"
+        % {
+            "s": selector,
+            "rc": radius_qss("control"),
+            "hover": DARK["hover"],
+            "edge": DARK["border"],
+            "tint": accent_rgba("tint"),
+            "accent": DARK["accent"],
+            "strong": accent_rgba("strong"),
+        }
+    )
+
+
+def chip_qss(selector: str) -> str:
+    """A chip (``selector``: a checkable QToolButton or a QLabel): a pill with a control
+    edge, caption text; checked = the toggle tint (:func:`toggle_qss`). Filters and scopes
+    shown as words ('This project', 'Hidden') take it."""
+    return (
+        "%(s)s { background: transparent; border: 1px solid %(edge)s; border-radius: 9px; "
+        "padding: 1px 8px; %(cap)s }"
+        "%(s)s:hover { background: %(hover)s; }"
+        "%(s)s:checked { background: %(tint)s; border-color: %(accent)s; }"
+        "%(s)s:disabled { color: %(dim)s; border-color: %(border)s; }"
+        % {
+            "s": selector,
+            "edge": DARK["control_edge"],
+            "hover": DARK["hover"],
+            "tint": accent_rgba("tint"),
+            "accent": DARK["accent"],
+            "dim": DARK["text_dim"],
+            "border": DARK["border"],
+            "cap": type_qss("caption"),
+        }
+    )
+
+
+def segmented_qss(name: str) -> str:
+    """The segments of a ui/segmented.SegmentedControl (#<name>): joined buttons in one
+    control edge, the outer corners rounded, the chosen one in the toggle tint."""
+    r = RADIUS["control"]
+    return (
+        "QWidget#%(n)s QToolButton { background: %(bg)s; border: 1px solid %(edge)s; "
+        "border-radius: 0px; padding: 2px 10px; margin: 0px; }"
+        'QWidget#%(n)s QToolButton[segPos="middle"], QWidget#%(n)s QToolButton[segPos="last"] '
+        "{ border-left: none; }"
+        'QWidget#%(n)s QToolButton[segPos="first"] { border-top-left-radius: %(r)dpx; '
+        "border-bottom-left-radius: %(r)dpx; }"
+        'QWidget#%(n)s QToolButton[segPos="last"] { border-top-right-radius: %(r)dpx; '
+        "border-bottom-right-radius: %(r)dpx; }"
+        'QWidget#%(n)s QToolButton[segPos="only"] { border-radius: %(r)dpx; }'
+        "QWidget#%(n)s QToolButton:hover { background: %(hover)s; }"
+        "QWidget#%(n)s QToolButton:checked { background: %(tint)s; color: %(head)s; }"
+        "QWidget#%(n)s QToolButton:disabled { color: %(dim)s; }"
+        'QWidget#%(n)s QToolButton[kbdFocus="true"] { border: 2px solid %(accent)s; '
+        "padding: 1px 9px; }"
+        % {
+            "n": name,
+            "r": r,
+            "bg": DARK["panel"],
+            "edge": DARK["control_edge"],
+            "hover": DARK["raised"],
+            "tint": accent_rgba("strong"),
+            "head": DARK["head"],
+            "dim": DARK["text_dim"],
+            "accent": DARK["accent"],
+        }
+    )
+
+
+def section_heading(text: str, parent=None) -> QtWidgets.QLabel:
+    """The one heading of a section of a dialog or a panel: body_strong text in the head
+    colour, a little room above it, no frame (docs/UI_GUIDE.md, 'Sections'). Its rows go
+    below it, in the dialog's own form."""
+    lab = QtWidgets.QLabel(text, parent)
+    lab.setObjectName("SectionHeading")
+    lab.setAccessibleName(text)
+    lab.setStyleSheet("QLabel#SectionHeading { color: %s; %s }" % (DARK["head"], type_qss("body_strong")))
+    lab.setContentsMargins(0, sp(2), 0, 0)
+    return lab
 
 
 # --------------------------------------------------------------------------- notes, search
@@ -1585,6 +1828,12 @@ class EmptyState(QtWidgets.QWidget):
     def set_text(self, text: str) -> None:
         self.label.setText(text)
 
+    def set_icon(self, icon_name: str) -> None:
+        """Another theme icon ('' for none)."""
+        self._icon_name = icon_name or ""
+        self.icon_label.setVisible(bool(self._icon_name))
+        self._theme_changed()
+
     def _theme_changed(self) -> None:
         if self._icon_name:
             n = px(self.ICON_PX)
@@ -1636,6 +1885,89 @@ def empty_state(icon_name: str, text: str, button=None, parent=None) -> EmptySta
     none), ``button`` = a QAction (a menu command: the button runs it), a button, or
     (text, slot)."""
     return EmptyState(icon_name, text, button, parent)
+
+
+class EmptyOverlay(QtCore.QObject):
+    """An :class:`EmptyState` over an item view's viewport, shown while the view has no rows
+    (or while ``when()`` says so): made by :func:`empty_overlay`. It follows the model's
+    rows, a new model (:meth:`refresh` after setModel) and the viewport's size. Clicks go
+    through to the view unless the note has a button."""
+
+    def __init__(self, view: QtWidgets.QAbstractItemView, state: EmptyState, when=None):
+        super().__init__(view)
+        self.view = view
+        self.state = state
+        self._when = when
+        self._model = None
+        state.setParent(view.viewport())
+        state.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents, state.button is None)
+        state.setAutoFillBackground(False)
+        view.viewport().installEventFilter(self)
+        self.refresh()
+
+    def set_text(self, text: str) -> None:
+        self.state.set_text(text)
+
+    def is_shown(self) -> bool:
+        return not self.state.isHidden()
+
+    def _empty(self) -> bool:
+        if self._when is not None:
+            return bool(self._when())
+        m = self.view.model()
+        return m is None or m.rowCount() == 0
+
+    def refresh(self) -> None:
+        """Show or hide the note now (the model's signals do it by themselves; call it after
+        the view gets another model, or when ``when`` changes its answer)."""
+        m = self.view.model()
+        if m is not self._model:
+            if self._model is not None:
+                for sig in ("rowsInserted", "rowsRemoved", "modelReset", "layoutChanged"):
+                    try:
+                        getattr(self._model, sig).disconnect(self._later)
+                    except RuntimeError, TypeError:  # swallow-ok: not connected, or gone
+                        pass
+            self._model = m
+            if m is not None:
+                for sig in ("rowsInserted", "rowsRemoved", "modelReset", "layoutChanged"):
+                    getattr(m, sig).connect(self._later)
+        try:
+            vp = self.view.viewport()
+            self.state.setGeometry(vp.rect())
+            self.state.setVisible(self._empty())
+            self.state.raise_()
+        except RuntimeError:  # swallow-ok: the view went
+            return
+
+    def _later(self, *_a) -> None:
+        try:
+            QtCore.QTimer.singleShot(0, self.view, self.refresh)
+        except RuntimeError:  # swallow-ok: the view is being destroyed with its model
+            return
+
+    def eventFilter(self, obj, ev) -> bool:  # noqa: N802 (Qt API)
+        if ev.type() in (QtCore.QEvent.Resize, QtCore.QEvent.Show):
+            self.state.setGeometry(obj.rect())
+        return False
+
+
+def empty_overlay(
+    view: QtWidgets.QAbstractItemView, text: str, icon_name: str = "", button=None, when=None
+) -> EmptyOverlay:
+    """The empty note of a list, tree or table, in one call: an :class:`EmptyState` (``text``,
+    ``icon_name``, ``button`` as :func:`empty_state`) centred over ``view``, shown while it
+    has no rows, or while ``when()`` is true (a list whose rows are all filtered out).
+    ``.set_text()`` words it for the reason ('No page open.', 'No match.')."""
+    return EmptyOverlay(view, EmptyState(icon_name, text, button), when)
+
+
+def search_placeholder(things: str) -> str:
+    """The one placeholder of a search box: 'Search <things>' ('Search tags', 'Search the
+    log'). No count, no key and no 'Filter' in it: a count goes in the list's status line,
+    the key in the tool tip."""
+    things = str(things or "").strip()
+    return "Search %s" % things if things else "Search"
 
 
 # the pause after the last key before a search field fires
@@ -1900,10 +2232,57 @@ class SearchField(QtWidgets.QLineEdit):
 
 
 def search_field(
-    placeholder: str, parent=None, delay_ms: int = SEARCH_DELAY_MS, tip: str = ""
+    placeholder: str,
+    parent=None,
+    delay_ms: int = SEARCH_DELAY_MS,
+    tip: str = "",
+    regex_key: str = "",
+    enter_filters: bool = False,
 ) -> SearchField:
-    """A :class:`SearchField` ('Search <things>' as the placeholder)."""
-    return SearchField(placeholder, parent, delay_ms, tip)
+    """A :class:`SearchField`: ``placeholder`` from :func:`search_placeholder` ('Search
+    tags'). The box has the '.*' toggle and matches by :class:`TextMatch`
+    (``field.matcher()``); a list model filters by it through :class:`MatchProxy`."""
+    return SearchField(placeholder, parent, delay_ms, tip, regex_key, enter_filters)
+
+
+class MatchProxy(QtCore.QSortFilterProxyModel):
+    """A filter model that keeps the rows a search box's :class:`TextMatch` matches (the one
+    search rule): the texts of ``columns`` (None: every column) in ``role``. A tree keeps
+    the parents of a matching row. :meth:`bind` follows a :class:`SearchField`."""
+
+    def __init__(self, parent=None, columns=None, role=QtCore.Qt.DisplayRole):
+        super().__init__(parent)
+        self._columns = None if columns is None else tuple(columns)
+        self._role = role
+        self._match = TextMatch("")
+        self.setRecursiveFilteringEnabled(True)
+
+    def matcher(self) -> TextMatch:
+        return self._match
+
+    def set_matcher(self, match: TextMatch) -> None:
+        self.beginFilterChange()
+        self._match = match
+        self.endFilterChange(QtCore.QSortFilterProxyModel.Direction.Rows)
+
+    def bind(self, field: "SearchField") -> None:
+        """Filter by ``field``: its text after typing pauses, and its '.*' toggle."""
+        field.searchChanged.connect(lambda _t: self.set_matcher(field.matcher()))
+        self.set_matcher(field.matcher())
+
+    def filterAcceptsRow(self, row: int, parent: QtCore.QModelIndex) -> bool:  # noqa: N802
+        if self._match.empty:
+            return True
+        src = self.sourceModel()
+        if src is None:
+            return True
+        cols = self._columns if self._columns is not None else range(src.columnCount(parent))
+        texts = []
+        for c in cols:
+            v = src.index(row, c, parent).data(self._role)
+            if v is not None:
+                texts.append(str(v))
+        return self._match(*texts)
 
 
 # --------------------------------------------------------------------------- glyph helpers

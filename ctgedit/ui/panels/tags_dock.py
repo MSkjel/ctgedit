@@ -5,6 +5,7 @@ from __future__ import annotations
 from ...infra.logsetup import note_exception as _note_exc
 
 from ...infra.paths import path_key
+from ..style.theme import dim_colour, set_note_role
 from ..style.theme import sp as _sp  # (the spacing scale)
 
 import json
@@ -12,7 +13,7 @@ import threading
 from collections import OrderedDict
 from typing import Optional, Sequence
 
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtWidgets
 
 TAG_MIME = "application/x-ctgedit-tag"
 TAG_INFO_MIME = "application/x-ctgedit-tag-info"
@@ -35,15 +36,6 @@ _DISPLAY_ROLE = QtCore.Qt.DisplayRole
 _TOOLTIP_ROLE = QtCore.Qt.ToolTipRole
 _FOREGROUND_ROLE = QtCore.Qt.ForegroundRole
 _DRAG_ENABLED = QtCore.Qt.ItemIsDragEnabled
-
-
-def _dim() -> QtGui.QColor:
-    try:
-        from ..style.theme import COLORS
-
-        return QtGui.QColor(COLORS.get("text_dim", "#969ca5"))
-    except Exception:  # noqa: BLE001  # swallow-ok: the theme's colour is optional
-        return QtGui.QColor("#969ca5")
 
 
 def restore_root_choices() -> None:
@@ -300,7 +292,7 @@ class TagTableModel(QtCore.QAbstractTableModel):
                     return "%s (%s)" % (v, relation_label(p.relation))
             return v
         if col == "project":
-            return _dim()
+            return dim_colour()
         return None
 
     def headerData(self, section, orientation, role=QtCore.Qt.DisplayRole):  # noqa: N802
@@ -520,7 +512,7 @@ class TagsDock(QtWidgets.QWidget):
         self._table.customContextMenuRequested.connect(self._context_menu)
         lay.addWidget(self._table, 1)
         self._count = QtWidgets.QLabel("")
-        self._count.setStyleSheet("color:%s;" % _dim().name())
+        set_note_role(self._count)
         lay.addWidget(self._count)
         lay.addWidget(self._build_uses())
         self._table.selectionModel().currentRowChanged.connect(lambda cur, _prev: self._tag_chosen(cur))
@@ -962,7 +954,7 @@ class TagsDock(QtWidgets.QWidget):
         v.addWidget(self._uses)
         self._uses_note = QtWidgets.QLabel("")
         self._uses_note.setWordWrap(True)
-        self._uses_note.setStyleSheet("color:%s;" % _dim().name())
+        set_note_role(self._uses_note)
         v.addWidget(self._uses_note)
         self.show_uses("", [])
         return box

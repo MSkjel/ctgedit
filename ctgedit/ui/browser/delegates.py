@@ -6,10 +6,11 @@ import collections
 from typing import Callable, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
-from ..elide import elided
 
+from .. import cards
 from ..style import theme as _theme
-from ..style.theme import COLORS, fixed, tracked
+from ..style.theme import color as theme_color
+from ..style.theme import fixed
 from .model import BadgesRole, CardPixmapRole, EntryRole, ResolutionRole, SubtitleRole, ThumbStateRole
 from .thumbs import CARD_SIZE
 
@@ -19,11 +20,8 @@ _TEXT_H = 50
 CELL = QtCore.QSize(CARD_SIZE.width() + 16, CARD_SIZE.height() + _TEXT_H)
 #: card (well) widths the size slider offers
 CARD_MIN, CARD_MAX = 112, 272
-# theme-following constants (ui/style/theme.tracked: updated in place on a theme change)
-_WELL = tracked("#15171a")
 #: the card well behind a library element (CtDraw's element window background)
 _ELEMENT_WELL = fixed("element_well")
-_HOVER = tracked("#2c3036")
 #: the badges on a thumbnail (the same in every theme: they sit on page art)
 _BADGE = {
     "unregistered": ("Not registered", fixed("badge_amber")),
@@ -72,8 +70,6 @@ class CardDelegate(QtWidgets.QStyledItemDelegate):
         self._fonts_for = scale
         self._name_font = _theme.font("body")
         self._sub_font = _theme.font("caption")
-        self._badge_font = _theme.font("caption")
-        self._badge_font.setBold(True)
 
     def sizeHint(self, option, index) -> QtCore.QSize:  # noqa: N802 (Qt API)
         return cell_size(self._width())
@@ -104,124 +100,75 @@ class CardDelegate(QtWidgets.QStyledItemDelegate):
         if e is None:
             return
         self._fonts()
-        r = opt.rect.adjusted(4, 4, -4, -4)
+        r = cards.card_rect(opt.rect)
         p.save()
         p.setRenderHint(QtGui.QPainter.Antialiasing, True)
-        sel = bool(opt.state & QtWidgets.QStyle.State_Selected)
-        hov = bool(opt.state & QtWidgets.QStyle.State_MouseOver)
+        sel, hov = cards.card_state(opt)
         other = "other_install" in (index.data(BadgesRole) or [])
-        border = (
-            QtGui.QColor(COLORS["accent"])
-            if sel
-            else (QtGui.QColor(COLORS["warn"]) if other else QtGui.QColor(COLORS["border"]))
-        )
-        p.setPen(QtGui.QPen(border, 1.6 if sel else 1.0))
-        p.setBrush(
-            QtGui.QColor(COLORS["selection"]) if sel else (_HOVER if hov else QtGui.QColor(COLORS["panel"]))
-        )
-        p.drawRoundedRect(QtCore.QRectF(r), 5, 5)
+        cards.paint_card_frame(p, r, sel, hov, edge_role="warn" if other else "")
 
         box = card_size(self._width())
-        well = QtCore.QRect(r.left() + 4, r.top() + 4, r.width() - 8, box.height())
+        pad = _theme.px(cards.WELL_PAD)
+        well = QtCore.QRect(r.left() + pad, r.top() + pad, r.width() - 2 * pad, box.height())
         # a symbol / genie is drawn on CtDraw's element window white (on the dark well a
         # transparent or dark element would vanish); a page has its own colour
         kind = getattr(e, "kind", "page") if e is not None else "page"
-        p.fillRect(well, _ELEMENT_WELL if kind in ("symbol", "genie", "supergenie") else _WELL)
+        ground = _ELEMENT_WELL if kind in ("symbol", "genie", "supergenie") else None
         pm = index.data(CardPixmapRole)
         if isinstance(pm, QtGui.QPixmap) and not pm.isNull():
-            s = self._fit(pm, well.size())
-            p.drawPixmap(
-                well.left() + (well.width() - s.width()) // 2,
-                well.top() + (well.height() - s.height()) // 2,
-                s,
+            cards.paint_well(p, well, self._fit(pm, well.size()), ground)
+        elif index.data(ThumbStateRole) == "none":
+            # (no preview: the well shows the whole name, the one thing left to compare by)
+            cards.paint_well(p, well, None, ground)
+            fm_s = QtGui.QFontMetrics(self._sub_font)
+            note_h = fm_s.height() + 4
+            p.setPen(theme_color("text"))
+            p.setFont(self._name_font)
+            p.drawText(
+                well.adjusted(8, 6, -8, -note_h - 2),
+                QtCore.Qt.AlignCenter | QtCore.Qt.TextWrapAnywhere,
+                getattr(e, "name", "") or "",
+            )
+            p.setPen(theme_color("text_dim"))
+            p.setFont(self._sub_font)
+            p.drawText(
+                QtCore.QRect(well.left(), well.bottom() - note_h, well.width(), note_h),
+                QtCore.Qt.AlignCenter,
+                "No saved thumbnail",
             )
         else:
-            state = index.data(ThumbStateRole)
-            if state == "none":
-                # (no preview: the well shows the whole name, the one thing left to compare
-                # by)
-                fm_s = QtGui.QFontMetrics(self._sub_font)
-                note_h = fm_s.height() + 4
-                text_rect = well.adjusted(8, 6, -8, -note_h - 2)
-                p.setPen(QtGui.QColor(COLORS["text"]))
-                p.setFont(self._name_font)
-                p.drawText(
-                    text_rect,
-                    QtCore.Qt.AlignCenter | QtCore.Qt.TextWrapAnywhere,
-                    getattr(e, "name", "") or "",
-                )
-                p.setPen(QtGui.QColor(COLORS["text_dim"]))
-                p.setFont(self._sub_font)
-                p.drawText(
-                    QtCore.QRect(well.left(), well.bottom() - note_h, well.width(), note_h),
-                    QtCore.Qt.AlignCenter,
-                    "No saved thumbnail",
-                )
-            else:
-                p.setPen(QtGui.QColor(COLORS["text_dim"]))
-                p.setFont(self._sub_font)
-                p.drawText(well, QtCore.Qt.AlignCenter, "…")
+            cards.paint_well(p, well, None, ground, "…")
 
         # badges: top-right stack (not registered / hidden), system page top-left
         badges = index.data(BadgesRole) or []
-        p.setFont(self._badge_font)
-        fm = QtGui.QFontMetrics(self._badge_font)
-        x_right = well.right() - 3
+        gap = _theme.px(3)
+        x_right = well.right() - gap
         for b in ("unregistered", "shadowed"):
             if b not in badges:
                 continue
             text, col = _BADGE[b]
-            w = fm.horizontalAdvance(text) + 10
-            br = QtCore.QRect(x_right - w, well.top() + 3, w, max(15, fm.height() + 2))
-            p.setPen(QtCore.Qt.NoPen)
-            p.setBrush(col)
-            p.drawRoundedRect(QtCore.QRectF(br), 3, 3)
-            p.setPen(fixed("badge_text"))
-            p.drawText(br, QtCore.Qt.AlignCenter, text)
-            x_right = br.left() - 3
+            sz = cards.badge_size(text)
+            br = QtCore.QRect(x_right - sz.width(), well.top() + gap, sz.width(), sz.height())
+            cards.paint_badge(p, br, text, col)
+            x_right = br.left() - gap
         if "popup" in badges:
             text, col = _BADGE["popup"]
-            w = max(15, fm.horizontalAdvance(text) + 10)
-            br = QtCore.QRect(well.left() + 3, well.top() + 3, w, max(15, fm.height() + 2))
-            p.setPen(QtCore.Qt.NoPen)
-            p.setBrush(col)
-            p.drawRoundedRect(QtCore.QRectF(br), 3, 3)
-            p.setPen(fixed("badge_text"))
-            p.drawText(br, QtCore.Qt.AlignCenter, text)
+            sz = cards.badge_size(text)
+            cards.paint_badge(
+                p, QtCore.QRect(well.left() + gap, well.top() + gap, sz.width(), sz.height()), text, col
+            )
 
         # resolution chip (pages: from the template reference; templates: name)
         res = index.data(ResolutionRole) or ""
         if res:
-            p.setFont(self._badge_font)
-            w = fm.horizontalAdvance(res) + 10
-            bh = max(15, fm.height() + 2)
-            br = QtCore.QRect(well.right() - 3 - w, well.bottom() - bh - 3, w, bh)
-            p.setPen(QtCore.Qt.NoPen)
-            p.setBrush(fixed("chip_dark"))
-            p.drawRoundedRect(QtCore.QRectF(br), 3, 3)
-            p.setPen(fixed("badge_text"))
-            p.drawText(br, QtCore.Qt.AlignCenter, res)
+            sz = cards.badge_size(res)
+            br = QtCore.QRect(
+                well.right() - gap - sz.width(), well.bottom() - sz.height() - gap, sz.width(), sz.height()
+            )
+            cards.paint_badge(p, br, res, fixed("chip_dark"))
 
         # text lines
-        p.setFont(self._name_font)
-        fm = QtGui.QFontMetrics(self._name_font)
-        nr = QtCore.QRect(r.left() + 6, well.bottom() + 4, r.width() - 12, max(17, fm.height() + 2))
-        p.setPen(QtGui.QColor(COLORS["sel_text"] if sel else COLORS["text"]))
         name = fold_name(e.name, self._prefix()) if e.kind == "page" else e.name
-        p.drawText(
-            nr,
-            QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-            elided(fm, name, QtCore.Qt.ElideMiddle, nr.width()),
-        )
-        sub = index.data(SubtitleRole) or ""
-        if sub:
-            p.setFont(self._sub_font)
-            fm2 = QtGui.QFontMetrics(self._sub_font)
-            sr = QtCore.QRect(r.left() + 6, nr.bottom() + 1, r.width() - 12, max(15, fm2.height() + 2))
-            p.setPen(QtGui.QColor(COLORS["sel_text_dim" if sel else "text_dim"]))
-            p.drawText(
-                sr,
-                QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-                elided(fm2, sub, QtCore.Qt.ElideRight, sr.width()),
-            )
+        tr = QtCore.QRect(r.left() + 6, well.bottom() + 4, r.width() - 12, r.bottom() - well.bottom() - 4)
+        cards.paint_card_text(p, tr, name, index.data(SubtitleRole) or "", sel)
         p.restore()

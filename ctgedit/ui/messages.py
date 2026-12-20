@@ -1,4 +1,12 @@
-"""Error boxes: what went wrong, what to do, and details for a bug report."""
+"""Questions and error boxes: what went wrong, what to do, and details for a bug report.
+
+Every question and notice of the UI goes through here (tests/test_ui_unified.py: no raw
+QMessageBox elsewhere): :func:`confirm` / :func:`confirm_destructive` (one action or
+Cancel), :func:`choose` (several named actions), :func:`ask_save` (Save / Discard / Cancel),
+:func:`warn` / :func:`inform` (OK), :func:`error_box` (an error with details, Copy Details
+and Open Log), :func:`list_box`, :func:`ask_text`, :func:`ask_item`. Buttons are named for
+what they do, never Yes / No; Enter is the safe choice when one discards or overwrites.
+"""
 
 from __future__ import annotations
 
@@ -64,12 +72,13 @@ class ErrorBox(QtWidgets.QMessageBox):
         next_steps=(),
         actions=(),
         icon=QtWidgets.QMessageBox.Warning,
+        details: str = "",
     ):
         super().__init__(icon, title, text, QtWidgets.QMessageBox.NoButton, parent)
         steps = [s.strip() for s in next_steps or () if s and s.strip()]
         if steps:
             self.setInformativeText("\n".join(steps))
-        self.details = details_text(exc)
+        self.details = "\n\n".join(x for x in (str(details or "").strip(), details_text(exc)) if x)
         if self.details:
             self.setDetailedText(self.details)
         self.chosen: Optional[str] = None
@@ -132,13 +141,17 @@ def error_box(
     next_steps=(),
     actions=(),
     icon=QtWidgets.QMessageBox.Warning,
+    details: str = "",
 ) -> Optional[str]:
-    """Show an error (see the module notes); the label of the action chosen, else None."""
+    """Show an error: ``text`` says what went wrong, ``next_steps`` what to do, ``details``
+    (and ``exc``'s type, frames and the log's end) sit behind Show Details with Copy Details
+    and Open Log; ``actions`` = (label, fn) buttons. The label of the action chosen, else
+    None."""
     if exc is not None:
         from ..infra import logsetup
 
         logsetup.note_exception("messages.error_box", exc)
-    box = ErrorBox(parent, title, text, exc, next_steps, actions, icon)
+    box = ErrorBox(parent, title, text, exc, next_steps, actions, icon, details)
     return _exec(box)
 
 
@@ -307,6 +320,51 @@ def confirm(
     Cancel; ``safe_default``: Enter is Cancel (an action that discards or removes). True
     when ``action`` was clicked (:func:`choose`)."""
     return choose(parent, title, text, [action], None if safe_default else action, detail, warning) == action
+
+
+def confirm_destructive(parent, title: str, text: str, action: str, detail: str = "") -> bool:
+    """A question before an action that deletes, discards or overwrites (``action``:
+    'Delete Page', 'Discard Changes'): the warning icon, and Enter is Cancel. True when
+    ``action`` was clicked."""
+    return confirm(parent, title, text, action, safe_default=True, detail=detail, warning=True)
+
+
+#: the answers of :func:`ask_save`
+SAVE, DISCARD = "save", "discard"
+
+
+def ask_save(
+    parent,
+    title: str,
+    text: str,
+    *,
+    save: str = "Save",
+    discard: str = "Discard",
+    detail: str = "",
+    default: str = SAVE,
+    exec_=None,
+) -> Optional[str]:
+    """Save / Discard / Cancel before something that would lose unsaved changes (closing an
+    editor, switching a file). ``save`` / ``discard``: the buttons' names ('Save All',
+    'Discard Changes'); ``default``: what Enter picks, :data:`SAVE` or 'cancel' (never
+    Discard). :data:`SAVE`, :data:`DISCARD`, or None for Cancel and Esc. ``exec_`` shows the
+    box (a seam: tests answer it)."""
+    M = QtWidgets.QMessageBox
+    box = M(M.Warning, title, text, M.NoButton, parent)
+    if detail:
+        box.setInformativeText(detail)
+    b_save = box.addButton(save, M.AcceptRole)
+    b_discard = box.addButton(discard, M.DestructiveRole)
+    b_cancel = box.addButton(M.Cancel)
+    box.setDefaultButton(b_save if default == SAVE else b_cancel)
+    box.setEscapeButton(b_cancel)
+    (exec_ or _exec_box)(box)
+    clicked = box.clickedButton()
+    if clicked is b_save:
+        return SAVE
+    if clicked is b_discard:
+        return DISCARD
+    return None
 
 
 def with_extension(parent, title: str, path: str, ext: str) -> Optional[str]:
