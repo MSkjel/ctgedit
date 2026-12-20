@@ -1,143 +1,106 @@
 # The editor window
 
-The menu bar and ribbon are at the top, the page canvas in the middle, panels on either side,
-and the status bar at the bottom. Every command is in the menus; the ribbon, panels and context
-menus are shortcuts to the same commands.
+Every command is in the menus; the ribbon, panels and context menus are shortcuts to them.
 
 ## The ribbon
 
-**Quick Access** (top left) has New, Open, Save (its arrow has Save As, Save All and Recent
-Pages), Undo and Redo. On the right are the **Search** field ([[Ctrl+K]], see
-[Search](#search)), Compile Project, Run, Simulate Page and Settings ([[Ctrl+,]]).
+**Quick Access** (top left) has New, Open, Save, Undo and Redo. On the right are
+[Search](#search) ([[Ctrl+K]]), Compile Project, Run, Simulate Page and Settings ([[Ctrl+,]]).
+A greyed command's tool tip says what it needs.
 
-A greyed command can't run right now; its tool tip says what it needs.
-
-The **Design** tab has what you use while drawing:
+The **Design** tab:
 
 | Group | What it has |
 |---|---|
-| Select | the Select tool, Goto Object, Find, locking, the selection **Filter** (which kinds of object can be clicked) and the **Box** mode (Enclose, Touch, or Auto, where right-to-left drags touch) |
+| Select | the Select tool, Goto Object, Find, locking, the selection **Filter** and **Box** mode |
 | Place | Symbol, Paste Genie, Symbol Set, Import, Paste Special, Paste Composite Genie |
-| Create | the drawing tools and **Colours** for new objects (see [The look of new objects](drawing.md#the-look-of-new-objects)) |
-| Styles | named styles as tiles; point to preview, click to apply (see [Named styles](colours.md#named-styles)) |
+| Create | the drawing tools and [Colours](drawing.md#the-look-of-new-objects) for new objects |
+| Styles | [named styles](colours.md#named-styles); point to preview, click to apply |
 | Modify | Duplicate, Rotate, Flip, Adjust Position and Size, Convert to Bitmap, Cut Link, Delete |
 | Arrange | align, Align…, Distribute, Make Same Size, Group, Ungroup, Order, Space |
 | Data | Genie Parameters, Object Properties, Page Properties, Copy / Paste Appearance |
 
-The **Tools** tab has the groups of the Tools menu and the library commands: **Colours**,
-**Library**, **Pictures** (with the Bitmap Editor) and **External Tools** (the Plant SCADA
-tools).
-
-**Text**, **Shape** and **Genie** tabs appear when the selection has text, shapes or genies.
-Selecting on the canvas brings them to the front.
+The **Tools** tab has **Colours**, **Library**, **Pictures** and **External Tools**. **Text**,
+**Shape** and **Genie** tabs appear when the selection has text, shapes or genies.
 
 ### Group menus
 
-Click a group's name for a menu of all its commands, including a few that have no button.
+Click a group's name for a menu of all its commands.
 
 ### When the window is narrow
 
-The ribbon fits the window width. First the less used buttons lose their labels; then whole
-groups fold into a single button. Data folds first, then Select, then Arrange, Modify and Create.
+Buttons lose their labels first, then groups fold into one button. Data folds first, then Select, then Arrange, Modify and Create.
 Place keeps its Symbol tool and shows its other commands as icons.
 
 ### Collapse the ribbon
 
-View > Collapse the Ribbon ([[Ctrl+F1]]), or double-click a tab, leaves only the tab row.
-Clicking a tab then shows its commands over the page until you use one or click away.
+View > Collapse the Ribbon ([[Ctrl+F1]]), or double-click a tab, leaves only the tab row. Click
+a tab to show its commands.
 
 ### Tool tips
 
-Tool tips show the command's name and key, what it does, what it needs when greyed, and **F1 for
-help** when the manual covers it (press [[F1]] while pointing). Settings > Ribbon can turn the
-longer tips off, hide groups and add your own (see [Settings](settings.md#ribbon)).
+Press [[F1]] while pointing at a command for its help. Settings > Ribbon turns the longer tips
+off, hides groups and adds your own (see [Settings](settings.md#ribbon)).
 
 ## The canvas
 
-Around the page:
-
-- **Rulers** along the top and left (View > Show Rulers, [[Ctrl+R]]).
-- The **navigation bar** at the bottom and the **navigator** map when the page is larger than
-  the window.
-- The **selection bar** next to the selection.
-- Thin scroll bars that appear while scrolling. Point at one to use it.
-
-A thin accent frame inside the canvas means the keyboard is on the page.
-
-Right-click an object for its commands; a row of quick icons tops the menu. Right-click empty
-space for Paste, Fit Page, Fit All Objects and Page Properties.
+Right-click an object for its commands, or empty space for Paste, Fit Page, Fit All Objects and
+Page Properties. An accent frame round the canvas means the keyboard is on the page.
 
 ## Zoom and pan
 
 - **Mouse wheel**: zooms about the pointer. [[Alt]] + wheel zooms finely, [[Shift]] + wheel
-  scrolls sideways. Settings > Mouse can make the wheel scroll instead, with [[Ctrl]] + wheel
-  zooming.
-- **Touchpad**: pinch zooms. Two-finger panning is off by default; turn it on in Settings >
-  Canvas.
+  scrolls sideways. Settings > Mouse can make the wheel scroll instead.
+- **Touchpad**: pinch zooms. Settings > Canvas turns on two-finger panning.
 - **Touch screen and pen**: two fingers pan and pinch, a long press opens the context menu.
 - **Pan**: drag with the middle button, hold [[Space]] and drag, or use the **Hand** tool
   ([[H]]).
 - **Zoom In / Zoom Out** ([[Ctrl+=]] / [[Ctrl+-]]) step through round levels from 2 % to 6400 %.
-- **Zoom Box** ([[Z]]): drag a box to fill the window with it. Click to zoom in 2x, [[Alt]] +
-  click to zoom out. Hold [[Z]] to use it briefly while another tool is armed.
-  [[Ctrl+Shift]] + drag is a zoom box too.
+- **Zoom Box** ([[Z]]): drag a box to zoom to it. Click zooms in 2x, [[Alt]] + click zooms
+  out. Hold [[Z]] to use it briefly; [[Ctrl+Shift]] + drag also works.
 - **Middle double-click**: Fit All Objects.
-- When the page is out of view, a **Page** chip at the edge points to it. Click it for Fit
-  Page.
+- When the page is out of view, click the **Page** chip at the edge for Fit Page.
 
 ## Previous View and Next View
 
-View > Previous View ([[Alt+Left]]) goes back to where you were before the last zoom or pan;
-Next View ([[Alt+Right]]) goes forward. The mouse's back and forward buttons do the same. Each
-tab has its own view history.
+View > Previous View ([[Alt+Left]]) goes back to before the last zoom or pan; Next View
+([[Alt+Right]]) goes forward. So do the mouse's back and forward buttons.
 
 ## Saved views
 
-View > Saved Views keeps named views of a page. **Save Current View…** names one; each then
-appears in the menu and the command palette. **Manage Saved Views…** reorders, renames and
-removes them. They're remembered by ctgedit, not saved into the page.
+View > Saved Views keeps named views of a page. **Save Current View…** adds one; **Manage Saved
+Views…** reorders, renames and removes them. They aren't saved in the page.
 
 ## The navigation bar
 
-The bar at the bottom of the canvas has the zoom and view tools: Hand, Zoom Box, zoom level,
-the fits, grid and snap toggles, rulers, navigator, guidelines, cross hair and magnifier.
-
-- Click the zoom level to type one, or use its arrow for preset levels.
-- Right-click the bar for **Customise…** and **Position**.
-- It fades while you drag near it.
+The bar at the bottom of the canvas has the zoom and view tools. Click the zoom level to type
+one. Right-click the bar for **Customise…** and **Position**.
 
 ## The rulers
 
-View > Show Rulers ([[Ctrl+R]]) shows rulers in page pixels. They mark the page, the selection, the
-guidelines and the pointer.
-
-- Drag from a ruler onto the page to make a guideline (see [Guidelines](drawing.md#guidelines)).
-- Double-click a ruler for Guidelines Setup. Double-click the corner for Fit Page.
+View > Show Rulers ([[Ctrl+R]]) shows rulers in page pixels. Drag from a ruler onto the page to
+make a [guideline](drawing.md#guidelines). Double-click a ruler for Guidelines Setup, or the
+corner for Fit Page.
 
 ## The navigator
 
 View > Show Navigator ([[Ctrl+Shift+N]]) shows a small map of the page with the visible part framed.
-Click to jump, drag the frame to pan, double-click for Fit Page. It hides while the whole page is
-visible. View > Panels > Navigator shows it as a panel instead.
+Click to jump, drag the frame to pan. View > Panels > Navigator shows it as a panel.
 
 ## Around the page
 
-The page sits on a much larger work surface. You can draw, select and move objects outside the
-page too, within the -32000 to 32000 range a page can store.
+You can draw and move objects outside the page too, within -32000 to 32000.
 
 - View > Fit Page ([[Ctrl+0]]) shows the whole page with a margin.
 - View > Fit All Objects ([[Ctrl+3]]) shows everything, including objects off the page:
   [Fit All Objects](action:zoom_all).
 - View > Zoom to Selection ([[Ctrl+2]]) centres the selection.
 - View > Zoom 100% ([[Ctrl+1]]).
-- Dragging to the edge of the canvas scrolls the page.
 
-View > Outside the Page chooses what surrounds the page: a desk with the page on it (default),
-the shaded page colour, the page colour, or the workspace colour. The page edge and shadow are
-set in Settings > Canvas. None of this is saved, printed or put in thumbnails.
+View > Outside the Page chooses what surrounds the page. Settings > Canvas sets the page edge and
+shadow.
 
-Animation points (old V3 / V4 records that reserve an AN, often kept by templates just off the
-page) show as a small cross with their AN, in the editor only.
+Animation points (old records that reserve an AN) show as a small cross with their AN.
 
 ## Panels
 
@@ -152,24 +115,14 @@ page) show as a small cross with their AN, in the editor only.
 | [History](#history-panel) | see the undo steps and jump to any of them |
 | [Changes](#changes-panel) | see what changed since the save |
 
-View > Panels shows or hides each. Drag a panel by its title to dock it elsewhere, stack it with
-another, or float it. Double-click a floating panel's title to dock it again.
-
-In lists with column titles, drag a divider to resize a column or double-click it to fit.
-Right-click the titles for **Fit Columns to Contents**.
+View > Panels shows or hides each. Drag a panel by its title to dock, stack or float it.
+Double-click a floating panel's title to dock it again.
 
 ## Document tabs
 
-Each open page or library element has a tab with its own undo history, selection, zoom and
-hidden objects. The icon shows what it is; a lock means read-only. Tabs with the same name show
-their project too.
-
-The window title names the page and project, with a dot (•) for unsaved changes.
-
-- A tab with unsaved changes shows a dot that turns into a close button when you point at it. A
-  middle click closes a tab.
-- Tabs keep at least 12 characters of their name. When they don't fit, the bar scrolls.
-- New tabs open at the end; Settings > Appearance can open them next to the current tab.
+Each open page or library element has a tab with its own undo history, selection and zoom. A
+lock means read-only; a dot means unsaved changes. A middle click closes a tab. Settings >
+Appearance can open new tabs next to the current one.
 
 Right-click a tab for:
 
@@ -188,11 +141,9 @@ Right-click a tab for:
 | Page Properties…, Revert to Saved… | as in the File menu |
 | Move to New Window, Move to Window | moves the page to another window |
 
-When several tabs being closed have unsaved changes, one list asks about all of them (see
-[Unsaved changes](opening-and-saving.md#unsaved-changes)). Close commands leave pinned tabs
-open.
+Close commands leave pinned tabs open. See
+[Unsaved changes](opening-and-saving.md#unsaved-changes).
 
-Switching from the keyboard:
 
 | Keys | What they do |
 |---|---|
@@ -201,76 +152,53 @@ Switching from the keyboard:
 | [[Alt+Shift+1]] to [[Alt+Shift+9]] | tab 1 to 9 |
 | [[Ctrl+Shift+T]] | Reopen Closed Page |
 
-The arrow at the end of the tab bar lists every open tab. The **+** button is File > New….
+Drop a `.ctg` file from Explorer on the window to open it.
 
-Drop a `.ctg` file from Explorer on the window to open it. A library file opens the page browser
-on its elements.
+Window > New Window opens another editor window. Window > Move to New Window, or dragging a tab
+out of the bar, moves a page to its own window.
 
-Window > New Window opens another editor window. Move a page between windows with Window > Move
-to New Window, or by dragging its tab out of the bar.
-
-Property windows stay open while you work and follow their object. They hide while another tab
-is shown.
-
-When you close ctgedit, the open tabs are remembered (see
+The open tabs come back next time (see
 [Opening where you left off](opening-and-saving.md#opening-where-you-left-off)).
 
 ## The status bar
 
 From left to right:
 
-- **Messages**, sometimes with a button such as Undo. See [Messages and tasks](#messages-and-tasks).
-- **Background tasks**, while something runs.
+- **Messages** and **background tasks**. See [Messages and tasks](#messages-and-tasks).
 - **The bell**: the message history.
-- **Project**: click it for the project's pages, included projects and more. Amber when it
-  isn't the active install.
+- **Project**: click for its pages and includes. Amber when it isn't the active install.
 - **Animation points**: amber above 3000.
 - **Hidden objects**: click to show them.
-- **Underlay**: click to show or hide the [underlay](underlay.md), double-click for its window.
+- **Underlay**: click to show or hide the [underlay](underlay.md).
 - **Problems**, such as missing symbols.
-- **Document state**: Saved, unsaved changes, or Read-only. Click it for the History panel.
-- **Selection**: what's selected, its size and position.
-- **Pointer position** on the page.
-- **Zoom**: click for levels, double-click to fit, [[Ctrl]] + click to type one.
+- **Document state**: click for the History panel.
+- **Selection**, **pointer position** and **zoom**.
 - **Snap**, **Guidelines** and **Smart Guides** toggles.
-- **Labels**, when labels aren't shown as stored.
 
 Right-click the status bar to choose its fields.
 
 ## Messages and tasks
 
-Click the bell (or View > Messages) for every message, newest first. A red badge counts new
-errors.
+Click the bell (or View > Messages) for every message. A red badge counts new errors. The tasks
+button shows what's running, with **Cancel**.
 
-The tasks button shows what's running in the background, with progress and **Cancel**. Tasks
-that take longer than a few seconds report how they ended.
-
-Large commands (big deletes or pastes, Replace All and so on) also show their result over the
-page briefly, with **Undo**.
-
-Error boxes say what went wrong and what to do. **Show Details** and **Copy Details** give you
-what's needed for a bug report; **Open Log** opens the activity log.
+For a bug report, use **Copy Details** in the error box; **Open Log** opens the activity log.
 
 ## The drawing toolbox
 
-View > Show Tools ([[F3]]) opens a floating window with the drawing tools. Right-click it for
-**Show Labels**.
+View > Show Tools ([[F3]]) opens a floating window with the drawing tools.
 
 ## The magnifier
 
-View > Magnifier ([[F10]]) shows the area around the pointer magnified 2x to 16x. Zoom it with
-its buttons or the mouse wheel.
+View > Magnifier ([[F10]]) magnifies the area round the pointer 2x to 16x. The mouse wheel
+changes it.
 
 ## Search
 
-One search finds commands, pages, symbols, genies, tags, objects, settings and manual sections.
-Click the **Search** field, press [[Ctrl+K]], or press [[S]] over the page to open it at the
-pointer with the tool box.
-
-- Type part of a name, word starts ("dist h"), or initials ("dh"). The Graphics Builder's names
-  for commands work too.
-- Greyed rows can't run now; [[Enter]] on one says what it needs.
-- With nothing typed it shows recent commands, commands for the selection, and suggestions.
+Search finds commands, pages, symbols, genies, tags, objects, settings and manual sections.
+Press [[Ctrl+K]], or [[S]] over the page to open it at the pointer with the tool box. Type part
+of a name, word starts ("dist h") or initials ("dh"). The Graphics Builder's command names work
+too.
 
 | Keys | What they do |
 |---|---|
@@ -294,16 +222,14 @@ pointer with the tool box.
 
 ### The tool box
 
-Opened with [[S]] over the page, the list starts with tiles for the drawing tools and any
-commands you pin. Press [[1]] to [[9]] or click a tile. Right-click a row for **Pin to the Tool
-Box**.
+With [[S]] over the page, the list starts with tiles for the drawing tools and your pinned
+commands. Press [[1]] to [[9]] or click a tile. Right-click a row for **Pin to the Tool Box**.
 
 ## Keyboard shortcuts
 
-Help > Keyboard Shortcuts ([[Ctrl+/]]) lists every command's keys. Search by name, menu or key,
-or click **Record Keys** and press one. **Change…** reassigns keys (see
-[Keyboard](settings.md#keyboard)); **Print…** and **Export…** make a one-page PDF. The
-[keyboard shortcut reference](keyboard-shortcuts.md) lists the same keys by menu.
+Help > Keyboard Shortcuts ([[Ctrl+/]]) lists every command's keys. **Record Keys** finds a key;
+**Change…** reassigns it (see [Keyboard](settings.md#keyboard)). See also the
+[keyboard shortcut reference](keyboard-shortcuts.md).
 
 Keys that work everywhere:
 
@@ -311,73 +237,57 @@ Keys that work everywhere:
   Tags search, Properties and History.
 - [[Ctrl+F6]] cycles between the page, panels and tabs; [[Ctrl+Shift+F6]] goes back.
 - [[F4]] (Edit > Repeat) repeats the last arrange, rotate, group, lock or text command.
-- Zoom In also works as [[Ctrl++]] and [[Ctrl+Num +]], Zoom Out as [[Ctrl+Num -]]. Redo is
-  [[Ctrl+Y]] or [[Ctrl+Shift+Z]].
 
 ## Quick Open
 
-File > Quick Open ([[Ctrl+Shift+O]]) searches the pages, symbols, genies, templates, super
-genies, tags and Cicode functions of the project and its includes. Word initials work ("mxl3"
-finds Mixing_L3). With nothing typed it lists open and recent pages.
+File > Quick Open ([[Ctrl+Shift+O]]) finds pages, symbols, genies, templates, super genies,
+tags and Cicode functions of the project and its includes. Initials work ("pl2" finds
+Pump_Line2). The [Search](#search) prefixes work here too.
 
-- Prefixes keep one kind: `p:` `s:` `g:` `tpl:` `sg:` `t:` `f:`. `@` and `:` find objects on the
-  page; `>`, `?` and `set:` go to [Search](#search).
 - [[Tab]] switches between **This project** and **All projects**.
-- [[Enter]] opens a page, arms a symbol or genie for placing, makes a new page from a template,
-  shows a tag, opens a function's .ci file, or selects an object.
-- [[Shift+Enter]] edits a library element; [[Ctrl+Enter]] opens a page in a new window.
+- [[Enter]] opens or places the item; [[Shift+Enter]] edits a library element; [[Ctrl+Enter]]
+  opens a page in a new window.
 
 ## Searching with a regular expression
 
-Every search box has a **.\*** button that switches it to regular expressions (case
-insensitive; use `^` and `$` to anchor). An invalid expression gets a red frame. In Find and
-Replace, **Replace with** can use `\1` or `\g<name>`.
+The **.\*** button of a search box switches it to regular expressions (not case-sensitive;
+`^` and `$` anchor). An invalid one gets a red frame. In Find and Replace, **Replace with** can
+use `\1` or `\g<name>`.
 
 ## Isolate Selection
 
-View > Isolate Selection ([[Ctrl+Alt+I]]) hides everything but the selection, in the editor only.
-Run it again, or click the hidden chip in the status bar, to bring the rest back.
+View > Isolate Selection ([[Ctrl+Alt+I]]) hides everything but the selection while you edit. Run
+it again to bring the rest back.
 
 ## Undo and the saved state
 
-Edit > Undo ([[Ctrl+Z]]) and Redo ([[Ctrl+Y]]) name the step they act on. Undoing back to the
-saved state clears the unsaved mark. After Undo or Redo, the changed objects are selected,
-scrolled into view and briefly flashed.
+Edit > Undo ([[Ctrl+Z]]) and Redo ([[Ctrl+Y]]) name the step they act on and select what
+changed. Undoing back to the saved state clears the unsaved mark.
 
 ## History panel
 
 View > Panels > History ([[Alt+5]]) lists the undo steps, oldest first. The current state is
 bold, steps you can redo are italic, and the saved state is marked **Saved**.
 
-- Double-click a row (or press Enter) to go to that state. Nothing is lost: Redo brings later
-  steps back.
-- Right-click for **Go to This Step**, **Select Objects** and **Copy Steps**.
+Double-click a row to go to that state; Redo brings later steps back.
 
 ## Mark Changes Since Save
 
 View > Mark Changes Since Save marks what differs from the saved file: new objects in green,
-changed ones with an amber outline, removed ones as a red dashed outline. A status bar chip counts
-them; click it to go to the next. File > Page History > Compare compares with an earlier version
-instead (see [Earlier versions of a page](opening-and-saving.md#earlier-versions-of-a-page)).
-
-View > Next Change ([[Alt+F5]]) and Previous Change ([[Alt+Shift+F5]]) step through them. View >
-Select All Changed selects them.
+changed ones in amber, removed ones as a red dashed outline. View > Next Change ([[Alt+F5]]) and
+Previous Change ([[Alt+Shift+F5]]) step through them. To compare with an older version, see
+[Earlier versions of a page](opening-and-saving.md#earlier-versions-of-a-page).
 
 ## Changes panel
 
-View > Panels > Changes lists each new, changed or removed object with what changed. Changes to
-the page itself are one **Page** row. Double-click a row to go to the object.
+View > Panels > Changes lists each new, changed or removed object with what changed.
+Double-click a row to go to the object.
 
 ## More room for drawing
 
-View > More Room for Drawing ([[Ctrl+Shift+F1]]) gives the page the room on a small screen. It
-hides the Objects, Library and Tags panels, collapses the ribbon to its tabs and fits the page.
-Properties stays.
-
-While it is on, View > Panels or [[Alt+1]], [[Alt+2]] and [[Alt+3]] still show Objects, Library
-and Tags. The mode stays on. Turn it off and the panels, their widths and the ribbon go back to
-how they were before. Any other panel you opened or closed meanwhile stays as you left it. The mode
-is kept when you close ctgedit. View > Reset UI Layout ends it and shows every panel.
+View > More Room for Drawing ([[Ctrl+Shift+F1]]) hides the Objects, Library and Tags panels,
+collapses the ribbon and fits the page. [[Alt+1]] to [[Alt+3]] still show those panels. Turn it
+off to get the layout back.
 
 ## Focus Mode and resetting the layout
 
@@ -385,7 +295,5 @@ View > Focus Mode hides the menu bar ([[Alt]] shows it). View > Reset UI Layout 
 default panels and ribbon. View > Refresh rereads the page's libraries and redraws.
 
 > **Coming from the Graphics Builder:** the toolbox is the ribbon's Design tab (the floating one
-> is still on [[F3]]); Tools > Options is Tools > Settings; pages are tabs rather than windows.
-> The magnifier, cross hair, grid and guidelines work the same way. To match the Graphics
-> Builder's look, set Outside the Page to Page colour, turn on Grid outside the page, and turn
-> off Page shadow.
+> is on [[F3]]); Tools > Options is Tools > Settings. For its look, set Outside the Page to Page
+> colour, turn on Grid outside the page, and turn off Page shadow.
