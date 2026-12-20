@@ -75,7 +75,7 @@ Project share it.
 
 ## Preview states
 
-View > Preview States ([[Ctrl+Shift+J]]) shows the page as the runtime would for values you
+Tools > Preview States ([[Ctrl+Shift+J]]) shows the page as the runtime would for values you
 choose, without running anything. The **Preview States** panel lists each condition and
 expression of the page once:
 
@@ -90,7 +90,7 @@ preview.
 
 ## Click map
 
-View > Click Map shades what takes a click on the page: a touch command, a button or a slider.
+Tools > Click Map shades what takes a click on the page: a touch command, a button or a slider.
 An object that only takes keys has a dashed outline. Point anywhere to see where a click there
 goes and what it runs.
 
@@ -100,7 +100,7 @@ objects take no clicks. Objects the page's Cicode hides (`DspShow`) can't be sho
 
 ## Check Project
 
-Tools > Check Project… runs Check Page on every page of a project, and with **And the projects
+Project > Check Project… runs Check Page on every page of a project, and with **And the projects
 it includes**, on those too. It also checks the page events, menus, keyboard commands and the
 project's Cicode files. Click **Check** to start; **Stop** ends it.
 
@@ -110,7 +110,7 @@ hides aren't looked for, so turning one back on needs another check. Double-clic
 
 ## Pack the project database
 
-Deleting, renaming and saving pages leaves deleted rows in the project's database tables. Tools >
+Deleting, renaming and saving pages leaves deleted rows in the project's database tables. Project >
 Pack Database… removes them and rebuilds the indexes, as Studio's Pack does. Close Plant SCADA
 Studio and the Graphics Builder first. A table the project's change log still names keeps its
 rows until the project is compiled.
@@ -154,7 +154,7 @@ pages to save again (**Open These Pages**).
 
 Update Pages, Pack Libraries, Replace All on closed pages, Delete Page and Duplicate Pictures back
 up every file they rewrite first. Their results have **Open Backup Folder**
-([The summary](update-pages.md#the-summary)). Tools > Restore Backup… lists the backups; **Restore** puts the
+([The summary](update-pages.md#the-summary)). Project > Restore Backup… lists the backups; **Restore** puts the
 files back, with the pages' database rows. ctgedit keeps the last 10 backups for up to 30 days
 (Settings > Pages).
 

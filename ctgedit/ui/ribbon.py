@@ -247,6 +247,53 @@ class VariantButton(QtWidgets.QToolButton):
             self.setMinimumWidth(0)
 
 
+class ChoiceMenu(QtCore.QObject):
+    """One choice out of a few, as a menu of checkable commands (the selection's Filter and
+    Box): the part of a combo box's API the window uses (currentIndex, setCurrentIndex,
+    currentText, currentIndexChanged), so a rare setting costs no ribbon width."""
+
+    currentIndexChanged = QtCore.Signal(int)
+
+    def __init__(self, title: str, items, id_prefix: str, parent=None, icon_name: str = ""):
+        super().__init__(parent)
+        self.menu = QtWidgets.QMenu(title, parent)
+        if icon_name:
+            from .style.theme import icon
+
+            self.menu.setIcon(icon(icon_name))
+        self._group = QtGui.QActionGroup(self)
+        self._group.setExclusive(True)
+        self.actions: list[QtGui.QAction] = []
+        for k, text in enumerate(items):
+            a = self.menu.addAction(text)
+            a.setCheckable(True)
+            a.setIconVisibleInMenu(False)  # (the check mark shows the choice)
+            a.setChecked(k == 0)
+            a.setObjectName("%s.%s" % (id_prefix, "".join(c for c in text.lower() if c.isalnum())))
+            a.setStatusTip("%s: %s." % (title, text.lower()))
+            self._group.addAction(a)
+            a.triggered.connect(lambda _=False, k=k: self.setCurrentIndex(k))
+            self.actions.append(a)
+        self._index = 0
+
+    def count(self) -> int:
+        return len(self.actions)
+
+    def currentIndex(self) -> int:  # noqa: N802 -- the combo box's name
+        return self._index
+
+    def currentText(self) -> str:  # noqa: N802 -- the combo box's name
+        return self.actions[self._index].text() if self.actions else ""
+
+    def setCurrentIndex(self, k: int) -> None:  # noqa: N802 -- the combo box's name
+        if not 0 <= k < len(self.actions):
+            return
+        self.actions[k].setChecked(True)
+        if k != self._index:
+            self._index = k
+            self.currentIndexChanged.emit(k)
+
+
 def _layout_widgets(layout: QtWidgets.QLayout) -> list:
     """Every widget of ``layout`` and its nested layouts, in order."""
     out = []
@@ -263,7 +310,7 @@ class RibbonGroup(QtWidgets.QFrame):
     """A group: big buttons, stacked small rows, fields and a caption that opens the
     group's full command list."""
 
-    def __init__(self, caption: str, priority: int = 2, parent=None, extras=()):
+    def __init__(self, caption: str, priority: int = 2, parent=None, extras=(), fold_priority=None):
         super().__init__(parent)
         self.setObjectName("RibbonGroup")
         self.setAccessibleName("%s group" % caption)
@@ -272,6 +319,9 @@ class RibbonGroup(QtWidgets.QFrame):
         #: when a pinned button beside it already shows the caption)
         self.fold_caption = caption
         self.priority = priority
+        #: when it folds into one pop-up, against the others (a group whose icons say
+        #: enough narrows early but folds late)
+        self.fold_priority = priority if fold_priority is None else fold_priority
         outer = QtWidgets.QVBoxLayout(self)
         outer.setContentsMargins(_sp(1), _sp(0), _sp(1), 0)
         outer.setSpacing(0)
@@ -733,18 +783,21 @@ class RibbonGroup(QtWidgets.QFrame):
 
 
 def plan_layout(avail: int, entries: Sequence[tuple], gap: int = GROUP_GAP) -> List[str]:
-    """The state of each ribbon group for a given width."""
+    """The state of each ribbon group for a given width. An entry is (priority, widths) or
+    (priority, widths, fold priority): the highest number goes compact first, and folds
+    first by its fold priority (the priority when there is none)."""
     n = len(entries)
     states = ["full"] * n
     if not n:
         return states
-    widths = [dict(w) for _p, w in entries]
+    widths = [dict(e[1]) for e in entries]
 
     def total() -> int:
         return sum(widths[k][states[k]] for k in range(n)) + gap * (n - 1)
 
-    order = sorted(range(n), key=lambda k: (-entries[k][0], -k))
     for step in ("compact", "collapsed"):
+        at = 0 if step == "compact" else -1
+        order = sorted(range(n), key=lambda k: (-entries[k][at if len(entries[k]) > 2 else 0], -k))
         for k in order:
             if total() <= avail:
                 return states
@@ -1064,10 +1117,14 @@ class RibbonBar(QtWidgets.QWidget):
             self._syncing = False
         self._on_tab(self._tabs.currentIndex(), persist=False)
 
-    def add_group(self, page: QtWidgets.QWidget, caption: str, priority: int = 2, extras=()) -> RibbonGroup:
+    def add_group(
+        self, page: QtWidgets.QWidget, caption: str, priority: int = 2, extras=(), fold_priority=None
+    ) -> RibbonGroup:
         """A group at the end of ``page``. ``extras``: more existing commands for the
-        caption's menu (the group's own commands are always in it)."""
-        g = RibbonGroup(caption, priority, page, extras=extras)
+        caption's menu (the group's own commands are always in it). ``priority``: the
+        highest number loses its labels first; ``fold_priority`` (default the same): the
+        highest folds into one pop-up first."""
+        g = RibbonGroup(caption, priority, page, extras=extras, fold_priority=fold_priority)
         lay = page.layout()
         lay.insertWidget(lay.count() - 1, g)  # before the stretch
         idx = self._pages.index(page)
@@ -1431,7 +1488,7 @@ class RibbonBar(QtWidgets.QWidget):
         margins = lay.contentsMargins() if lay is not None else QtCore.QMargins(4, 0, 4, 0)
         # (the stretch after the last group is one more gap)
         avail = width - margins.left() - margins.right() - GROUP_GAP
-        states = plan_layout(avail, [(g.priority, g.widths()) for g in groups])
+        states = plan_layout(avail, [(g.priority, g.widths(), g.fold_priority) for g in groups])
         for g, s in zip(groups, states):
             if g.state != s:
                 g.apply_state(s)

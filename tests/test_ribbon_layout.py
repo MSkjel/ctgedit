@@ -92,12 +92,52 @@ def test_the_same_width_gives_the_same_layout_whatever_the_resize_path(fx_page):
         _close(w)
 
 
-def test_at_1600_no_design_group_is_collapsed_and_create_and_modify_keep_labels(fx_page):
+def test_at_1600_no_design_group_is_collapsed_and_arrange_keeps_labels(fx_page):
     w = _window(fx_page)
     try:
         states = dict(_resize(w, 1600, 1000))
         assert "collapsed" not in states.values(), states
-        assert states["Create"] == "full" and states["Modify"] == "full", states
+        assert states["Arrange"] == "full", states
+    finally:
+        _close(w)
+
+
+def test_the_commands_a_user_looks_for_keep_their_labels_at_1366(fx_page):
+    """Go To, Find, Paste Genie, Object and Page Properties keep their names down to
+    1366 px; the groups whose icons say enough (Create, Modify, Styles) narrow first."""
+    w = _window(fx_page)
+    try:
+        for width in (1366, 1600, 1920):
+            states = dict(_resize(w, width, 900))
+            for caption in ("Select", "Place", "Properties"):
+                assert states[caption] == "full", (width, states)
+        for act in (w.act_goto, w.act_find, w.act_paste_genie, w.act_obj_props, w.act_page_props):
+            btns = [b for b in w.ribbon.findChildren(QtWidgets.QToolButton) if b.defaultAction() is act]
+            assert btns and btns[0].toolButtonStyle() != QtCore.Qt.ToolButtonIconOnly, act.text()
+    finally:
+        _close(w)
+
+
+def test_the_selection_filter_is_a_menu_not_two_fields(fx_page):
+    """Filter and Box are one small menu (in Edit > Select too); a filter in force shows on
+    the button."""
+    w = _window(fx_page)
+    try:
+        sel = next(g for g in w.ribbon.groups_of("Design") if g.caption == "Select")
+        assert not sel._fields
+        btn = w._sel_filter_btn
+        assert [a.text() for a in btn.menu().actions() if not a.isSeparator()][:2] == [
+            "Everything",
+            "Lines and pipes",
+        ]
+        w.sel_filter.actions[3].trigger()
+        assert w.sel_filter.currentIndex() == 3 and btn.text() == "Filter: Text and numbers"
+        assert w.view._kind_filter is not None
+        w.sel_marquee.actions[2].trigger()
+        assert w.view._marquee_mode == "touch"
+        w.sel_filter.setCurrentIndex(0)
+        w.sel_marquee.setCurrentIndex(0)
+        assert btn.text() == "Filter" and w.view._kind_filter is None
     finally:
         _close(w)
 
@@ -131,7 +171,7 @@ def test_place_never_folds_and_the_help_says_the_order_the_groups_fold_in(fx_pag
             assert states["Place"] != "collapsed", (width, states)
         narrow = dict(_resize(w, 602, 720))
         assert narrow["Place"] == "compact", narrow
-        assert all(narrow[c] == "collapsed" for c in ("Select", "Data")), narrow
+        assert all(narrow[c] == "collapsed" for c in ("Properties", "Styles", "Arrange")), narrow
     finally:
         _close(w)
     md = open(
@@ -139,7 +179,10 @@ def test_place_never_folds_and_the_help_says_the_order_the_groups_fold_in(fx_pag
         encoding="utf-8",
     ).read()
     text = " ".join(md.split())
-    assert "Data folds first, then Select, then Arrange, Modify and Create." in text
+    assert (
+        "Then groups fold into one button: Properties and Styles first, then Arrange and Modify, then Create."
+        in text
+    )
     assert "Place keeps its Symbol tool and shows its other commands as icons." in text
     assert "then Place and Select" not in text
 

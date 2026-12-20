@@ -18,9 +18,9 @@ A page outside the active install's projects can't be compiled or run from here.
 The results window lists one row per message (**Code**, **Project**, **File**, **Line**,
 **Message**, **Context**). Errors come first; messages about the current page are bold.
 
-By default it opens only when the compile has errors or didn't finish. Settings > Pages and
-libraries can show it for warnings too, or always. See [Compile Messages](aveva:1096199) in the
-AVEVA help for the codes.
+By default it opens only when the compile has errors or didn't finish. Settings > Jobs >
+"After Compile, show the results" can show it for warnings too, or always. See
+[Compile Messages](aveva:1096199) in the AVEVA help for the codes.
 
 ## Run
 

@@ -225,7 +225,7 @@ def test_utilities_tab_and_colour_popover():
         # UTILITIES is tab 1 with the six groups
         assert w.ribbon._tabs.tabText(1) == "Tools"
         captions = [g.caption for g in w.ribbon._groups[1]]
-        assert captions == ["Colours", "Library", "Pictures", "External Tools"]
+        assert captions == ["Colours", "Project", "Library", "Pictures", "External Tools"]
         # the colours of new objects: the swatch pair's popover sets the one it was
         # opened for (ui/swatch_pair, ui/editor/draw_styles)
         from ctgedit.ui.editor import draw_styles as DS
@@ -757,7 +757,7 @@ def test_the_common_groups_stay_open_at_1366(tmp_path):
     w = MainWindow()
     try:
         w.ribbon._tabs.setCurrentIndex(0)
-        for width, may_pop in ((1366, {"Place", "Data"}), (1920, set())):
+        for width, may_pop in ((1366, set()), (1920, set())):
             w.resize(width, 900)
             w.show()
             app.processEvents()

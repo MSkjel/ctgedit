@@ -12,15 +12,16 @@ The **Design** tab:
 
 | Group | What it has |
 |---|---|
-| Select | the Select tool, Goto Object, Find, locking, the selection **Filter** and **Box** mode |
-| Place | Symbol, Paste Genie, Symbol Set, Import, Paste Special, Paste Composite Genie |
+| Select | the Select tool, Goto Object, Find, locking, the **Filter** menu (what a click or a box selects) |
+| Place | Symbol, Paste Genie, Symbol Set, Import; its group menu has the other paste commands |
 | Create | the drawing tools and [Colours](drawing.md#the-look-of-new-objects) for new objects |
 | Styles | [named styles](colours.md#named-styles); point to preview, click to apply |
 | Modify | Duplicate, Rotate, Flip, Adjust Position and Size, Convert to Bitmap, Cut Link, Delete |
 | Arrange | align, Align…, Distribute, Make Same Size, Group, Ungroup, Order, Space |
-| Data | Genie Parameters, Object Properties, Page Properties, Copy / Paste Appearance |
+| Properties | Genie Parameters, Object Properties, Page Properties, Copy / Paste Appearance |
 
-The **Tools** tab has **Colours**, **Library**, **Pictures** and **External Tools**. **Text**,
+The **Tools** tab has **Colours**, **Project** (Check Project and the project jobs), **Library**,
+**Pictures** and **External Tools**. **Text**,
 **Shape** and **Genie** tabs appear when the selection has text, shapes or genies.
 
 ### Group menus
@@ -29,7 +30,8 @@ Click a group's name for a menu of all its commands.
 
 ### When the window is narrow
 
-Buttons lose their labels first, then groups fold into one button. Data folds first, then Select, then Arrange, Modify and Create.
+Buttons lose their labels first: Styles, Modify and Create, then Arrange, then the rest. Then
+groups fold into one button: Properties and Styles first, then Arrange and Modify, then Create.
 Place keeps its Symbol tool and shows its other commands as icons.
 
 ### Collapse the ribbon
@@ -63,7 +65,7 @@ Page Properties. An accent frame round the canvas means the keyboard is on the p
 
 ## Previous View and Next View
 
-View > Previous View ([[Alt+Left]]) goes back to before the last zoom or pan; Next View
+View > Zoom > Previous View ([[Alt+Left]]) goes back to before the last zoom or pan; Next View
 ([[Alt+Right]]) goes forward. So do the mouse's back and forward buttons.
 
 ## Saved views
@@ -91,11 +93,11 @@ Click to jump, drag the frame to pan. View > Panels > Navigator shows it as a pa
 
 You can draw and move objects outside the page too, within -32000 to 32000.
 
-- View > Fit Page ([[Ctrl+0]]) shows the whole page with a margin.
-- View > Fit All Objects ([[Ctrl+3]]) shows everything, including objects off the page:
+- View > Zoom > Fit Page ([[Ctrl+0]]) shows the whole page with a margin.
+- View > Zoom > Fit All Objects ([[Ctrl+3]]) shows everything, including objects off the page:
   [Fit All Objects](action:zoom_all).
-- View > Zoom to Selection ([[Ctrl+2]]) centres the selection.
-- View > Zoom 100% ([[Ctrl+1]]).
+- View > Zoom > Zoom to Selection ([[Ctrl+2]]) centres the selection.
+- View > Zoom > Zoom 100% ([[Ctrl+1]]).
 
 View > Outside the Page chooses what surrounds the page. Settings > Canvas sets the page edge and
 shadow.
@@ -190,7 +192,7 @@ View > Show Tools ([[F3]]) opens a floating window with the drawing tools.
 
 ## The magnifier
 
-View > Magnifier ([[F10]]) magnifies the area round the pointer 2x to 16x. The mouse wheel
+View > Zoom > Magnifier ([[F10]]) magnifies the area round the pointer 2x to 16x. The mouse wheel
 changes it.
 
 ## Search
@@ -273,8 +275,8 @@ Double-click a row to go to that state; Redo brings later steps back.
 
 ## Mark Changes Since Save
 
-View > Mark Changes Since Save marks what differs from the saved file: new objects in green,
-changed ones in amber, removed ones as a red dashed outline. View > Next Change ([[Alt+F5]]) and
+View > Changes > Mark Changes Since Save marks what differs from the saved file: new objects in green,
+changed ones in amber, removed ones as a red dashed outline. View > Changes > Next Change ([[Alt+F5]]) and
 Previous Change ([[Alt+Shift+F5]]) step through them. To compare with an older version, see
 [Earlier versions of a page](opening-and-saving.md#earlier-versions-of-a-page).
 

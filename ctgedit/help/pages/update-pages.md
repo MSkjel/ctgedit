@@ -1,12 +1,12 @@
 # Update Pages
 
 A page keeps its own copy of every template, genie and linked symbol it uses. When you change
-one in its library, pages keep the old copy until they're updated. Tools > Update Pages… updates
+one in its library, pages keep the old copy until they're updated. Project > Update Pages… updates
 them all at once, across a project and the projects it includes.
 
 ## Run Update Pages
 
-1. Choose Tools > Update Pages… (or [open it from here](action:update_pages)). Nothing needs to
+1. Choose Project > Update Pages… (or [open it from here](action:update_pages)). Nothing needs to
    be open.
 2. Under **Projects**, pick the **Root project**. Any project can be the root, even one with no
    pages of its own. **Browse…** picks a project folder that isn't listed.
@@ -43,7 +43,7 @@ When the run ends, the summary opens in its own window:
 
 - **Copy** puts the text on the clipboard.
 - **Open Log** opens the activity log, which says what happened to each page.
-- **Open Backup Folder** shows the backup, if one was made. Tools > Restore Backup puts it back.
+- **Open Backup Folder** shows the backup, if one was made. Project > Restore Backup puts it back.
 - **Compile Project** compiles the project so the runtime shows the changes.
 
 ## The include tree
@@ -104,7 +104,7 @@ are placed again once the library is back.
 
 ## Undo an Update Pages run
 
-With the backup option on, Tools > Restore Backup… puts the pages, their database rows and any
+With the backup option on, Project > Restore Backup… puts the pages, their database rows and any
 library files back. See [Restore a backup](troubleshooting.md#restore-a-backup).
 
 ## Other ways a page catches up

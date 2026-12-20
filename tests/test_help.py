@@ -568,7 +568,7 @@ def _normal_path(text: str) -> str:
     return s
 
 
-_TOP_MENUS = ("File", "Edit", "View", "Text", "Arrange", "Tools", "Window", "Help")
+_TOP_MENUS = ("File", "Edit", "View", "Objects", "Arrange", "Text", "Project", "Tools", "Window", "Help")
 
 
 def test_every_menu_path_the_manual_names_exists(win):
@@ -623,8 +623,11 @@ def test_every_setting_the_manual_names_exists(win):
     dlg.close()
     labels = [re.sub(r"\s+", " ", t.replace("&", "")).strip().lower() for t in labels]
     tabs = "|".join(re.escape(x) for x in SETTINGS_TABS)
-    rx = re.compile(r'Settings > (%s)(?: > "([^"]+)")?' % tabs)
-    other = re.compile(r"Settings > (?!%s)(\S+ ?\S*)" % tabs)
+    # ('Settings…' and 'Settings...' too; a page name ends at a word's end: 'Pages and
+    # libraries' is not the Pages page)
+    head = r"Settings(?:…|\.\.\.)? > "
+    rx = re.compile(head + r'(%s)\b(?! and)(?: > "([^"]+)")?' % tabs)
+    other = re.compile(head + r"(?!(?:%s)\b(?! and))(\S+ ?\S*)" % tabs)
     bad = []
     for t in H.topics():
         text = re.sub(r"\s+", " ", H.strip_comments(H.page_markdown(t)).replace("\n>", " "))

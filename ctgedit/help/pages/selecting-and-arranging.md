@@ -6,16 +6,17 @@ With the Select tool ([[V]]):
 
 - Click an object to select it. Groups, genies and symbols select as one unit.
 - [[Shift]]+click or [[Ctrl]]+click adds or removes an object.
-- Drag on empty space for a selection box. The ribbon's **Box** list sets what it takes:
-  Enclose (fully inside), Touch (anything it crosses) or Auto (right-to-left touches,
-  left-to-right encloses).
+- Drag on empty space for a selection box. Edit > Select > Selection Box (or the ribbon's
+  **Filter** menu) sets what it takes: Enclose (fully inside), Touch (anything it crosses) or
+  Auto (right-to-left touches, left-to-right encloses).
 - [[Shift]]+drag adds to the selection, [[Ctrl]]+drag toggles.
 - [[Shift]]+drag starting on an object also makes a box. To make every drag on a background
   panel make a box, right-click it > **Lock as Background**.
 - [[Alt]]+click cycles through overlapping objects under the pointer. Right-click where objects
   overlap for a **Select** list.
 - Edit > Select All ([[Ctrl+A]]) selects everything editable; [[Esc]] deselects.
-- The ribbon's **Filter** list limits clicks to one kind of object.
+- Edit > Select > Select Only (or the ribbon's **Filter** menu) limits clicks to one kind of
+  object. The button then names the kind.
 
 To select inside a group or genie, use the [Objects panel](objects-panel.md), or
 [[Ctrl]]+double-click to open the inner object's own properties.
@@ -119,10 +120,10 @@ Edit > Styles keeps named looks: see [Named styles](colours.md#named-styles).
 
 Locked objects can't be selected, moved or changed. Template objects are locked too.
 
-- Edit > Lock or Unlock Selection ([[Ctrl+L]]) toggles. With nothing selected it unlocks the
+- Edit > Lock > Lock or Unlock Selection ([[Ctrl+L]]) toggles. With nothing selected it unlocks the
   object under the pointer.
-- Edit > Unlock All Objects ([[Ctrl+Alt+L]]), or right-click a locked object.
-- Edit > Break Lock Mode ignores locks while it's on.
+- Edit > Lock > Unlock All Objects ([[Ctrl+Alt+L]]), or right-click a locked object.
+- Edit > Lock > Break Lock Mode ignores locks while it's on.
 - The padlock in the Objects panel toggles one object (see
   [The eye and the padlock](objects-panel.md#the-eye-and-the-padlock)).
 
@@ -220,7 +221,7 @@ saved so far; Undo Replace All puts them back.
 
 ## Rename pages
 
-Tools > Rename Pages… renames a project's pages, one or many at once.
+Project > Rename Pages… renames a project's pages, one or many at once.
 
 1. Pick the **Project**, then tick the pages. **Show** filters the list.
 2. Name them with a **Pattern** (`{name}`, `{title}`, `{n}`, `{n:02}`) or **Find and Replace**.
