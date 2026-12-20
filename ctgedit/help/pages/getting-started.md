@@ -69,8 +69,8 @@ ctgedit looks for a new version on GitHub when it starts, at most once a day. Wh
 the status bar says so: click it to see what is new. Help > Check for Updates looks at any time.
 
 **Install** downloads the installer and checks it. ctgedit then closes, asking about unsaved
-pages first, installs the new version and opens again. **Skip This Version** stops the notice
-for that version. Turn the check off in Settings > Advanced > Updates.
+pages first, installs the new version and opens again. **Stop Download** stops a download under
+way. **Skip This Version** stops the notice for that version. Turn the check off in Settings > Advanced > Updates.
 
 ## Next steps
 
