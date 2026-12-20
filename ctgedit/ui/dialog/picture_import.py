@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import List, Optional, Sequence, Tuple
 
 from ..number_field import NumberField
+from ..dialog_buttons import dialog_buttons
 from .section import section
+from ..style import theme
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from . import bitmap_import as B
@@ -80,7 +82,7 @@ class _Preview(QtWidgets.QWidget):
         self._img: Optional[QtGui.QImage] = None
         self._src: Optional[QtGui.QImage] = None
         self.picking = False
-        self.setMinimumSize(260, 200)
+        self.setMinimumSize(theme.px(260), theme.px(200))
         self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
         self.setMouseTracking(True)
 
@@ -106,10 +108,11 @@ class _Preview(QtWidgets.QWidget):
         if t.isEmpty():
             return
         tile = QtGui.QPixmap(16, 16)
-        tile.fill(QtGui.QColor(255, 255, 255))
+        # (the transparent checks, as the Bitmap Editor's)
+        tile.fill(theme.fixed("element_well"))
         tp = QtGui.QPainter(tile)
-        tp.fillRect(0, 0, 8, 8, QtGui.QColor(204, 204, 204))
-        tp.fillRect(8, 8, 8, 8, QtGui.QColor(204, 204, 204))
+        tp.fillRect(0, 0, 8, 8, theme.fixed("well"))
+        tp.fillRect(8, 8, 8, 8, theme.fixed("well"))
         tp.end()
         p.fillRect(t, QtGui.QBrush(tile))
         p.setRenderHint(QtGui.QPainter.SmoothPixmapTransform, t.width() < self._img.width())
@@ -195,7 +198,7 @@ class PictureImportDialog(QtWidgets.QDialog):
         self._connect_changes()
         self._sync_enabled()
         self._update_preview()
-        self.resize(820, 520)
+        self.resize(theme.px(820), theme.px(520))
 
     def _build_preview_column(self) -> QtWidgets.QVBoxLayout:
         """The left column: the picture the preview shows, the preview and its notes."""
@@ -272,7 +275,6 @@ class PictureImportDialog(QtWidgets.QDialog):
 
     def _build_pixels(self, right: QtWidgets.QVBoxLayout, st) -> None:
         """The 'Pixels' group: store the picture at its size on the page, and its notes."""
-        from ..style import theme
 
         self.px_box, pl = section("Pixels", QtWidgets.QVBoxLayout)
         self.store = QtWidgets.QCheckBox("Store the picture at its size on the page")
@@ -340,7 +342,6 @@ class PictureImportDialog(QtWidgets.QDialog):
     def _build_footer(self, lay: QtWidgets.QVBoxLayout, action: str) -> None:
         """Under the columns: show the options at every import, the problem note and the
         buttons (OK named ``action``)."""
-        from ..style import theme
 
         self.again = QtWidgets.QCheckBox("Show these options at every import")
         self.again.setToolTip("Settings > Canvas also chooses whether they show for a paste and a drop")
@@ -349,12 +350,7 @@ class PictureImportDialog(QtWidgets.QDialog):
         self.problem = theme.note_label("", "danger", self)
         self.problem.setVisible(False)
         lay.addWidget(self.problem)
-        self.buttons = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
-        )
-        self.buttons.button(QtWidgets.QDialogButtonBox.Ok).setText(action)
-        self.buttons.accepted.connect(self.accept)
-        self.buttons.rejected.connect(self.reject)
+        self.buttons = dialog_buttons(self, ok=action)
         lay.addWidget(self.buttons)
 
     def _set_start(self, src: B.Source, st, target, fit) -> None:
