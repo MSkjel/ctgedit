@@ -4,10 +4,7 @@ File > Page Properties… (or right-click the empty page) opens the page's prope
 ([open them from here](action:page_props)), on the Graphics Builder's six tabs.
 
 **Apply** or **OK** makes your changes one undo step. File > Save writes them into the project
-(`pages.DBF`, `pgkey.DBF`) with the page. Compile the project for the runtime to use them.
-
-Lists of pages, areas, devices, clusters and content types come from the page's project, its
-includes, and the projects that include it, with each entry's project shown.
+with the page. Compile the project for the runtime to use them.
 
 > **Coming from the Graphics Builder:** the tabs and fields are the same. Templates are chosen from
 > thumbnails. The Previous and Next page lists leave out system pages (!) unless Settings > Pages
@@ -32,10 +29,8 @@ See the AVEVA help: [Page Properties: General](aveva:1172103) and
 
 ### Template
 
-The template picker: **Style**, **Resolution**, **Designed for showing title bar**, and
-thumbnails. A missing template shows as "Name (not found)". Choosing another and clicking Apply
-swaps the template objects and takes the new size, colour and page properties; your own objects
-stay. See [Page templates](templates.md).
+Pick a template as in [Page templates](templates.md). Apply swaps the template objects and takes
+the new size, colour and page properties; your own objects stay.
 
 ### View area, page colour and quality
 
@@ -55,8 +50,7 @@ Key sequences that run a command while the page is shown.
 3. Set **Security**.
 4. Optionally add a **Log message** (up to 32 characters).
 
-**Edit…**, **Remove** and **Clear Property** manage them. They're stored in `pgkey.DBF`. Object
-keyboard commands are on the object's Input tab
+Object keyboard commands are on the object's Input tab
 ([Object properties](properties.md#keyboard-commands)).
 
 See [Page Properties: Keyboard Commands](aveva:1172105).
@@ -74,8 +68,7 @@ Pick an event and type its command (up to 254 characters):
 | On activate | when the page's window becomes active |
 | On deactivate | when it stops being active |
 
-ctgedit warns about commands the AVEVA help advises against, such as Login() in On page entry or
-navigation in On page exit.
+ctgedit warns about commands the AVEVA help advises against, such as Login() in On page entry.
 
 See [Page Properties: Events](aveva:1172106).
 
