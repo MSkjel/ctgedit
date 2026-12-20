@@ -114,17 +114,21 @@ class NewMode:
         self.btn_edit_template.clicked.connect(self._new_edit_template)
         self.stack.addWidget(self.tpl_box)
 
-    def _new_build_bar(self, bar: QtWidgets.QFrame) -> None:
-        grid = QtWidgets.QGridLayout(bar)
-        grid.setContentsMargins(_sp(3), _sp(2), _sp(3), _sp(2))
+    def _new_build_bar(self, lay: QtWidgets.QVBoxLayout) -> None:
+        """The fields above the button row: the project, the library and the name, and the
+        line about the name under it."""
+        from .dialog import text_width
+
+        grid = QtWidgets.QGridLayout()
         grid.setHorizontalSpacing(_sp(2))
         grid.setVerticalSpacing(_sp(0))
-        self._action_layout = grid
-        grid.addWidget(QtWidgets.QLabel("Project:"), 0, 0)
+        lbl_project = QtWidgets.QLabel("Project:")
+        grid.addWidget(lbl_project, 0, 0)
         self.cb_project = QtWidgets.QComboBox()
-        self.cb_project.setMinimumWidth(160)
+        self.cb_project.setMinimumWidth(text_width(self.cb_project, 20))
         self.cb_project.setAccessibleName("Project")
         self.cb_project.setToolTip("The project that gets the new page or element")
+        lbl_project.setBuddy(self.cb_project)
         self._fill_project_combo()
         grid.addWidget(self.cb_project, 0, 1)
         self.lbl_library = QtWidgets.QLabel("Library:")
@@ -132,7 +136,7 @@ class NewMode:
         self.cb_library = QtWidgets.QComboBox()
         self.cb_library.setEditable(True)
         self.cb_library.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
-        self.cb_library.setMinimumWidth(140)
+        self.cb_library.setMinimumWidth(text_width(self.cb_library, 18))
         self.cb_library.setAccessibleName("Library")
         self.cb_library.setToolTip("A library of the project; type a new name to create one")
         self.cb_library.lineEdit().setPlaceholderText("Library")
@@ -143,11 +147,11 @@ class NewMode:
         self.btn_newlib.setAutoDefault(False)
         self.btn_newlib.clicked.connect(self._new_library)
         grid.addWidget(self.btn_newlib, 0, 4)
-        grid.setColumnMinimumWidth(5, 4)
+        grid.setColumnMinimumWidth(5, _sp(1))
         self.lbl_name = QtWidgets.QLabel("Name:")
         grid.addWidget(self.lbl_name, 0, 6)
         self.ed_name = QtWidgets.QLineEdit()
-        self.ed_name.setMinimumWidth(160)
+        self.ed_name.setMinimumWidth(text_width(self.ed_name, 20))
         self.ed_name.setMaxLength(120)
         self.ed_name.setAccessibleName("Name")
         self.lbl_name.setBuddy(self.ed_name)
@@ -157,12 +161,10 @@ class NewMode:
         self.msg.setTextFormat(QtCore.Qt.RichText)
         # (under the name it is about: the character count and the name's errors start at
         # the name field's left edge)
-        grid.addWidget(self.msg, 1, 7, 1, 4)
-        # the name field takes the extra width (UI guide section 9)
+        grid.addWidget(self.msg, 1, 7)
+        # the name field takes the extra width
         grid.setColumnStretch(7, 1)
-        grid.addWidget(self.ok_button, 0, 8)
-        grid.addWidget(self.cancel_button, 0, 9)
-        grid.addWidget(self.btn_help, 0, 10)
+        lay.addLayout(grid)
         self.ed_name.textEdited.connect(self._on_name_edited)
         self.ed_name.textChanged.connect(lambda _t: self._new_validate())
         self.cb_project.currentIndexChanged.connect(lambda _i: self._new_project_changed())
@@ -186,14 +188,15 @@ class NewMode:
             self.scope_lbl,
             self.chk_includes,
             self.status,
+            self.lbl_sort,
             self.cb_sort,
-            self.btn_grid,
-            self.btn_list,
+            self.layout_seg,
             self.slider,
         ):
             w.setVisible(not page)
         # (the page filters belong to listing pages, which New does not)
         self.cb_popups.setVisible(False)
+        self.lbl_popups.setVisible(False)
         self.chip_unreg.setVisible(False)
         if page:
             self._new_show_templates()

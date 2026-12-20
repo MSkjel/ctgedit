@@ -142,8 +142,12 @@ def _named(folder: Optional[str]) -> dict:
 
 
 # --------------------------------------------------------------------------- painting
-_CHECK_A = QtGui.QColor("#ffffff")
-_CHECK_B = QtGui.QColor("#c8c8c8")
+# (page art: the same in every theme) the transparent checkerboard, CtDraw's white cell
+# with a black cross, and a swatch's edge
+_CHECK_A = QtGui.QColor(QtCore.Qt.white)
+_CHECK_B = QtGui.QColor(QtCore.Qt.lightGray)
+_CROSS = QtGui.QColor(QtCore.Qt.black)
+_SWATCH_EDGE = QtGui.QColor(QtCore.Qt.darkGray)
 
 
 def _checker(p: QtGui.QPainter, r: QtCore.QRect, cell: int = 4) -> None:
@@ -162,7 +166,7 @@ def _half(p: QtGui.QPainter, r: QtCore.QRect, c: int, checker: bool, cross: bool
     elif checker:
         _checker(p, r)
     else:
-        p.fillRect(r, QtGui.QColor("#ffffff"))
+        p.fillRect(r, _CHECK_A)
 
 
 def paint_colour(
@@ -195,7 +199,7 @@ def paint_colour(
         _half(p, rect, on, checker, cross)
         p.setClipping(False)
     if cross and T.is_clear(on) and T.is_clear(off):
-        p.setPen(QtGui.QPen(QtGui.QColor("#000000"), 1))
+        p.setPen(QtGui.QPen(_CROSS, 1))
         p.drawLine(rect.topLeft(), rect.bottomRight())
         p.drawLine(rect.bottomLeft(), rect.topRight())
     if border is not None:
@@ -217,7 +221,7 @@ def swatch_pixmap(on: Optional[int], off: Optional[int] = None, w: int = 36, h: 
         p.setPen(QtGui.QPen(color("text_dim"), 1, QtCore.Qt.DashLine))
         p.drawRect(r.adjusted(0, 0, -1, -1))
     else:
-        paint_colour(p, r, on, off, border=QtGui.QColor("#555555"))
+        paint_colour(p, r, on, off, border=_SWATCH_EDGE)
     p.end()
     return pm
 
@@ -423,7 +427,7 @@ class PaletteGrid(QtWidgets.QWidget):
                 continue
             if self.allowed(i):
                 p.setOpacity(0.3)
-            paint_colour(p, r, e.on, e.off, checker=False, cross=True, border=QtGui.QColor("#555555"))
+            paint_colour(p, r, e.on, e.off, checker=False, cross=True, border=_SWATCH_EDGE)
             p.setOpacity(1.0)
         # (the cell under the pointer in the colour of text on the selection: white in the
         # dark theme, dark in the light one; the window text where that does not read on the
@@ -602,17 +606,15 @@ class ColourPicker(QtWidgets.QFrame):
     ):
         super().__init__(parent, QtCore.Qt.Popup)
         self.setObjectName("ColourPicker")
-        from .style.theme import type_qss
+        from .style import theme
 
+        # the one popup surface (theme.surface_qss): its title, its small notes dim
         self.setStyleSheet(
-            "#ColourPicker { background: #23262b; border: 1px solid #3a3f46; "
-            "border-radius: 6px; } QLabel { color: #d6d9de; } "
-            "QLabel#dim { color: #969ca5; %s }"
-            % type_qss("caption")
-            + " QToolButton#pickerDropper { border: 1px solid #3a3f46; border-radius: 3px; "
-            "padding: 2px; } QToolButton#pickerDropper:hover { border-color: #4da3ff; }"
-            ' QToolButton#pickerDropper[kbdFocus="true"] { border: 2px solid #4da3ff; '
-            "padding: 1px; }"
+            theme.surface_qss(self.objectName())
+            + " QFrame#ColourPicker QLabel#dim { color: %s; %s }"
+            % (theme.DARK["text_dim"], theme.type_qss("caption"))
+            + " QFrame#ColourPicker QToolButton#recentSwatch { padding: 0px; }"
+            + " QFrame#ColourPicker QWidget#Segmented QToolButton { color: %s; }" % theme.DARK["text"]
         )
         self._flash = flash
         self._transparent = transparent
@@ -629,7 +631,7 @@ class ColourPicker(QtWidgets.QFrame):
         lay.setContentsMargins(_sp(2), _sp(2), _sp(2), _sp(2))
         lay.setSpacing(_sp(1))
         head = QtWidgets.QLabel(title)
-        head.setObjectName("dim")
+        head.setObjectName("PopoverTitle")
         lay.addWidget(head)
         #: the title (what the picker sets)
         self.head = head
@@ -653,6 +655,7 @@ class ColourPicker(QtWidgets.QFrame):
             cell, sw = self.grid.cell, px(12)  # (the grid's cells: the text size)
             for pair in self._recents:
                 b = QtWidgets.QToolButton(self)
+                b.setObjectName("recentSwatch")
                 b.setAutoRaise(True)
                 b.setFixedSize(cell, cell)
                 b.setIcon(QtGui.QIcon(swatch_pixmap(pair[0], pair[1], sw, sw)))
@@ -667,11 +670,11 @@ class ColourPicker(QtWidgets.QFrame):
         shown = QtWidgets.QHBoxLayout()
         shown.setSpacing(_sp(1))
         self.value = QtWidgets.QLabel(self)
-        self.value.setFixedSize(40, 20)
+        self.value.setFixedSize(theme.px(40), theme.px(20))
         shown.addWidget(self.value)
         self.value_text = QtWidgets.QLabel(self)
         self.value_text.setObjectName("dim")
-        self.value_text.setMinimumWidth(80)
+        self.value_text.setMinimumWidth(theme.px(80))
         shown.addWidget(self.value_text, 1)
         lay.addLayout(shown)
         bottom = QtWidgets.QHBoxLayout()
@@ -681,7 +684,7 @@ class ColourPicker(QtWidgets.QFrame):
         self.entry.setPlaceholderText("#RRGGBB, r,g,b or a name")
         self.entry.setAccessibleName("Colour value")
         self.entry.setToolTip(
-            "Type a colour and press Enter: #3A7BD5, 58,123,213 or the name of a colour of the palette"
+            "Type a colour and press Enter: #RRGGBB, r,g,b (58,123,213) or the name of a colour of the palette"
         )
         self.entry.setClearButtonEnabled(True)
         self.entry.returnPressed.connect(self.pick_text)
@@ -724,10 +727,10 @@ class ColourPicker(QtWidgets.QFrame):
 
     def _show_value(self, pair: Optional[Pair], name: str = "") -> None:
         if pair is None:
-            self.value.setPixmap(swatch_pixmap(None, None, 40, 20))
+            self.value.setPixmap(swatch_pixmap(None, None, self.value.width(), self.value.height()))
             self.value_text.setText("(not set)")
             return
-        self.value.setPixmap(swatch_pixmap(pair[0], pair[1], 40, 20))
+        self.value.setPixmap(swatch_pixmap(pair[0], pair[1], self.value.width(), self.value.height()))
         self.value_text.setText(describe(pair[0], pair[1], name))
 
     def _show_hover(self, index: int) -> None:
@@ -911,11 +914,10 @@ def edit_favourites(
         except CP.PaletteError as exc:
             warn(parent, "Edit Favourite Colours", str(exc))
             return None
-        if parent is not None and hasattr(parent, "statusBar"):
-            try:
-                parent.statusBar().showMessage(note, 6000)
-            except Exception:  # noqa: BLE001  # swallow-ok: the parent may have no status bar
-                pass
+        if note and parent is not None:
+            from .notify import say
+
+            say(parent, note, "success")
     return dlg.result_pair()
 
 

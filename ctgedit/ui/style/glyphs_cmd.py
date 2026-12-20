@@ -1746,6 +1746,28 @@ def g_underlay_remove(p, fg):
     lines(p, [(9.8, 9.8, 16.0, 16.0), (16.0, 9.8, 9.8, 16.0)])
 
 
+def g_view_list(p, fg):
+    """Rows of a list (a list view, a flat list)."""
+    for y in (5.0, 10.0, 15.0):
+        filled(p, fg, "ellipse", 2.7, y - 0.9, 1.8, 1.8)
+    lines(p, [(7.0, y, 17.0, y) for y in (5.0, 10.0, 15.0)])
+
+
+def g_view_tree(p, fg):
+    """Rows under rows (a tree view)."""
+    lines(
+        p,
+        [
+            (3.0, 4.0, 12.0, 4.0),
+            (5.0, 4.0, 5.0, 15.0),
+            (5.0, 10.0, 8.0, 10.0),
+            (5.0, 15.0, 8.0, 15.0),
+            (10.0, 10.0, 17.0, 10.0),
+            (10.0, 15.0, 17.0, 15.0),
+        ],
+    )
+
+
 #: name -> painter(p, fg): every command glyph of this module
 GLYPHS: Dict[str, Callable[[QtGui.QPainter, QtGui.QColor], None]] = {
     name[2:]: fn for name, fn in list(globals().items()) if name.startswith("g_") and callable(fn)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtWidgets
 
 from ...io.catalog import (
     INCLUDE_CYCLE,
@@ -17,6 +17,7 @@ from ...io.catalog import (
     natural_key,
 )
 from ..rows import CountRole, LabelRole, NoteRole, NoteRowDelegate, StyleRole
+from ..style import theme
 from ..style.theme import icon
 
 ScopeRole = QtCore.Qt.UserRole + 20
@@ -137,7 +138,7 @@ class ProjectTree(QtWidgets.QTreeWidget):
         self._chains: Dict[str, Scope] = {}
         self._building = False
         self.setHeaderHidden(True)
-        self.setMinimumWidth(200)
+        self.setMinimumWidth(theme.px(180))
         self.setIndentation(14)
         self.setUniformRowHeights(True)
         self.setExpandsOnDoubleClick(True)
@@ -145,8 +146,7 @@ class ProjectTree(QtWidgets.QTreeWidget):
         self.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self.setAccessibleName("Projects")
         self.setItemDelegate(NoteRowDelegate(self))
-        self._section_font = QtGui.QFont(self.font())
-        self._section_font.setBold(True)
+        self._section_font = theme.font("body_strong")
         self.itemExpanded.connect(self._fill_pending)
         self.rebuild()
         self.itemSelectionChanged.connect(self._on_selection)
