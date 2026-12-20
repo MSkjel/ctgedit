@@ -23,7 +23,6 @@ from .canvas_edits import (
     NudgeBurstFilter,
 )
 from ..notify import say
-from ..prefs.keymap import key_text
 from .texts import OPEN_PAGE_FIRST
 
 
@@ -53,10 +52,7 @@ class NodeEditing:
                     "This object's nodes cannot be moved: its shape comes from a library or genie definition."
                 )
             else:
-                msg = (
-                    "The nodes could not be moved there: a node would leave the page's "
-                    "coordinate range (-32768 to 32767)."
-                )
+                msg = "The nodes could not be moved there: a node would leave the page."
             say(self, msg, "warning")
         self._refresh(rebuild_tree=False, units=[index])
 
@@ -97,9 +93,7 @@ class NodeEditing:
             noun = "pipe" if info.kind == "pipe" else "polygon"
             say(
                 self,
-                "A %s keeps at least %d nodes, so these cannot all be deleted. To delete the "
-                "whole %s, click away from its nodes and press %s."
-                % (noun, MIN_NODES, noun, key_text(self.act_del, self) or "Delete"),
+                "A %s keeps at least %d nodes, so these cannot all be deleted." % (noun, MIN_NODES),
                 "warning",
             )
             return

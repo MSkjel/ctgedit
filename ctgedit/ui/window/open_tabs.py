@@ -239,13 +239,13 @@ class OpenTabsUpdate:
             )
         if self.auto:
             out.append(
-                "Open in a tab and already updated there by the automatic update (save "
-                "%s to keep the changes): %s." % (them(self.auto), name_list(label(p) for p in self.auto))
+                "Open in a tab and already updated there (save %s to keep the changes): %s."
+                % (them(self.auto), name_list(label(p) for p in self.auto))
             )
         if self.unchanged:
             out.append(
-                "Open in a tab, out of date, but nothing on %s could be updated (the "
-                "log says why): %s." % (them(self.unchanged), name_list(label(p) for p in self.unchanged))
+                "Open in a tab, out of date, but nothing on %s could be updated: %s."
+                % (them(self.unchanged), name_list(label(p) for p in self.unchanged))
             )
         if self.nothing:
             out.append("Open in a tab, nothing to update: %s." % name_list(label(p) for p in self.nothing))

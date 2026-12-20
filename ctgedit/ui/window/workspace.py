@@ -552,9 +552,8 @@ class WorkspaceTools:
             "%s is also open in the Graphics Builder." % page,
             "Save Anyway",
             (
-                "The Graphics Builder has its own copy of this page and will not see this save. Saving "
-                "the page there would overwrite it. Close the page there without saving first, or save "
-                "anyway and reopen it there."
+                "Saving it there would overwrite this save. Close it there without saving first, "
+                "or save anyway and reopen it there."
             ),
         ):
             note = "Reopen %s in the Graphics Builder to see this version" % page
@@ -565,10 +564,7 @@ class WorkspaceTools:
             say(self, note + ".")
             return True
         if errors is not None:
-            errors.append(
-                "%s was not saved: it is open in the Graphics Builder, and you "
-                "chose not to save over it." % page
-            )
+            errors.append("%s was not saved: it is open in the Graphics Builder." % page)
         return False
 
     def _pop_builder_note(self) -> str:
@@ -592,8 +588,7 @@ class WorkspaceTools:
             "Save over a Damaged Page",
             "%s was damaged when it was opened (%s)." % (name, "; ".join(doc.damage)),
             "Overwrite",
-            detail="Saving replaces the damaged file with what ctgedit could read of it; the parts "
-            "it could not read are gone for good. Save a copy under another name instead to keep "
+            detail="Saving loses the parts ctgedit could not read. Save a copy instead to keep "
             "the damaged original?",
         )
         if got == OVERWRITE:
@@ -602,10 +597,7 @@ class WorkspaceTools:
         if got == SAVE_AS:
             return "saved" if self.save_as() else "cancel"
         if errors is not None:
-            errors.append(
-                "%s was not saved: it was damaged when it was opened, and you "
-                "chose not to overwrite it." % name
-            )
+            errors.append("%s was not saved: it was damaged when it was opened." % name)
         return "cancel"
 
     def save(self) -> bool:
@@ -687,11 +679,7 @@ class WorkspaceTools:
         except Exception:  # noqa: BLE001
             _note_exc("workspace._outside_note")
             outside = False
-        return (
-            "The page is not in a project folder: it is not registered, and Plant SCADA does not compile it"
-            if outside
-            else ""
-        )
+        return "The page is not in a project folder, so it is not compiled" if outside else ""
 
     def _open_elsewhere(self, path: str):
         """'another tab' / 'another window' when page ``path`` is open there (not this tab's
@@ -1023,9 +1011,8 @@ class WorkspaceTools:
 
         notify(
             self,
-            "Not %s: %s is not a project of the active Plant SCADA install. Compile "
-            "and Run work on the projects in %s. Open the page from there."
-            % (verb, pdir, live_user_dir() or "the install's User folder"),
+            "Not %s: %s is not a project of the active Plant SCADA install. Open the page "
+            "from %s." % (verb, pdir, live_user_dir() or "the install's User folder"),
             "warning",
             key="compile",
         )

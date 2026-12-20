@@ -149,12 +149,9 @@ class ArrangeCommands:
         if ref is False:
             # (Settings > Editing 'Align to: The page' aligns one object too)
             if getattr(self, "_align_to", "") == "page":
-                msg = "Select the objects to align. Locked objects and the objects of a genie are not moved."
+                msg = "Select the objects to align."
             else:
-                msg = (
-                    "Select two or more objects to align. Locked objects and the objects "
-                    "of a genie are not moved."
-                )
+                msg = "Select two or more objects to align."
             say(self, msg, "warning")
             return
         vertical, horizontal = dlg.vertical(), dlg.horizontal()
@@ -209,8 +206,7 @@ class ArrangeCommands:
         if len({self.doc.root_of(i) for i in sel}) < 2:
             say(
                 self,
-                "Select two or more objects to space (locked objects "
-                "and the objects of a genie are not moved).",
+                "Select two or more objects to space.",
                 "warning",
             )
             return
@@ -255,8 +251,7 @@ class ArrangeCommands:
         if len({self.doc.root_of(i) for i in sel}) < 2:
             say(
                 self,
-                "Select two or more objects to arrange (locked "
-                "objects and the objects of a genie are not moved).",
+                "Select two or more objects to arrange.",
                 "warning",
             )
             return
@@ -779,8 +774,7 @@ class ArrangeCommands:
         sg = getattr(self, "act_smart_guides", None)
         if sg is not None:
             sg.setToolTip(
-                "While you drag, snap the object's edges and centre to other objects "
-                "and the page (hold %s to drag freely)"
+                "Snap to other objects while you drag (hold %s to drag freely)"
                 % ("Alt+Shift" if _canvas_look.drag_copy_key() == "alt" else "Alt")
             )
         v.viewport().update()

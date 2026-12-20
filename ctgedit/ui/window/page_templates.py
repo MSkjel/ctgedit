@@ -103,8 +103,8 @@ class PageTemplateCommands:
             warn(
                 self,
                 "Cut Link to Template",
-                "The template %s is not on this project's include path, so its objects "
-                "cannot be copied into the page. Include the template's project first." % template_name(link),
+                "The template %s is not on this project's include path. Include its project first."
+                % template_name(link),
             )
             return
         from ..dialog.genie_dialogs import friendly_ref
@@ -115,9 +115,8 @@ class PageTemplateCommands:
             self,
             "Cut Link to Template",
             "Cut the link between this page and its template %s?\n\nThe template's "
-            "objects become ordinary objects of this page that you can edit; the page "
-            "no longer follows changes to the template. The link cannot be restored "
-            "later (Undo can, until the page is closed)." % friendly_ref(link),
+            "objects become objects of this page, and it no longer follows the template."
+            % friendly_ref(link),
             "Cut Link",
         ):
             return

@@ -127,10 +127,9 @@ class CrashRecovery:
         parts = []
         if lines:
             parts.append(
-                "A ctgedit process stopped while it was updating project databases. Those "
-                "unfinished updates were undone, so the databases are as they were "
-                "before:\n\n%s\n\nThe pages those updates were for are saved, but not "
-                "registered in their project yet: save them again, or run %s."
+                "ctgedit stopped during these database updates, and they were undone:\n\n%s\n\n"
+                "Their pages are saved but not registered in their project yet. Save them "
+                "again, or run %s."
                 % ("\n".join(lines), command_path(self, "act_update_pages", "Update Pages"))
             )
         parts += texts

@@ -198,7 +198,7 @@ class ZoomField(QtWidgets.QLineEdit):
         self._view = view
         self.setObjectName("ZoomField")
         self.setAlignment(QtCore.Qt.AlignCenter)
-        self.setToolTip("Zoom level: type a zoom and press Enter. Up and Down step through the levels")
+        self.setToolTip("Type a zoom and press Enter")
         self.returnPressed.connect(self.apply)
         self.textEdited.connect(lambda _t: self.set_invalid(False))
         self._invalid = False

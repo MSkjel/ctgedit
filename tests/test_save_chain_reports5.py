@@ -390,7 +390,7 @@ def test_the_usage_note_takes_the_opening_notes_place_and_never_a_newer_ones(fx_
     opening = bar.currentMessage()
     assert opening.startswith("Editing ")
     win._usage_notice(doc, opening)
-    assert bar.currentMessage().startswith("fxgenie.fx_value is placed directly on 1 page (FxMain).")
+    assert bar.currentMessage().startswith("fxgenie.fx_value is placed on 1 page (FxMain).")
     bar.showMessage("fxgenie.fx_value saved.")
     win._usage_notice(doc, opening)
     assert bar.currentMessage() == "fxgenie.fx_value saved."
@@ -434,10 +434,8 @@ def test_an_open_page_of_a_template_built_on_the_saved_one_takes_it_at_the_save(
         assert len(asked) == 1 and "Open pages are updated in their tabs." in asked[0]
     notes = sorted(m.text for m in c.entries if m.text.startswith("The template "))
     assert notes == [
-        "The template fx_style.normal@XGA of FxTplLast changed since the page was saved and "
-        "was applied again (Undo keeps the old version).",
-        "The template mytpl.made@XGA of FromX changed since the page was saved and was "
-        "applied again (Undo keeps the old version).",
+        "The template fx_style.normal@XGA of FxTplLast changed and was applied again.",
+        "The template mytpl.made@XGA of FromX changed and was applied again.",
     ], notes
     # (and the undo step is named so too)
     assert all(".<ctt" not in s for d in (last, outer) for s, _st in d.ui.auto_changes)

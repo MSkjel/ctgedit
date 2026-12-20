@@ -98,21 +98,14 @@ def ask_delete_page(parent, path: str) -> Optional[str]:
     PAGE_PROJECT or None (cancel)."""
     name, proj = _page_stem(path), _project_name(path)
     info = (
-        "Delete Page and Files removes %s.ctg, its .ctF and .rdb files and its rows in "
-        "the project database.\n\nRemove from Project Only removes the database rows "
-        "and the .rdb file, and keeps %s.ctg on disk." % (name, name)
+        "Delete Page and Files deletes %s.ctg and its files. Remove from Project Only "
+        "keeps %s.ctg on disk." % (name, name)
     )
     if name.startswith("!"):
         info += "\n\nThis is a system page (!). Objects that open it at runtime stop working."
     if _open_in_builder(proj, name):
-        info += (
-            "\n\nIt is open in the Graphics Builder. Close it there without saving, or "
-            "the Graphics Builder's next save writes it back."
-        )
-    info += (
-        "\n\nA backup is made first: %s puts the page back. Compile the project afterwards."
-        % command_path(parent, "act_restore_backup", "Restore Backup")
-    )
+        info += "\n\nIt is open in the Graphics Builder. Close it there without saving."
+    info += "\n\nA backup is made first. Compile the project afterwards."
     files, project = "Delete Page and Files", "Remove from Project Only"
     got = choose(
         parent,
@@ -150,7 +143,7 @@ def _report_left_files(parent, title: str, path: str, rep: dict) -> None:
             parent,
             title,
             "'%s' was removed from project '%s', but these files could not be deleted:\n\n%s"
-            "\n\nClose any program that has them open, then delete them in Explorer."
+            "\n\nDelete them in Explorer."
             % (_page_stem(path), _project_name(path), "\n".join(rep["errors"])),
         )
 
@@ -184,8 +177,7 @@ def _delete_page_now(parent, path: str, files: bool, catalog, title: str) -> Opt
             parent,
             title,
             "Page '%s' could not be deleted: the project database is locked (%s).\n\n"
-            "Close the database views in Plant SCADA Studio or wait for the compile to "
-            "finish, then try again. Rows already removed stay removed." % (name, e),
+            "Close Plant SCADA Studio or wait for the compile, then try again." % (name, e),
         )
         return None
     except (OSError, ValueError) as e:
@@ -228,10 +220,7 @@ def ask_move_page(parent, path: str, targets: List[tuple]) -> Optional[str]:
     dlg.setWindowTitle("Move Page")
     dlg.setLabelText(
         "Move page '%s' from project '%s' to:\n\n"
-        "It is saved in the chosen project, then removed from '%s'. A backup is made first: "
-        "%s puts it back. Pages that open it by name find it only where "
-        "the new project is included. Compile both projects afterwards."
-        % (name, proj, proj, command_path(parent, "act_restore_backup", "Restore Backup"))
+        "A backup is made first. Compile both projects afterwards." % (name, proj)
     )
     dlg.setComboBoxItems([t[0] for t in targets])
     dlg.setComboBoxEditable(False)
@@ -325,7 +314,7 @@ def element_usage(lib_path: str, element: str, catalog=None) -> List:
         return []
 
 
-SUPER_NOTE = "A super genie is opened at runtime, so the pages and genies that open it are not listed."
+SUPER_NOTE = "The pages and genies that open a super genie are not listed."
 
 
 def usage_text(usage: List, lib_path: str = "", element: str = "") -> str:
@@ -404,8 +393,8 @@ def delete_element(
         _warn(
             parent,
             "Delete",
-            "%s could not be deleted: %s\n\nIs the library open in another "
-            "program? Close it there and try again." % (_ref(lib_path, element), e.strerror or e),
+            "%s could not be deleted: %s\n\nClose the library in other programs and try again."
+            % (_ref(lib_path, element), e.strerror or e),
         )
         return False
     if not ok:
@@ -429,10 +418,7 @@ def ask_element_name(parent, lib_path: str, element: str, usage: List) -> Option
 
     prompt = "New name for %s %s:" % (_kind(lib_path, element), _ref(lib_path, element))
     if usage:
-        prompt += (
-            "\n\n%s Those pages keep the old name and lose their link "
-            "(rename it back, or re-place it there)." % usage_text(usage)
-        )
+        prompt += "\n\n%s Those pages keep the old name and lose their link." % usage_text(usage)
     if _kind(lib_path, element) == "super genie":
         prompt += "\n\n" + SUPER_NOTE + " Cicode that opens it by the old name stops working."
     text = element
@@ -491,8 +477,8 @@ def rename_element(
         _warn(
             parent,
             "Rename",
-            "%s could not be renamed: %s\n\nIs the library open in another "
-            "program? Close it there and try again." % (_ref(lib_path, element), e.strerror or e),
+            "%s could not be renamed: %s\n\nClose the library in other programs and try again."
+            % (_ref(lib_path, element), e.strerror or e),
         )
         return None
     _after(after)

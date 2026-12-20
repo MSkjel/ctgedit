@@ -54,15 +54,10 @@ class SymbolSetEditing:
             for a in self.page.ancestors(index):
                 if sem[a].is_genie:
                     return False, (
-                        "This symbol set is part of a genie. Its symbols come "
-                        "from the genie's library definition; edit the "
-                        "definition to change them."
+                        "This symbol set is part of a genie. Edit the genie's definition to change it."
                     )
         if not (po.subtype_size & 0x2) or S.hotspot(po) is None:
-            return False, (
-                "This symbol set is a copy of a library element. Its symbols "
-                "come from the library definition; edit the definition."
-            )
+            return False, ("This symbol set is a copy of a library element. Edit its library definition.")
         return True, ""
 
     def symbol_set_info(self, index: int) -> Optional[dict]:

@@ -536,8 +536,8 @@ def test_delete_and_rename_stamp_the_library(tmp_path):
 def test_super_genie_usage_note():
     from ctgedit.ui import lifecycle
 
-    assert "opened at runtime" in lifecycle.usage_text([], "faceplat.ctm", "!sg1_itune@SUPER")
-    assert "opened at runtime" not in lifecycle.usage_text([], "smoke.ctl", "S1")
+    assert "open a super genie" in lifecycle.usage_text([], "faceplat.ctm", "!sg1_itune@SUPER")
+    assert "open a super genie" not in lifecycle.usage_text([], "smoke.ctl", "S1")
 
 
 def test_browser_renames_and_deletes_a_library_element(tmp_path):

@@ -93,8 +93,7 @@ class PageDrops:
         if other:
             say(
                 self,
-                "%s is not in the active install. The Graphics Builder and the runtime use %s "
-                "and do not see edits to it." % (os.path.basename(other[0]), live),
+                "%s is not in the active install, which uses %s." % (os.path.basename(other[0]), live),
                 "warning",
             )
 

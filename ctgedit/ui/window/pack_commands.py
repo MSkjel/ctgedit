@@ -78,7 +78,7 @@ class PackCommands:
             warn(
                 self,
                 title,
-                "The Graphics Builder is running (Plant SCADA Studio starts one too): %s.\n\n"
+                "The Graphics Builder is running: %s.\n\n"
                 "Close Plant SCADA Studio and the Graphics Builder, then %s." % (why, then),
             )
         return running
@@ -159,8 +159,7 @@ class PackCommands:
 
         if self._refuse_while_builder_runs(
             "Pack Libraries",
-            "it keeps the library elements it has loaded in memory and writes them back into "
-            "the libraries, which would undo the pack or damage it",
+            "it would undo the pack",
             "run Pack Libraries again",
         ):
             return
@@ -195,11 +194,9 @@ class PackCommands:
             got = choose(
                 self,
                 "Pack Libraries",
-                "%s in the composition caches %s not used by "
-                "any page or library element of these projects (or of a project that "
-                "includes them):\n%s\n\nDelete them? This cannot be undone in the editor "
-                "(their files are kept in the pack backup; %s)."
-                % (plural(n, "composite genie instance"), "is" if n == 1 else "are", per, restore_hint(self)),
+                "%s in the composition caches %s not used:\n%s\n\nDelete them? They are "
+                "kept in the pack backup."
+                % (plural(n, "composite genie instance"), "is" if n == 1 else "are", per),
                 ["Delete Unused", "Keep Them"],
                 "Keep Them",
             )
@@ -258,9 +255,7 @@ class PackCommands:
                 "Pack Libraries",
                 str(why),
                 next_steps=(
-                    "Libraries packed in the project folders before this one "
-                    "stay packed; their originals are in the backup %s "
-                    "(%s)." % (folder, restore_hint(self)),
+                    "The libraries packed before this stay packed; their originals are in %s." % folder,
                 )
                 if packed
                 else (),

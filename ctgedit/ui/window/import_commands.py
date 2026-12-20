@@ -258,8 +258,7 @@ class ImportCommands:
         warn(
             self,
             "Paste Symbol As Flashing",
-            "%s is not a bitmap symbol (it is drawn with shapes). Paste Symbol As "
-            "Flashing needs two bitmap symbols, as in the Graphics Builder." % name,
+            "%s is not a bitmap symbol. Paste Symbol As Flashing needs two bitmap symbols." % name,
         )
         return False
 

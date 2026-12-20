@@ -248,8 +248,7 @@ class ViewState:
             lbl.setText("⚠ Not in a project  ·  " + os.path.basename(proj_dir))
             set_note_role(lbl, "warn", "padding:0 6px;")
             lbl.setToolTip(
-                "%s is not a project folder: the page is not registered, and Plant "
-                "SCADA does not compile it. Save As into a project." % proj_dir
+                "%s is not a project folder, so the page is not compiled. Save As into a project." % proj_dir
             )
             return
         live = None
@@ -261,9 +260,7 @@ class ViewState:
             self._other_install = True
             lbl.setText("⚠ " + text + "  (not the active install)")
             set_note_role(lbl, "warn", "padding:0 6px;")
-            lbl.setToolTip(
-                "The Graphics Builder and the runtime use %s. They do not see edits to this copy." % live
-            )
+            lbl.setToolTip("The active install uses %s, not this copy." % live)
         else:
             lbl.setText(text)
             set_note_role(lbl, "text_dim", "padding:0 6px;")
@@ -337,16 +334,15 @@ class ViewState:
             lbl.setText("⚠ %d animation points" % n)
             set_note_role(lbl, "warn", "padding:0 6px;")
             lbl.setToolTip(
-                "This page has %d animation points (ANs). The Graphics Builder "
-                "help suggests keeping a page under %d objects.%s Split it into "
-                "several pages or use fewer objects." % (n, self.AN_ADVICE_LIMIT, own)
+                "This page has %d animation points, more than the advised %d.%s Split it "
+                "or use fewer objects." % (n, self.AN_ADVICE_LIMIT, own)
             )
         else:
             lbl.setText("%d animation points" % n)
             set_note_role(lbl, "text_dim", "padding:0 6px;")
             lbl.setToolTip(
-                "The page's animation points (ANs): every object has one. The "
-                "Graphics Builder help suggests fewer than %d a page.%s" % (self.AN_ADVICE_LIMIT, own)
+                "The page's animation points: fewer than %d a page is advised.%s"
+                % (self.AN_ADVICE_LIMIT, own)
             )
 
     def _update_sel_label(self) -> None:
@@ -657,10 +653,7 @@ class ViewState:
             tip = "Open Plant SCADA's Runtime Manager. A library element is not run on its own"
         else:
             text = "Run in Plant SCADA"
-            tip = (
-                "Save the page, compile the project and start Plant SCADA's runtime with it (or "
-                "show the page again in a runtime already running). Simulate Page needs none of that"
-            )
+            tip = "Save the page, compile the project and show the page in Plant SCADA's runtime"
         if act.text() != text:
             act.setText(text)
         # (the status bar's tip for Compile and Run with no page open starts from this one)

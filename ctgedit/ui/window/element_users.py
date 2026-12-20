@@ -97,9 +97,8 @@ class ElementUsers:
                 "Update Users",
                 "%s has unsaved changes." % doc.display_name,
                 "Update Anyway",
-                "Its users are updated to the version saved "
-                "in its library, not to the changes in this tab. Save it first "
-                "to update them to those.",
+                "Its users get the saved version, not the changes in this tab. "
+                "Save it first to include them.",
             ):
                 return
         self._update_element_users(self._element_users(*t))
@@ -569,10 +568,7 @@ class ElementUsers:
                 "Links to library elements no longer on the page removed: %s." % name_list(pr.links_dropped)
             )
         if pr.unchanged:
-            lines.append(
-                "Out of date, but nothing on them could be updated (the log says "
-                "why): %s." % name_list(pr.unchanged)
-            )
+            lines.append("Out of date, but nothing on them could be updated: %s." % name_list(pr.unchanged))
         # (two pages of one name in two projects told apart, as the closed ones are)
         lines += tabs.lines(page_label([u.ref.path for u in plan.pages] + tabs.paths() + tabs.left))
         if pr.open_in_builder:
@@ -588,15 +584,14 @@ class ElementUsers:
             )
         if closed_meanwhile:
             lines.append(
-                "Not updated, because they were open in an editor during the run "
-                "and closed before it ended. Run Update Users again: %s" % name_list(closed_meanwhile)
+                "Not updated because they were closed during the run. Run Update Users "
+                "again: %s" % name_list(closed_meanwhile)
             )
         lines += ["Failed: %s" % f for f in pr.failed[:10]]
         # (batch saves: a page can be left, or saved without its database rows)
         if pr.db_in_use:
             lines.append(
-                "Not updated because the project database is in use (is Plant "
-                "SCADA Studio open?): %s" % ", ".join(pr.db_in_use[:10])
+                "Not updated because the project database is in use: %s" % ", ".join(pr.db_in_use[:10])
             )
         if pr.changed_meanwhile:
             lines.append(
@@ -605,8 +600,8 @@ class ElementUsers:
             )
         if pr.rows_pending:
             lines.append(
-                "Saved, but the project database rows are not written yet. The "
-                "next Update Pages run writes them: %s" % ", ".join(pr.rows_pending[:10])
+                "Saved, but not registered in their project yet. Run Update Pages: %s"
+                % ", ".join(pr.rows_pending[:10])
             )
         if pr.rows_written:
             lines.append(
@@ -959,31 +954,20 @@ class ElementUsers:
     _SAVED_TEXT = {
         "genie": (
             "Genie Saved",
-            (
-                "Update them in the background? The library genies are saved again first, nested ones "
-                "first, then the pages. Only the parts that use the genie change, and each file is "
-                "backed up first. Open pages are updated in their tabs."
-            ),
-            "Update them in the background? Only the parts that use the genie change; "
-            "each page is backed up first. Open pages are updated in their tabs.",
+            ("Update the genies and pages that use it? Each file is backed up first."),
+            "Update the pages that use it? Each page is backed up first.",
         ),
         "symbol": (
             "Symbol Saved",
-            "Update them in the background? The genies that nest it are saved again "
-            "first, then the pages are updated. Each file is backed up first. Open "
-            "pages are updated in their tabs.",
-            "Update them in the background? The pages are updated. Each page is backed "
-            "up first. Open pages are updated in their tabs.",
+            "Update the genies and pages that use it? Each file is backed up first.",
+            "Update the pages that use it? Each page is backed up first.",
         ),
         # (the open pages took it at its save, with Settings 'Apply a changed template
         # again': _TEMPLATE_TABS_TEXT says so then)
         "template": (
             "Template Saved",
-            "Update them in the background? The templates built on it are saved "
-            "again first, then the pages are updated. Only the parts that come from "
-            "the template change; each file is backed up first.",
-            "Update them in the background? Only the parts that come from the "
-            "template change; each page is backed up first.",
+            "Update the templates and pages that use it? Each file is backed up first.",
+            "Update the pages that use it? Each page is backed up first.",
         ),
     }
     #: the template question's sentence about the open pages (they take it at its save)

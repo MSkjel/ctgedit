@@ -538,8 +538,8 @@ class UpdateRuns:
             warn(
                 self,
                 "Update Pages",
-                "The project database of %s is in use (is Plant SCADA Studio open?). "
-                "Close Plant SCADA Studio, then run Update Pages again." % names,
+                "The project database of %s is in use. Close Plant SCADA Studio, then run "
+                "Update Pages again." % names,
             )
             return None
         from ..messages import confirm
@@ -547,8 +547,7 @@ class UpdateRuns:
         if not confirm(
             self,
             "Update Pages",
-            "The project database of %s is in use (is Plant SCADA Studio open?). Their "
-            "pages cannot be updated now. Update the other projects?" % names,
+            "The project database of %s is in use. Update the other projects?" % names,
             "Update the Others",
             safe_default=False,
         ):
@@ -860,8 +859,8 @@ class UpdateRuns:
             lines.append("Stopped before the end.")
         if getattr(rep, "closed_meanwhile", None):
             lines.append(
-                "Not updated, because they were open in an editor during the run "
-                "and closed before it ended. Run Update Pages again: %s" % names(rep.closed_meanwhile)
+                "Not updated because they were closed during the run. Run Update Pages "
+                "again: %s" % names(rep.closed_meanwhile)
             )
         if getattr(rep, "symbols", 0):
             lines.append(
@@ -904,21 +903,14 @@ class UpdateRuns:
                 "Links to library elements no longer on the page removed: %s" % names(rep.links_dropped)
             )
         if getattr(rep, "unchanged", None):
-            lines.append(
-                "Out of date, but nothing on them could be updated (the log says "
-                "why): %s" % names(rep.unchanged)
-            )
+            lines.append("Out of date, but nothing on them could be updated: %s" % names(rep.unchanged))
         lines += tabs.lines(label)
         if rep.open_in_builder:
             lines.append(
-                "Skipped because they are open in the Graphics Builder (close them "
-                "there and run Update Pages again): %s" % names(rep.open_in_builder)
+                "Skipped because they are open in the Graphics Builder: %s" % names(rep.open_in_builder)
             )
         if rep.db_in_use:
-            lines.append(
-                "Not updated because the project database is in use (is Plant SCADA "
-                "Studio open?): %s" % names(rep.db_in_use)
-            )
+            lines.append("Not updated because the project database is in use: %s" % names(rep.db_in_use))
         if rep.changed_meanwhile:
             lines.append(
                 "Changed by another save while being updated. Run Update Pages "
@@ -926,9 +918,8 @@ class UpdateRuns:
             )
         if rep.rows_pending:
             lines.append(
-                "Saved, but not registered in their project yet (the project "
-                "database could not be written). The next Update Pages run "
-                "registers them: %s" % names(rep.rows_pending)
+                "Saved, but not registered in their project yet. Run Update Pages "
+                "again: %s" % names(rep.rows_pending)
             )
         if rep.rows_written:
             lines.append(
@@ -1222,9 +1213,7 @@ class UpdateRuns:
             info_box(
                 self,
                 "Restore Backup",
-                "There are no backups. Update Pages, Pack Libraries, Replace All in "
-                "closed pages, Delete Page and Duplicate Pictures make one each time "
-                "they rewrite files.",
+                "There are no backups.",
                 next_steps=("The backups go to %s." % root,),
                 actions=(open_folder_action("Open Backup Folder", root),),
             )

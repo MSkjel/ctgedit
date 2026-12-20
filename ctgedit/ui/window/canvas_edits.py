@@ -607,8 +607,7 @@ class CanvasEdits:
             if status in ("stale", "missing"):
                 notes.insert(
                     0,
-                    "The template or a genie it uses changed since this composite "
-                    "genie was made. OK makes it again with the current template.",
+                    "The template changed since this composite genie was made. OK makes it again.",
                 )
         from ..dialog.composite_dialogs import PresentationOptionsDialog
 
@@ -654,15 +653,11 @@ class CanvasEdits:
         they can)."""
         if info.template_source != "project":
             return (
-                "The template of this composite genie is not in the Composite Genies "
-                "folder of this project or the projects it includes, so its options "
-                "cannot be changed."
+                "The template of this composite genie is not in this project's include "
+                "path, so its options cannot be changed."
             )
         if getattr(info.template, "problems", None):
-            return (
-                "The template file %s has problems, so the options cannot be changed. "
-                "Fix the XML file first. The problems are listed below." % info.template.path
-            )
+            return "The template file %s has the problems below. Fix it first." % info.template.path
         if not self.doc.composites_allowed:
             from ...editing import COMPOSITE_NOT_HERE
 

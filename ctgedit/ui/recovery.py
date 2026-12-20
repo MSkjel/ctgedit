@@ -223,7 +223,7 @@ class RecoveryDialog(QtWidgets.QDialog):
         lay = QtWidgets.QVBoxLayout(self)
         msg = QtWidgets.QLabel(
             "ctgedit did not close normally last time. These pages had unsaved changes. "
-            "Restore opens them as unsaved changes; nothing is written until you save."
+            "Restore opens them again."
         )
         msg.setWordWrap(True)
         lay.addWidget(msg)

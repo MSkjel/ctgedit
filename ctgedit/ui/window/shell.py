@@ -245,9 +245,7 @@ class WindowShell:
             return a
 
         # (status tips, which a menu shows; a tool tip it never does)
-        add("literal", LABEL_MODE_NAMES["literal"]).setStatusTip(
-            "Show the @( ) labels as they are stored, with the @( ) round the native text."
-        )
+        add("literal", LABEL_MODE_NAMES["literal"]).setStatusTip("Show the @( ) labels as they are stored.")
         add("native", LABEL_MODE_NAMES["native"]).setStatusTip(
             "Show the text inside @( ): the native language of the labels."
         )
@@ -270,10 +268,7 @@ class WindowShell:
                 )
         else:
             a = m.addAction("No languages in this project")
-            a.setStatusTip(
-                "A language of the project's language tables (LANG.DBF) would be "
-                "listed here, to show the @( ) labels translated."
-            )
+            a.setStatusTip("The project has no language tables to translate the @( ) labels.")
             a.setEnabled(False)
 
     def _set_label_mode(self, mode: str) -> None:

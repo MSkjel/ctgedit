@@ -22,17 +22,11 @@ class TextEditMixin:
             return "Select a text or a button first."
         obj = self.doc.page.objects[index]
         if obj.kind is ObjectKind.NUMBER:
-            return (
-                "A number shows the value of its expression. Change the "
-                "expression on the Display Value tab of Object Properties."
-            )
+            return "Change a number's expression on the Display Value tab of Object Properties."
         if obj.kind not in (ObjectKind.TEXT, ObjectKind.BUTTON):
             return "Only a text or a button caption can be edited in place."
         if self.doc.page.nearest_genie(index) is not None:
-            return (
-                "This text is part of a genie: the genie sets it. Change "
-                "the genie's parameters instead (double-click the genie)."
-            )
+            return "This text is part of a genie. Double-click the genie to change it."
         if obj.kind is ObjectKind.TEXT:
             try:
                 mode = (

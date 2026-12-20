@@ -289,15 +289,13 @@ def test_the_result_lines_of_pages_left_out_of_date_make_a_warning(win, monkeypa
 
     monkeypatch.setattr(run_results.RunResultsDialog, "exec", lambda self: 0)
     for line in (
-        "Not updated because the project database is in use (is Plant SCADA Studio open?): FxBig.",
+        "Not updated because the project database is in use: FxBig.",
         "Skipped because they are open in the Graphics Builder: FxBig",
         "Changed by another save while being updated. Run Update Users again: FxBig",
-        "Out of date, but nothing on them could be updated (the log says why): FxBig.",
-        "Not updated, because they were open in an editor during the run and closed "
-        "before it ended. Run Update Pages again: FxBig.",
+        "Out of date, but nothing on them could be updated: FxBig.",
+        "Not updated because they were closed during the run. Run Update Pages again: FxBig.",
         "Open in a tab, not updated because the run was stopped: FxBig.",
-        "Saved, but not registered in their project yet (the project database could "
-        "not be written). The next Update Pages run registers them: FxBig.",
+        "Saved, but not registered in their project yet. Run Update Pages again: FxBig.",
         "1 composite genie left as it was: its template is not in the project or the projects it includes.",
         "\nFailed:\nFxBig: denied.",
     ):
@@ -317,7 +315,7 @@ def test_the_result_lines_of_pages_left_out_of_date_make_a_warning(win, monkeypa
         "Update Users",
         [
             "6 pages checked, 6 out of date, 0 updated.",
-            "Not updated because the project database is in use (is Plant SCADA Studio open?): FxBig.",
+            "Not updated because the project database is in use: FxBig.",
         ],
     )
     assert c.entries[-1].level == "warning"

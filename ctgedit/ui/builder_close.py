@@ -114,11 +114,10 @@ class BuilderCloser(QtCore.QObject):
         hit = choose(
             self._parent(),
             "Close Graphics Builder",
-            "The Graphics Builder is still open. It may be asking whether to save a page: "
-            "answer it there and choose Wait.",
+            "The Graphics Builder is still open. If it asks to save a page, answer it there and choose Wait.",
             ["Wait", "End It"],
             default="Wait",
-            detail="End It closes the Graphics Builder now. Changes it has not saved are lost.",
+            detail="End It closes it now and loses its unsaved changes.",
         )
         return {"Wait": "wait", "End It": "end"}.get(hit, "cancel")
 

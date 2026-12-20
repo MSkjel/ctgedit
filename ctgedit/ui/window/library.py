@@ -49,8 +49,7 @@ class LibraryCommands:
             if new is None:
                 say(
                     self,
-                    "Cut Link works on a placed library symbol (or, with nothing selected, "
-                    "on the page's template).",
+                    "Select a library symbol to cut its link.",
                     "warning",
                 )
                 return
@@ -281,8 +280,7 @@ class LibraryCommands:
             self._refresh(rebuild_tree=False)  # the marker goes back
             say(
                 self,
-                "A template or super genie has no hot spot to move: its reference point "
-                "is its page's top-left corner.",
+                "A template or super genie has no hot spot to move.",
                 "warning",
             )
             return

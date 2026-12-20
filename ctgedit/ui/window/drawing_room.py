@@ -66,7 +66,7 @@ class DrawingRoom:
         st.setValue(ROOM_STATE_KEY, self._room_state)
         st.setValue(ROOM_RIBBON_KEY, self._room_ribbon)
         self._refit_after_layout()
-        say(self, "More room for drawing. View > Panels shows a panel. Turn it off to put the panels back.")
+        say(self, "More room for drawing. Turn it off to put the panels back.")
 
     def _leave_drawing_room(self) -> None:
         state, self._room_state = self._room_state, None

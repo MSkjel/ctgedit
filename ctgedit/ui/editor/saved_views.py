@@ -74,8 +74,8 @@ def full_text() -> str:
     from ..prefs import timing_options
 
     return (
-        "This page already has %d saved views, the most it keeps (Settings > Canvas > Zoom and "
-        "scroll). Remove one, or save under the name of one to replace it." % timing_options.SAVED_VIEWS_MAX
+        "This page already has %d saved views. Remove one, or replace one by its name."
+        % timing_options.SAVED_VIEWS_MAX
     )
 
 

@@ -505,8 +505,7 @@ class AutoChanges:
         if doc is self.doc:
             hint(
                 self,
-                "Updating %s %s. The genies marked in amber change when it is "
-                "done (you can go on working)…"
+                "Updating %s %s…"
                 % (
                     ", ".join(names[:3]),
                     "in this element" if isinstance(doc, ElementDocument) else "on this page",
@@ -878,10 +877,7 @@ class AutoChanges:
         if got == SAVE_AS:
             return "saved" if self.save_as() else "cancel"
         if errors is not None:
-            errors.append(
-                "%s was not saved: a page of that name was saved after it was "
-                "started, and you chose not to replace it." % name
-            )
+            errors.append("%s was not saved: a newer page has that name." % name)
         return "cancel"
 
     def _save_to(self, path=None, errors=None) -> bool:
@@ -908,10 +904,7 @@ class AutoChanges:
                 detail="Overwrite it with this version?",
             ):
                 if errors is not None:
-                    errors.append(
-                        "%s was not saved: it changed on disk since it was "
-                        "opened, and you chose not to overwrite it." % os.path.basename(self.doc.path)
-                    )
+                    errors.append("%s was not saved: it changed on disk." % os.path.basename(self.doc.path))
                 return False
         if in_place and getattr(self.doc, "_disk_stamp", 0) is None and os.path.exists(self.doc.path):
             # a new page (not on disk when it was made here) whose file was made since, by

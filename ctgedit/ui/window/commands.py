@@ -52,8 +52,7 @@ class Commands:
         if in_genie and not out and not quiet:
             say(
                 self,
-                "The selected text is part of a genie, whose objects come from its "
-                "definition. Right-click the genie > Edit Definition to change it.",
+                "The selected text is part of a genie. Right-click the genie > Edit Definition to change it.",
                 "warning",
             )
         return sorted(set(out))
@@ -185,8 +184,7 @@ class Commands:
             text = "Saved %s." % plural(n, "page")
             if failed:
                 text += (
-                    " %s not saved: %s changes are still open here. To keep them, show %s tab "
-                    "and use Save As to save under another name or in another folder."
+                    " %s not saved: %s changes are still open here. Use Save As on %s tab to keep them."
                     % (
                         "1 page was" if n_failed == 1 else "%d pages were" % n_failed,
                         "its" if n_failed == 1 else "their",
@@ -260,15 +258,9 @@ class Commands:
     def _compile_enquiry(self, project: str, dirty: bool) -> str:
         """The Compile enquiry message: 'compile', 'run' (without compiling)
         or 'cancel'."""
-        info = (
-            "The project has changes that are not compiled. Without compiling, the "
-            "runtime runs the project as it was last compiled."
-        )
+        info = "The project has changes that are not compiled."
         if dirty:
-            info += (
-                " This page's unsaved changes are saved only when you compile; "
-                "they stay in the editor otherwise."
-            )
+            info += " Compiling saves this page's changes."
         from ..messages import choose
 
         comp, run = "Compile and Run", "Run Without Compiling"
@@ -325,15 +317,13 @@ class Commands:
         page = os.path.splitext(os.path.basename(target[1]))[0] if target[1] else project
         done = "Compiled" if compile_now else "Not compiled"
         stop_note = (
-            "Plant SCADA is shut down first: everything that runtime does on this "
-            "computer stops (displays, alarms, trends, logging, device "
-            "communication) until it has started again."
+            "Plant SCADA is shut down first: displays, alarms, trends, logging and device "
+            "communication stop until it has started again."
         )
         if running and not target[1] and runtime.runs_project(pdir):
             say(
                 self,
-                "%s. The runtime is running %s and shows the changes when it next displays "
-                "a page." % (done, project),
+                "%s. The runtime shows the changes when it next displays a page." % done,
                 "success",
             )
             return False
@@ -426,8 +416,8 @@ class Commands:
                 warn(
                     self,
                     "Run",
-                    "The runtime could not be started: %s\n\nStart it from "
-                    "the Runtime Manager or Plant SCADA Studio instead." % out["error"],
+                    "The runtime could not be started: %s\n\nStart it from Plant SCADA Studio."
+                    % out["error"],
                 )
                 return
             say(self, "Runtime starting: " + "; ".join(out.get("notes") or []) + ".")
@@ -438,8 +428,7 @@ class Commands:
         # (the wait was left: the thread goes on, and says how it ended when it has)
         say(
             self,
-            "The runtime is still being %s in the background. The status bar says when it "
-            "has." % ("stopped and started" if running else "started"),
+            "The runtime is still being %s." % ("stopped and started" if running else "started"),
         )
         timer = QtCore.QTimer(self)
         timer.setInterval(poll_ms())

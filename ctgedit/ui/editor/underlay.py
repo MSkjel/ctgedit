@@ -224,8 +224,8 @@ def tint_image(img: QtGui.QImage, tint: str) -> QtGui.QImage:
 def memory_note(size) -> str:
     """The error of a picture there is no memory for."""
     return (
-        "there is not enough memory for its picture (%d × %d px). Settings > Canvas > "
-        "Underlay > Draw page underlays at 1x takes less" % (size[0], size[1])
+        "there is not enough memory for its picture (%d × %d px). Turn on Settings > Canvas > "
+        "Underlay > Draw page underlays at 1x" % (size[0], size[1])
     )
 
 
@@ -824,10 +824,7 @@ def read_picture(path: str) -> Tuple[Optional[QtGui.QImage], float, str]:
             return (
                 None,
                 1.0,
-                (
-                    "the picture is too large to read (%d × %d px). ctgedit reads pictures of "
-                    "up to %d million pixels" % (w, h, READ_LIMIT_MB * 1048576 // 4 // 1000000)
-                ),
+                ("the picture is too large to read (%d × %d px)" % (w, h)),
             )
     limit = QtGui.QImageReader.allocationLimit()
     raise_it = bool(limit) and need_mb > limit
@@ -1417,10 +1414,7 @@ class UnderlayField(QtWidgets.QToolButton):
             return
         if ul.moving:
             text, role = "Moving the underlay", "accent"
-            tip = (
-                "Drag on the page to move the underlay. Click here or press Enter when it "
-                "is in place. Esc puts it back."
-            )
+            tip = "Drag on the page to move the underlay. Enter ends, Esc puts it back."
         elif ul.status == "error":
             text, role = "Underlay failed", "danger"
             tip = "%s It could not be drawn: %s. Click for the Underlay window." % (
@@ -1841,8 +1835,7 @@ class UnderlayCommands:
         if not versions:
             say(
                 self,
-                "%s has no earlier versions yet. Each save keeps one (Settings > Editing > "
-                "Safety)." % os.path.splitext(os.path.basename(doc.path))[0],
+                "%s has no earlier versions yet." % os.path.splitext(os.path.basename(doc.path))[0],
             )
             return
         v = ask_version(self, doc, versions)
@@ -1962,8 +1955,7 @@ class UnderlayCommands:
             self.view.setFocus(QtCore.Qt.OtherFocusReason)
             hint(
                 self,
-                "Drag on the page to move the underlay. The arrow keys move it 1 px (Shift: "
-                "10 px). Enter ends, Esc puts it back.",
+                "Drag on the page or use the arrow keys to move the underlay. Enter ends, Esc puts it back.",
                 0,
             )
         else:

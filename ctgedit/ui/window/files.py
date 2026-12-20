@@ -163,8 +163,7 @@ class PageFiles:
             warn(
                 self,
                 "New Page",
-                "Project %s cannot use template %s: the template is not in that project "
-                "or the projects it includes."
+                "Project %s cannot use template %s: the template is not in its include path."
                 % (os.path.basename(os.path.dirname(os.path.abspath(new_path))), friendly_ref(ref)),
             )
             return
@@ -389,10 +388,7 @@ class PageFiles:
                 "Overwrite",
             ):
                 if errors is not None:
-                    errors.append(
-                        "%s was not saved: it changed in its library since it "
-                        "was opened, and you chose not to overwrite it." % doc.display_name
-                    )
+                    errors.append("%s was not saved: it changed in its library." % doc.display_name)
                 return False
         thumb = None
         with contextlib.suppress(Exception):
@@ -469,9 +465,8 @@ class PageFiles:
             "%s is a %s library supplied with Plant SCADA (project %s)."
             % (os.path.basename(target), what, proj),
             "Save Here Anyway",
-            detail="Saving here changes the pages of every project that includes %s, and a Plant "
-            "SCADA update or reinstall replaces the file. Save a copy into your own project "
-            "instead?" % proj,
+            detail="Saving here changes every project that includes %s, and a Plant SCADA "
+            "update replaces the file. Save a copy into your own project instead?" % proj,
             save_as="Save a Copy…" if in_place else "",
         )
         if got == OVERWRITE:
