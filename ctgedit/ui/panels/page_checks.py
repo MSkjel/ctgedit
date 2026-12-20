@@ -117,10 +117,7 @@ class ChecksPanel(QtWidgets.QWidget):
                 "Check Page Display",
                 self.displayCheckRequested.emit,
                 icon_name="check_display",
-                tip=(
-                    "Read the page again in a separate process and compare its drawing with this "
-                    "window (Tools > Check Page Display)"
-                ),
+                tip=("Compare this window's drawing with a fresh read of the page"),
                 parent=self,
             )
             heads.append(self.display)

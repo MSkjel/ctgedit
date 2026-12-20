@@ -126,10 +126,7 @@ class PopupFrame(QtWidgets.QFrame):
         self.grip.resize(12, 12)
         self.grip.installEventFilter(self)
         self._gripping = False
-        self.caption.setToolTip(
-            "Drag to move. Double-click to follow the page's zoom again. "
-            "The mouse wheel over the window scales it."
-        )
+        self.caption.setToolTip("Drag to move, wheel to scale, double-click to follow the page's zoom")
         self.caption.installEventFilter(self)
         self.title.installEventFilter(self)
         self._drag: Optional[QtCore.QPoint] = None

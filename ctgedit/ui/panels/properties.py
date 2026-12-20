@@ -1272,9 +1272,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                     cur = (st.style_flags[0] & 0x0F) if st.style_flags else 0
                     eff.setCurrentIndex(max(0, eff.findData(cur)))
                     eff.setProperty("propKey", "text_effect")
-                    eff.setToolTip(
-                        "A 3D look for the text (Appearance > 3D Effects has its colours and depth)"
-                    )
+                    eff.setToolTip("A 3D look for the text")
                     eff.activated.connect(
                         lambda _p, c=eff: self._on_text_effect(target.index, c.currentData())
                     )
@@ -1334,9 +1332,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         # Add animation… (its entries are worked out and listed when it is first used, not
         # with every selection)
         combo = AddAnimationCombo(lambda i=index, p=props: self._addable(i, p))
-        combo.setToolTip(
-            "Add an animation to this object; its section opens with the focus in its first field"
-        )
+        combo.setToolTip("Add an animation to this object")
         combo.activated.connect(lambda pos, c=combo, i=index: self._on_add_animation(i, c, pos))
         lay.addWidget(combo)
 
@@ -1374,7 +1370,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         ned = self._line(name)
         ned.setMaxLength(max(int(limits.get("__AN_NAME__") or 32), len(name)))
         ned.setPlaceholderText("No name")
-        ned.setToolTip("The object's name (Access > General); Cicode finds the object by it")
+        ned.setToolTip("The object's name; Cicode finds the object by it")
         ned.setProperty("propKey", "__AN_NAME__")
         self._note_later(ned, form)
         ned.textEdited.connect(lambda _t, e=ned, i=index: self._check_name(i, e))
@@ -2164,9 +2160,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         bh.addStretch(1)
         form.addRow(brow)
         more = self._link("Edit Input…", index, "touch", slot=lambda i=index: self.editInput.emit(i))
-        more.setToolTip(
-            "Open Object Properties on the Input tab (log messages, security, multi-line commands)"
-        )
+        more.setToolTip("Open the Input tab of Object Properties")
         form.addRow(more)
         lay.addWidget(box)
 
@@ -2773,7 +2767,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         cur = fl[0] & 0x0F
         eff.setCurrentIndex(max(0, eff.findData(cur)))
         eff.setProperty("propKey", "effect")
-        eff.setToolTip("A 3D edge or a shadow (Appearance > 3D Effects has its colours)")
+        eff.setToolTip("A 3D edge or a shadow")
         eff.activated.connect(lambda _p, c=eff: self._on_effect(target.index, c.currentData()))
         form.addRow("3D effect", eff)
         if cur:
@@ -2906,14 +2900,12 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             if whole:
                 mark_invalid(
                     ed,
-                    "The stored value %d is outside %d to %d. Type a number "
-                    "in that range to replace it." % (int(text), lo, hi),
+                    "The stored value %d is outside %d to %d." % (int(text), lo, hi),
                 )
             else:
                 mark_invalid(
                     ed,
-                    "The stored value '%s' is not a number. Type a number "
-                    "from %d to %d to replace it." % (text, lo, hi),
+                    "The stored value '%s' is not a number from %d to %d." % (text, lo, hi),
                 )
         ed.editingFinished.connect(lambda e=ed, i=index, k=key, r=(lo, hi): self._on_number_text(i, k, e, r))
         return ed
@@ -3097,10 +3089,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
 
         members = genie_member_edits(doc, idx)
         if members:
-            note = self._dim_label(
-                "%d of them are part of a genie and are not changed "
-                "here: edit the genie's definition instead." % len(members)
-            )
+            note = self._dim_label("%d of them are part of a genie and are not changed here." % len(members))
             note.setWordWrap(True)
             note.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
             lay.addWidget(note)
@@ -3302,7 +3291,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             (
                 "each",
                 "Each",
-                "X, Y, W and H are each object's: a value lines them all up or sizes them all",
+                "X, Y, W and H apply to each object",
             ),
         ):
             sw.add_segment(value, text, tip=tip).setProperty("propKey", "multi_apply_" + value)
@@ -3659,10 +3648,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         members = genie_member_edits(doc, chosen)
         sel = [i for i in chosen if i not in members]
         if not sel:
-            self._say(
-                "The selected objects are part of a genie and were "
-                "not moved: edit the genie's definition instead."
-            )
+            self._say("The selected objects are part of a genie and were not moved.")
             return
         idx = doc.expand_to_subtrees(sel)
         try:

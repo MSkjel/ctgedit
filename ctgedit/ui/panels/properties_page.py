@@ -270,9 +270,7 @@ class PageForm:
                 w.lineEdit().setMaxLength(max(limit(col), len(value)))
                 w.setEditText(value or panel_ALL_AREAS)
                 w.setProperty("orig", value or panel_ALL_AREAS)
-                w.setToolTip(
-                    "Only operators with access to this area can see the page (1 to 255, or an area name)"
-                )
+                w.setToolTip("Only operators with this area see the page: 1 to 255 or a name")
                 w.lineEdit().editingFinished.connect(
                     lambda c=col, cb=w: self._on_page_record(c, self._area_value(cb))
                 )

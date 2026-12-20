@@ -44,7 +44,7 @@ def inputs_section(panel, index: int):
     if not rows:
         return None
     box = panel._section("Inputs")
-    box.setToolTip("What each value the genie is given goes into. Double-click a use to select its object.")
+    box.setToolTip("Where the genie's inputs are used. Double-click to select the object.")
 
     def fill():
         tree = InputsTree(panel._doc.page, index, rows)
@@ -198,9 +198,7 @@ def sources_section(panel, index: int):
         return None
     root, uses, values = got
     box = panel._section("Set by the genie")
-    box.setToolTip(
-        "The fields of this object the genie's inputs set. Double-click an input to select the genie."
-    )
+    box.setToolTip("Fields set by the genie's inputs. Double-click to select the genie.")
 
     def fill():
         from ..names import element_label

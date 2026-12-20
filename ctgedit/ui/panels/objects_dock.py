@@ -120,12 +120,7 @@ _COLUMN_KEYS = tuple(k for k, _h in COLUMNS)
 TEMPLATE_TIP = "From the page template: edit the template to change it."
 PART_TIP = "Part of a genie: change the genie's definition instead."
 PART_RENAME_TIP = "Part of a genie: its name comes from the genie's definition."
-SEARCH_TIP = (
-    "Matches the name, the kind, the AN, the genie's element and tags, the text and "
-    "the expressions. Words: name:Pump, tag:Mixer_, an:581, kind:genie, "
-    "lib:valve, is:hidden, is:locked. Enter selects the objects listed. This page only: "
-    "Edit > Find and Replace lists each matching field across pages"
-)
+SEARCH_TIP = "Search names, tags, text and expressions. Narrow with name:, tag:, an:, kind:, lib:, is:hidden"
 
 #: a click on the name of the one selected row starts a rename after this pause (ms): the
 #: default of Settings > Appearance > Objects panel > Rename after (objects/rename_click_ms,
@@ -2254,17 +2249,14 @@ class ObjectsDock(QtWidgets.QWidget):
         # since the two look like a pair)
         if zone == "eye":
             if idx in self._hidden:
-                return "Hidden in this editor only (not saved; the runtime shows it): click to show it"
-            return (
-                "Hide it in this editor only: not saved, and the runtime still shows it. "
-                "Alt+click: show only this object. Drag across the eyes to hide several"
-            )
+                return "Hidden in the editor only. Click to show it"
+            return "Hide in the editor only. Alt+click: show only this one"
         if zone == "lock":
             if look.flags & F_TEMPLATE:
                 return TEMPLATE_TIP
             if look.flags & F_LOCKED:
-                return "Locked, and saved with the page: click to unlock it"
-            return "Lock it, saved with the page: it cannot be selected or moved until it is unlocked"
+                return "Locked: click to unlock it"
+            return "Lock it against selecting and moving; saved with the page"
         lines = [look.primary + (("  " + look.secondary) if look.secondary else "")]
         page = getattr(self, "_shown_page", None)
         k, v = (
@@ -2293,9 +2285,8 @@ class ObjectsDock(QtWidgets.QWidget):
         lines.append(where)
         if look.flags & F_LARGE:
             lines.append(
-                "A large picture (%s): every page that shows it loads it. Tools > "
-                "Pictures > Resample Picture to Its Size makes a stretched one "
-                "smaller." % picture_text(obj)
+                "A large picture (%s). Tools > Pictures > Resample Picture to Its Size shrinks it."
+                % picture_text(obj)
             )
         if look.flags & F_TEMPLATE:
             lines.append("From the page template (locked).")

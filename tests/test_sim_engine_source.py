@@ -134,7 +134,7 @@ def test_turned_off_and_unsaved_pages_stay_on_the_demo(hub, monkeypatch, page_fi
     monkeypatch.delenv(C.DISABLE_ENV)
     sim = _sim(hub)
     sim.start("", _rect_page())
-    assert "not saved in a project" in sim.status().text
+    assert "save the page in a project" in sim.status().text
     sim.stop()
 
 

@@ -103,8 +103,7 @@ class LinkageEditor:
         self.note.setText(
             "The symbol keeps its position, scale and rotation; its size follows the new symbol."
             if link["kind"] in ("symbol", "group")
-            else "The page's template objects are replaced by the new template's; the page "
-            "takes its size, page colour and page properties."
+            else "The page takes the new template's objects, size, colour and properties."
         )
 
     # -- actions ----------------------------------------------------------------------

@@ -143,16 +143,14 @@ class AccessEditor:
                 doc = s._doc
                 self.an.setValidator(QtGui.QIntValidator(doc.AN_MIN, doc.AN_MAX, self.an))
                 self.an.setToolTip(
-                    "The object's animation number (AN), %d to %d. Cicode that uses the "
-                    "old AN is not changed." % (doc.AN_MIN, doc.AN_MAX)
+                    "Animation number, %d to %d. Cicode that uses the old AN is not updated."
+                    % (doc.AN_MIN, doc.AN_MAX)
                 )
         g.addWidget(QtWidgets.QLabel("Object AN:"), 0, 0)
         g.addWidget(self.an, 0, 1)
         g.addWidget(QtWidgets.QLabel("Name:"), 0, 2)
         g.addWidget(self.name, 0, 3)
-        self.name.setToolTip(
-            "Letters, numbers and '_', starting with a letter. Unique on the page, or in its group or genie."
-        )
+        self.name.setToolTip("Letters, digits and '_', starting with a letter; unique on the page")
         g.addWidget(QtWidgets.QLabel("Description:"), 1, 0)
         g.addWidget(self.desc, 1, 1, 1, 3)
         g.addWidget(QtWidgets.QLabel("Tool tip:"), 2, 0)
@@ -358,10 +356,7 @@ class AccessEditor:
             if rows and r is None:
                 msg = "No device named '%s' was found." % name
             elif r is not None and not device_logs_messages(r):
-                msg = (
-                    "The format of device '%s' has no {MsgLog} field, so command "
-                    "messages are not written to it." % name
-                )
+                msg = "Device '%s' has no {MsgLog} field, so messages are not logged." % name
         self.device_hint.setText(msg)
         self.device_hint.setVisible(bool(msg))
 

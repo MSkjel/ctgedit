@@ -16,22 +16,14 @@ MODES = (("Off", "off"), ("Ask", "ask"), ("On", "on"))
 #: the notice under each setting, by mode
 NOTICES = {
     "dll": {
-        "off": "Off: the simulator loads no DLL. DLLOpen fails as it does for a missing file. "
-        "Ask and On let the page's Cicode run code from DLLs on this computer.",
-        "ask": "Ask: the simulator asks before the page's Cicode loads a DLL that is not on "
-        "the allowed list. A loaded DLL runs its own code on this computer, with your "
-        "rights.",
-        "on": "On: every DLL the page's Cicode asks for is loaded without a question. A DLL "
-        "runs its own code on this computer, with your rights.",
+        "off": "Off: the simulator loads no DLL; DLLOpen fails.",
+        "ask": "Ask: the simulator asks before it loads a DLL not on the allowed list. A DLL runs code with your rights.",
+        "on": "On: every DLL loads without asking. A DLL runs code with your rights.",
     },
     "sql": {
-        "off": "Off: the simulator reaches no database. SQLConnect fails as it does when the "
-        "database is down. Ask and On let the page's Cicode read and change your real "
-        "databases.",
-        "ask": "Ask: the simulator asks before it connects to a database that is not on the "
-        "allowed list, and before a statement that can change it (INSERT, UPDATE, "
-        "DELETE and the like). These are your real databases.",
-        "on": "On: the page's Cicode connects to your real databases and changes them without a question.",
+        "off": "Off: the simulator reaches no database; SQLConnect fails.",
+        "ask": "Ask: the simulator asks before it uses a database not on the allowed list or changes one. These are your real databases.",
+        "on": "On: your real databases are used and changed without asking.",
     },
 }
 #: the notice's colour by mode: yellow, orange, red (theme roles)
@@ -51,10 +43,9 @@ class AllowedListDialog(QtWidgets.QDialog):
         _help.set_help(self, "simulate#dlls-and-databases")
         lay = Q.QVBoxLayout(self)
         intro = theme.note_label(
-            "With DLLs set to Ask, the simulator loads these DLLs without a question."
+            "With DLLs set to Ask, these load without asking."
             if dll
-            else "With SQL databases set to Ask, the simulator connects to these databases and "
-            "runs their statements without a question."
+            else "With SQL databases set to Ask, these are used without asking."
         )
         lay.addWidget(intro)
         self.list = Q.QListWidget()
@@ -192,8 +183,7 @@ class PermissionDialog(QtWidgets.QDialog):
         always_tip = (
             "Adds this DLL to the allowed DLLs (Settings, Simulate)"
             if dll
-            else "Adds this database to the allowed databases (Settings, Simulate): it is "
-            "connected to and changed without a question"
+            else "Allow this database: it is then used and changed without asking"
         )
         # (Deny is the Enter default: nothing is allowed by a stray key)
         bb = dialog_buttons(

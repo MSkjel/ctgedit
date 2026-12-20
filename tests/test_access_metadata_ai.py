@@ -999,7 +999,7 @@ def test_alarm_indicator_refuses_genie_syntax_on_a_placed_genie(page):
     ai.expr.setText("%Equipment%")
     n = len(doc._undo)
     assert dlg.apply() is False and len(doc._undo) == n
-    assert "genie syntax" in dlg._status.text()
+    assert "on a placed genie" in dlg._status.text()
     ai.expr.setText("FxPlant.Mixer")
     union = _rect2(doc, g)
     assert dlg.apply()

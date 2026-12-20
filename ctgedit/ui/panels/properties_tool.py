@@ -63,10 +63,7 @@ class ToolSection:
             set_help(sec, "drawing#the-look-of-new-objects")
             self._fill_tool_section(sec.form(), doc, kind, tool)
             lay.addWidget(sec)
-            note = self._dim_label(
-                "The next %s you draw takes this look. The page and its "
-                "properties show again when you choose Select." % DS.label(kind).lower()
-            )
+            note = self._dim_label("The next %s you draw takes this look." % DS.label(kind).lower())
             note.setWordWrap(True)
             note.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
             lay.addWidget(note)
@@ -100,10 +97,7 @@ class ToolSection:
         for value, text in DS.MODES:
             mode.addItem(text, value)
         mode.setCurrentIndex(max(0, mode.findData(DS.mode())))
-        mode.setToolTip(
-            "This tool's own: the look set here. Last used: the look of the "
-            "last %s you changed" % DS.label(kind).lower()
-        )
+        mode.setToolTip("Own: the look set here. Last used: the last %s you changed" % DS.label(kind).lower())
         mode.setProperty("propKey", "new_object_style")
         mode.activated.connect(lambda _i, c=mode: self._set_tool_mode(c.currentData()))
         form.addRow("Style for new objects", mode)
@@ -117,7 +111,7 @@ class ToolSection:
             xp = QtWidgets.QCheckBox()
             xp.setChecked(panel_option("xp_buttons"))
             xp.setProperty("propKey", "xp_buttons")
-            xp.setToolTip("Off: the classic raised look (also Settings > Editing > New objects)")
+            xp.setToolTip("Off: the classic raised look")
             xp.toggled.connect(self._set_xp_buttons)
             form.addRow("XP style", xp)
         reset = self._link("Reset to the factory look", -1, "", slot=lambda t=tool: self._reset_tool(t))

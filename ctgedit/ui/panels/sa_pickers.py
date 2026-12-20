@@ -723,8 +723,7 @@ class MenuItemPickerDialog(QtWidgets.QDialog):
         self.view.expandToDepth(0)
         if not items:
             self.detail.setText(
-                "The menu configuration has no %smenu items (Plant SCADA Studio > Visualization > "
-                "Menu Configuration)." % ("'%s' " % page if page else "")
+                "The menu configuration has no %smenu items." % ("'%s' " % page if page else "")
             )
         self._filter(self.search.text())
 
@@ -883,8 +882,7 @@ class ParamPickers:
             return PickerSpec(
                 "multi",
                 self.pane_names(),
-                tip="Panes that keep their content when this pane changes the "
-                "context (several allowed, separated by commas)",
+                tip="Panes that keep their content on a context change, separated by commas",
             )
         if low == "tabcontrolname":
             return PickerSpec(
@@ -947,15 +945,15 @@ class ParamPickers:
             inform(
                 parent,
                 "Tab Control Name",
-                "Enter the Tab Header Pane Name first. The tab control is on that pane's default page.",
+                "Enter the Tab Header Pane Name first.",
             )
             return None
         if not names:
             inform(
                 parent,
                 "Tab Control Name",
-                "%s, the default page of pane '%s', has no named objects. Name the tab bar "
-                "genie there (Access > General > Name)." % (page or "The default page", header),
+                "%s, the default page of pane '%s', has no named objects. Name the tab bar genie there."
+                % (page or "The default page", header),
             )
             return None
         from ..messages import ask_item

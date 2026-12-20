@@ -53,9 +53,7 @@ class AlarmIndicatorEditor:
         w = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(w)
         self.has = QtWidgets.QCheckBox("Has alarm indicator")
-        self.has.setToolTip(
-            "Show a border and a flag around the group while its equipment has an active alarm"
-        )
+        self.has.setToolTip("Mark the group while its equipment has an active alarm")
         lay.addWidget(self.has)
         src = QtWidgets.QGroupBox("Highest priority alarm from")
         g = QtWidgets.QGridLayout(src)
@@ -225,10 +223,7 @@ class AlarmIndicatorEditor:
                 and all(tc >= _LEGACY_FROM and tc not in _CURRENT_TCS for tc in tcs)
                 and not all(tc == _TREND_TC for tc in tcs)
             ):
-                msg = (
-                    "This group holds only version 3.xx/4.xx objects: an alarm "
-                    "indicator is not shown around those at runtime."
-                )
+                msg = "An alarm indicator is not shown around version 3.xx/4.xx objects."
             elif tcs and any(tc == _TREND_TC for tc in tcs):
                 msg = "An alarm indicator is not recommended on a group of trends."
         self.hint.setText(msg)
@@ -266,9 +261,8 @@ class AlarmIndicatorEditor:
             return None
         if "%" in v["expr"] and self._genie_instance():
             return (
-                "The Equipment cannot contain '%' here: genie syntax is not supported in "
-                "the properties of a placed genie. Enter the equipment name, or set the "
-                "indicator in the genie definition.",
+                "The Equipment cannot contain '%' on a placed genie. Enter the equipment name, "
+                "or set the indicator in the genie definition.",
                 self.expr,
             )
         from ...editing import UnencodableTextError, guard_text

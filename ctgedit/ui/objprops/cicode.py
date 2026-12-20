@@ -99,10 +99,7 @@ class CicodeEditor:
         self.command = LinesEdit(3)  # grows with the window
         self.command.setTabChangesFocus(True)
         self.command.setPlaceholderText("Cicode command, run while the page is shown")
-        self.command.setToolTip(
-            "Cicode command, run while the page is shown. Empty: an "
-            "animation point. At most %d characters." % MAX_COMMAND
-        )
+        self.command.setToolTip("Runs while the page is shown. At most %d characters." % MAX_COMMAND)
         self.command.textChanged.connect(self._changed)
         bl.addWidget(self.command, 1)
         col = QtWidgets.QVBoxLayout()
@@ -130,9 +127,7 @@ class CicodeEditor:
             resolve=self._symbol_path,
             validate=self._symbol_problem,
         )
-        self.display.btn_browse.setToolTip(
-            "Show a library symbol (a bitmap) for this object instead of the f(x) icon"
-        )
+        self.display.btn_browse.setToolTip("Show a library bitmap instead of the f(x) icon")
         self.display.btn_clear.setToolTip("Show the default Cicode object icon")
         self.display.changed.connect(self._display_changed)
         dl.addWidget(self.display)
@@ -143,7 +138,7 @@ class CicodeEditor:
         crow = QtWidgets.QHBoxLayout()
         crow.addStretch(1)
         self.btn_clear = QtWidgets.QPushButton("Clear Property")
-        self.btn_clear.setToolTip("Empty the command and reset the display (applied with Apply / OK)")
+        self.btn_clear.setToolTip("Empty the command and reset the display")
         self.btn_clear.clicked.connect(self.clear)
         crow.addWidget(self.btn_clear)
         lay.addLayout(crow)
@@ -218,8 +213,8 @@ class CicodeEditor:
             return None
         if len(cmd) > MAX_COMMAND:
             return (
-                "The command is %d characters long; a Cicode object takes at most %d. "
-                "Call a Cicode function for longer commands." % (len(cmd), MAX_COMMAND),
+                "The command is %d characters; the maximum is %d. Move it into a Cicode function."
+                % (len(cmd), MAX_COMMAND),
                 self.command,
             )
         if sym != self._initial[1]:

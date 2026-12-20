@@ -264,7 +264,7 @@ def test_wide_line_style_greyed(host, tmp_path):
     assert dlg._cb_lstyle.isEnabled()
     dlg._sp_width.setValue(3)
     assert not dlg._cb_lstyle.isEnabled()  # GDI draws it solid
-    assert "solid" in dlg._cb_lstyle.toolTip()
+    assert "width of 1" in dlg._cb_lstyle.toolTip()
 
 
 # ------------------------------------------------------------------- 3D effects

@@ -1104,10 +1104,7 @@ class SimCanvas(QtWidgets.QGraphicsView):
         if dv is not None and layer is not None:
             look = layer._applied.get(i)
             if look is None or look.text is None:
-                return (
-                    "No value from the simulator yet for this text (Settings > Simulate > "
-                    "A text before its value)"
-                )
+                return "No value from the simulator yet"
         j, guard = i, 0
         while j is not None and 0 <= j < len(page.objects) and guard < 64:
             props = page.objects[j].raw.get("_props") or {}

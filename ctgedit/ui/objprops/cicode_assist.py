@@ -264,7 +264,7 @@ def _live_html(name: str, context) -> str:
 
 
 #: the hover help of a part of a name a genie makes ('%Tag%_PV')
-_MADE = "%s is a part of a name the genie makes. The name is known when the genie is placed."
+_MADE = "%s is filled in when the genie is placed."
 
 _TIPS = {
     L.LABEL: "%s is a label of the Include project: TRUE is 1, FALSE is 0.",

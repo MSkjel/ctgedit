@@ -823,9 +823,7 @@ class ChangesCommands:
         chip.setObjectName("changes_chip")
         chip.setAutoRaise(True)
         chip.setVisible(False)
-        chip.setToolTip(
-            "Green: new since the save. Amber: changed. Red dashed: removed. Click to go to the next change"
-        )
+        chip.setToolTip("Green: new. Amber: changed. Red dashed: removed. Click for the next change")
         chip.clicked.connect(self.next_change)
         return chip
 
@@ -880,8 +878,8 @@ class ChangesCommands:
             chip.setVisible(self._marking())
             chip.setText(cs.chip_text() + (" (version)" if self._changes_base() else ""))
             chip.setToolTip(
-                "%s. Green: new since the save. Amber: changed. Red dashed: "
-                "removed. Click to go to the next change" % cs.chip_tip()
+                "%s. Green: new. Amber: changed. Red dashed: removed. Click for the next change"
+                % cs.chip_tip()
             )
         dock = getattr(self, "changes_dock", None)
         if dock is not None and not self.dock_changes.isHidden():

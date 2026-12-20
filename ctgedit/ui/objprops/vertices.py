@@ -23,11 +23,8 @@ FIELDS = [Field("", "%s%s*" % (VA.PREFIX, n)) for n in VA.NAMES]
 
 HELP_TOPIC = "properties#vertices"
 
-_NOTE = (
-    "A vertex with an expression moves in a straight line from its From offset (at "
-    "the minimum) to its To offset (at the maximum)."
-)
-_NO_NODES = "This polygon has no vertex list of its own. Its shape comes from its genie or library element."
+_NOTE = "A vertex moves from its From offset at the minimum to its To offset at the maximum."
+_NO_NODES = "This polygon's shape comes from its genie or library element."
 
 
 class _CoordDelegate(QtWidgets.QStyledItemDelegate):
@@ -229,9 +226,8 @@ class VerticesEditor:
                     sp.setValue(0)
                     sp.setEnabled(False)
                     sp.setToolTip(
-                        "The stored value '%s' is not a whole number this field "
-                        "can show. It is kept unchanged (Clear Property removes "
-                        "it)." % a.offsets.get(name)
+                        "The stored value '%s' is not a whole number. It is kept unchanged."
+                        % a.offsets.get(name)
                     )
                     sp.setProperty("_ctg_locked", True)
                 else:
@@ -330,10 +326,7 @@ class VerticesEditor:
                 # nodes added / deleted on the canvas since this page loaded:
                 # its node list and vertex numbers no longer match the object
                 return (
-                    "The polygon's vertices were changed on the canvas after this "
-                    "dialog opened: it now has %d vertices, this page shows %d. "
-                    "Close the dialog and open it again to edit the vertices."
-                    % (len(now), len(self._nodes0)),
+                    "The vertices changed on the canvas since this dialog opened. Close it and open it again.",
                     self.table,
                 )
         for r, a in enumerate(self._anim):
@@ -368,7 +361,7 @@ class VerticesEditor:
             return False
         if not ok:
             s._fail(
-                "The vertices could not be moved: this polygon has no vertex list ctgedit can change.",
+                "This polygon's vertices cannot be changed here.",
                 self.table,
             )
         return bool(ok)

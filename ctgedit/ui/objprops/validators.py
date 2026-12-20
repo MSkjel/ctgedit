@@ -37,7 +37,7 @@ def blocking(text: str, limit: Optional[int] = None, label: str = "The value") -
     """Why ``text`` cannot be stored at all (too long, a character the page
     code page cannot hold), or None."""
     if limit and len(text) > limit:
-        return "%s is too long: %d characters. The maximum is %d; shorten it and apply again." % (
+        return "%s is too long: %d characters, the maximum is %d." % (
             label,
             len(text),
             limit,

@@ -363,14 +363,9 @@ class PreviewStatesPanel(QtWidgets.QWidget):
         set_n = len(self.values)
         more = " The first %d are listed: search to find the others." % MAX_ROWS if n > MAX_ROWS else ""
         if set_n:
-            self.note.setText(
-                "%d of %d conditions set. The page shows them; nothing is run.%s" % (set_n, n, more)
-            )
+            self.note.setText("%d of %d conditions set.%s" % (set_n, n, more))
         else:
-            self.note.setText(
-                "Set a condition to see the page in that state. Nothing is run: you choose the values.%s"
-                % more
-            )
+            self.note.setText("Set a condition to see the page in that state.%s" % more)
         self.reset_btn.setEnabled(bool(set_n))
 
     def _list_empty(self) -> bool:

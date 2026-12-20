@@ -187,10 +187,7 @@ class AlarmsPanel(_ListPanel):
                 label,
                 word,
             )
-        self.state.setToolTip(
-            "Set the selected alarm's state on the simulated alarm server "
-            "(it holds until one of the alarm's inputs changes)"
-        )
+        self.state.setToolTip("Set the selected alarm's state; it holds until an input changes")
         self.state.setEnabled(False)
         row.addWidget(self.state, 1)
         self.layout().addLayout(row)

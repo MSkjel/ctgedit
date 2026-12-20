@@ -611,9 +611,7 @@ class PerformanceView(QtWidgets.QWidget):
         fl.addWidget(self.flame_stack, 1)
         fl.addWidget(
             theme.note_label(
-                "Each bar is a function, as wide as its time, under the function that called it. "
-                "Click a bar to zoom into it, a step at the top (or Backspace) to go back; "
-                "right-click to focus on its function."
+                "Click a bar to zoom in, Backspace to go back; right-click to focus on its function."
             )
         )
         self.stack.addWidget(fw)
@@ -696,10 +694,7 @@ class PerformanceView(QtWidgets.QWidget):
         """Show only function ``name`` ('' = everything again)."""
         self._focus = name or ""
         if self._focus:
-            self.focus_text.setText(
-                "Focused on %s: the Call tree shows what it calls (all its calls "
-                "together) and who calls it, the Flame graph and Functions what it calls." % self._focus
-            )
+            self.focus_text.setText("Focused on %s" % self._focus)
         self.focus_bar.setVisible(bool(self._focus))
         self.flame.zoom_to(None)
         self._fill()
