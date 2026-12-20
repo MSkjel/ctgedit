@@ -12,7 +12,7 @@ its library has one (see [Genie forms](#genie-forms)). The second time, the form
 values you used last, with a tag's trailing number one higher (PUMP1 becomes PUMP2). Hold
 [[Shift]] as you click or drop to place it with those values and no form.
 
-The genie lands with its top-left at the click. Super genie pages it opens that the project lacks
+An outline of the genie's true size follows the pointer and shows where it lands. Super genie pages it opens that the project lacks
 are created too (see [Super genies](super-genies.md)). Settings > Editing can skip the form and
 use defaults.
 

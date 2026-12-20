@@ -775,6 +775,7 @@ class ArrangeCommands:
         v.set_multi_box_source(self._multi_box_of)
         v.set_unit_labeler(self._unit_label)
         v.set_locked_probe(self._locked_root_of)
+        v.set_ghost_source(self._place_ghost_info)
         # (the tool tips name the keys of the scheme chosen)
         sg = getattr(self, "act_smart_guides", None)
         if sg is not None:

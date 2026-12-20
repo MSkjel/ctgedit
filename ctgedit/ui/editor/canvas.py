@@ -497,6 +497,12 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         #: the group a double-click entered (its index): a click inside it picks its
         #: members; a selection outside it, or Esc, leaves it
         self._entered: int | None = None
+        #: a library element being placed (the Symbol tool armed with one, or a drag from
+        #: the Library panel): {"size": (w, h), "anchor": ...}; its outline follows the
+        #: pointer at "at" (the scene point where its top-left lands)
+        self._ghost: dict | None = None
+        #: (library, element, ext) -> ((w, h), anchor) of an element to place, or None
+        self._ghost_source = None
         #: what the units a click can select depend on outside the scene (the window's
         #: locks, Break Lock Mode, the derive): set_units_key; None = never cached
         self._units_key = lambda: None
@@ -812,6 +818,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._alt_press = None
         self._rotating = None
         self._tool = tool
+        if tool != "symbol":
+            self.hide_place_ghost()
         self._locked_hover = None
         self.viewport().setCursor(self._idle_cursor())
         self.viewport().update()
@@ -2330,6 +2338,75 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 out = float(best[1])
         return out
 
+    # -- the outline of an element being placed ---------------------------------------------
+    def set_ghost_source(self, fn) -> None:
+        """``fn(library, element, ext)`` -> ((w, h), anchor) of a library element, or None:
+        what the outline of an element dragged from the Library panel needs."""
+        self._ghost_source = fn
+
+    def place_corner(self, x: float, y: float, size, anchor: str, grid: bool) -> tuple[int, int]:
+        """Where the top-left of an element of ``size`` placed at (x, y) lands: centred on
+        the point with the 'centre' anchor, then snapped (:meth:`placement_point`)."""
+        if anchor == "centre" and size is not None:
+            x, y = x - int(size[0]) // 2, y - int(size[1]) // 2
+        return self.placement_point(int(x), int(y), grid=grid)
+
+    def show_place_ghost(self, library: str, element: str, ext: str) -> bool:
+        """The true-size outline of ``library.element`` follows the pointer until
+        :meth:`hide_place_ghost` (False when its size is not known)."""
+        info = None
+        fn = self._ghost_source
+        if fn is not None:
+            try:
+                info = fn(library, element, ext)
+            except Exception:  # noqa: BLE001 -- swallow-ok: no outline, the placement works
+                info = None
+        if not info or not info[0]:
+            self.hide_place_ghost()
+            return False
+        self._ghost = {"key": (library, element, ext), "size": tuple(info[0]), "anchor": info[1], "at": None}
+        sp = self._hover_scene
+        if sp is not None:
+            self._move_place_ghost(self._snap_pt(sp) if self._tool == "symbol" else sp)
+        return True
+
+    def hide_place_ghost(self) -> None:
+        if self._ghost is not None:
+            self._ghost = None
+            self.viewport().update()
+
+    def place_ghost_rect(self):
+        """The scene box the element being placed would take now, or None."""
+        g = self._ghost
+        if g is None or g["at"] is None:
+            return None
+        return QtCore.QRectF(g["at"][0], g["at"][1], g["size"][0], g["size"][1])
+
+    def _move_place_ghost(self, sp: QtCore.QPointF) -> None:
+        g = self._ghost
+        if g is None:
+            return
+        x, y = _clamp(round(sp.x())), _clamp(round(sp.y()))
+        at = self.place_corner(x, y, g["size"], g["anchor"], self._snap)
+        if at != g["at"]:
+            g["at"] = at
+            self.viewport().update()
+
+    def _paint_place_ghost(self, painter, rect, z, accent) -> None:
+        """The outline of the element being placed, at its true size, lightly washed."""
+        r = self.place_ghost_rect()
+        if r is None:
+            return
+        pen = QtGui.QPen(accent)
+        pen.setCosmetic(True)
+        pen.setWidthF(1.5)
+        pen.setDashPattern([4.0, 3.0])
+        painter.setPen(pen)
+        c = QtGui.QColor(accent)
+        c.setAlpha(40)
+        painter.setBrush(c)
+        painter.drawRect(r)
+
     def placement_point(self, x: float, y: float, grid: bool = True) -> tuple[int, int]:
         """Where a placed symbol, genie or picture lands for (x, y)."""
         gx, gy = self._pitch()
@@ -3709,6 +3786,9 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         sp = self.mapToScene(vp)
         self.hoverPos.emit(int(sp.x()), int(sp.y()))
         self._hover_scene = sp
+        if self._ghost is not None:
+            # (the Symbol tool's click point is snapped first, as its click is)
+            self._move_place_ghost(self._snap_pt(sp) if self._tool == "symbol" else sp)
         if self._crosshair:
             # the cross hairs follow the pointer in every state (drawing,
             # dragging, after a drag)
@@ -3972,7 +4052,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 old, self._hover_unit = self._hover_unit, unit
                 self._update_outlines(old, unit)
                 self.hoverChanged.emit(list(unit) if unit else None)
-            if not unit and not held and self.LOCKED_POINTER:
+            if not unit and not held:
                 locked = self._locked_hit(hits)
 
         hid, _ = self._handle_at(vp) if self._tool == "select" else (None, None)
@@ -3994,12 +4074,16 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         elif self._tool == "select" and self._outline_hit(sp) is not None:
             # 'a pointing hand': Insert / '+' adds a node here (help 1172187)
             self._set_pointer(QtCore.Qt.PointingHandCursor)
-        elif locked is not None:
+        elif locked is not None and self.LOCKED_POINTER:
             self._show_locked_cursor(locked)
             return
         elif not self._moving:
             self._set_pointer(self._idle_cursor())
-        self._locked_hover = None
+        if locked != self._locked_hover:
+            # (the padlock badge of the locked object under the pointer; the padlock
+            # pointer and its note are Settings 'canvas/locked_pointer')
+            self._locked_hover = locked
+            self.viewport().update()
 
     def _move_drag_to(self, sp: QtCore.QPointF, vp: QtCore.QPoint, mods) -> None:
         """A move drag with the pointer at ``sp``: the items follow the snapped
@@ -4788,7 +4872,32 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if self._drop_hint is not None:
             self._drop_hint = None
             self.viewport().update()
+        self._end_drag_ghost()
         super().dragLeaveEvent(e)
+
+    def _drag_ghost(self, e) -> None:
+        """A Library card dragged over the page: its element's outline at the pointer."""
+        from ..panels.library_panel import parse_libelem_mime
+
+        r = parse_libelem_mime(e.mimeData())
+        if not r:
+            return
+        g = self._ghost
+        if g is None or g.get("key") != tuple(r):
+            self._ghost_before = self._ghost if g is not None and not g.get("drag") else None
+            if not self.show_place_ghost(*r):
+                return
+            self._ghost["drag"] = True
+        self._move_place_ghost(self._drop_point(e))
+
+    def _end_drag_ghost(self) -> None:
+        """The drag left or dropped: the outline of an armed Symbol tool comes back."""
+        g = self._ghost
+        if g is None or not g.get("drag"):
+            return
+        before = self.__dict__.pop("_ghost_before", None)
+        self._ghost = before
+        self.viewport().update()
 
     def dragEnterEvent(self, e) -> None:
         from ..panels.tags_dock import TAG_MIME
@@ -4812,6 +4921,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
         if self._hook_drag(e):
             return
+        if e.mimeData().hasFormat(LIBELEM_MIME):
+            self._drag_ghost(e)
         if e.mimeData().hasFormat(LIBELEM_MIME) or dropped_files(e.mimeData()):
             e.setDropAction(QtCore.Qt.CopyAction)
             e.accept()
@@ -4831,6 +4942,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if self._drop_hint is not None:
             self._drop_hint = None
             self.viewport().update()
+        self._end_drag_ghost()
         idx, unit = self._hit_index(e.position().toPoint())
         if canvas_hooks.run_drop(self, e, self._drop_point(e), unit):
             e.acceptProposedAction()
@@ -4887,6 +4999,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             self._paint_selection,
             self._paint_align_preview,
             self._paint_draw_preview,
+            self._paint_place_ghost,
         ):
             painter.save()
             try:

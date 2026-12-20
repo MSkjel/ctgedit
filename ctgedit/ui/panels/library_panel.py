@@ -581,6 +581,23 @@ class _CardDelegate(QtWidgets.QStyledItemDelegate):
 
 
 # --------------------------------------------------------------------------- view
+def faint_card(pm: QtGui.QPixmap) -> QtGui.QPixmap:
+    """The drag picture of a card: two thirds of its size, half transparent."""
+    if pm is None or pm.isNull():
+        return pm
+    small = pm.scaled(pm.size() * 2 / 3, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
+    out = QtGui.QPixmap(small.size())
+    out.setDevicePixelRatio(small.devicePixelRatio())
+    out.fill(QtCore.Qt.transparent)
+    p = QtGui.QPainter(out)
+    try:
+        p.setOpacity(0.6)
+        p.drawPixmap(0, 0, small)
+    finally:
+        p.end()
+    return out
+
+
 class _GridView(QtWidgets.QListView):
     """Wrapping flow of cards (or a list) with headers that span the row."""
 
@@ -808,8 +825,10 @@ class _GridView(QtWidgets.QListView):
         drag = QtGui.QDrag(self)
         drag.setMimeData(self._panel.mime_for(e))
         pm = self._panel.drag_pixmap(e)
-        drag.setPixmap(pm)
-        drag.setHotSpot(QtCore.QPoint(pm.width() // 2, pm.height() // 2))
+        # (a small faint card beside the pointer: over the page the element's true-size
+        # outline shows where it lands, canvas.show_place_ghost)
+        drag.setPixmap(faint_card(pm))
+        drag.setHotSpot(QtCore.QPoint(-12, -12))
         if drag.exec(QtCore.Qt.CopyAction, QtCore.Qt.CopyAction) != QtCore.Qt.IgnoreAction:
             self._panel.note_placed(e.library, e.name, KIND_EXT.get(e.kind, "ctl"))
 

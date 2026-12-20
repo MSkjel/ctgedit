@@ -264,6 +264,20 @@ class NewObjectColours:
                 element,
             )
         hint(self, text, 0)
+        self.view.show_place_ghost(library, element, ext)
+
+    def _place_ghost_info(self, library: str, element: str, ext: str):
+        """((w, h), anchor) of a library element (its outline while it is placed), or None."""
+        if self.doc is None:
+            return None
+        try:
+            size = self.doc.library_element_size(library, element, ext)
+        except Exception:  # noqa: BLE001
+            _note_exc("window.new_object_colours._place_ghost_info")
+            return None
+        if not size:
+            return None
+        return (int(size[0]), int(size[1])), getattr(self, "_place_anchor", "top_left")
 
     def _paste_library_dialog(self, kind: str) -> None:
         """Edit > Paste Symbol / Genie / Super Genie."""
@@ -383,14 +397,12 @@ class NewObjectColours:
                 say(self, OPEN_PAGE_FIRST, "warning")
                 return None
             x, y = int(pos[0]), int(pos[1])
-            if getattr(self, "_place_anchor", "top_left") == "centre":
-                size = self.doc.library_element_size(library, element, ext)
-                if size is not None:
-                    x, y = x - size[0] // 2, y - size[1] // 2
+            anchor = getattr(self, "_place_anchor", "top_left")
+            size = self.doc.library_element_size(library, element, ext) if anchor == "centre" else None
             # (an underlaid page's object corner near it catches it, else the grid: the
-            # same element placed where the reference has it)
+            # same element placed where the reference has it; where the outline showed it)
             snap = getattr(self, "act_snap", None)
-            x, y = self.view.placement_point(x, y, grid=bool(snap is not None and snap.isChecked()))
+            x, y = self.view.place_corner(x, y, size, anchor, bool(snap is not None and snap.isChecked()))
             params = None
             if ext == "ctm":
                 # (a genie placed into itself, or into a genie it holds a copy of: said

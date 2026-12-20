@@ -97,7 +97,7 @@ properties (Appearance > General and Input > Touch).
 ## Symbols and genies
 
 With the Symbol tool, click the page and pick a symbol. Drag a box to size it. Genies are placed
-at their own size.
+at their own size. While you place one, its outline follows the pointer.
 
 Quicker: drag from the [Library panel](library-panel.md), or use Edit > Paste Symbol… ([[F6]]),
 Paste Genie… ([[F11]]) or Paste Super Genie… ([[Ctrl+F11]]). See [Genies](genies.md).
