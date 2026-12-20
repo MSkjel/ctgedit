@@ -278,7 +278,7 @@ def test_after_closing_a_tab_its_neighbour_or_the_page_used_before(win, fx_insta
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
     tip = next(r.tip for r in SettingsDialog.ROWS if r.key == "ui/after_close")
-    assert "Ctrl+Tab" not in tip and "the page you had open just before" in tip
+    assert "Ctrl+Tab" not in tip
     import ctgedit.help as H
 
     md = open(os.path.join(os.path.dirname(H.__file__), "pages", "settings.md"), encoding="utf-8").read()

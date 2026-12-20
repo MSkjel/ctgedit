@@ -710,10 +710,7 @@ def run_action(name: str) -> None:
     target = action_target()
     if target is None:
         # the manual outlived every editor window: say so instead of doing nothing
-        _help_status(
-            "This link runs a command in the editor, but no editor window is open. "
-            "Open a window, then click the link again."
-        )
+        _help_status("No editor window is open. Open one, then click the link again.")
         return
     try:
         act = target.help_action(name) if hasattr(target, "help_action") else None
@@ -1043,7 +1040,7 @@ def follow_show(target: tuple, shift: bool = False) -> str:
     """A 'show:' link clicked in the manual (``target`` from :func:`link_menu_paths`)."""
     main = action_target()
     if main is None:
-        _help_status("This link shows a command in the editor, but no editor window is open.")
+        _help_status("No editor window is open. Open one, then click the link again.")
         return ""
     kind = target[0]
     if kind == "menu":

@@ -393,7 +393,7 @@ def test_open_the_properties_of_at_most(win, monkeypatch):
 
     dlg = SettingsDialog(w)
     spin = dlg._row_widgets["opt/copy_sheets_max"]
-    assert spin.specialValueText() == "No limit (as the Graphics Builder)"
+    assert spin.specialValueText() == "No limit"
     assert spin.isEnabled()
     dlg._row_widgets["opt/props_on_copy"].setChecked(False)
     assert not spin.isEnabled()

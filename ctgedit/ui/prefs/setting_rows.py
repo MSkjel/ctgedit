@@ -31,14 +31,8 @@ from typing import Any, List, Union
 #: Settings > Mouse, under "Mouse wheel" (opt/touchpad_pans, off by default): Windows sends a
 #: touchpad's two-finger scroll as steps smaller than one notch, and a smooth-scrolling mouse
 #: or a Remote Desktop connection sends such steps too (ui/editor/viewnav.wheel_is_touchpad)
-TOUCHPAD_TEXT = (
-    "Touchpad: two fingers pan, a pinch zooms (a smooth-scrolling mouse or Remote Desktop pans too)"
-)
-TOUCHPAD_TIP = (
-    "A touchpad scrolls in steps smaller than one notch. A smooth-scrolling mouse and Remote "
-    "Desktop send such steps too and cannot be told apart. Off: small steps act as whole notches. "
-    "A pinch always zooms"
-)
+TOUCHPAD_TEXT = "Touchpad: two fingers pan, a pinch zooms"
+TOUCHPAD_TIP = "A smooth-scrolling mouse and Remote Desktop pan too"
 
 
 @dataclass(frozen=True)
@@ -254,22 +248,15 @@ _NEW_COLOUR_KEYS = (
 def _helper_tip() -> str:
     from .settings import HELPER_MB
 
-    return (
-        "The most helper processes that work at once, for every job together: updating open "
-        "tabs, Update Pages, Find in closed pages, Check Project and the update after a library "
-        "save. The open tabs come first. Automatic: half the processors, at most 4, fewer when "
-        "memory is short. Each takes about %d MB while it runs" % HELPER_MB
-    )
+    return "Automatic: half the processors, at most 4. Each takes about %d MB" % HELPER_MB
 
 
 HELPER_TIP = _helper_tip()
 
 #: the pages in their order, with the note under each title
 PAGE_NOTES = {
-    "Appearance": "These change at once and are never saved into a page. The selection toolbar "
-    "keeps its size until ctgedit restarts.",
-    "Drawing": "Where ctgedit and the Graphics Builder draw differently, choose which you want. "
-    "Open pages are redrawn.",
+    "Appearance": "These change at once and are never saved into a page.",
+    "Drawing": "Where ctgedit and the Graphics Builder draw differently, choose which you want.",
     "Simulate": "The Simulate window takes these at once.",
 }
 #: a note at the end of a section, by (page, section)
@@ -296,7 +283,7 @@ ROWS: List[SettingRow] = [
         "Accent colour:",
         kind="colour",
         choices=_accents,
-        tip="Selections, focus rings and checked buttons. Made lighter or darker when needed, so text on it stays readable",
+        tip="Selections, focus rings and checked buttons",
         apply="dialog:apply_appearance",
     ),
     SettingRow(
@@ -306,7 +293,7 @@ ROWS: List[SettingRow] = [
         "Density:",
         kind="choice",
         choices=_lazy("style.theme", "DENSITIES"),
-        tip="The space around menu items, list rows, tabs and buttons. Compact leaves more room for the page",
+        tip="The space around menu items, list rows, tabs and buttons",
         apply="dialog:apply_appearance",
     ),
     SettingRow(
@@ -318,7 +305,7 @@ ROWS: List[SettingRow] = [
         span=_lazy("style.theme", "TEXT_SIZE_RANGE"),
         step=5,
         suffix=" %",
-        tip="Menus, panels and dialogs, and the canvas's readouts, count badges and Page chip",
+        tip="Menus, panels, dialogs and the canvas's readouts",
         apply="dialog:apply_appearance",
     ),
     SettingRow(
@@ -344,7 +331,7 @@ ROWS: List[SettingRow] = [
         "Show the keyboard focus:",
         kind="choice",
         choices=_lazy("style.theme", "FOCUS_RINGS"),
-        tip="An accent ring round the button, box or list that the keys act on, and a frame round the canvas. After keyboard use: a mouse click hides it",
+        tip="A ring round the control the keys act on",
         apply="dialog:apply_appearance",
     ),
     SettingRow(
@@ -354,21 +341,21 @@ ROWS: List[SettingRow] = [
         "Messages stay:",
         kind="choice",
         choices=(("short", "Short"), ("normal", "Normal"), ("long", "Long")),
-        tip="How long every message stays in the status bar. At Normal, warnings and errors stay at least 10 s. The bell lists every message again",
+        tip="How long a message stays in the status bar",
     ),
     SettingRow(
         "Appearance",
         "Messages",
         "ui/toasts",
         "Show results over the page",
-        tip="A deleted, pasted or replaced group of objects is also told over the page, with Undo",
+        tip="Deletes, pastes and replaces also show over the page, with Undo",
     ),
     SettingRow(
         "Appearance",
         "Messages",
         "ui/taskbar_progress",
         "Show progress on the taskbar button",
-        tip="Background tasks and long steps fill the taskbar button; it flashes when one ends while you work in another program",
+        tip="Long tasks fill the taskbar button, which flashes when one ends",
     ),
     SettingRow(
         "Appearance",
@@ -386,14 +373,14 @@ ROWS: List[SettingRow] = [
         "After closing a tab, show:",
         kind="choice",
         choices=(("next", "The tab next to it"), ("last", "The page used before it")),
-        tip="When you close the tab shown. The page used before it is the page you had open just before",
+        tip="Which tab shows after you close the current one",
     ),
     SettingRow(
         "Appearance",
         "Document tabs",
         "ui/ask_unpin",
         "Ask before closing a pinned tab",
-        tip="Ctrl+W, the middle button or Close Page on a pinned tab. Off: it closes at once",
+        tip="Off: a pinned tab closes at once",
     ),
     SettingRow(
         "Appearance",
@@ -406,7 +393,7 @@ ROWS: List[SettingRow] = [
             ("normal", "Normal (12 characters, 240 px)"),
             ("wide", "Wide (16 characters, 360 px)"),
         ),
-        tip="How wide a tab can get. Narrow fits more tabs before the bar scrolls",
+        tip="How wide a tab can get",
     ),
     SettingRow(
         "Appearance",
@@ -433,14 +420,14 @@ ROWS: List[SettingRow] = [
         "Panel tabs:",
         kind="choice",
         choices=(("top", "Above the panels"), ("bottom", "Below the panels")),
-        tip="Where the tabs of panels that share a side sit (Objects, Library and Tags). Also the Simulate window's panels",
+        tip="Where the tabs of panels that share a side sit",
     ),
     SettingRow(
         "Appearance",
         "Panels",
         "ui/compact_dock_titles",
         "Show compact panel titles",
-        tip="Off: taller title bars with larger buttons. Also the Simulate window's panels",
+        tip="Off: taller title bars with larger buttons",
     ),
     SettingRow(
         "Appearance",
@@ -457,7 +444,7 @@ ROWS: List[SettingRow] = [
         "Objects panel",
         "objects/show_an",
         "Show the AN at the right of each row",
-        tip="The object's animation number, dim, after its name",
+        tip="The object's animation number",
         apply="window:_objects_panel_settings",
     ),
     SettingRow(
@@ -496,7 +483,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(300, 2000),
         suffix=" ms",
-        tip="How long after the click the name opens for editing. Shorter than Windows' double-click time renames on a double-click",
+        tip="How long after the click the name opens for editing",
         apply="window:_objects_panel_settings",
         sub=True,
         step=50,
@@ -514,7 +501,7 @@ ROWS: List[SettingRow] = [
             ("props", "Opens its properties"),
             ("rename", "Renames it"),
         ),
-        tip="Opens its properties: as Enter does, a genie's parameters, else its properties. Scrolls to it: the zoom stays",
+        tip="Opens its properties: a genie opens its parameters",
         apply="window:_objects_panel_settings",
     ),
     SettingRow(
@@ -522,7 +509,7 @@ ROWS: List[SettingRow] = [
         "Objects panel",
         "objects/follow_selection",
         "Show the objects selected on the page",
-        tip="The panel scrolls to them and opens the groups they are in. Off: it stays as you left it",
+        tip="The panel scrolls to them and opens their groups",
         apply="window:_objects_panel_settings",
     ),
     SettingRow(
@@ -538,7 +525,7 @@ ROWS: List[SettingRow] = [
         "Page and grid",
         "view/grid",
         "Show the grid",
-        tip="The grid over the page. Also View > Grid > Show Grid",
+        tip="The grid over the page",
         apply="action:act_grid",
     ),
     SettingRow(
@@ -546,7 +533,7 @@ ROWS: List[SettingRow] = [
         "Page and grid",
         "view/snap",
         "Snap to the grid",
-        tip="Moved and drawn objects land on the grid. Also View > Grid > Snap to Grid",
+        tip="Moved and drawn objects land on the grid",
         apply="action:act_snap",
     ),
     SettingRow(
@@ -556,7 +543,7 @@ ROWS: List[SettingRow] = [
         "Outside the page:",
         kind="choice",
         choices=_surrounds,
-        tip="The colour around the page (also View > Outside the Page). Never saved or printed",
+        tip="The colour around the page. Never saved or printed",
         apply="dialog:apply_surround",
     ),
     SettingRow(
@@ -584,7 +571,7 @@ ROWS: List[SettingRow] = [
         "Grid style:",
         kind="choice",
         choices=_lazy("prefs.settings", "GRID_STYLES"),
-        tip="Dots: one point at each crossing (also Grid Setup)",
+        tip="Dots: one point at each crossing",
         apply="dialog:apply_canvas_look",
     ),
     SettingRow(
@@ -596,7 +583,7 @@ ROWS: List[SettingRow] = [
         span=_lazy("prefs.settings", "GRID_MAJOR_RANGE"),
         special="None",
         suffix=" grid lines",
-        tip="A stronger line every so many grid lines (1: every line). It still shows when the grid is too fine to draw (also Grid Setup)",
+        tip="A stronger line every so many grid lines",
         apply="dialog:apply_canvas_look",
     ),
     SettingRow(
@@ -604,7 +591,7 @@ ROWS: List[SettingRow] = [
         "Page and grid",
         "opt/grid_outside_page",
         "Show the grid outside the page",
-        tip="As the Graphics Builder. Not with the desk around the page",
+        tip="Not with the desk around the page",
         apply="dialog:apply_canvas_look",
     ),
     SettingRow(
@@ -612,7 +599,7 @@ ROWS: List[SettingRow] = [
         "Page and grid",
         "view/pixel_grid",
         "Show a pixel grid at 800 % and more",
-        tip="A faint line at every pixel of the page (also View > Grid)",
+        tip="A faint line at every pixel of the page",
         apply="dialog:apply_canvas_look",
     ),
     SettingRow(
@@ -620,7 +607,7 @@ ROWS: List[SettingRow] = [
         "Guidelines",
         "view/guides_visible",
         "Show the guidelines",
-        tip="The guidelines over the page. Also View > Guidelines > Show Guidelines",
+        tip="The guidelines over the page",
         apply="action:act_show_guides",
     ),
     SettingRow(
@@ -628,7 +615,7 @@ ROWS: List[SettingRow] = [
         "Guidelines",
         "view/snap_guides",
         "Snap to the guidelines",
-        tip="Moved and drawn objects land on a guideline near them. Also View > Guidelines > Snap to Guidelines",
+        tip="Moved and drawn objects land on a guideline near them",
         apply="action:act_snap_guides",
     ),
     SettingRow(
@@ -638,7 +625,7 @@ ROWS: List[SettingRow] = [
         "Guidelines:",
         kind="choice",
         choices=(("thin", "Thin (1 px)"), ("medium", "Medium (2 px)"), ("thick", "Thick (3 px)")),
-        tip="How wide the guidelines are drawn. A wide one is easy to grab anywhere on it",
+        tip="A wide guideline is easier to grab",
         apply="window:apply_select_options",
     ),
     SettingRow(
@@ -657,8 +644,8 @@ ROWS: List[SettingRow] = [
         "view/guide_snap",
         "Snap to a guideline within:",
         kind="choice",
-        choices=(("near", "4 px"), ("normal", "8 px (as the Graphics Builder)"), ("far", "16 px")),
-        tip="How near a moved edge, a drawn point or a dragged handle must come to a guideline. With Snap to the grid, at least one grid step",
+        choices=(("near", "4 px"), ("normal", "8 px"), ("far", "16 px")),
+        tip="How near an edge, point or handle must come to snap",
     ),
     SettingRow(
         "Canvas",
@@ -667,7 +654,7 @@ ROWS: List[SettingRow] = [
         "Guideline colour:",
         kind="colour",
         choices=(("default", "Light blue"), ("custom", "Custom")),
-        tip="The guidelines and their marks on the rulers. Pick one that shows on your pages",
+        tip="The guidelines and their marks on the rulers",
     ),
     SettingRow(
         "Canvas",
@@ -708,7 +695,7 @@ ROWS: List[SettingRow] = [
         "Selection colour:",
         kind="colour",
         choices=(("accent", "The accent colour"), ("custom", "Custom")),
-        tip="Selection outlines, handles and the hover outline on the canvas. Pick one that shows on your pages",
+        tip="Selection outlines, handles and the hover outline",
         apply="dialog:apply_canvas_look",
     ),
     SettingRow(
@@ -718,7 +705,7 @@ ROWS: List[SettingRow] = [
         "Handle size:",
         kind="choice",
         choices=(("small", "Small (6 px)"), ("medium", "Medium (8 px)"), ("large", "Large (11 px)")),
-        tip="The sizing handles round the selection, and how near a press must be to grab one",
+        tip="The handles round the selection, and how near you must press",
         apply="window:apply_select_options",
     ),
     SettingRow(
@@ -728,7 +715,7 @@ ROWS: List[SettingRow] = [
         "Selection outlines:",
         kind="choice",
         choices=(("thin", "Thin (1 px)"), ("medium", "Medium (2 px)"), ("thick", "Thick (3 px)")),
-        tip="The outlines of selected objects and of the object under the pointer. Medium and thick also widen the smart guides, the selection and zoom boxes, the drawing preview and the change marks",
+        tip="Outlines of the selected objects and the object under the pointer",
         apply="window:apply_select_options",
     ),
     SettingRow(
@@ -744,7 +731,7 @@ ROWS: List[SettingRow] = [
         "Selection",
         "view/hover_outline",
         "Outline the object under the pointer",
-        tip="With the Select tool. Off, pointing at a row of the Objects panel still outlines its object",
+        tip="With the Select tool",
     ),
     SettingRow(
         "Canvas",
@@ -759,7 +746,7 @@ ROWS: List[SettingRow] = [
         "Selection",
         "canvas/locked_pointer",
         "Show a padlock pointer over locked objects",
-        tip="The status bar also says how to unlock it. Off: locked objects stay locked, and Ctrl+L still unlocks the one under the pointer",
+        tip="Ctrl+L unlocks the object under the pointer",
         apply="window:apply_select_options",
     ),
     SettingRow(
@@ -779,7 +766,7 @@ ROWS: List[SettingRow] = [
         "Largest zoom when a page opens:",
         kind="choice",
         choices=_lazy("panels.doc_tabs", "OPEN_ZOOM_MAX"),
-        tip="A small page or popup opens at this zoom at most. Fit Page still fits it",
+        tip="A small page or popup opens at this zoom at most",
     ),
     SettingRow(
         "Canvas",
@@ -798,7 +785,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(50, 5000),
         suffix=" pages",
-        tip="For Where I left it. The pages left longest ago are forgotten first and open fitted",
+        tip="For Where I left it. The oldest are forgotten first",
         step=50,
     ),
     SettingRow(
@@ -809,7 +796,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(5, 100),
         suffix=" %",
-        tip="The opacity a new underlay starts with. Its window changes it",
+        tip="The opacity a new underlay starts with",
     ),
     SettingRow(
         "Canvas",
@@ -818,7 +805,7 @@ ROWS: List[SettingRow] = [
         "Tint of new underlays:",
         kind="choice",
         choices=(("none", "None"), ("grey", "Grey"), ("blue", "Blue")),
-        tip="Grey or Blue make an underlay read as a reference, not as objects",
+        tip="Grey or Blue set an underlay apart from the objects",
     ),
     SettingRow(
         "Canvas",
@@ -832,14 +819,14 @@ ROWS: List[SettingRow] = [
         "Underlay",
         "opt/underlay_snap",
         "New page underlays snap to their objects",
-        tip="Objects you drag, draw or resize snap to the edges and centres of the underlaid page's objects",
+        tip="Objects snap to the edges and centres of the underlaid page's objects",
     ),
     SettingRow(
         "Canvas",
         "Underlay",
         "opt/underlay_remember",
         "Remember each page's underlay",
-        tip="It comes back, where you left it, when the page opens again",
+        tip="It comes back when the page opens again",
     ),
     SettingRow(
         "Canvas",
@@ -893,7 +880,7 @@ ROWS: List[SettingRow] = [
             ("medium", "Medium (3 px more)"),
             ("far", "Far (6 px more)"),
         ),
-        tip="Also the rotation grip, the turn zone at a corner and a symbol's or genie's hot spot. Far suits a pen or a touchpad",
+        tip="Far suits a pen or a touchpad",
     ),
     SettingRow(
         "Mouse",
@@ -902,7 +889,7 @@ ROWS: List[SettingRow] = [
         "A drag starts after the pointer moves:",
         kind="choice",
         choices=(("short", "3 px"), ("medium", "6 px"), ("long", "10 px")),
-        tip="A shorter move is a click. For moving, node and guideline drags, selection boxes and drawn boxes",
+        tip="A shorter move is a click",
     ),
     SettingRow(
         "Mouse",
@@ -933,7 +920,7 @@ ROWS: List[SettingRow] = [
         "Slow mouse speed:",
         kind="choice",
         choices=(("half", "50 % of normal"), ("quarter", "25 % of normal"), ("tenth", "10 % of normal")),
-        tip="Tools > Advanced > Mouse Slow Speed: how much slower a drag follows the pointer",
+        tip="How much slower a drag follows the pointer with Mouse Slow Speed on",
     ),
     SettingRow(
         "Mouse",
@@ -989,7 +976,7 @@ ROWS: List[SettingRow] = [
         "Zoom to an object zooms in at most:",
         kind="choice",
         choices=(("100", "100 %"), ("200", "200 %"), ("400", "400 %"), ("800", "800 %"), ("0", "No limit")),
-        tip="Zoom to Selection, Goto Object, a double-click in the Objects panel, Find and Quick Open",
+        tip="Zoom to Selection, Goto Object, Find and Quick Open",
     ),
     SettingRow(
         "Mouse",
@@ -1010,7 +997,7 @@ ROWS: List[SettingRow] = [
             ("normal", "Normal (up to 18 px a step)"),
             ("fast", "Fast (up to 36 px a step)"),
         ),
-        tip="How fast the page scrolls while you drag at its edge. Nearer the edge is faster",
+        tip="How fast the page scrolls while you drag at its edge",
         sub=True,
         enable_with="opt/drag_autoscroll",
     ),
@@ -1042,7 +1029,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(0, 400),
         suffix=" px",
-        tip="Page pixels around the page when Fit Page fits it, on the canvas and in the Simulate window alike",
+        tip="Page pixels Fit Page leaves around the page",
     ),
     SettingRow(
         "Mouse",
@@ -1052,7 +1039,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(10, 500),
         suffix=" views",
-        tip="View > Saved Views. Past it the last ones are not kept",
+        tip="Views past this number are not kept",
     ),
     SettingRow(
         "Mouse",
@@ -1072,7 +1059,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=_lazy("editor.navbar", "OPACITY_RANGE"),
         suffix=" %",
-        tip="Below 100 %, the page shows through the navigation bar, the navigator and the selection toolbar",
+        tip="Below 100 %, the page shows through the bars over the canvas",
         apply="dialog:apply_canvas_nav",
     ),
     SettingRow(
@@ -1117,7 +1104,7 @@ ROWS: List[SettingRow] = [
             ("medium", "Medium (200 x 120 px)"),
             ("large", "Large (280 x 168 px)"),
         ),
-        tip="The map over the canvas (View > Show Navigator). The Navigator panel keeps its own size",
+        tip="The map over the canvas, not the Navigator panel",
     ),
     SettingRow(
         "Mouse",
@@ -1140,7 +1127,7 @@ ROWS: List[SettingRow] = [
         "Double-click the navigator or the ruler corner:",
         kind="choice",
         choices=(("fit_page", "Fit Page"), ("fit_all", "Fit All Objects"), ("nothing", "Nothing")),
-        tip="A double-click on the navigator's map or on the square where the rulers meet",
+        tip="The navigator's map or the square where the rulers meet",
     ),
     SettingRow(
         "Mouse",
@@ -1165,7 +1152,7 @@ ROWS: List[SettingRow] = [
         "Selecting",
         "canvas/box_from_background",
         "A drag on a large object starts a selection box",
-        tip="An object that covers more than a quarter of the view, such as a background panel. A click still selects it",
+        tip="An object over a quarter of the view. A click still selects it",
         apply="window:apply_select_options",
     ),
     SettingRow(
@@ -1183,7 +1170,7 @@ ROWS: List[SettingRow] = [
         "Ctrl+Shift+drag:",
         kind="choice",
         choices=(("zoom", "Zoom into the box"), ("touch", "Select with a Touch box")),
-        tip="A Touch box selects every object it crosses, also when the drag starts on an object. The Hand tool's Ctrl+Shift+drag always zooms",
+        tip="A Touch box selects every object it crosses",
         apply="window:apply_select_options",
     ),
     SettingRow(
@@ -1191,7 +1178,7 @@ ROWS: List[SettingRow] = [
         "Selecting",
         "opt/reveal_selection",
         "Scroll to objects selected in a panel",
-        tip="The Objects panel, Goto Object, Find, Select Previous and Select Objects Using Tag. The zoom stays as it is",
+        tip="The page scrolls to them; the zoom stays",
     ),
     SettingRow(
         "Mouse",
@@ -1200,7 +1187,7 @@ ROWS: List[SettingRow] = [
         "Modifier keys:",
         kind="choice",
         choices=(("builder", "Graphics Builder"), ("design", "Design tools")),
-        tip="For drawing, resizing and moving. Graphics Builder: Ctrl keeps the proportions, Shift works from the centre. Design tools: Shift keeps the proportions, Alt works from the centre",
+        tip="Graphics Builder: Ctrl keeps proportions, Shift from the centre. Design tools: Shift, Alt",
         apply="window:apply_select_options",
     ),
     SettingRow(
@@ -1210,7 +1197,7 @@ ROWS: List[SettingRow] = [
         "Drag to copy with:",
         kind="choice",
         choices=(("ctrl", "Ctrl"), ("alt", "Alt")),
-        tip="Hold it when you let go of a drag: the objects stay and a copy lands. With Alt, Alt+Shift moves without snapping",
+        tip="Hold it as you let go of a drag to drop a copy",
         apply="window:apply_select_options",
     ),
     SettingRow(
@@ -1218,7 +1205,7 @@ ROWS: List[SettingRow] = [
         "Moving and copying",
         "edit/smart_duplicate",
         "Duplicate repeats the last offset",
-        tip="Move a copy made by Duplicate, and the next Duplicate puts its copy the same distance on",
+        tip="Move a duplicate, and the next one goes the same distance on",
     ),
     SettingRow(
         "Mouse",
@@ -1229,7 +1216,7 @@ ROWS: List[SettingRow] = [
         span=_lazy("prefs.settings", "PASTE_OFFSET_RANGE"),
         suffix=" px",
         special="On the original",
-        tip="Down and to the right of the original. Each further paste moves as far again, and so do several pictures dropped at once",
+        tip="Down and to the right of the original",
         apply="window:apply_canvas_options",
     ),
     SettingRow(
@@ -1239,7 +1226,7 @@ ROWS: List[SettingRow] = [
         "Paste puts the objects:",
         kind="choice",
         choices=(("offset", "Next to the copied objects"), ("pointer", "At the pointer")),
-        tip="At the pointer: their top left corner goes there, or where you right-clicked for Paste. Also a picture from another program",
+        tip="At the pointer: their top left corner goes there",
         apply="window:apply_editing_options",
     ),
     SettingRow(
@@ -1257,8 +1244,8 @@ ROWS: List[SettingRow] = [
         "Pasted objects whose properties open, at most:",
         kind="int",
         suffix=" objects",
-        special="No limit (as the Graphics Builder)",
-        tip="For one paste or duplicate. The status bar names the others",
+        special="No limit",
+        tip="For one paste or duplicate",
         apply="window:apply_editing_options",
         sub=True,
         enable_with="opt/props_on_copy",
@@ -1315,7 +1302,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(2, 100),
         suffix=" steps",
-        tip="How far Ctrl+arrow and Shift+arrow move when they are set to move one large step",
+        tip="How far Ctrl+arrow and Shift+arrow move as one large step",
         apply="window:apply_editing_options",
     ),
     SettingRow(
@@ -1323,7 +1310,7 @@ ROWS: List[SettingRow] = [
         "Arrow keys",
         "opt/arrow_grid",
         "With Snap to Grid, the arrow keys move to the next grid line",
-        tip="Off: they move by the arrow key step, also with Snap to Grid",
+        tip="Off: they move by the arrow key step",
     ),
     SettingRow(
         "Keyboard",
@@ -1399,7 +1386,7 @@ ROWS: List[SettingRow] = [
         "Quick Open searches first:",
         kind="choice",
         choices=(("project", "This project"), ("install", "All projects"), ("last", "The one used last")),
-        tip="Tab switches between this project and all projects while Quick Open is shown",
+        tip="Tab switches between this project and all projects",
     ),
     SettingRow(
         "Keyboard",
@@ -1409,7 +1396,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(10, 500),
         suffix=" rows",
-        tip="Ctrl+P. The tags and objects it searches grow with it",
+        tip="Ctrl+P, for one search",
         step=10,
     ),
     SettingRow(
@@ -1417,7 +1404,7 @@ ROWS: List[SettingRow] = [
         "Other windows",
         "opt/bare_zoom_keys",
         "Plus and minus zoom in the Bitmap Editor and the magnifier",
-        tip="The Graphics Builder's keys. Off: only Ctrl+= and Ctrl+- zoom there, as on the canvas, where - deletes the selection",
+        tip="Off: only Ctrl+= and Ctrl+- zoom there",
     ),
     SettingRow(
         "Keyboard",
@@ -1425,7 +1412,7 @@ ROWS: List[SettingRow] = [
         "help/zoom_reset_key",
         "Text size 100 % in the manual:",
         kind="choice",
-        choices=(("ctrl0", "Ctrl+0 (as in a browser)"), ("ctrl1", "Ctrl+1 (as View > Zoom 100%)")),
+        choices=(("ctrl0", "Ctrl+0"), ("ctrl1", "Ctrl+1")),
         tip="Ctrl+= and Ctrl+- make the manual's text larger and smaller",
     ),
     # -------------------- Editing
@@ -1434,7 +1421,7 @@ ROWS: List[SettingRow] = [
         "Tools",
         "opt/show_legacy_tools",
         "Show the old V3 and V4 tools",
-        tip="String, Bar Graph, Slider, Animated Symbol and others, in the Tools menu and on the ribbon",
+        tip="String, Bar Graph, Slider, Animated Symbol and others",
         extra="Graphics Builder: Show version 3.xx/4.xx tools",
         apply="window:_apply_surface_options",
     ),
@@ -1451,7 +1438,7 @@ ROWS: List[SettingRow] = [
         "Text",
         "opt/dblclick_edits_text",
         "Double-click a text to edit it in place",
-        tip="Off: a double-click opens the text's properties, as in the Graphics Builder",
+        tip="Off: a double-click opens the text's properties",
     ),
     SettingRow(
         "Editing",
@@ -1460,14 +1447,14 @@ ROWS: List[SettingRow] = [
         "In a text, Enter:",
         kind="choice",
         choices=(("newline", "Starts a new line"), ("store", "Stores the text")),
-        tip="Starts a new line: Ctrl+Enter stores the text, as in the Graphics Builder. Stores the text: Shift+Enter starts a new line",
+        tip="Ctrl+Enter or Shift+Enter does the other",
     ),
     SettingRow(
         "Editing",
         "Expressions",
         "opt/colour_cicode",
         "Colour Cicode and underline problems",
-        tip="Keywords, strings, numbers, functions, tags and genie parameters each get a colour. Unknown tags and functions get a wavy underline",
+        tip="Unknown tags and functions get a wavy underline",
         apply="call:objprops.cicode_assist:refresh_all",
     ),
     SettingRow(
@@ -1475,7 +1462,7 @@ ROWS: List[SettingRow] = [
         "Expressions",
         "opt/function_hints",
         "Show a function's arguments while typing",
-        tip="Above the field, with the argument you are typing in bold. Esc hides it",
+        tip="Above the field. Esc hides it",
         apply="call:objprops.cicode_assist:refresh_all",
     ),
     SettingRow(
@@ -1485,7 +1472,7 @@ ROWS: List[SettingRow] = [
         "Suggest names after:",
         kind="choice",
         choices=((1, "1 letter"), (2, "2 letters"), (3, "3 letters"), (0, "Never")),
-        tip="The letters you type in an expression field before it lists the tags, variables, equipment and functions that match",
+        tip="Letters typed before an expression field lists matching names",
     ),
     SettingRow(
         "Editing",
@@ -1516,21 +1503,21 @@ ROWS: List[SettingRow] = [
         "Style for new objects:",
         kind="choice",
         choices=(("tool", "This tool's own"), ("last", "Last used")),
-        tip="This tool's own: each drawing tool keeps its own style. Last used: the look of the last object of that kind you changed",
+        tip="Last used: the look of the last object of that kind you changed",
     ),
     SettingRow(
         "Editing",
         "New objects",
         "draw/style_preview",
         "Preview a style on the page when you point at it",
-        tip="The style tiles of the ribbon and the Properties panel, and the Styles menu. Off: the page changes when you click a style",
+        tip="Off: the page changes when you click a style",
     ),
     SettingRow(
         "Editing",
         "New objects",
         "opt/props_on_new",
         "New objects open their properties",
-        tip="After you draw an object or paste a symbol. A genie with parameters asks for them first",
+        tip="After you draw an object or paste a symbol",
         extra="Graphics Builder: Display properties on new",
     ),
     SettingRow(
@@ -1540,7 +1527,7 @@ ROWS: List[SettingRow] = [
         "Esc while drawing point by point:",
         kind="choice",
         choices=(("cancel", "Throws the shape away"), ("finish", "Keeps the shape")),
-        tip="A polygon, a line of several points or a pipe. Enter or a double-click always keeps it",
+        tip="Enter or a double-click always keeps the shape",
     ),
     SettingRow(
         "Editing",
@@ -1549,7 +1536,7 @@ ROWS: List[SettingRow] = [
         "A placed symbol or genie lands with:",
         kind="choice",
         choices=(("top_left", "Its top left at the pointer"), ("centre", "Its centre at the pointer")),
-        tip="Top left matches the Graphics Builder. For the Symbol tool, Paste Symbol, Paste Genie and cards dropped from the Library panel",
+        tip="For placed, pasted and dropped symbols and genies",
         apply="window:apply_editing_options",
     ),
     SettingRow(
@@ -1567,7 +1554,7 @@ ROWS: List[SettingRow] = [
         "Object Properties opens on:",
         kind="choice",
         choices=(("first", "The first tab"), ("last", "The tab used last for that kind")),
-        tip="The tab used last: the tab you left open in the last properties of that kind of object, such as a text",
+        tip="The tab used last is kept for each kind of object",
     ),
     SettingRow(
         "Editing",
@@ -1584,7 +1571,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(500, 20000),
         suffix=" points",
-        tip="The count in the status bar turns amber, with advice. The Graphics Builder help suggests fewer than 3000 a page",
+        tip="The count in the status bar turns amber",
         step=500,
     ),
     SettingRow(
@@ -1614,7 +1601,7 @@ ROWS: List[SettingRow] = [
             ("last", "The object selected last"),
             ("page", "The page"),
         ),
-        tip="The selection box is the Graphics Builder's. The object selected last stays where it is. The page aligns one object too",
+        tip="The object selected last stays where it is",
         apply="window:apply_editing_options",
     ),
     SettingRow(
@@ -1622,7 +1609,7 @@ ROWS: List[SettingRow] = [
         "Arrange",
         "opt/turn_gradients",
         "Turn a gradient with its shape",
-        tip="The Graphics Builder leaves a gradient pointing the same way",
+        tip="Off: a gradient keeps pointing the same way",
         apply="dialog:apply_page_options",
     ),
     SettingRow(
@@ -1630,7 +1617,7 @@ ROWS: List[SettingRow] = [
         "Arrange",
         "opt/reversible_turns",
         "Turn again about the same centre",
-        tip="Four quarter turns give back exactly what was there. The Graphics Builder can move it a pixel",
+        tip="Four quarter turns give back exactly what was there",
         apply="dialog:apply_page_options",
     ),
     SettingRow(
@@ -1638,7 +1625,7 @@ ROWS: List[SettingRow] = [
         "Properties panel",
         "opt/props_arrow_live",
         "Arrow keys in number fields apply at once",
-        tip="In the Properties panel, after a short pause, as one undo step. Off: Enter applies",
+        tip="In the Properties panel. Off: Enter applies",
     ),
     SettingRow(
         "Editing",
@@ -1648,7 +1635,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(100, 2000),
         suffix=" ms",
-        tip="A run of arrow steps within the pause is one undo step. A big page draws again at each apply",
+        tip="Arrow steps within the pause make one undo step",
         sub=True,
         step=50,
         enable_with="opt/props_arrow_live",
@@ -1658,7 +1645,7 @@ ROWS: List[SettingRow] = [
         "Properties panel",
         "opt/props_scrub",
         "Drag labels to change numbers",
-        tip="In the Properties panel: X, Y, W, H and the other number labels. Shift: faster, Alt: finer, Esc: back",
+        tip="Shift: faster, Alt: finer, Esc: back",
     ),
     SettingRow(
         "Editing",
@@ -1671,7 +1658,7 @@ ROWS: List[SettingRow] = [
             ("normal", "Normal (1 per 2 px)"),
             ("fast", "Fast (1 per px)"),
         ),
-        tip="How fast a number changes as you drag its label. Shift is 10 times as fast, Alt a quarter",
+        tip="How fast a number changes as you drag its label",
         sub=True,
         enable_with="opt/props_scrub",
     ),
@@ -1682,14 +1669,14 @@ ROWS: List[SettingRow] = [
         "X, Y, W and H of several objects:",
         kind="choice",
         choices=(("selection", "The whole selection"), ("each", "Each object")),
-        tip="Apply to the whole selection as one box, or to each object. Also the switch above them in the panel",
+        tip="Apply to the selection as one box, or to each object",
     ),
     SettingRow(
         "Editing",
         "Properties panel",
         "props/search_keep",
         "Keep the property search when the selection changes",
-        tip="Off: the search box of the Properties panel empties when you select other objects",
+        tip="Off: the search empties when you select other objects",
     ),
     SettingRow(
         "Editing",
@@ -1700,7 +1687,7 @@ ROWS: List[SettingRow] = [
         span=_lazy("prefs.settings", "UNDO_MB_RANGE"),
         step=64,
         suffix=" MB",
-        tip="Shared by all open pages. One page keeps at most two thirds of it. Past it, the oldest steps are dropped",
+        tip="Shared by all open pages. Past it, the oldest steps are dropped",
         apply="call:prefs.settings:apply_undo_budget",
     ),
     SettingRow(
@@ -1708,7 +1695,7 @@ ROWS: List[SettingRow] = [
         "Undo and redo",
         "ui/undo_reveal",
         "Undo and Redo select and show what they change",
-        tip="The objects a step changed are selected, scrolled into view when none of them shows, and flash",
+        tip="The changed objects are selected, scrolled into view and flash",
     ),
     SettingRow(
         "Editing",
@@ -1731,7 +1718,7 @@ ROWS: List[SettingRow] = [
         "Labels:",
         kind="choice",
         choices=_label_modes,
-        tip="How @(text) labels show on the canvas (also View > Labels)",
+        tip="How @(text) labels show on the canvas",
         apply="dialog:apply_labels",
     ),
     SettingRow(
@@ -1741,7 +1728,7 @@ ROWS: List[SettingRow] = [
         "Stacked labels:",
         kind="choice",
         choices=_lazy("prefs.settings", "STACKED_LABELS"),
-        tip="Copies of a label at one place, each shown under its own condition. Drawn all at once they look bold or blurred",
+        tip="Copies of a label at one place, each under its own condition",
         apply="dialog:apply_page_options",
     ),
     SettingRow(
@@ -1759,7 +1746,7 @@ ROWS: List[SettingRow] = [
         "Texts and buttons",
         "opt/stretch_texts",
         "Stretch a text that is resized unevenly",
-        tip="As the Graphics Builder does. Off: the text keeps its shape and its point size follows the new height",
+        tip="Off: the text keeps its shape and its size follows the height",
         apply="dialog:apply_page_options",
     ),
     SettingRow(
@@ -1786,7 +1773,7 @@ ROWS: List[SettingRow] = [
         "Paste from another program:",
         kind="choice",
         choices=_lazy("dialog.picture_import", "PASTE_KINDS"),
-        tip="Many programs copy both a drawing and a picture of it. Edit > Paste Special lets you choose each time",
+        tip="Many programs copy both a drawing and a picture of it",
     ),
     SettingRow(
         "Drawing",
@@ -1807,7 +1794,7 @@ ROWS: List[SettingRow] = [
         kind="colour",
         choices=(("", "None"), ("custom", "Custom")),
         bare=True,
-        tip="In the pictures you paste or import, every pixel of this colour is left out",
+        tip="Pixels of this colour are left out of pasted pictures",
         extra="Graphics Builder: Transparent paste",
     ),
     SettingRow(
@@ -1815,7 +1802,7 @@ ROWS: List[SettingRow] = [
         "Embedded controls",
         "view/control_pictures",
         "Draw embedded controls as they look",
-        tip="ActiveX, Process Analyst and the other controls run once in a separate program to take their picture. Off, they show as boxes",
+        tip="Off: ActiveX and other controls show as boxes",
     ),
     # -------------------- Pages
     SettingRow(
@@ -1830,14 +1817,14 @@ ROWS: List[SettingRow] = [
         "When a page opens",
         "opt/auto_update_symbols",
         "Update changed symbols",
-        tip="The page takes the new versions of its symbols, also while it is open. So does a genie you open",
+        tip="The page takes the new versions of its symbols",
     ),
     SettingRow(
         "Pages",
         "When a page opens",
         "opt/auto_update_genies",
         "Update changed genies",
-        tip="Also when a genie nested in them changed, when the page's tab is shown again, and in a genie you open",
+        tip="Also when a genie nested in them changed",
     ),
     SettingRow(
         "Pages",
@@ -1854,14 +1841,14 @@ ROWS: List[SettingRow] = [
         "When a page opens",
         "opt/auto_placeholder_missing",
         "Use placeholders for objects whose library is missing",
-        tip="The placeholder keeps the object's library name, place and values, and turns back into the object when the library is found",
+        tip="A placeholder turns back into the object when the library is found",
     ),
     SettingRow(
         "Pages",
         "When a page opens",
         "opt/show_auto_changes",
         "Show a bar listing the automatic updates",
-        tip="The bar above the page, with an Undo button. Off: the status bar still says what changed, and Edit > Undo takes it back",
+        tip="A bar above the page, with an Undo button",
     ),
     SettingRow(
         "Pages",
@@ -1871,7 +1858,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(0, 3600),
         suffix=" s",
-        tip="An automatic update of an open page or genie clears the steps you could redo. It waits this long for you to redo them first. 0: no wait",
+        tip="An automatic update clears the redo steps. 0: no wait",
         step=10,
     ),
     SettingRow(
@@ -1881,7 +1868,7 @@ ROWS: List[SettingRow] = [
         "Name new pages:",
         kind="text",
         special="NewPage",
-        tip="For File > New, a page from the last template and Quick Open. A name already taken gets _2, _3 and so on",
+        tip="A name already taken gets _2, _3 and so on",
     ),
     SettingRow(
         "Pages",
@@ -1910,7 +1897,7 @@ ROWS: List[SettingRow] = [
             ("page", "The page's shape"),
             ("last", "The last print's choice"),
         ),
-        tip="How File > Print starts. The print window can still change it",
+        tip="The print window starts with this",
     ),
     SettingRow(
         "Pages",
@@ -1919,7 +1906,7 @@ ROWS: List[SettingRow] = [
         "Tell me about a changed page:",
         kind="choice",
         choices=(("bar", "In a bar over the page"), ("dialog", "With a question box")),
-        tip="When another program changes a page open here and it is not reloaded by itself",
+        tip="When another program changes a page open here",
     ),
     SettingRow(
         "Pages",
@@ -1928,7 +1915,7 @@ ROWS: List[SettingRow] = [
         "When another program changes an open page:",
         kind="choice",
         choices=_lazy("prefs.settings", "DISK_RELOAD"),
-        tip="Such as the Graphics Builder. A page with unsaved changes is always asked about",
+        tip="A page with unsaved changes is always asked about",
     ),
     SettingRow(
         "Pages",
@@ -1956,7 +1943,7 @@ ROWS: List[SettingRow] = [
         span=_lazy("prefs.settings", "AUTOSAVE_MINUTES_RANGE"),
         special="Off",
         suffix=" min",
-        tip="At most this often while a page has unsaved changes, and after a pause in editing (the row below). After a crash, ctgedit offers to restore the copies",
+        tip="While a page has unsaved changes. After a crash, ctgedit offers to restore them",
         default=2,
     ),
     SettingRow(
@@ -1968,7 +1955,7 @@ ROWS: List[SettingRow] = [
         span=(0, 600),
         suffix=" s",
         special="Never",
-        tip="A recovery copy is also written when you stop editing for this long. Never: only by the minutes above",
+        tip="A recovery copy is also written after this long without editing",
         sub=True,
     ),
     SettingRow(
@@ -1979,7 +1966,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         suffix=" saves",
         special="Off",
-        tip="Each save keeps the page as it was before it (File > Page History)",
+        tip="Each save keeps the page as it was before",
     ),
     SettingRow(
         "Pages",
@@ -2000,7 +1987,7 @@ ROWS: List[SettingRow] = [
         span=(0, 120),
         suffix=" min",
         special="Every save",
-        tip="A save sooner after the newest version keeps none, so older versions stay. A save after Restore always keeps one",
+        tip="A save sooner than this after the newest version keeps none",
     ),
     SettingRow(
         "Pages",
@@ -2019,7 +2006,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(3, 100),
         suffix=" backups",
-        tip="Update Pages, Pack Libraries, Replace All, Delete Page and Duplicate Pictures. They go to the backups folder, which Tools > Restore Backup lists and opens",
+        tip="For Update Pages, Replace All and the other batch changes",
         apply="window:apply_editing_options",
     ),
     SettingRow(
@@ -2068,21 +2055,21 @@ ROWS: List[SettingRow] = [
         "Starting and switching pages",
         "opt/single_instance",
         "Open pages in the ctgedit already running",
-        tip="A page double-clicked in Explorer, or ctgedit started again. Off: each start opens a window of its own",
+        tip="Off: each start opens a window of its own",
     ),
     SettingRow(
         "Pages",
         "Starting and switching pages",
         "opt/explorer_session",
         "A page opened from Explorer also reopens the last pages",
-        tip="When ctgedit starts with a page, and On start is Reopen the last pages",
+        tip="When On start is Reopen the last pages",
     ),
     SettingRow(
         "Pages",
         "Open and Save As",
         "browser/short_names",
         "Shorten a name start most pages share",
-        tip="The cards show '…Pump_01'. The full name is in the tool tip and the preview",
+        tip="The cards show '…Pump_01'. The tool tip has the full name",
     ),
     SettingRow(
         "Pages",
@@ -2100,14 +2087,14 @@ ROWS: List[SettingRow] = [
         "The preview shows:",
         kind="choice",
         choices=(("thumbnail", "The saved picture"), ("live", "A fresh drawing of the page")),
-        tip="The saved picture can be out of date: Space or Live Render draws the page now. A fresh drawing draws each page you select",
+        tip="The saved picture can be out of date. Space draws the page now",
     ),
     SettingRow(
         "Pages",
         "Open and Save As",
         "browser/fuzzy",
         "Also find names with the letters in order",
-        tip="In the Library panel and the page browser: 'mtr' finds 'motor'. Closer matches come first",
+        tip="'mtr' finds 'motor'",
     ),
     # -------------------- Libraries
     SettingRow(
@@ -2135,7 +2122,7 @@ ROWS: List[SettingRow] = [
         "After saving",
         "opt/save_template_warning",
         "Ask what to update after saving a template",
-        tip="The question offers the update in the background and Update Pages. Off, nothing is asked",
+        tip="Off: nothing is asked",
         extra="Graphics Builder: Save template warning",
     ),
     SettingRow(
@@ -2152,7 +2139,7 @@ ROWS: List[SettingRow] = [
         "Genies and closed pages that use a saved genie:",
         kind="choice",
         choices=_lazy("prefs.settings", "GENIE_SAVE_PAGES"),
-        tip="The library genies that place it are saved again first. Open pages and genies are always updated in their tabs",
+        tip="Open pages and genies are always updated in their tabs",
     ),
     SettingRow(
         "Libraries",
@@ -2161,7 +2148,7 @@ ROWS: List[SettingRow] = [
         "Genies and closed pages that use a saved symbol:",
         kind="choice",
         choices=_lazy("prefs.settings", "SYMBOL_SAVE_PAGES"),
-        tip="The library genies and templates that place it are saved again first. Open pages are always updated in their tabs",
+        tip="Open pages are always updated in their tabs",
     ),
     SettingRow(
         "Libraries",
@@ -2170,14 +2157,14 @@ ROWS: List[SettingRow] = [
         "Templates and closed pages that use a saved template:",
         kind="choice",
         choices=_lazy("prefs.settings", "TEMPLATE_SAVE_PAGES"),
-        tip="Templates built on it are saved again first, and open pages take it at once. Ask me asks only while the save template warning is on",
+        tip="Ask me needs the save template warning on",
     ),
     SettingRow(
         "Libraries",
         "After saving",
         "opt/tabs_wait_for_runs",
         "Open tabs wait for the update of what uses a saved genie",
-        tip="Off: an open page or genie takes a saved genie, symbol or template at once. On: it waits until the background update of the closed pages and library genies has finished. A Simulate page that follows the tab does the same",
+        tip="On: open tabs update after the closed pages and library genies",
     ),
     SettingRow(
         "Libraries",
@@ -2186,21 +2173,21 @@ ROWS: List[SettingRow] = [
         "After a genie save, update the open tabs:",
         kind="choice",
         choices=(("near", "Nearest the genie first, smaller ones first"), ("tabs", "In tab order")),
-        tip="The tab you look at goes first, then the tabs you show. Nearest first: then the genies that hold the saved genie, then the genies that hold those, then the pages, smallest first. In tab order: left to right",
+        tip="The tab shown always goes first",
     ),
     SettingRow(
         "Libraries",
         "After saving",
         "opt/auto_close_builder",
         "Close the Graphics Builder after saving a library",
-        tip="It keeps the old symbols and genies in memory until it closes. When it has a page open, ctgedit asks first",
+        tip="It keeps the old symbols and genies until it closes",
     ),
     SettingRow(
         "Libraries",
         "After saving",
         "opt/warn_shipped_template",
         "Warn before saving into a library supplied with Plant SCADA",
-        tip="The libraries installed with Plant SCADA are replaced by an update",
+        tip="A Plant SCADA update replaces those libraries",
     ),
     SettingRow(
         "Libraries",
@@ -2209,7 +2196,7 @@ ROWS: List[SettingRow] = [
         "Extra library folders:",
         kind="widget",
         widget=_library_folders,
-        tip="Searched after the page's project and its included projects. Separate folders with ;",
+        tip="Searched after the page's projects. Separate folders with ;",
         apply="dialog:apply_page_options",
     ),
     SettingRow(
@@ -2217,7 +2204,7 @@ ROWS: List[SettingRow] = [
         "Library folders",
         "opt/library_siblings",
         "Also look for libraries in the other projects of this install",
-        tip="The Graphics Builder only searches the page's project and its included projects",
+        tip="Besides the page's project and its included projects",
         apply="dialog:apply_page_options",
     ),
     SettingRow(
@@ -2227,7 +2214,7 @@ ROWS: List[SettingRow] = [
         "Shared install (restart needed):",
         kind="widget",
         widget=_shared_install,
-        tip="The Plant SCADA data folder of another computer, through a file share: the folder that holds Config and User. Compile, the runtime and the Graphics Builder are off, and citect.ini is never changed",
+        tip="Another computer's Plant SCADA data folder. Compile and the runtime are then off",
     ),
     SettingRow(
         "Libraries",
@@ -2236,7 +2223,7 @@ ROWS: List[SettingRow] = [
         "Path mappings (restart needed):",
         kind="widget",
         widget=_path_maps,
-        tip="Folders the install's files name, read as folders this computer reaches. For projects registered on another computer's drive, such as D:\\Projects on a server",
+        tip="Read folders the install names as folders this computer reaches",
     ),
     SettingRow(
         "Libraries",
@@ -2245,7 +2232,7 @@ ROWS: List[SettingRow] = [
         "Shared styles file:",
         kind="widget",
         widget=_shared_styles,
-        tip="A styles file your team shares, for example on a network folder. Its styles are listed in Edit > Styles, read-only",
+        tip="A styles file your team shares. Its styles are read-only",
         apply="dialog:apply_shared_styles",
     ),
     SettingRow(
@@ -2253,7 +2240,7 @@ ROWS: List[SettingRow] = [
         "Library folders",
         "opt/library_watch",
         "Follow libraries changed by another program",
-        tip="A symbol, genie or template saved by the Graphics Builder or another ctgedit is redrawn on the open pages, and the Library panel refreshes",
+        tip="Open pages and the Library panel take saves from other programs",
         apply="window:_apply_library_watch",
     ),
     SettingRow(
@@ -2264,7 +2251,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(100, 10000),
         suffix=" ms",
-        tip="A save writes a library in several steps: the pages are drawn again this long after the last one",
+        tip="How long after the last write the pages are redrawn",
         apply="window:_apply_library_watch",
         sub=True,
         enable_with="opt/library_watch",
@@ -2277,7 +2264,7 @@ ROWS: List[SettingRow] = [
         "Preview of a card you point at:",
         kind="choice",
         choices=(("off", "Off"), ("normal", "Normal"), ("large", "Large")),
-        tip="A larger picture of the element beside the panel, with its size. Large is half as big again. Off: a tool tip with its name",
+        tip="A larger picture beside the panel. Off: a tool tip",
     ),
     SettingRow(
         "Libraries",
@@ -2287,7 +2274,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(2, 40),
         suffix=" px",
-        tip="How far one wheel notch scrolls the cards in the Library panel, Open, Save As and the pickers. Alt: a quarter of it",
+        tip="For one wheel notch. Alt: a quarter of it",
     ),
     SettingRow(
         "Libraries",
@@ -2320,7 +2307,7 @@ ROWS: List[SettingRow] = [
             ("problems", "With errors or warnings"),
             ("errors", "With errors only"),
         ),
-        tip="File > Compile Project. The status bar always says how it went, with Show Results. Run shows them only when the compile fails",
+        tip="When Compile Project shows its results",
     ),
     SettingRow(
         "Jobs",
@@ -2340,14 +2327,14 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(1, 1000),
         suffix=" pages",
-        tip="For Update Pages, Find in closed pages, Check Project and the update after a library save: a run over fewer pages starts fewer helpers. Lower it to share a small run between helpers",
+        tip="A run over fewer pages starts fewer helpers",
     ),
     SettingRow(
         "Jobs",
         "Progress figures",
         "opt/run_figures",
         "Show the time so far, the time left and the counts",
-        tip="In the progress windows of long runs and in the status bar. The summary says how long the run took",
+        tip="In progress windows and the status bar",
     ),
     SettingRow(
         "Jobs",
@@ -2357,7 +2344,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(1, 1000),
         suffix=" items",
-        tip="Pages or genies done. With several helper processes, at least one for each helper",
+        tip="Pages or genies done, at least one for each helper",
         sub=True,
         enable_with="opt/run_figures",
     ),
@@ -2381,7 +2368,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(0, 600),
         suffix=" s",
-        tip="Longer: the estimate changes more slowly when the pages take different times. 0: it follows the rate at once",
+        tip="Longer: a steadier estimate. 0: it follows the rate at once",
         sub=True,
         enable_with="opt/run_figures",
     ),
@@ -2393,7 +2380,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(1, 600),
         suffix=" s",
-        tip="When another ctgedit process is writing the project's database, a save here waits this long, then says the project is busy",
+        tip="While another ctgedit writes the project database",
         apply="window:apply_lock_waits",
     ),
     SettingRow(
@@ -2404,7 +2391,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(1, 600),
         suffix=" s",
-        tip="When an Update Pages helper is saving the same page, a save here waits this long, then says the page is busy",
+        tip="While a helper saves the same page",
         apply="window:apply_lock_waits",
     ),
     SettingRow(
@@ -2415,7 +2402,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(1, 600),
         suffix=" s",
-        tip="How long a helper of Update Pages or Find waits for a busy project or page before that page fails",
+        tip="How long a helper waits for a busy project or page",
         apply="window:apply_lock_waits",
     ),
     SettingRow(
@@ -2426,7 +2413,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(0, 600),
         suffix=" s",
-        tip="A background task that ran longer than this says how it ended in the window's messages (the bell). 0: every task",
+        tip="Longer tasks report in the messages. 0: every task",
         apply="window:apply_job_options",
     ),
     SettingRow(
@@ -2437,7 +2424,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(50, 5000),
         suffix=" ms",
-        tip="How often the progress windows and the status bar check on long runs and background updates",
+        tip="How often progress windows and the status bar update",
         apply="window:apply_job_options",
         step=50,
     ),
@@ -2449,7 +2436,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(10, 3600),
         suffix=" s",
-        tip="The helper process that updates genies stays between requests, so the next update is faster. Idle this long, it ends and its memory is freed",
+        tip="The genie helper ends after this long idle, freeing its memory",
         apply="window:apply_job_options",
         step=10,
     ),
@@ -2474,7 +2461,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(10, 3600),
         suffix=" s",
-        tip="File > Open's live preview of a page is drawn in a helper process; one that takes longer is stopped and the pane says so",
+        tip="A live preview in File > Open that takes longer is stopped",
         apply="window:apply_job_options",
         step=10,
     ),
@@ -2486,7 +2473,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(10, 3600),
         suffix=" s",
-        tip="Simulate Page makes the page's model in a helper process; after this the page runs from its compiled files instead",
+        tip="After this, the page runs from its compiled files",
         apply="window:apply_job_options",
         step=10,
     ),
@@ -2498,7 +2485,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(0, 10000),
         suffix=" ms",
-        tip="A step that holds the window (Edit Definition, a genie dialog, composing a composite genie) shows a note over the page when it takes longer than this",
+        tip="A step that holds the window shows a note after this",
         apply="window:apply_job_options",
         step=100,
     ),
@@ -2510,7 +2497,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(0, 60000),
         suffix=" ms",
-        tip="After you save a genie, symbol or template, and for Show Users, Used By and Update Users, ctgedit finds what uses it. Its progress window shows only when that takes longer than this",
+        tip="Its progress window shows only after this long",
         apply="window:apply_job_options",
         step=500,
     ),
@@ -2522,7 +2509,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(0, 1000000),
         suffix=" objects",
-        tip="Saving a large library element composes its nested genies again, which takes seconds. From this size a helper process does it, so the window stays responsive. 0: never",
+        tip="From this size a helper saves it, so the window stays responsive. 0: never",
         apply="window:apply_job_options",
         step=500,
     ),
@@ -2534,7 +2521,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(0, 60000),
         suffix=" ms",
-        tip="Its progress window shows only when the save takes longer than this. Until then the status bar shows it",
+        tip="Until then the status bar shows it",
         apply="window:apply_job_options",
         sub=True,
         step=500,
@@ -2547,7 +2534,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(0, 3600),
         suffix=" s",
-        tip="How long the result of the update after a genie save stays in the status bar, as a multiple of Appearance > Messages. 0: until you close it. It also stays in the messages",
+        tip="How long the result stays in the status bar. 0: until you close it",
         apply="window:apply_job_options",
         step=10,
     ),
@@ -2568,7 +2555,7 @@ ROWS: List[SettingRow] = [
         "ui/ribbon_custom",
         "My Commands:",
         kind="list",
-        tip="The commands of your own group at the end of the Design tab, in order. Leave it empty for no group",
+        tip="Your own group at the end of the Design tab. Empty: no group",
         apply="window:apply_ribbon_layout",
     ),
     SettingRow(
@@ -2577,7 +2564,7 @@ ROWS: List[SettingRow] = [
         "ui/qat",
         "Quick Access commands:",
         kind="list",
-        tip="The small buttons left of the ribbon's tabs. Save keeps its arrow with Save As, Save All and the recent pages",
+        tip="The small buttons left of the ribbon's tabs",
     ),
     SettingRow(
         "Ribbon",
@@ -2585,7 +2572,7 @@ ROWS: List[SettingRow] = [
         "ui/menu_quick_row",
         "Quick row of the right-click menu:",
         kind="list",
-        tip="The icons at the top of the menu on a selection. Leave it empty for no row",
+        tip="The icons at the top of the menu on a selection. Empty: no row",
     ),
     SettingRow(
         "Ribbon",
@@ -2593,7 +2580,7 @@ ROWS: List[SettingRow] = [
         "ui/hud_buttons",
         "Selection toolbar commands:",
         kind="list",
-        tip="The bar next to the selection (View > Show Selection Toolbar). Properties becomes Genie Parameters on a genie",
+        tip="The bar next to the selection",
     ),
     SettingRow(
         "Ribbon",
@@ -2611,7 +2598,7 @@ ROWS: List[SettingRow] = [
         "Contextual tabs",
         "ui/context_tabs_open",
         "Selecting a text, shape or genie opens its tab",
-        tip="On the canvas, while the Design tab is shown. Off (the default): its tab is only tinted, and the drawing tools stay",
+        tip="Off: its tab is only tinted and the drawing tools stay",
     ),
     SettingRow(
         "Ribbon",
@@ -2626,7 +2613,7 @@ ROWS: List[SettingRow] = [
         "Pages and windows",
         "sim/new_tab_per_page",
         "Open each page in a new tab",
-        tip="When page code shows another page (PageDisplay, a menu, Back). The old page keeps running",
+        tip="When page code shows another page. The old page keeps running",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2658,7 +2645,7 @@ ROWS: List[SettingRow] = [
         "Pages and windows",
         "sim/space_pans",
         "Space+drag pans the page",
-        tip="Off: Space goes to the page's keyboard commands, as in the runtime. The middle button still pans",
+        tip="Off: Space goes to the page's keyboard commands",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2676,7 +2663,7 @@ ROWS: List[SettingRow] = [
         "Starting a simulation",
         "sim/run_startup",
         "Run the project's startup code",
-        tip="As a client does at start: the startup page, _CitectBegin and StartupCode, then your page",
+        tip="The startup page, _CitectBegin and StartupCode, then your page",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2694,7 +2681,7 @@ ROWS: List[SettingRow] = [
         "Starting a simulation",
         "sim/sa_workspace",
         "Run SA pages inside their workspace",
-        tip="The startup page in its own tab, the page in its workspace pane. Needs the startup code",
+        tip="The page in its workspace pane. Needs the startup code",
         sub=True,
         enable_with="sim/run_startup",
         apply="dialog:apply_simulate",
@@ -2722,7 +2709,7 @@ ROWS: List[SettingRow] = [
         "Clock speed at start:",
         kind="choice",
         choices=_sim_speeds,
-        tip="Each new simulation starts at this speed. The toolbar's Speed box changes it while it runs",
+        tip="The toolbar's Speed box changes it while it runs",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2732,7 +2719,7 @@ ROWS: List[SettingRow] = [
         "Step runs:",
         kind="choice",
         choices=_sim_steps,
-        tip="How far the Step button moves the stopped clock. One scan is a quarter of a second",
+        tip="How far Step moves the stopped clock. One scan is 0.25 s",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2742,7 +2729,7 @@ ROWS: List[SettingRow] = [
         "Open a page at:",
         kind="choice",
         choices=_lazy("simulate.options", "OPEN_ZOOMS"),
-        tip="For each page opened from now. A fitted page follows the tab's size until you zoom or pan. 100 % is the size the runtime shows it at",
+        tip="For pages opened from now. 100 %: the runtime's size",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2752,7 +2739,7 @@ ROWS: List[SettingRow] = [
         "A text before its value:",
         kind="choice",
         choices=(("abc", "abc"), ("", "Nothing")),
-        tip="Shown until the simulator sends a value. A text that keeps showing it never got one",
+        tip="Shown until the simulator sends a value",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2784,7 +2771,7 @@ ROWS: List[SettingRow] = [
         "Editing while simulating",
         "sim/reload_cicode",
         "Reload Cicode when a .ci file changes",
-        tip="The page keeps running with the new code. Not for a simulation another program started",
+        tip="The page keeps running with the new code",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2806,7 +2793,7 @@ ROWS: List[SettingRow] = [
         "Editing while simulating",
         "sim/reload_page",
         "Reload the page when it changes in the editor or on disk",
-        tip="Also when a library it uses is saved. Tags, alarms and the clock keep their state",
+        tip="Also on a library save. Tags, alarms and the clock keep their state",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2828,7 +2815,7 @@ ROWS: List[SettingRow] = [
         span=_lazy("simulate.options", "RELOAD_DELAY_RANGE"),
         step=0.5,
         suffix=" s",
-        tip="After your last edit. Longer: a slow run of edits reloads the page once",
+        tip="After your last edit",
         sub=True,
         enable_with="sim/reload_page",
         apply="dialog:apply_simulate",
@@ -2841,7 +2828,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=_lazy("simulate.options", "FOLDER_CHECK_RANGE"),
         suffix=" s",
-        tip="The project folders are also compared this often, in case a change notice was missed",
+        tip="How often the project folders are compared for changes",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2852,7 +2839,7 @@ ROWS: List[SettingRow] = [
         kind="widget",
         widget=_access_dll,
         keys=("sim/dll_access", "sim/dll_allowed", "sim/dll_timeout"),
-        tip="Whether the page's Cicode may load DLLs (DLLOpen, DllClassCreate)",
+        tip="Whether the page's Cicode may load DLLs",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2863,7 +2850,7 @@ ROWS: List[SettingRow] = [
         kind="widget",
         widget=_access_sql,
         keys=("sim/sql_access", "sim/sql_allowed"),
-        tip="Whether the page's Cicode may reach SQL databases (SQLConnect and the other SQL functions)",
+        tip="Whether the page's Cicode may reach SQL databases",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2871,7 +2858,7 @@ ROWS: List[SettingRow] = [
         "Debugging with VS Code",
         "sim/foreground_break",
         "Stop at breakpoints in page code",
-        tip="VS Code's debugger stops page expressions and the functions they call. The whole simulation waits",
+        tip="VS Code's debugger stops page code. The whole simulation waits",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2879,7 +2866,7 @@ ROWS: List[SettingRow] = [
         "Debugging with VS Code",
         "sim/foreground_error_break",
         "Also stop page code on its hardware errors",
-        tip="Like a breakpoint, with a debugger attached. Some pages raise errors every scan",
+        tip="Like a breakpoint, with a debugger attached",
         sub=True,
         enable_with="sim/foreground_break",
         apply="dialog:apply_simulate",
@@ -2893,7 +2880,7 @@ ROWS: List[SettingRow] = [
         span=_lazy("simulate.options", "TAG_ROWS_RANGE"),
         step=500,
         suffix=" tags",
-        tip="The Inputs panel's list, and the tags one search fetches. Typing narrows the list before the limit",
+        tip="The most tags the Inputs panel lists for one search",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2905,7 +2892,7 @@ ROWS: List[SettingRow] = [
         span=_lazy("simulate.options", "LOG_LINES_RANGE"),
         step=500,
         suffix=" lines",
-        tip="The Outputs panel keeps this many, and each simulation keeps as many of its own. An open Simulate window takes the new number at once",
+        tip="For each simulation",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2929,7 +2916,7 @@ ROWS: List[SettingRow] = [
         span=_lazy("simulate.options", "REFRESH_RANGE"),
         step=100,
         suffix=" ms",
-        tip="How often the Watch tab reads its watches, one call each at a time",
+        tip="How often the Watch tab reads its watches",
         apply="dialog:apply_simulate",
     ),
     SettingRow(
@@ -2966,7 +2953,7 @@ ROWS: List[SettingRow] = [
         "Diagnostics",
         "opt/display_check",
         "Check each opened page's display",
-        tip="A second process draws each opened page again and reports any difference in the status bar",
+        tip="A second process redraws each opened page and reports differences",
     ),
     SettingRow(
         "Advanced",
@@ -2976,7 +2963,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(100, 2000),
         suffix=" px",
-        tip="The first fit, Fit Columns to Contents and a double-click on a divider never make a column wider. Drag it for more",
+        tip="A fit never makes a column wider. Drag it for more",
     ),
     SettingRow(
         "Advanced",
@@ -2986,7 +2973,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(10, 90),
         suffix=" %",
-        tip="Of the panel's width. The Objects panel and the trees of Update Pages and the like fit their columns into the width they have",
+        tip="Of the panel's width",
     ),
     SettingRow(
         "Advanced",
@@ -3036,7 +3023,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(40, 400),
         suffix=" px",
-        tip="The first widths when the panel opens. Drag a divider or use Fit Columns to Contents on the column titles for other widths",
+        tip="The first width when the panel opens",
     ),
     SettingRow(
         "Advanced",
@@ -3046,7 +3033,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(10, 80),
         suffix=" %",
-        tip="Share of the width left after Type. Equipment takes its share and Project the rest; scroll to see Comment",
+        tip="Of the width left by Type",
     ),
     SettingRow(
         "Advanced",
@@ -3083,7 +3070,7 @@ ROWS: List[SettingRow] = [
         "Updates",
         "opt/check_updates",
         "Check for a new version when ctgedit starts",
-        tip="Once a day at most, on GitHub. Help > Check for Updates looks at any time",
+        tip="Once a day at most, on GitHub",
     ),
     SettingRow(
         "Advanced",
@@ -3093,7 +3080,7 @@ ROWS: List[SettingRow] = [
         kind="int",
         span=(100, 2000),
         suffix=" ms",
-        tip="How long after the last change it applies. A drawing choice draws every open page again at each apply",
+        tip="How long after the last change it applies",
         step=50,
     ),
 ]

@@ -309,14 +309,9 @@ def test_the_touchpad_choice_sits_under_mouse_wheel(pages):
         row = mouse.rows[1]
         assert row.field is touchpad and row.key == "opt/touchpad_pans"
         assert row.field.property("ctgText") == TOUCHPAD_TEXT
-        for words in (
-            "Touchpad",
-            "two fingers pan",
-            "pinch zooms",
-            "smooth-scrolling mouse",
-            "Remote Desktop",
-        ):
+        for words in ("Touchpad", "two fingers pan", "pinch zooms"):
             assert words in TOUCHPAD_TEXT
+        assert "Remote Desktop" in row.field.toolTip()
         assert "Default: Off" in row.field.toolTip()
         zoom = next(s for s in page.sections if s.title == "Zoom and scroll")
         assert all(r.field is not touchpad for r in zoom.rows)

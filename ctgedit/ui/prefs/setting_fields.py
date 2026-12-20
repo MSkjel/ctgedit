@@ -213,9 +213,7 @@ class NewColoursRow(QtWidgets.QWidget):
         self.mode = QtWidgets.QComboBox()
         for value, text in DS.COLOUR_MODES:
             self.mode.addItem(text, value)
-        self.mode.setToolTip(
-            "Contrast with the page: dark lines and text on a light page, light ones on a dark page"
-        )
+        self.mode.setToolTip("Contrast with the page: dark on a light page, light on a dark one")
         top = QtWidgets.QHBoxLayout()
         top.addWidget(self.mode)
         top.addStretch(1)
@@ -325,8 +323,7 @@ class PathField(QtWidgets.QWidget):
             if self.env_value is not None:
                 note = theme.note_label("Set by %s" % env)
                 note.setToolTip(
-                    "%s where ctgedit is started gives %s. It is used at a start, not this setting."
-                    % (env, self.env_value or env_none)
+                    "%s gives %s and is used instead of this setting." % (env, self.env_value or env_none)
                 )
                 lay.addWidget(note)
 
@@ -435,10 +432,7 @@ class FastDisplayField(QtWidgets.QCheckBox):
     runtime and the Graphics Builder. Turning it on offers to remove the out-of-date .ctF
     files of the open page's project."""
 
-    TIP = (
-        "A Plant SCADA setting, shared with the runtime and the Graphics Builder. "
-        "Off: saves delete them and the runtime draws each page from its .ctg"
-    )
+    TIP = "Shared with the runtime and the Graphics Builder. Off: saves delete the .ctF files"
 
     changed = QtCore.Signal()
 
@@ -489,13 +483,11 @@ class FastDisplayField(QtWidgets.QCheckBox):
         answer = choose(
             self.window(),
             "Fast Display Files",
-            "%d page(s) of project %s have a fast display file (.ctF) older than the "
-            "page. The runtime would show the old drawings."
-            % (len(stale), os.path.basename(os.path.dirname(stale[0]))),
+            "%d page(s) of project %s have an out-of-date .ctF file. The runtime would "
+            "show the old drawings." % (len(stale), os.path.basename(os.path.dirname(stale[0]))),
             ("Remove Them", "Keep Them"),
             default="Remove Them",
-            detail="Remove the out-of-date .ctF files now? The runtime then draws those "
-            "pages from their .ctg.",
+            detail="Remove the out-of-date .ctF files now?",
         )
         return {"Remove Them": "remove", "Keep Them": "keep"}.get(answer, "cancel")
 
@@ -636,7 +628,7 @@ class AccessField(QtWidgets.QWidget):
             "",
             "The DLLs that Ask loads without a question"
             if dll
-            else "The databases that Ask connects to and changes without a question",
+            else "The databases Ask allows without a question",
             self._edit,
         )
         top.addWidget(self.allowed_button)
@@ -648,11 +640,7 @@ class AccessField(QtWidgets.QWidget):
             self.timeout = NumberField(lo=0, hi=options.DLL_TIMEOUT_MAX, suffix=" s")
             self.timeout.setSpecialValueText("No limit")
             self.timeout.setAccessibleName("DLL call time limit")
-            self.timeout.setToolTip(
-                "How long a DLL call may take. No limit: as long as the DLL takes, as in the "
-                "runtime (a message box a DLL shows waits for its click). With a limit, a call "
-                "that takes longer fails and the DLLs are loaded again at the next call"
-            )
+            self.timeout.setToolTip("A call that takes longer fails. No limit: as in the runtime")
             lab.setBuddy(self.timeout)
             top.addWidget(self.timeout)
         top.addStretch(1)

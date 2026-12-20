@@ -202,7 +202,7 @@ def test_one_row_each_on_its_page_at_the_default(win):
         assert speed.isEnabled() and label.isEnabled()
         # the tip of Double-click a row names the choices it is about
         tip = d._row_widgets["objects/double_click"].toolTip()
-        assert "Opens its properties:" in tip and "Scrolls to it:" in tip
+        assert "Opens its properties:" in tip
     finally:
         d.close()
         d.deleteLater()

@@ -311,10 +311,7 @@ class SettingsDialog(QtWidgets.QDialog):
         lay = QtWidgets.QVBoxLayout(self)
         lay.addWidget(self._tabs, 1)
         # (when a change takes effect: said, not left to the buttons to tell)
-        self._when_note = theme.note_label(
-            "Changes apply as you edit. Close keeps them. Undo Last Change puts back one, "
-            "Revert to Opening Values all of them."
-        )
+        self._when_note = theme.note_label("Changes apply as you edit. Close keeps them.")
         self._when_note.setWordWrap(True)
         lay.addWidget(self._when_note)
         # Export, Import and Reset All Settings: one menu, away from the everyday buttons
@@ -329,15 +326,13 @@ class SettingsDialog(QtWidgets.QDialog):
         menu.addSeparator()
         # (every page's settings, not the page or the search shown: named so, and asked)
         self._act_defaults = menu.addAction("Reset All Settings…", self._ask_reset_all)
-        self._act_defaults.setToolTip(
-            "Put every setting on every page back to its default. Fast display files are left as they are"
-        )
+        self._act_defaults.setToolTip("Put every setting back to its default")
         menu.setToolTipsVisible(True)
         self._btn_manage.setMenu(menu)
         self._btn_undo_reset = QtWidgets.QPushButton("Undo Reset")
-        self._btn_undo_reset.setToolTip("Put back the settings from just before Reset All Settings")
+        self._btn_undo_reset.setToolTip("Put back the settings from before the reset")
         self._btn_undo_last = QtWidgets.QPushButton("Undo Last Change")
-        self._btn_undo_last.setToolTip("Put back the setting changed last, as it was before")
+        self._btn_undo_last.setToolTip("Put back the setting changed last")
         self._btn_undo = QtWidgets.QPushButton("Revert to Opening Values")
         self._btn_undo.setToolTip("Put back the settings this window opened with")
         for b, slot in (
@@ -785,8 +780,7 @@ class SettingsDialog(QtWidgets.QDialog):
         if confirm(
             self,
             "Reset All Settings",
-            "Put every setting on every page back to its default, also the pages and rows "
-            "the search hides? Undo Reset puts them back.",
+            "Put every setting on every page back to its default? Undo Reset puts them back.",
             "Reset All",
         ):
             self.reset_all()

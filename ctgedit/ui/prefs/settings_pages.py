@@ -439,11 +439,7 @@ class SettingsPages(QtWidgets.QWidget):
         top.addStretch(1)
         self.search = theme.SearchField(search_placeholder, regex_key="settings", enter_filters=True)
         self.search.setMinimumWidth(theme.px(260))
-        self.search.setToolTip(
-            "Shows the settings whose name, choices or description "
-            "contain the text, on every page. @modified shows the ones "
-            "you changed"
-        )
+        self.search.setToolTip("Find settings on every page. @modified shows the ones you changed")
         self.search.searchChanged.connect(self._filter)
         top.addWidget(self.search)
         # the funnel at the end of the search box (as the Objects panel's): Show Modified

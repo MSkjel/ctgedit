@@ -2037,8 +2037,8 @@ class RegexToggle(QtCore.QObject):
 
     toggled = QtCore.Signal(bool)
 
-    TIP_OFF = "Use a regular expression (.*). Off: the text is found as it is, without case"
-    TIP_ON = "Regular expression on (.*): found anywhere, without case; ^ and $ anchor it"
+    TIP_OFF = "Use a regular expression (.*)"
+    TIP_ON = "Regular expression on (.*): ^ and $ anchor it"
 
     def __init__(self, edit: QtWidgets.QLineEdit, key: str = ""):
         super().__init__(edit)

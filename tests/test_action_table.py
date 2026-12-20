@@ -158,7 +158,7 @@ def test_run_says_what_it_does_where_it_is():
         w._label_run(True)  # (what _update_actions does with a library element shown)
         assert w.act_run.text() == "Open Runtime Manager"
         assert "Runtime Manager" in w.act_run.toolTip()
-        assert "not started" in w.act_simulate.toolTip()
+        assert "Nothing is saved" in w.act_simulate.toolTip()
     finally:
         w.close()
         w.deleteLater()
