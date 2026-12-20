@@ -122,7 +122,10 @@ class JobProgress:
                     get = getattr(self._bar, "message_state", None)
                     self._bar_prev = get() if callable(get) else None
                     self._bar_took = True
-                self._bar.showMessage(head)
+                from ..notify import hint
+
+                # (a hint, never kept: the job's line while it runs, until the next message)
+                hint(self._bar.window(), head, 0)
                 self._bar_line = head
             except RuntimeError:  # swallow-ok: the status bar is gone
                 self._bar = None

@@ -88,8 +88,9 @@ is broken.
 
 ## Used by
 
-Edit > Library > Used By… (or right-click a card > Used By…) lists everything that uses the
-element, in its project and every project that includes it:
+Edit > Library > Used By… (or right-click a card > Used By…, or right-click an element in the
+Page Browser > Used By…) lists everything that uses the element, in its project and every
+project that includes it:
 
 - **Uses it directly**: pages and elements that place it.
 - **Uses it through other genies**, with **Through** naming the genies in between.
@@ -99,8 +100,10 @@ element, in its project and every project that includes it:
 - **Out of date**: it placed an older version.
 - **Out of date once ... is updated**: it's current, but a genie in between holds an older copy.
 
-**Open** opens the selected item. **Show only what needs an update** filters the list. The
-window refreshes itself after saves and updates. Damaged library files are named under the list.
+**Open** opens the selected item. **Show only what needs an update** filters the list; an empty
+list says why. The window refreshes itself after saves and updates. Damaged library files are
+named under the list. Opened from the Page Browser, the window opens pages only, and closes when
+it opens one.
 
 Finding users reads every page and library of the project and its includers, with progress
 ([Progress figures](update-pages.md#progress-figures)) and **Cancel**.

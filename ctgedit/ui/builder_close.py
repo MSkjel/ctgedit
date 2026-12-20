@@ -94,39 +94,33 @@ class BuilderCloser(QtCore.QObject):
 
     def confirm(self, opened: List[str]) -> bool:
         """Ask before closing a builder with ``opened`` (its open pages and elements)."""
-        names = name_list(opened, 6)
-        box = QtWidgets.QMessageBox(
-            QtWidgets.QMessageBox.Warning,
-            "Close Graphics Builder",
-            "The Graphics Builder has open: %s.\n\nClose it? It asks about the changes you "
-            "have not saved there." % names,
-            QtWidgets.QMessageBox.NoButton,
+        from .messages import confirm
+
+        # (Enter closes it: the builder asks about its own unsaved changes)
+        return confirm(
             self._parent(),
+            "Close Graphics Builder",
+            "The Graphics Builder has open: %s. Close it?" % name_list(opened, 6),
+            "Close It",
+            safe_default=False,
+            detail="It asks about the changes you have not saved there.",
+            warning=True,
         )
-        close = box.addButton("Close It", QtWidgets.QMessageBox.AcceptRole)
-        box.addButton(QtWidgets.QMessageBox.Cancel)
-        box.setDefaultButton(close)
-        box.exec()
-        return box.clickedButton() is close
 
     def question(self) -> str:
         """Ask what to do with a builder that is still open: 'end', 'wait' or 'cancel'."""
-        box = QtWidgets.QMessageBox(
-            QtWidgets.QMessageBox.Question,
+        from .messages import choose
+
+        hit = choose(
+            self._parent(),
             "Close Graphics Builder",
             "The Graphics Builder is still open. It may be asking whether to save a page: "
-            "answer it there and choose Wait.\n\nEnd It closes the Graphics Builder now. "
-            "Changes it has not saved are lost.",
-            QtWidgets.QMessageBox.NoButton,
-            self._parent(),
+            "answer it there and choose Wait.",
+            ["Wait", "End It"],
+            default="Wait",
+            detail="End It closes the Graphics Builder now. Changes it has not saved are lost.",
         )
-        end = box.addButton("End It", QtWidgets.QMessageBox.DestructiveRole)
-        wait = box.addButton("Wait", QtWidgets.QMessageBox.AcceptRole)
-        box.addButton(QtWidgets.QMessageBox.Cancel)
-        box.setDefaultButton(wait)
-        box.exec()
-        hit = box.clickedButton()
-        return "end" if hit is end else "wait" if hit is wait else "cancel"
+        return {"Wait": "wait", "End It": "end"}.get(hit, "cancel")
 
     def _done(self, text: str) -> None:
         self._timer.stop()
@@ -136,7 +130,7 @@ class BuilderCloser(QtCore.QObject):
 
 def close_builder(parent: QtWidgets.QWidget, report=None) -> Optional[BuilderCloser]:
     """Close the Graphics Builder (see the module); ``report(text)`` gets the outcome (the
-    window's status bar when not given)."""
+    window's messages when not given)."""
     closer = BuilderCloser(parent)
     window = weakref.ref(parent) if parent is not None else (lambda: None)
 
@@ -144,12 +138,15 @@ def close_builder(parent: QtWidgets.QWidget, report=None) -> Optional[BuilderClo
         if report is not None:
             report(text)
             return
-        bar = getattr(window(), "statusBar", None)
-        if callable(bar):
-            try:
-                bar().showMessage(text, 8000)
-            except RuntimeError:  # swallow-ok: the window has gone
-                pass
+        w = window()
+        if w is None:
+            return
+        from .notify import say
+
+        try:
+            say(w, text, "success" if text == CLOSED else "warning" if text == LEFT_OPEN else "info")
+        except RuntimeError:  # swallow-ok: the window has gone
+            pass
 
     closer.finished.connect(said)
     closer.start()

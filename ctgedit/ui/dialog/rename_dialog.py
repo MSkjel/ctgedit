@@ -285,12 +285,10 @@ class NamingPanel(QtWidgets.QWidget):
         self.pattern.setToolTip(pattern_tip)
         form.addRow("Pattern:", self.pattern)
         row = QtWidgets.QHBoxLayout()
-        self.start = QtWidgets.QSpinBox()
-        self.start.setRange(0, 99999)
-        self.start.setValue(_int(last["start"], 1))
-        self.step = QtWidgets.QSpinBox()
-        self.step.setRange(1, 1000)
-        self.step.setValue(_int(last["step"], 1))
+        from ..number_field import NumberField
+
+        self.start = NumberField(lo=0, hi=99999, value=_int(last["start"], 1))
+        self.step = NumberField(lo=1, hi=1000, value=_int(last["step"], 1))
         row.addWidget(self.start)
         row.addWidget(QtWidgets.QLabel("Step:"))
         row.addWidget(self.step)
@@ -425,33 +423,23 @@ class RenameObjectsDialog(QtWidgets.QDialog):
         self._table = QtWidgets.QTableWidget(0, 3, self)
         self._table.setObjectName("renamePreview")
         self._table.setHorizontalHeaderLabels(["Object", "Old name", "New name"])
-        self._table.verticalHeader().hide()
-        self._table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
-        self._table.setSelectionMode(QtWidgets.QAbstractItemView.NoSelection)
-        from .. import tables
+        from .lists import result_view
 
-        tables.make_resizable(self._table, "RenameObjectsDialog/preview", stretch=2)
+        result_view(self._table, "RenameObjectsDialog/preview", stretch=2)
         lay.addWidget(self._table, 1)
         note = ""
         if left_out:
-            note = "%d object%s left out: %s" % (
-                len(left_out),
-                "" if len(left_out) == 1 else "s",
-                left_out[0],
-            )
+            note = "%s left out: %s" % (plural(len(left_out), "object"), left_out[0])
         self._left = note_label(note, "text_dim", self)
         self._left.setVisible(bool(note))
         lay.addWidget(self._left)
-        self._status = note_label("", "danger", self)
+        self._status = note_label("", "text_dim", self)
         lay.addWidget(self._status)
 
-        B = QtWidgets.QDialogButtonBox
-        self._buttons = B(self)
-        self._ok = self._buttons.addButton("Rename", B.AcceptRole)
-        self._ok.setDefault(True)
-        self._buttons.addButton(B.Cancel)
-        self._buttons.accepted.connect(self._apply)
-        self._buttons.rejected.connect(self.reject)
+        from ..dialog_buttons import dialog_buttons
+
+        self._buttons = dialog_buttons(self, ok="Rename", accept=self._apply)
+        self._ok = self._buttons.button(QtWidgets.QDialogButtonBox.Ok)
         lay.addWidget(self._buttons)
 
         # (typing: the preview waits for a pause, as a search field does; the other choices
@@ -557,7 +545,10 @@ class RenameObjectsDialog(QtWidgets.QDialog):
         try:
             self.renamed = apply_renames(self._doc, self._pairs)
         except ValueError as e:
+            from ..style.theme import set_note_role
+
             self._status.setText(str(e))
+            set_note_role(self._status, "danger")
             self._status.show()
             return
         self.naming.remember(order=self._order.currentData())

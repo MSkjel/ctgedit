@@ -44,10 +44,10 @@ class InsertActiveXDialog(QtWidgets.QDialog):
         intro = QtWidgets.QLabel("Choose a control, then drag its box on the page.")
         intro.setWordWrap(True)
         lay.addWidget(intro)
-        from ..style.theme import SearchField
+        from ..style.theme import empty_overlay, search_field, search_placeholder
 
-        self.search = SearchField(
-            "Search controls", tip="Matches the control name, ProgID and where it comes from"
+        self.search = search_field(
+            search_placeholder("controls"), tip="Matches the control name, ProgID and where it comes from"
         )
         self.search.searchChanged.connect(self._filter)
         lay.addWidget(self.search)
@@ -59,15 +59,15 @@ class InsertActiveXDialog(QtWidgets.QDialog):
         self.tree.currentItemChanged.connect(lambda cur, _p: self._show(cur))
         lay.addWidget(self.tree, 1)
         self.search.attach(self.tree, self)
+        self._empty = empty_overlay(self.tree, "No control matches.", when=self._none_shown)
         self.location = QtWidgets.QLabel()
         self.location.setWordWrap(True)
         self.location.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         lay.addWidget(self.location)
-        self.buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Cancel)
-        self.insert_btn = self.buttons.addButton("Insert", QtWidgets.QDialogButtonBox.AcceptRole)
-        self.insert_btn.setDefault(True)
-        self.buttons.accepted.connect(self._accept)
-        self.buttons.rejected.connect(self.reject)
+        from ..dialog_buttons import dialog_buttons
+
+        self.buttons = dialog_buttons(self, ok="Insert", accept=self._accept)
+        self.insert_btn = self.buttons.button(QtWidgets.QDialogButtonBox.Ok)
         lay.addWidget(self.buttons)
         self._choice = None
         have = set(factory.available_kinds())
@@ -116,7 +116,13 @@ class InsertActiveXDialog(QtWidgets.QDialog):
                     break
             self.tree.setCurrentItem(pick)
         self.insert_btn.setEnabled(self.tree.topLevelItemCount() > 0)
+        if not self.tree.topLevelItemCount():
+            self._empty.set_text("No ActiveX control was found.")
+        self._empty.refresh()
         self.search.setFocus()
+
+    def _none_shown(self) -> bool:
+        return not any(not self.tree.topLevelItem(i).isHidden() for i in range(self.tree.topLevelItemCount()))
 
     def _add(self, name, info, source, choice, clsid) -> None:
         it = QtWidgets.QTreeWidgetItem([name, info.progid if info is not None else "", source])
@@ -138,6 +144,7 @@ class InsertActiveXDialog(QtWidgets.QDialog):
         if first is not None:
             self.tree.setCurrentItem(first)
         self.insert_btn.setEnabled(first is not None)
+        self._empty.refresh()
 
     def _show(self, it) -> None:
         if it is None:

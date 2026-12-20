@@ -5,11 +5,14 @@ from __future__ import annotations
 from ..dialog_buttons import dialog_buttons
 
 from ..names import plural
+from ..style import theme as _theme
 from ..style.theme import sp as _sp
 
 import math
 from typing import Optional, Tuple
 
+from ..number_field import NumberField
+from .section import section
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...format import colourpalette as CP
@@ -45,7 +48,7 @@ class ColourSample(QtWidgets.QWidget):
 
     def paintEvent(self, ev) -> None:  # noqa: N802
         p = QtGui.QPainter(self)
-        paint_colour(p, self.rect(), self._pair[0], self._pair[1], border=QtGui.QColor("#555555"))
+        paint_colour(p, self.rect(), self._pair[0], self._pair[1], border=_theme.color("border"))
         p.end()
 
 
@@ -85,8 +88,11 @@ class ColourWheel(QtWidgets.QWidget):
             p.setPen(QtCore.Qt.NoPen)
             p.drawEllipse(c, r, r)
             rad = QtGui.QRadialGradient(c, r)
-            rad.setColorAt(0.0, QtGui.QColor(128, 128, 128, 255))
-            rad.setColorAt(1.0, QtGui.QColor(128, 128, 128, 0))
+            # (the centre is the grey of no saturation: the colour model's, not a design colour)
+            grey = QtGui.QColor(*T.hls_to_rgb(0, 128, 0))
+            rad.setColorAt(0.0, grey)
+            grey.setAlpha(0)
+            rad.setColorAt(1.0, grey)
             p.setBrush(QtGui.QBrush(rad))
             p.drawEllipse(c, r, r)
             p.end()
@@ -102,8 +108,9 @@ class ColourWheel(QtWidgets.QWidget):
         x = self.width() / 2.0 + r * math.cos(a)
         y = self.height() / 2.0 - r * math.sin(a)
         p.setRenderHint(QtGui.QPainter.Antialiasing)
-        for colour, width in (("#000000", 3), ("#ffffff", 1)):
-            p.setPen(QtGui.QPen(QtGui.QColor(colour), width))
+        # (a black and white ring: it shows on any colour of the wheel)
+        for colour, width in ((QtCore.Qt.black, 3), (QtCore.Qt.white, 1)):
+            p.setPen(QtGui.QPen(colour, width))
             p.setBrush(QtCore.Qt.NoBrush)
             p.drawEllipse(QtCore.QPointF(x, y), 4, 4)
         p.end()
@@ -148,7 +155,7 @@ class BrightnessBar(QtWidgets.QWidget):
             lv = 255 - (k * 255) // max(1, n - 1)
             r, g, b = T.hls_to_rgb(h10, lv, sat)
             p.fillRect(QtCore.QRect(bar.left(), bar.top() + k, bar.width(), 1), QtGui.QColor(r, g, b))
-        p.setPen(QtGui.QPen(QtGui.QColor("#555555"), 1))
+        p.setPen(QtGui.QPen(_theme.color("border"), 1))
         p.drawRect(bar.adjusted(0, 0, -1, -1))
         y = bar.top() + (255 - lum) * (n - 1) // 255
         p.setPen(QtCore.Qt.NoPen)
@@ -381,13 +388,13 @@ class FavoriteColorsDialog(QtWidgets.QDialog):
         self.spins = {}
         for row, (label, key, hi) in enumerate((("Hue:", "h", 359), ("Lum:", "l", 255), ("Sat:", "s", 255))):
             fields.addWidget(QtWidgets.QLabel(label), row, 0)
-            sp = QtWidgets.QSpinBox()
+            sp = NumberField()
             sp.setRange(0, hi)
             fields.addWidget(sp, row, 1)
             self.spins[key] = sp
         for row, (label, key) in enumerate((("Red:", "r"), ("Green:", "g"), ("Blue:", "b"))):
             fields.addWidget(QtWidgets.QLabel(label), row, 2)
-            sp = QtWidgets.QSpinBox()
+            sp = NumberField()
             sp.setRange(0, 255)
             fields.addWidget(sp, row, 3)
             self.spins[key] = sp
@@ -660,8 +667,7 @@ class _ApplyTo(QtCore.QObject):
         self._n = 0
         self._auto = True  # the whole page was not chosen by the user
         self._syncing = False
-        self.box = QtWidgets.QGroupBox("Apply to", dialog)
-        row = QtWidgets.QHBoxLayout(self.box)
+        self.box, row = section("Apply to", QtWidgets.QHBoxLayout, dialog)
         self.selection = QtWidgets.QRadioButton("Selection", self.box)
         self.page = QtWidgets.QRadioButton("Whole page", self.box)
         self.page.setToolTip(
@@ -740,11 +746,13 @@ def _rgb_text(pair: Pair) -> str:
     return one(a) if a == b else "%s flashing with %s" % (one(a), one(b))
 
 
-_DIALOG_QSS = """
-QToolButton#useSwatch { border: 1px solid transparent; border-radius: 2px; padding: 0px; }
-QToolButton#useSwatch:hover { border-color: #4da3ff; }
-QToolButton#useSwatch[kbdFocus="true"] { border: 2px solid #4da3ff; }
-"""
+def _dialog_qss() -> str:
+    """A swatch of the colours in use: the accent edge on hover and on the keyboard focus."""
+    return (
+        "QToolButton#useSwatch { border: 1px solid transparent; %(r)s padding: 0px; }\n"
+        "QToolButton#useSwatch:hover { border-color: %(a)s; }\n"
+        'QToolButton#useSwatch[kbdFocus="true"] { border: 2px solid %(a)s; }\n'
+    ) % {"r": _theme.radius_qss("control"), "a": _theme.DARK["accent"]}
 
 
 class SwapColorsDialog(QtWidgets.QDialog):
@@ -758,7 +766,7 @@ class SwapColorsDialog(QtWidgets.QDialog):
     def __init__(self, parent=None, frm=None, count_of=None, colours_of=None):
         super().__init__(parent)
         self.setWindowTitle("Swap Colours")
-        self.setStyleSheet(_DIALOG_QSS)
+        self.setStyleSheet(_dialog_qss())
         st = app_settings()
         start_from = as_pair(frm) or _load_pair(st, "colour/swap/from", (0xFF0000, 0xFF0000))
         start_to = _load_pair(st, "colour/swap/to", (0x00FF00, 0x00FF00))
@@ -768,8 +776,7 @@ class SwapColorsDialog(QtWidgets.QDialog):
         from ..style.theme import icon
 
         lay = QtWidgets.QVBoxLayout(self)
-        g1 = QtWidgets.QGroupBox("From")
-        v1 = QtWidgets.QVBoxLayout(g1)
+        g1, v1 = section("From", QtWidgets.QVBoxLayout)
         l1 = QtWidgets.QHBoxLayout()
         self._frm = ColourButton(start_from, self, title="Swap from")
         self._frm_drop = self._dropper_button("Pick the From colour from the page")
@@ -797,8 +804,7 @@ class SwapColorsDialog(QtWidgets.QDialog):
         swap_row.addSpacing(12)
         swap_row.addWidget(self._swap)
         swap_row.addStretch(1)
-        g2 = QtWidgets.QGroupBox("To")
-        l2 = QtWidgets.QHBoxLayout(g2)
+        g2, l2 = section("To", QtWidgets.QHBoxLayout)
         self._to = ColourButton(start_to, self, title="Swap to")
         self._to_drop = self._dropper_button("Pick the To colour from the page")
         self._to_drop.clicked.connect(lambda: self._pick_from_page(self.set_to))
@@ -1197,7 +1203,7 @@ class _BeforeAfter(QtWidgets.QWidget):
         super().__init__(parent)
         self._pairs: list = []
         self.setFixedHeight(34)
-        self.setMinimumWidth(240)
+        self.setMinimumWidth(_theme.px(240))
 
     def set_colours(self, before: list, after: list) -> None:
         self._pairs = list(zip(before, after))[:16]
@@ -1224,7 +1230,7 @@ class _BeforeAfter(QtWidgets.QWidget):
             for y, c in ((1, a), (17, b)):
                 rr = QtCore.QRectF(x, y, w - 2, 15)
                 p.fillRect(rr, QtGui.QColor((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF))
-                p.setPen(QtGui.QPen(QtGui.QColor("#555555"), 1))
+                p.setPen(QtGui.QPen(_theme.color("border"), 1))
                 p.drawRect(rr)
         p.end()
 
@@ -1248,11 +1254,10 @@ class AdjustColorsDialog(QtWidgets.QDialog):
         self._to = st.value("colour/adjust/hue_to", 0, type=int) % 360
         lay = QtWidgets.QVBoxLayout(self)
 
-        hue = QtWidgets.QGroupBox("Hue")
-        hl = QtWidgets.QGridLayout(hue)
+        hue, hl = section("Hue", QtWidgets.QGridLayout)
 
         def spin(enabled: bool = True) -> QtWidgets.QSpinBox:
-            sp = QtWidgets.QSpinBox()
+            sp = NumberField()
             sp.setRange(0, 359)
             sp.setSuffix(" °")
             sp.setWrapping(True)
@@ -1283,11 +1288,10 @@ class AdjustColorsDialog(QtWidgets.QDialog):
         lay.addWidget(hue)
 
         def percent_row(title, key_val, key_sel):
-            box = QtWidgets.QGroupBox(title)
-            row = QtWidgets.QHBoxLayout(box)
+            box, row = section(title, QtWidgets.QHBoxLayout)
             sl = QtWidgets.QSlider(QtCore.Qt.Horizontal)
             sl.setRange(-100, 100)
-            sp = QtWidgets.QSpinBox()
+            sp = NumberField()
             sp.setRange(-100, 100)
             sp.setSuffix(" %")
             chk = QtWidgets.QCheckBox("Selected hues only")
@@ -1308,8 +1312,7 @@ class AdjustColorsDialog(QtWidgets.QDialog):
         self._sp_sat, self._chk_sat = percent_row(
             "Saturation", "colour/adjust/saturation", "colour/adjust/sat_selected"
         )
-        self._preview_box = QtWidgets.QGroupBox("Before / after")
-        pl = QtWidgets.QVBoxLayout(self._preview_box)
+        self._preview_box, pl = section("Before / after", QtWidgets.QVBoxLayout)
         self.preview = _BeforeAfter(self)
         pl.addWidget(self.preview)
         lay.addWidget(self._preview_box)

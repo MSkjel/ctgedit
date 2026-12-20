@@ -201,10 +201,6 @@ def fixed_row_heights(rel, text):
 #: error_box)
 MESSAGE_BOX_ALLOW = {
     "browser/dialog.py",
-    "builder_close.py",
-    "dialog/genie_form_editor.py",
-    "dialog/replace_genie.py",
-    "dialog/supergenie_dialogs.py",
     "lifecycle.py",
     "prefs/settings_dialog.py",
     "simulate/sim_dialogs.py",
@@ -220,35 +216,11 @@ MESSAGE_BOX_ALLOW = {
 }
 #: QDialogButtonBox built by hand (ui/dialog_buttons: dialog_buttons, close_buttons)
 BUTTON_BOX_ALLOW = {
-    "dialog/about.py",
-    "dialog/activex_insert.py",
-    "dialog/bitmap_editor.py",
-    "dialog/check_project.py",
-    "dialog/composite_dialogs.py",
-    "dialog/dialogs.py",
-    "dialog/duplicate_pictures.py",
-    "dialog/find_dialog.py",
-    "dialog/genie_form_editor.py",
-    "dialog/history_versions.py",
-    "dialog/library_dialogs.py",
-    "dialog/pack_dialog.py",
-    "dialog/page_props.py",
-    "dialog/picture_import.py",
-    "dialog/rename_dialog.py",
-    "dialog/rename_pages.py",
-    "dialog/replace_genie.py",
-    "dialog/save_changes.py",
-    "dialog/select_dialogs.py",
-    "dialog/shortcuts_window.py",
-    "dialog/symbol_set_dialog.py",
-    "dialog/updates.py",
     "editor/navbar.py",
     "editor/saved_views.py",
     "editor/underlay_panel.py",
-    "jobs/run_results.py",
     "prefs/keymap_page.py",
     "prefs/settings_dialog.py",
-    "recovery.py",
     "simulate/outside_access.py",
     "simulate/sim_dialogs.py",
 }
@@ -257,13 +229,7 @@ COLOUR_LITERAL_ALLOW = {
     "browser/dialog.py",
     "browser/preview.py",
     "colour_picker.py",
-    "dialog/bitmap_editor.py",
     "dialog/colour_dialogs.py",
-    "dialog/composite_dialogs.py",
-    "dialog/help_window.py",
-    "dialog/library_dialogs.py",
-    "dialog/picture_import.py",
-    "dialog/shortcuts_window.py",
     "editor/toolbox.py",
     "prefs/keymap_page.py",
     "prefs/settings_dialog.py",
@@ -278,13 +244,6 @@ COLOUR_LITERAL_ALLOW = {
 HEADING_ALLOW = {
     "browser/dialog.py",
     "browser/project_tree.py",
-    "dialog/composite_dialogs.py",
-    "dialog/dialogs.py",
-    "dialog/genie_dialogs.py",
-    "dialog/help_window.py",
-    "dialog/library_dialogs.py",
-    "dialog/palette.py",
-    "dialog/shortcuts_window.py",
     "pick_fields.py",
     "prefs/keymap_page.py",
     "prefs/settings_pages.py",
@@ -299,24 +258,14 @@ HEADING_ALLOW = {
 }
 #: QLineEdit as a search box (theme.SearchField, theme.search_placeholder)
 SEARCH_BOX_ALLOW = {
-    "dialog/help_window.py",
-    "dialog/palette.py",
     "prefs/keymap_page.py",
     "simulate/inspector.py",
 }
 #: statusBar().showMessage (notify.say, notify.hint)
 STATUS_MESSAGE_ALLOW = {
-    "builder_close.py",
     "colour_picker.py",
-    "dialog/help_window.py",
-    "dialog/history_versions.py",
-    "dialog/quick_open.py",
-    "dialog/replace_genie.py",
-    "dialog/shortcuts_window.py",
-    "dialog/updates.py",
     "editor/underlay.py",
     "help.py",
-    "jobs/job_progress.py",
     "main_window.py",
     "modeless.py",
     "prefs/keymap.py",
@@ -363,9 +312,6 @@ STATUS_MESSAGE_ALLOW = {
 RADIUS_ALLOW = {
     "browser/preview.py",
     "colour_picker.py",
-    "dialog/colour_dialogs.py",
-    "dialog/palette.py",
-    "dialog/quick_open.py",
     "editor/navbar.py",
     "ribbon.py",
     "simulate/window.py",
@@ -373,16 +319,6 @@ RADIUS_ALLOW = {
 }
 #: plain spin boxes (number_field.NumberField)
 SPIN_BOX_ALLOW = {
-    "dialog/arrange_dialogs.py",
-    "dialog/bitmap_editor.py",
-    "dialog/colour_dialogs.py",
-    "dialog/composite_dialogs.py",
-    "dialog/dialogs.py",
-    "dialog/genie_form_editor.py",
-    "dialog/library_dialogs.py",
-    "dialog/page_props.py",
-    "dialog/picture_import.py",
-    "dialog/rename_dialog.py",
     "editor/canvas_options.py",
     "editor/underlay_panel.py",
     "main_window.py",
@@ -394,9 +330,6 @@ SPIN_BOX_ALLOW = {
 }
 #: fixed row heights (theme.row_height)
 ROW_HEIGHT_ALLOW = {
-    "dialog/rename_pages.py",
-    "dialog/shortcuts_window.py",
-    "dialog/symbol_set_dialog.py",
     "prefs/keymap_page.py",
     "simulate/inspector.py",
 }

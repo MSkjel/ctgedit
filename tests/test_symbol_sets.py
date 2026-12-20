@@ -514,7 +514,7 @@ def test_sheet_warns_about_a_blank_last_condition(doc, fx):
     dlg._list.setCurrentCell(3, 1)
     dlg._set_state(3)  # a symbol for 'A and B true'
     assert "Condition B is blank" in dlg._status.text()
-    assert "1 symbol(s)" in dlg._status.text()
+    assert "1 symbol " in dlg._status.text()
     dlg._conds.item(1, 1).setText("FX_PUMP3")  # typing the condition clears it
     assert "blank" not in dlg._status.text()
 

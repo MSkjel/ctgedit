@@ -975,7 +975,7 @@ def test_opening_a_super_genie_page_asks_first(fxlib, tmp_path, monkeypatch):
 
     def answer(key):
         def run(dlg):
-            asked.append(sorted(dlg._buttons))
+            asked.append(sorted(dlg.buttons))
             return key
 
         return staticmethod(run)

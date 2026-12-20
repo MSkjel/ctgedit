@@ -222,10 +222,10 @@ def test_used_by_reads_behind_a_progress_window_and_cancel_gives_none(win, fake_
 
 def test_the_used_by_window_refreshes_through_the_editor_without_a_wait_cursor(app):
     from ctgedit.io import genieusage as GU
-    from ctgedit.ui.dialog.library_dialogs import ElementUsersDialog
+    from ctgedit.ui.dialog.library_dialogs import UsedByDialog
 
     usage = GU.Usage(GU.Ref("element", "C:\\P\\lib.ctm", "e1", "P"))
-    dlg = ElementUsersDialog("C:\\P\\lib.ctm", "e1", usage, on_refresh=lambda: None)
+    dlg = UsedByDialog("C:\\P\\lib.ctm", "e1", usage, on_refresh=lambda: None)
     dlg.refresh()  # (cancelled: the list stays)
     assert dlg.usage is usage and QtWidgets.QApplication.overrideCursor() is None
     dlg.close()

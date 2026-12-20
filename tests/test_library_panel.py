@@ -741,10 +741,10 @@ def test_copy_to_library_marks_a_wrong_library_name_as_an_error(proj):
         from PySide6 import QtWidgets
 
         ok = dlg._buttons.button(QtWidgets.QDialogButtonBox.Ok)
-        dlg._cmb_lib.setEditText("bad-name")
+        dlg.library.set_text("bad-name")
         dlg._update_hint()
         assert not ok.isEnabled() and COLORS["danger"] in dlg._hint.text()
-        dlg._cmb_lib.setEditText("fresh_lib")
+        dlg.library.set_text("fresh_lib")
         dlg._update_hint()
         assert not ok.isEnabled() and COLORS["danger"] not in dlg._hint.text()
         dlg._ed_elem.setText("elem")
@@ -797,14 +797,14 @@ def test_copy_to_library_puts_a_relative_library_in_the_project(proj):
 
     dlg = CopyToLibraryDialog(proj, None, exts=("ctl",))
     try:
-        dlg._cmb_lib.setEditText(os.path.join("subfolder", "NewLibrary"))
+        dlg.library.set_text(os.path.join("subfolder", "NewLibrary"))
         want = os.path.join(dlg.project_dir(), "subfolder", "NewLibrary.ctl")
         assert os.path.normcase(dlg._library_path()) == os.path.normcase(want)
         dlg._ed_elem.setText("elem")
         dlg._update_hint()
         assert "subfolder" in dlg._hint.text()
         absolute = os.path.join(os.path.dirname(proj), "Else.ctl")
-        dlg._cmb_lib.setEditText(absolute)
+        dlg.library.set_text(absolute)
         assert dlg._library_path() == absolute
     finally:
         dlg.deleteLater()
@@ -819,12 +819,12 @@ def test_copy_to_library_refuses_a_library_it_cannot_read(proj, tmp_path):
     bad.write_bytes(b"abc")
     dlg = CopyToLibraryDialog(proj, None, exts=("ctl",))
     try:
-        dlg._cmb_lib.setEditText(str(bad))
+        dlg.library.set_text(str(bad))
         dlg._ed_elem.setText("elem")
         dlg._library_changed()
         dlg._update_hint()
         ok = dlg._buttons.button(QtWidgets.QDialogButtonBox.Ok)
         assert not ok.isEnabled() and "cannot be read" in dlg._hint.text()
-        assert dlg._list.item(0).text() == "This library cannot be read."
+        assert dlg._empty.state.label.text() == "This library cannot be read." and not dlg._list.count()
     finally:
         dlg.deleteLater()

@@ -10,6 +10,8 @@ from ..style.theme import sp as _sp
 
 import os
 
+from ..number_field import NumberField
+from .section import section
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..prefs.settings import app_settings
@@ -39,13 +41,7 @@ class _ChoiceDialog(QtWidgets.QDialog):
             rb.setChecked(i == current)
             self._radios.append(rb)
             lay.addWidget(rb)
-        buttons = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
-        )
-        buttons.button(QtWidgets.QDialogButtonBox.Ok).setText(action)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        lay.addWidget(buttons)
+        lay.addWidget(dialog_buttons(self, ok=action if action != "OK" else ""))
 
     def choice(self) -> int:
         for i, rb in enumerate(self._radios):
@@ -61,11 +57,14 @@ class CompileResultsDialog(QtWidgets.QDialog):
     def __init__(self, result, page_name: str = "", parent=None):
         super().__init__(parent)
         self.setWindowTitle("Compile %s - %s" % (result.project, result.outcome))
-        self.resize(900, 460)
+        from ..names import plural
+        from ..style.theme import font, px
+
+        self.resize(px(900), px(460))
         lay = QtWidgets.QVBoxLayout(self)
-        head = "%d error(s), %d warning(s) in %.0f s" % (
-            len(result.errors),
-            len(result.warnings),
+        head = "%s, %s in %.0f s" % (
+            plural(len(result.errors), "error"),
+            plural(len(result.warnings), "warning"),
             result.seconds,
         )
         if result.note:
@@ -102,9 +101,8 @@ class CompileResultsDialog(QtWidgets.QDialog):
             for c, v in enumerate(vals):
                 it = QtWidgets.QTableWidgetItem(v)
                 if low and low in m.file.lower():
-                    f = it.font()
-                    f.setBold(True)
-                    it.setFont(f)
+                    # (the current page's messages stand out)
+                    it.setFont(font("body_strong"))
                 self._table.setItem(r, c, it)
         # the Message column takes the extra width, not the last one
         from ..tables import enable_row_copy, make_resizable
@@ -120,10 +118,9 @@ class CompileResultsDialog(QtWidgets.QDialog):
         self._filter.searchChanged.connect(self._apply_filter)
         self._filter.set_list_view(self._table)
         self._filter.bind_find_shortcut(self)
-        bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
-        bb.rejected.connect(self.reject)
-        bb.accepted.connect(self.accept)
-        lay.addWidget(bb)
+        from ..dialog_buttons import close_buttons
+
+        lay.addWidget(close_buttons(self))
 
     def _apply_filter(self, text: str) -> None:
         m = self._filter.matcher(text)
@@ -192,7 +189,9 @@ class GotoObjectDialog(QtWidgets.QDialog):
     def __init__(self, doc, parent=None, current: int | None = None, modeless: bool = False):
         super().__init__(parent)
         self.setWindowTitle("Goto Object")
-        self.setMinimumSize(520, 480)
+        from ..style.theme import px
+
+        self.setMinimumSize(px(520), px(480))
         self.selected_index: int | None = None
         #: OK on the page row: show the Page Properties
         self.page_selected = False
@@ -252,9 +251,15 @@ class GotoObjectDialog(QtWidgets.QDialog):
         from ..tables import make_resizable
 
         make_resizable(self._tree, "GotoObjectDialog/objects")
+        from ..tables import enable_row_copy
+
+        # (Ctrl+C copies the row; one object is gone to at a time)
+        enable_row_copy(self._tree)
+        self._tree.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         lay.addWidget(self._tree, 1)
-        self._status = QtWidgets.QLabel()
-        self._status.setWordWrap(True)
+        from ..style.theme import note_label
+
+        self._status = note_label("", "text_dim")
         lay.addWidget(self._status)
         self._items: dict[int, QtWidgets.QTreeWidgetItem] = {}
         #: row index -> its record (PageObject) when the tree was built
@@ -271,22 +276,20 @@ class GotoObjectDialog(QtWidgets.QDialog):
         self._filter.textChanged.connect(self._search)
         self._tree.currentItemChanged.connect(self._on_current)
         self._tree.itemDoubleClicked.connect(lambda *_a: self._ok())
+        from ..dialog_buttons import close_buttons
+
         if self._modeless:
-            buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
+            # (Properties… left; Go To, the default, beside Close)
+            buttons = close_buttons(
+                self, extra=(("Properties…", self._ok, "Open the object's properties (double-click a row)"),)
+            )
+            (self._btn_props,) = buttons.extra
             self._btn_go = buttons.addButton("Go To", QtWidgets.QDialogButtonBox.AcceptRole)
             self._btn_go.setToolTip("Select the object on the page and bring it into view")
             self._btn_go.setDefault(True)
             self._btn_go.clicked.connect(self._go_to)
-            self._btn_props = buttons.addButton("Properties…", QtWidgets.QDialogButtonBox.ActionRole)
-            self._btn_props.setToolTip("Open the object's properties (double-click a row)")
-            self._btn_props.setAutoDefault(False)
-            self._btn_props.clicked.connect(self._ok)
         else:
-            buttons = QtWidgets.QDialogButtonBox(
-                QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
-            )
-            buttons.accepted.connect(self._ok)
-        buttons.rejected.connect(self.reject)
+            buttons = dialog_buttons(self, accept=self._ok)
         lay.addWidget(buttons)
         self._show_step_buttons()
         # the selected object's row is current, its AN typed
@@ -665,7 +668,7 @@ class GotoObjectDialog(QtWidgets.QDialog):
                     self._searching = False
                 an = self._typed_an(t)
                 self._status.setText(
-                    "Cannot find object AN %s" % self._an_text(t)
+                    "No object has AN %s." % self._an_text(t)
                     if an is not None
                     else "No object's name starts with '%s', and no object's text contains it." % t
                 )
@@ -773,7 +776,7 @@ class GotoObjectDialog(QtWidgets.QDialog):
             if not t:
                 msg = "Pick an object in the list, or type its AN or name."
             elif self._typed_an(t) is not None:
-                msg = "Cannot find object AN %s" % self._an_text(t)
+                msg = "No object has AN %s." % self._an_text(t)
             else:
                 msg = "No object's name starts with '%s', and no object's text contains it." % t
             self._status.setText(msg)
@@ -813,7 +816,7 @@ class FontDialog(QtWidgets.QDialog):
         self._cb_face = QtWidgets.QFontComboBox()
         self._cb_face.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
         form.addRow("Font:", self._cb_face)
-        self._sp_size = QtWidgets.QSpinBox()
+        self._sp_size = NumberField()
         self._sp_size.setRange(1, 255)
         self._sp_size.setSuffix(" pt")
         form.addRow("Size:", self._sp_size)
@@ -934,15 +937,14 @@ class GridSetupDialog(QtWidgets.QDialog):
         lay = QtWidgets.QVBoxLayout(self)
 
         def spin(lo, hi, value, tip):
-            sp = QtWidgets.QSpinBox()
+            sp = NumberField()
             sp.setRange(lo, hi)
             sp.setValue(max(lo, min(hi, int(value))))
             sp.setSuffix(" px")
             sp.setToolTip(tip)
             return sp
 
-        pitch_box = QtWidgets.QGroupBox("Pitch")
-        pf = QtWidgets.QFormLayout(pitch_box)
+        pitch_box, pf = section("Pitch", QtWidgets.QFormLayout)
         self._sp_pitch = spin(1, self.PITCH_MAX, pitch, "Distance between the vertical grid lines, in pixels")
         self._sp_pitch_y = spin(
             1,
@@ -954,8 +956,7 @@ class GridSetupDialog(QtWidgets.QDialog):
         pf.addRow("Vertical (y):", self._sp_pitch_y)
         lay.addWidget(pitch_box)
 
-        origin_box = QtWidgets.QGroupBox("Origin")
-        of = QtWidgets.QFormLayout(origin_box)
+        origin_box, of = section("Origin", QtWidgets.QFormLayout)
         ox, oy = (list(origin) + [0, 0])[:2]
         self._sp_origin_x = spin(
             0, self.ORIGIN_MAX, ox, "The grid's base point: a vertical grid line runs through this x position"
@@ -973,9 +974,8 @@ class GridSetupDialog(QtWidgets.QDialog):
         # the look of the grid (editor-only: Settings > Canvas shows the same)
         from ..prefs.settings import GRID_MAJOR_RANGE, GRID_STYLES, canvas_look
 
-        look_box = QtWidgets.QGroupBox("Look")
-        lf = QtWidgets.QFormLayout(look_box)
-        self._sp_major = QtWidgets.QSpinBox()
+        look_box, lf = section("Look", QtWidgets.QFormLayout)
+        self._sp_major = NumberField()
         self._sp_major.setRange(*GRID_MAJOR_RANGE)
         self._sp_major.setSpecialValueText("None")
         self._sp_major.setToolTip(
@@ -1110,8 +1110,7 @@ class GuidelinesDialog(QtWidgets.QDialog):
         self._loaded = None
 
         lay = QtWidgets.QVBoxLayout(self)
-        grp = QtWidgets.QGroupBox("Direction")
-        gl = QtWidgets.QHBoxLayout(grp)
+        grp, gl = section("Direction", QtWidgets.QHBoxLayout)
         self._rb_h = QtWidgets.QRadioButton("Horizontal")
         self._rb_v = QtWidgets.QRadioButton("Vertical")
         self._rb_v.setChecked(True)
@@ -1119,29 +1118,35 @@ class GuidelinesDialog(QtWidgets.QDialog):
         gl.addWidget(self._rb_v)
         lay.addWidget(grp)
 
-        mid = QtWidgets.QHBoxLayout()
         self._list = QtWidgets.QListWidget()
-        mid.addWidget(self._list, 1)
-        side = QtWidgets.QVBoxLayout()
-        self._sp_pos = QtWidgets.QSpinBox()
-        self._sp_pos.setRange(1, 32767)  # CtDraw keeps 0 for 'no guideline'
-        self._sp_pos.setSuffix(" px")
+        lay.addWidget(self._list, 1)
+        # (the position and its buttons in a row under the list, as every list's)
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(_sp(2))
+        row.addWidget(QtWidgets.QLabel("Position:"))
+        self._sp_pos = NumberField(lo=1, hi=32767, suffix=" px")  # CtDraw keeps 0 for 'no guideline'
         self._sp_pos.setToolTip(
             "Horizontal: distance from the top of the page. Vertical: distance from the left edge."
         )
-        side.addWidget(self._sp_pos)
+        row.addWidget(self._sp_pos)
         b_set = QtWidgets.QPushButton("Set")
+        b_set.setToolTip("Add a guideline at this position")
         b_clear = QtWidgets.QPushButton("Clear")
+        b_clear.setToolTip("Remove the guideline at this position, else the selected one")
         b_clear_all = QtWidgets.QPushButton("Clear All")
+        b_clear_all.setToolTip("Remove every guideline of this direction")
         for b in (b_set, b_clear, b_clear_all):
-            side.addWidget(b)
-        side.addStretch(1)
-        mid.addLayout(side)
-        lay.addLayout(mid)
+            b.setAutoDefault(False)
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
 
         self._chk_display = QtWidgets.QCheckBox("Display guidelines")
         self._chk_display.setChecked(display)
-        self._chk_snap = QtWidgets.QCheckBox("Snap to guidelines (F7)")
+        from .menu_text import key
+
+        snap_key = key(parent, "act_snap_guides")
+        self._chk_snap = QtWidgets.QCheckBox("Snap to guidelines" + (" (%s)" % snap_key if snap_key else ""))
         self._chk_snap.setChecked(snap)
         lay.addWidget(self._chk_display)
         lay.addWidget(self._chk_snap)
@@ -1593,8 +1598,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         lay, outer = theme.scroll_body(self)
         box = self._build_projects_box(projects)
         lay.addWidget(box, 1)
-        what = QtWidgets.QGroupBox("Update")
-        wl = QtWidgets.QVBoxLayout(what)
+        what, wl = section("Update", QtWidgets.QVBoxLayout)
         wl.addWidget(
             theme.note_label(
                 "Update the pages that use genies, symbols or templates changed since the "
@@ -1607,13 +1611,8 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         self._lay_out_update_box(wl)
         lay.addWidget(what)
         self._backup = self._make_backup_check()
-        buttons = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
-        )
+        buttons = dialog_buttons(self, ok="Update Pages")
         self._ok = buttons.button(QtWidgets.QDialogButtonBox.Ok)
-        self._ok.setText("Update Pages")
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
         # (the count and the backup next to the action that edits the pages)
         outer.addWidget(self._count)
         foot = QtWidgets.QHBoxLayout()
@@ -1626,7 +1625,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         self._tree.itemChanged.connect(lambda *_a: self._update_count())
         self._root.currentIndexChanged.connect(lambda _i: self._rebuild())
         self._rebuild()
-        self.resize(max(self.sizeHint().width(), 480), max(self.sizeHint().height(), 560))
+        self.resize(max(self.sizeHint().width(), theme.px(480)), max(self.sizeHint().height(), theme.px(560)))
 
     def _list_projects(self, projects, start_dir) -> list:
         """The root projects offered: the install's (or ``projects``) by name, and a page's
@@ -1648,13 +1647,12 @@ class UpdatePagesDialog(QtWidgets.QDialog):
                 projects.append((os.path.basename(os.path.normpath(loose)), os.path.abspath(loose)))
         return projects
 
-    def _build_projects_box(self, projects: list) -> QtWidgets.QGroupBox:
+    def _build_projects_box(self, projects: list) -> QtWidgets.QWidget:
         """The Projects group: the root project, the projects to update with their page
         counts, Tick All and Untick All."""
         from ..style import theme
 
-        box = QtWidgets.QGroupBox("Projects")
-        bl = QtWidgets.QVBoxLayout(box)
+        box, bl = section("Projects", QtWidgets.QVBoxLayout)
         form = QtWidgets.QFormLayout()
         self._root = QtWidgets.QComboBox()
         self._root.setToolTip(
@@ -1680,7 +1678,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         self._tree.setHeaderLabels(["Project", "Pages"])
         self._tree.setRootIsDecorated(True)
         self._tree.setUniformRowHeights(True)
-        self._tree.setMinimumHeight(150)
+        self._tree.setMinimumHeight(theme.px(150))
         from ..tables import make_resizable
 
         # (the names take what the page counts leave; always the view's width)
@@ -1796,7 +1794,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
                 wl.addWidget(parent_box)
             if sub is not None:
                 indent = QtWidgets.QHBoxLayout()
-                indent.addSpacing(20)
+                indent.addSpacing(_sp(4))
                 indent.addWidget(sub)
                 wl.addLayout(indent)
         # (every page opened, composed again and saved, current or not: off each time, it
@@ -1819,13 +1817,15 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         # (the tip says where the backup goes)
         from ...infra import backups
 
+        from .menu_text import command
+
         backup.setToolTip(
-            "A copy of each page and its project database rows goes to "
-            "%s. Tools > Restore Backup puts them back" % backups.backups_root()
+            "A copy of each page and its project database rows goes to %s. %s puts them back"
+            % (backups.backups_root(), command(self.parent(), "act_restore_backup", "Tools > Restore Backup"))
         )
         return backup
 
-    def _set_tab_order(self, what: QtWidgets.QGroupBox, buttons: QtWidgets.QDialogButtonBox) -> None:
+    def _set_tab_order(self, what: QtWidgets.QWidget, buttons: QtWidgets.QDialogButtonBox) -> None:
         """Tab goes down the window as it is laid out: the projects, the choices,
         the backup and the buttons."""
         chain = (
@@ -2295,19 +2295,16 @@ class UseTemplateDialog(QtWidgets.QDialog):
         self.chk_linked.setChecked(app_settings().value("newpage/linked", True, type=bool))
         self.picker.side.insertWidget(self.picker.side.count() - 1, self.chk_linked)
         self.chk_linked.setVisible(not choose)
-        self.buttons = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
+        self.buttons = dialog_buttons(
+            self,
+            ok="Select" if choose else "Create Page",
+            accept=self._ok,
+            extra=(("Edit Template", self._edit, "Open the selected template for editing"),),
         )
         self.ok_button = self.buttons.button(QtWidgets.QDialogButtonBox.Ok)
-        self.ok_button.setText("Select" if choose else "Create Page")
-        self.edit_button = self.buttons.addButton(
-            "Edit Template", QtWidgets.QDialogButtonBox.ResetRole
-        )  # (left of Create and Cancel)
-        self.edit_button.setToolTip("Open the selected template for editing")
+        (self.edit_button,) = self.buttons.extra
+        # (after it is in the row: adding a button shows it)
         self.edit_button.setVisible(not choose)
-        self.buttons.accepted.connect(self._ok)
-        self.buttons.rejected.connect(self.reject)
-        self.edit_button.clicked.connect(self._edit)
         lay.addWidget(self.buttons)
         self.picker.changed.connect(self._sync)
         self.picker.activated.connect(self._ok)
@@ -2371,8 +2368,7 @@ class PageDefaultsDialog(QtWidgets.QDialog):
         )
         where.setWordWrap(True)
         lay.addWidget(where)
-        grp = QtWidgets.QGroupBox("Template")
-        form = QtWidgets.QFormLayout(grp)
+        grp, form = section("Template", QtWidgets.QFormLayout)
         self.cb_style = QtWidgets.QComboBox()
         self.cb_style.setEditable(False)
         for s in self._catalog.styles():

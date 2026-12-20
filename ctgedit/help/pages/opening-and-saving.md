@@ -124,7 +124,7 @@ File > Export Page… saves the page as PNG (at 100 to 300 %), SVG or PDF, witho
 Each save keeps the previous version first, in `%LOCALAPPDATA%\ctgedit\history` (never in the
 project). File > Page History… lists them, newest first, with a picture. For a version:
 
-- **Open Read-only** opens it in its own tab to look at or copy from. Save on that tab is Save As.
+- **Open Read-Only** opens it in its own tab to look at or copy from. Save on that tab is Save As.
 - **Compare** marks the differences on the canvas and in the
   [Changes panel](the-window.md#changes-panel).
 - **Underlay** draws it faded under the page (see [The underlay](underlay.md)).
@@ -144,7 +144,7 @@ automatic updates start unticked (see [When a page opens](settings.md#pages-and-
 - **Save All** saves every page. With some unticked, the button says what it does, for example
   **Save 1, Discard 1**: it saves the ticked pages and closes the rest without saving. It stops at
   the first failure. Enter does not press it then: Enter is Cancel.
-- **Don't Save** closes them all without saving.
+- **Discard All** closes them all without saving.
 - **Cancel** closes nothing.
 
 ## Opening where you left off

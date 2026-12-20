@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from typing import List, Optional, Sequence, Tuple
 
+from ..number_field import NumberField
+from ..dialog_buttons import dialog_buttons
+from .section import section
+from ..style import theme
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from . import bitmap_import as B
@@ -78,7 +82,7 @@ class _Preview(QtWidgets.QWidget):
         self._img: Optional[QtGui.QImage] = None
         self._src: Optional[QtGui.QImage] = None
         self.picking = False
-        self.setMinimumSize(260, 200)
+        self.setMinimumSize(theme.px(260), theme.px(200))
         self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
         self.setMouseTracking(True)
 
@@ -104,10 +108,11 @@ class _Preview(QtWidgets.QWidget):
         if t.isEmpty():
             return
         tile = QtGui.QPixmap(16, 16)
-        tile.fill(QtGui.QColor(255, 255, 255))
+        # (the transparent checks, as the Bitmap Editor's)
+        tile.fill(theme.fixed("element_well"))
         tp = QtGui.QPainter(tile)
-        tp.fillRect(0, 0, 8, 8, QtGui.QColor(204, 204, 204))
-        tp.fillRect(8, 8, 8, 8, QtGui.QColor(204, 204, 204))
+        tp.fillRect(0, 0, 8, 8, theme.fixed("well"))
+        tp.fillRect(8, 8, 8, 8, theme.fixed("well"))
         tp.end()
         p.fillRect(t, QtGui.QBrush(tile))
         p.setRenderHint(QtGui.QPainter.SmoothPixmapTransform, t.width() < self._img.width())
@@ -193,7 +198,7 @@ class PictureImportDialog(QtWidgets.QDialog):
         self._connect_changes()
         self._sync_enabled()
         self._update_preview()
-        self.resize(820, 520)
+        self.resize(theme.px(820), theme.px(520))
 
     def _build_preview_column(self) -> QtWidgets.QVBoxLayout:
         """The left column: the picture the preview shows, the preview and its notes."""
@@ -214,8 +219,7 @@ class PictureImportDialog(QtWidgets.QDialog):
     def _build_size(self, right: QtWidgets.QVBoxLayout, target, fit, each_size: bool) -> None:
         """The 'Size on the page' group: the size choices and the custom width and height
         (hidden when every copy keeps its own size)."""
-        box = QtWidgets.QGroupBox("Size on the page")
-        g = QtWidgets.QGridLayout(box)
+        box, g = section("Size on the page", QtWidgets.QGridLayout)
         self.size_mode = QtWidgets.QButtonGroup(self)
         self.r_target = QtWidgets.QRadioButton("The object's size")
         self.r_own = QtWidgets.QRadioButton("Its own size")
@@ -238,8 +242,8 @@ class PictureImportDialog(QtWidgets.QDialog):
                 continue
             g.addWidget(rb, row, 0, 1, 3)
             row += 1
-        self.w = QtWidgets.QSpinBox()
-        self.h = QtWidgets.QSpinBox()
+        self.w = NumberField()
+        self.h = NumberField()
         for sb, tip in ((self.w, "The width on the page"), (self.h, "The height on the page")):
             sb.setRange(1, 32000)
             sb.setSuffix(" px")
@@ -259,8 +263,7 @@ class PictureImportDialog(QtWidgets.QDialog):
 
     def _build_kind(self, right: QtWidgets.QVBoxLayout, drawing: Optional[bool]) -> None:
         """The 'Place it as' group: a metafile as a drawing or a bitmap."""
-        self.kind_box = QtWidgets.QGroupBox("Place it as")
-        kl = QtWidgets.QVBoxLayout(self.kind_box)
+        self.kind_box, kl = section("Place it as", QtWidgets.QVBoxLayout)
         self.r_drawing = QtWidgets.QRadioButton("A drawing that stays sharp when resized")
         self.r_bitmap = QtWidgets.QRadioButton("A bitmap")
         self.r_drawing.setChecked(drawing is not False)
@@ -272,10 +275,8 @@ class PictureImportDialog(QtWidgets.QDialog):
 
     def _build_pixels(self, right: QtWidgets.QVBoxLayout, st) -> None:
         """The 'Pixels' group: store the picture at its size on the page, and its notes."""
-        from ..style import theme
 
-        self.px_box = QtWidgets.QGroupBox("Pixels")
-        pl = QtWidgets.QVBoxLayout(self.px_box)
+        self.px_box, pl = section("Pixels", QtWidgets.QVBoxLayout)
         self.store = QtWidgets.QCheckBox("Store the picture at its size on the page")
         self.store.setToolTip(
             (
@@ -297,8 +298,7 @@ class PictureImportDialog(QtWidgets.QDialog):
         transparent colour (picked from the preview) and its tolerance."""
         from ..objprops.colour_field import ColourPairField
 
-        tbox = QtWidgets.QGroupBox("Transparency")
-        tg = QtWidgets.QGridLayout(tbox)
+        tbox, tg = section("Transparency", QtWidgets.QGridLayout)
         tg.addWidget(QtWidgets.QLabel("Transparent:"), 0, 0)
         self.mode = QtWidgets.QComboBox()
         for key, label in B.TRANSPARENCY:
@@ -311,7 +311,7 @@ class PictureImportDialog(QtWidgets.QDialog):
         tg.addWidget(self.mode, 0, 1, 1, 2)
         self.threshold_label = QtWidgets.QLabel("Clear below:")
         tg.addWidget(self.threshold_label, 1, 0)
-        self.threshold = QtWidgets.QSpinBox()
+        self.threshold = NumberField()
         self.threshold.setRange(1, 255)
         self.threshold.setValue(_setting_int(THRESHOLD_KEY, 128, 1, 255))
         self.threshold.setToolTip(
@@ -331,7 +331,7 @@ class PictureImportDialog(QtWidgets.QDialog):
         tg.addWidget(self.pick, 2, 2)
         self.tol_label = QtWidgets.QLabel("Tolerance:")
         tg.addWidget(self.tol_label, 3, 0)
-        self.tolerance = QtWidgets.QSpinBox()
+        self.tolerance = NumberField()
         self.tolerance.setRange(0, 100)
         self.tolerance.setSuffix(" %")
         self.tolerance.setValue(_setting_int(TOLERANCE_KEY, 0, 0, 100))
@@ -342,7 +342,6 @@ class PictureImportDialog(QtWidgets.QDialog):
     def _build_footer(self, lay: QtWidgets.QVBoxLayout, action: str) -> None:
         """Under the columns: show the options at every import, the problem note and the
         buttons (OK named ``action``)."""
-        from ..style import theme
 
         self.again = QtWidgets.QCheckBox("Show these options at every import")
         self.again.setToolTip("Settings > Canvas also chooses whether they show for a paste and a drop")
@@ -351,12 +350,7 @@ class PictureImportDialog(QtWidgets.QDialog):
         self.problem = theme.note_label("", "danger", self)
         self.problem.setVisible(False)
         lay.addWidget(self.problem)
-        self.buttons = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
-        )
-        self.buttons.button(QtWidgets.QDialogButtonBox.Ok).setText(action)
-        self.buttons.accepted.connect(self.accept)
-        self.buttons.rejected.connect(self.reject)
+        self.buttons = dialog_buttons(self, ok=action)
         lay.addWidget(self.buttons)
 
     def _set_start(self, src: B.Source, st, target, fit) -> None:
@@ -438,7 +432,7 @@ class PictureImportDialog(QtWidgets.QDialog):
             self._busy = False
         self._changed()
 
-    def _edited(self, which: QtWidgets.QSpinBox) -> None:
+    def _edited(self, which: NumberField) -> None:
         if self._busy:
             return
         self._busy = True

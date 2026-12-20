@@ -12,7 +12,6 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from ..style.theme import sp as _sp
 from .rename_dialog import NamingPanel
 
 #: the fields a page pattern can use
@@ -167,13 +166,16 @@ class RenamePagesDialog(QtWidgets.QDialog):
 
         self._build_options(lay, nm)
 
+        # (Rename beside Close: the pages renamed stay renamed, the window stays open for more;
+        # Rename Objects has the same button beside Cancel)
+        from ..dialog_buttons import close_buttons
+
         B = QtWidgets.QDialogButtonBox
-        self._buttons = B(self)
+        self._buttons = close_buttons(self)
         self._ok = self._buttons.addButton("Rename", B.AcceptRole)
+        self._buttons.button(B.Close).setDefault(False)
         self._ok.setDefault(True)
-        self._buttons.addButton(B.Close)
         self._buttons.accepted.connect(self.rename)
-        self._buttons.rejected.connect(self.reject)
         lay.addWidget(self._buttons)
 
         self._connect_signals(nm)
@@ -184,7 +186,7 @@ class RenamePagesDialog(QtWidgets.QDialog):
     def _build_scope_rows(self, lay: QtWidgets.QVBoxLayout, project_dir: str, fixed: bool) -> None:
         """The project and the filter of the pages shown."""
         from ..pick_fields import ProjectScopeField
-        from ..style.theme import SearchField
+        from ..style.theme import SearchField, search_placeholder
 
         top = QtWidgets.QFormLayout()
         self._scope = ProjectScopeField(
@@ -195,7 +197,9 @@ class RenamePagesDialog(QtWidgets.QDialog):
             fixed=fixed,
         )
         top.addRow("Project:", self._scope)
-        self._filter = SearchField("Filter pages", regex_key="Rename Pages filter", enter_filters=True)
+        self._filter = SearchField(
+            search_placeholder("pages"), regex_key="Rename Pages filter", enter_filters=True
+        )
         self._filter.setToolTip("Show only the pages whose name, title or project contains this")
         self._only_ticked = QtWidgets.QCheckBox("Only ticked")
         self._only_ticked.setToolTip(
@@ -214,16 +218,9 @@ class RenamePagesDialog(QtWidgets.QDialog):
         self._table = QtWidgets.QTableWidget(0, 4, self)
         self._table.setObjectName("renamePagesPreview")
         self._table.setHorizontalHeaderLabels(["Page", "Project", "Title", "New name"])
-        self._table.verticalHeader().hide()
-        self._table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
-        self._table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
-        from .. import tables
+        from .lists import result_view
 
-        tables.make_resizable(self._table, "RenamePagesDialog/preview", stretch=3)
-        # one text line per row
-        self._table.verticalHeader().setDefaultSectionSize(self.fontMetrics().height() + _sp(2))
-        self._table.setShowGrid(False)
-        self._table.setAlternatingRowColors(True)
+        result_view(self._table, "RenamePagesDialog/preview", stretch=3)
         lay.addWidget(self._table, 1)
         row = QtWidgets.QHBoxLayout()
         self._b_check = QtWidgets.QPushButton("Tick Shown")
@@ -255,7 +252,7 @@ class RenamePagesDialog(QtWidgets.QDialog):
         )
         self._names.setChecked(bool(nm.remembered.get("names", True)))
         lay.addWidget(self._names)
-        self._status = note_label("", "danger", self)
+        self._status = note_label("", "text_dim", self)
         self._status.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         lay.addWidget(self._status)
         after = QtWidgets.QHBoxLayout()

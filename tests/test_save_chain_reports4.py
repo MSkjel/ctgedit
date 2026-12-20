@@ -167,18 +167,18 @@ def test_the_used_by_window_follows_a_library_another_program_saved(fx_install, 
 def test_used_by_update_reads_the_users_again_first(app_like=None):
     _app()
     from ctgedit.io import genieusage as GU
-    from ctgedit.ui.dialog.library_dialogs import ElementUsersDialog
+    from ctgedit.ui.dialog.library_dialogs import UsedByDialog
 
     target = GU.Ref("element", "C:\\P\\lib.ctm", "e1", "P")
     page = GU.Ref("page", "C:\\P\\a.ctg", "", "P")
     old = GU.Usage(target, [GU.User(page, [], (), True, GU.OUT_OF_DATE)])
     new = GU.Usage(target, [GU.User(page, [], (), True, GU.UP_TO_DATE)])
     got = []
-    dlg = ElementUsersDialog("C:\\P\\lib.ctm", "e1", old, on_update=got.append, on_refresh=lambda: new)
+    dlg = UsedByDialog("C:\\P\\lib.ctm", "e1", old, on_update=got.append, on_refresh=lambda: new)
     dlg._update()
     assert got == [new] and dlg.usage is new
     got.clear()
-    dlg = ElementUsersDialog("C:\\P\\lib.ctm", "e1", old, on_update=got.append, on_refresh=lambda: None)
+    dlg = UsedByDialog("C:\\P\\lib.ctm", "e1", old, on_update=got.append, on_refresh=lambda: None)
     dlg._update()  # (the read cancelled: no update)
     assert got == []
 
@@ -186,12 +186,12 @@ def test_used_by_update_reads_the_users_again_first(app_like=None):
 def test_update_is_off_when_only_a_page_not_registered_is_out_of_date():
     _app()
     from ctgedit.io import genieusage as GU
-    from ctgedit.ui.dialog.library_dialogs import ElementUsersDialog
+    from ctgedit.ui.dialog.library_dialogs import UsedByDialog
 
     target = GU.Ref("element", "C:\\P\\lib.ctm", "e1", "P")
     page = GU.Ref("page", "C:\\P\\a.ctg", "", "P")
     lone = GU.Usage(target, [GU.User(page, [], (), True, GU.OUT_OF_DATE, registered=False)])
-    dlg = ElementUsersDialog("C:\\P\\lib.ctm", "e1", lone, on_update=lambda u: None)
+    dlg = UsedByDialog("C:\\P\\lib.ctm", "e1", lone, on_update=lambda u: None)
     assert not dlg._btn_update.isEnabled()
     dlg.set_usage(GU.Usage(target, [GU.User(page, [], (), True, GU.OUT_OF_DATE, registered=True)]))
     assert dlg._btn_update.isEnabled()

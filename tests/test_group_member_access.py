@@ -491,7 +491,7 @@ def test_goto_object_tree_is_ctdraws_tree_and_finds_by_an(win, tplwin):
     assert dlg.matches() == [owner] and dlg.current_index() == owner
     assert not dlg._btn_next.isEnabled()
     dlg._filter.setText("31999")
-    assert dlg.matches() == [] and "Cannot find object AN 31999" in dlg._status.text()
+    assert dlg.matches() == [] and "No object has AN 31999." in dlg._status.text()
     # OK after a failed search opens nothing (not the earlier match)
     assert dlg.current_index() is None
     dlg._ok()
@@ -539,7 +539,7 @@ def test_goto_picked_row_rebases_the_match_steps(win):
         dlg._filter.setText(typed % INPUT_AN)
         assert dlg.matches() == [owner], typed
     dlg._filter.setText("AN 40000")
-    assert dlg.matches() == [] and dlg._status.text() == "Cannot find object AN 40000"
+    assert dlg.matches() == [] and dlg._status.text() == "No object has AN 40000."
     dlg.reject()
 
 

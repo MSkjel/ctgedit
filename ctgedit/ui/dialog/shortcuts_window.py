@@ -226,16 +226,14 @@ class KeyboardPicture(QtWidgets.QWidget):
         return out
 
     def paintEvent(self, _e):  # noqa: N802 -- Qt naming
-        from ..style.theme import COLORS
+        from ..style.theme import color, radius
 
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.Antialiasing, True)
         self._rects = self._layout()
-        edge = QtGui.QColor(COLORS.get("border", "#3a3f46"))
-        face = QtGui.QColor(COLORS.get("panel", "#26292e"))
-        accent = QtGui.QColor(COLORS.get("accent", "#4da3ff"))
-        text = QtGui.QColor(COLORS.get("text_dim", "#969ca5"))
-        on_text = QtGui.QColor(COLORS.get("on_selection", "#ffffff"))
+        edge, face, accent = color("border"), color("panel"), color("accent")
+        text, on_text = color("text_dim"), color("on_selection")
+        r = radius("control")
         f = QtGui.QFont(self.font())
         f.setPointSizeF(max(5.0, f.pointSizeF() * 0.72))
         p.setFont(f)
@@ -244,7 +242,7 @@ class KeyboardPicture(QtWidgets.QWidget):
             mod = name in self._mods or (name == "Win" and "Meta" in self._mods)
             p.setPen(QtGui.QPen(accent if (lit or mod) else edge, 1.5 if mod else 1))
             p.setBrush(accent if lit else face)
-            p.drawRoundedRect(rect, 3, 3)
+            p.drawRoundedRect(rect, r, r)
             p.setPen(on_text if lit else text)
             label = {"Backspace": "Bksp", "PgDown": "PgDn"}.get(name, name)
             p.drawText(rect, QtCore.Qt.AlignCenter, label)
@@ -270,7 +268,7 @@ class ShortcutsWindow(QtWidgets.QDialog):
     def __init__(self, window, parent=None):
         super().__init__(parent if parent is not None else window)
         self._win = window
-        self.setWindowTitle("Keyboard Shortcuts - ctgedit")
+        self.setWindowTitle("Keyboard Shortcuts")
         self._key_name = ""  # a key clicked on the picture
         lay = QtWidgets.QVBoxLayout(self)
         self.bar = KeySearchBar(self, regex_key="Search keyboard shortcuts")
@@ -296,6 +294,11 @@ class ShortcutsWindow(QtWidgets.QDialog):
         self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self.table.setWordWrap(False)
         self.table.setItemDelegateForColumn(2, KeyCapDelegate(self.table))
+        from ..tables import enable_row_copy
+
+        # (Ctrl+C copies the command, its menu and its keys)
+        enable_row_copy(self.table)
+        self.table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         # (a double-click changes the keys, as in Settings > Keyboard: a key reference never
         # runs Delete on the page; Run Command does that on purpose)
         self.table.itemDoubleClicked.connect(lambda _i: self.change_current())
@@ -317,7 +320,6 @@ class ShortcutsWindow(QtWidgets.QDialog):
         self.keyboard = KeyboardPicture(self)
         self.keyboard.keyClicked.connect(self._key_clicked)
         lay.addWidget(self.keyboard)
-        row = QtWidgets.QHBoxLayout()
         self.btn_change = QtWidgets.QPushButton("Change…")
         self.btn_change.setToolTip("Change the keys of the selected command")
         self.btn_run = QtWidgets.QPushButton("Run Command")
@@ -334,12 +336,11 @@ class ShortcutsWindow(QtWidgets.QDialog):
         ):
             b.setAutoDefault(False)
             b.clicked.connect(fn)
-            row.addWidget(b)
-        row.addStretch(1)
-        bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
-        bb.rejected.connect(self.reject)
-        row.addWidget(bb)
-        lay.addLayout(row)
+        from ..dialog_buttons import close_buttons
+
+        lay.addWidget(
+            close_buttons(self, extra=(self.btn_change, self.btn_run, self.btn_print, self.btn_export))
+        )
         self.resize(820, 620)
         # keys changed anywhere (Settings, a preset, an import, another window's Change):
         # listed again once the events settle, or when the window is shown again
@@ -358,7 +359,9 @@ class ShortcutsWindow(QtWidgets.QDialog):
         tables.make_resizable(
             self.table, "ShortcutsWindow/keys", stretch=0, fit_view=True, caps={1: 0.24, 2: 0.4}, squeeze={1}
         )
-        self.table.verticalHeader().setDefaultSectionSize(self.table.fontMetrics().height() + 10)
+        from ..style.theme import row_height
+
+        self.table.verticalHeader().setDefaultSectionSize(row_height())
 
     # -- rows -------------------------------------------------------------------------
     def _keys_applied(self, window) -> None:
@@ -480,7 +483,9 @@ class ShortcutsWindow(QtWidgets.QDialog):
         if a is None:
             return
         if not a.isEnabled():
-            self._win.statusBar().showMessage("%s is not available right now." % keymap.label_of(a), 5000)
+            from ..notify import say
+
+            say(self._win, "%s is not available right now." % keymap.label_of(a), "warning")
             return
         QtCore.QTimer.singleShot(0, a, a.trigger)
 
@@ -510,13 +515,14 @@ class ShortcutsWindow(QtWidgets.QDialog):
             )
             for label, keys in rows:
                 cols[k].append(
-                    "<tr><td>%s</td><td align='right'><b>%s</b></td></tr>"
+                    "<tr><td>%s</td><td align='right'><strong>%s</strong></td></tr>"
                     % (html.escape(label), html.escape(keys))
                 )
             cols[k].append("</table>")
             sizes[k] += len(rows) + 2
         style = (
-            "body { font-family: 'Segoe UI'; font-size: %.1fpt; color: #000000; } "
+            # (a page to print: black on white whatever the scheme)
+            "body { font-family: 'Segoe UI'; font-size: %.1fpt; color: black; } "
             "h1 { font-size: %.1fpt; margin: 0; } h3 { font-size: %.1fpt; margin: 4px 0 1px 0; } "
             "td { padding: 0 2px; }" % (pt, pt * 1.8, pt * 1.15)
         )

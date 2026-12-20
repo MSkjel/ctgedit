@@ -5,11 +5,15 @@ from __future__ import annotations
 import os
 from typing import Callable, List, Optional, Tuple
 
+from .section import section
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...format import symbolset as S
 from ...infra.logsetup import note_exception as _note_exc
+from ..dialog_buttons import dialog_buttons
+from ..names import plural
 from ..style import theme
+from ..style.theme import px, row_height, sp
 
 _THUMB = QtCore.QSize(44, 34)
 _TYPE_HELP = {
@@ -33,6 +37,18 @@ def _default_picker(parent, doc) -> Optional[Tuple[str, str]]:
     if pick is None:
         return None
     return os.path.splitext(os.path.basename(pick[0]))[0], pick[1]
+
+
+def _button_row(*buttons) -> QtWidgets.QHBoxLayout:
+    """A list's buttons in a row under it, left (as lists.list_buttons)."""
+    row = QtWidgets.QHBoxLayout()
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(sp(2))
+    for b in buttons:
+        b.setAutoDefault(False)
+        row.addWidget(b)
+    row.addStretch(1)
+    return row
 
 
 class _FitTable(QtWidgets.QTableWidget):
@@ -216,8 +232,7 @@ class SymbolSetDialog(QtWidgets.QDialog):
 
     def _build_type_box(self, body: QtWidgets.QHBoxLayout) -> None:
         """The Type group: On / Off, Multi-state, Array, Animated (none for a V3/V4 set)."""
-        self._type_box = QtWidgets.QGroupBox("Type")
-        tl = QtWidgets.QVBoxLayout(self._type_box)
+        self._type_box, tl = section("Type", QtWidgets.QVBoxLayout)
         self._type_buttons = {}
         self._type_group = QtWidgets.QButtonGroup(self)
         for kind in (S.ON_OFF, S.MULTI_STATE, S.ARRAY, S.ANIMATED):
@@ -264,20 +279,19 @@ class SymbolSetDialog(QtWidgets.QDialog):
     def _build_conditions(self, right: QtWidgets.QVBoxLayout) -> None:
         """The Conditions group of a Multi-state set: the list with Add, Edit and Remove."""
         # the Multi-state condition list
-        self._cond_box = QtWidgets.QGroupBox("Conditions")
-        cl = QtWidgets.QHBoxLayout(self._cond_box)
+        self._cond_box, cl = section("Conditions", QtWidgets.QVBoxLayout)
         self._conds = QtWidgets.QTableWidget(0, 2)
         self._conds.setHorizontalHeaderLabels(["", "Condition (TRUE / FALSE expression)"])
         self._conds.verticalHeader().setVisible(False)
-        self._conds.setColumnWidth(0, 28)
+        self._conds.setColumnWidth(0, px(28))
         from ..tables import make_resizable
 
         make_resizable(self._conds, "SymbolSetDialog/conditions")
-        self._conds.setMaximumHeight(150)
+        self._conds.setMaximumHeight(px(150))
         self._conds.setItemDelegateForColumn(1, _ExpressionDelegate(self._context, self._conds))
         self._conds.itemChanged.connect(self._on_cond_changed)
         cl.addWidget(self._conds, 1)
-        cb = QtWidgets.QVBoxLayout()
+        # (Add and Edit edit the row in place: no window, no '…')
         self._btn_cond_add = QtWidgets.QPushButton("Add")
         self._btn_cond_add.setToolTip("Add a condition (at most 5)")
         self._btn_cond_add.clicked.connect(self._add_condition)
@@ -287,10 +301,7 @@ class SymbolSetDialog(QtWidgets.QDialog):
         self._btn_cond_del = QtWidgets.QPushButton("Remove")
         self._btn_cond_del.setToolTip("Remove the selected condition (one must remain)")
         self._btn_cond_del.clicked.connect(self._delete_condition)
-        for b in (self._btn_cond_add, self._btn_cond_edit, self._btn_cond_del):
-            cb.addWidget(b)
-        cb.addStretch(1)
-        cl.addLayout(cb)
+        cl.addLayout(_button_row(self._btn_cond_add, self._btn_cond_edit, self._btn_cond_del))
         right.addWidget(self._cond_box)
 
     def _build_states(self, right: QtWidgets.QVBoxLayout) -> None:
@@ -299,8 +310,7 @@ class SymbolSetDialog(QtWidgets.QDialog):
         from ..tables import make_resizable
 
         # the state symbols
-        self._states_box = QtWidgets.QGroupBox("Symbols")
-        sl = QtWidgets.QHBoxLayout(self._states_box)
+        self._states_box, sl = section("Symbols", QtWidgets.QVBoxLayout)
         self._list = _FitTable(0, 2)
         self._list.setHorizontalHeaderLabels(["State", "Symbol"])
         self._list.verticalHeader().setVisible(False)
@@ -308,13 +318,13 @@ class SymbolSetDialog(QtWidgets.QDialog):
         self._list.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
         self._list.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self._list.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
-        self._list.verticalHeader().setDefaultSectionSize(_THUMB.height() + 6)
-        self._list.setColumnWidth(0, 150)
+        # (the thumbnails set the height)
+        self._list.verticalHeader().setDefaultSectionSize(max(row_height(), _THUMB.height() + sp(1)))
+        self._list.setColumnWidth(0, px(150))
         make_resizable(self._list, "SymbolSetDialog/states")
         self._list.cellDoubleClicked.connect(lambda r, _c: self._set_state(r))
         self._list.currentCellChanged.connect(lambda *_a: self._sync_buttons())
         sl.addWidget(self._list, 1)
-        sb = QtWidgets.QVBoxLayout()
         self._btn_add = QtWidgets.QPushButton("Add…")
         self._btn_add.setToolTip("Add a state at the end with the symbol you choose")
         self._btn_add.clicked.connect(self._add_state)
@@ -327,30 +337,26 @@ class SymbolSetDialog(QtWidgets.QDialog):
         self._btn_clear = QtWidgets.QPushButton("Clear")
         self._btn_clear.setToolTip("Show no symbol in the selected state")
         self._btn_clear.clicked.connect(lambda: self._clear_state(self._list.currentRow()))
-        for b in (self._btn_add, self._btn_set, self._btn_remove, self._btn_clear):
-            sb.addWidget(b)
-        sb.addStretch(1)
-        sl.addLayout(sb)
+        sl.addLayout(_button_row(self._btn_add, self._btn_set, self._btn_remove, self._btn_clear))
         right.addWidget(self._states_box, 1)
 
     def _build_buttons(self, lay: QtWidgets.QVBoxLayout) -> QtWidgets.QDialogButtonBox:
         """OK, Cancel, Apply, Clear Property and Other Properties (none when the object has
         no property sheet)."""
-        buttons = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.Ok
-            | QtWidgets.QDialogButtonBox.Cancel
-            | QtWidgets.QDialogButtonBox.Apply
+        buttons = dialog_buttons(
+            self,
+            accept=self._ok,
+            apply=self.apply,
+            extra=(
+                ("Clear Property", self._clear_property, "Blank the expressions and clear every symbol"),
+                (
+                    "Other Properties…",
+                    self._other_properties,
+                    "Open Object Properties of this object (movement, scaling, fill, input, access)",
+                ),
+            ),
         )
-        self._btn_clear_prop = buttons.addButton("Clear Property", QtWidgets.QDialogButtonBox.ResetRole)
-        self._btn_clear_prop.setToolTip("Blank the expression(s) and clear every symbol")
-        self._btn_clear_prop.clicked.connect(self._clear_property)
-        self._btn_other = buttons.addButton(
-            "Other Properties…", QtWidgets.QDialogButtonBox.ResetRole
-        )  # (left, beside Clear Property)
-        self._btn_other.setToolTip(
-            "Open Object Properties of this object (movement, scaling, fill, input, access)"
-        )
-        self._btn_other.clicked.connect(self._other_properties)
+        self._btn_clear_prop, self._btn_other = buttons.extra
         # a V3/V4 Animated Symbol has no property sheet in the Graphics
         # Builder (page mask 0, objprops.registry): nothing else to open. (Taken
         # out of the box: the box re-shows its buttons whenever it lays them out.)
@@ -365,9 +371,6 @@ class SymbolSetDialog(QtWidgets.QDialog):
             buttons.removeButton(self._btn_other)
             self._btn_other.setParent(self)
             self._btn_other.hide()
-        buttons.accepted.connect(self._ok)
-        buttons.rejected.connect(self.reject)
-        buttons.button(QtWidgets.QDialogButtonBox.Apply).clicked.connect(self.apply)
         self._buttons = buttons
         lay.addWidget(buttons)
         return buttons
@@ -519,12 +522,17 @@ class SymbolSetDialog(QtWidgets.QDialog):
             msg = (
                 "Condition %s is blank. Blank conditions at the end are dropped when "
                 "you click OK%s. Enter an expression or delete the condition."
-                % ("ABCDE"[n], ", together with %d symbol(s) that need them TRUE" % lost if lost else "")
+                % (
+                    "ABCDE"[n],
+                    ", together with %s that need them TRUE" % plural(lost, "symbol") if lost else "",
+                )
             )
         elif lost:
-            msg = (
-                "%s addresses %d state(s): %d symbol(s) after state %d will be "
-                "removed when you click OK." % (S.TYPE_LABELS[self._kind], cap, lost, cap - 1)
+            msg = "%s addresses %s: %s after state %d will be removed when you click OK." % (
+                S.TYPE_LABELS[self._kind],
+                plural(cap, "state"),
+                plural(lost, "symbol"),
+                cap - 1,
             )
         elif not any(s is not None for s in self._states):
             msg = "No symbols set yet: the set shows nothing at runtime."

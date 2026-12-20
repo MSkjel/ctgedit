@@ -115,7 +115,7 @@ def test_three_unsaved_pages_one_list_save_selected_saves_the_ticked_ones(win, t
     win.closeEvent(ev)
     assert ev.isAccepted()  # the window closes
     assert not asked  # (no one-page question)
-    assert ans.title == "Unsaved Changes - ctgedit"
+    assert ans.title == "Unsaved Changes"
     assert [r[0] for r in ans.rows] == ["A", "B", "C"] and ans.ticked == [True] * 3
     assert all(r[1] == FOLDER for r in ans.rows) and ans.rows[0][2] == "edited"
     assert not docs[0].dirty and not docs[2].dirty  # saved
@@ -212,7 +212,7 @@ def test_the_dialog_itself():
     dlg.set_ticked(1, True)
     assert dlg.selected() == ["k1", "k2"]
     assert dlg.btn_save.isDefault() and dlg.btn_save.text() == "Save All"
-    assert dlg.btn_discard.text() == "Don't Save"
+    assert dlg.btn_discard.text() == "Discard All"
     assert [dlg.table.horizontalHeaderItem(c).text() for c in range(4)] == [
         "Page",
         "Project",
@@ -230,7 +230,7 @@ def test_the_dialog_itself():
 
 def test_save_selected_needs_a_ticked_page():
     """With no page ticked, Save Selected is off and Enter is Cancel: it never closes the
-    pages unsaved (only Don't Save does), and the outcome is said in words."""
+    pages unsaved (only Discard All does), and the outcome is said in words."""
     from PySide6 import QtCore
     from PySide6.QtTest import QTest
 

@@ -6,6 +6,8 @@ import os
 import re
 from typing import Dict, List, Optional
 
+from ..number_field import NumberField
+from .section import section
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...infra.logsetup import note_exception as _note_exc
@@ -281,7 +283,7 @@ class PageKeyboardTab(QtWidgets.QWidget):
         self._cur = -1
         lay = QtWidgets.QHBoxLayout(self)
         left = QtWidgets.QVBoxLayout()
-        left.addWidget(QtWidgets.QLabel("Key sequence"))
+        left.addWidget(QtWidgets.QLabel("Key sequences:"))
         self.key_list = QtWidgets.QListWidget()
         self.key_list.setMinimumWidth(170)
         left.addWidget(self.key_list, 1)
@@ -302,8 +304,7 @@ class PageKeyboardTab(QtWidgets.QWidget):
         self.read_note = _theme.note_label("", "warn")
         self.read_note.setVisible(False)
         right.addWidget(self.read_note)
-        self.cmd_group = QtWidgets.QGroupBox("Key sequence command")
-        cg = QtWidgets.QVBoxLayout(self.cmd_group)
+        self.cmd_group, cg = section("Key sequence command", QtWidgets.QVBoxLayout)
         self.cmd = CommandEdit("", limit=254, min_lines=3)
         self.cmd.setToolTip(
             "Runs when the operator types the key sequence while the page is shown. At most 254 characters."
@@ -323,8 +324,7 @@ class PageKeyboardTab(QtWidgets.QWidget):
         cg.addWidget(self.advice)
         right.addWidget(self.cmd_group, 1)
 
-        sec = QtWidgets.QGroupBox("Security")
-        sg = QtWidgets.QGridLayout(sec)
+        sec, sg = section("Security", QtWidgets.QGridLayout)
         self.same_area = QtWidgets.QCheckBox("Same area as page")
         self.same_area.setToolTip("Only operators with access to the page's area can run the command")
         self.area = _combo(_AREAS, limit=16)
@@ -347,8 +347,7 @@ class PageKeyboardTab(QtWidgets.QWidget):
         sg.setColumnStretch(3, 1)
         right.addWidget(sec)
 
-        logg = QtWidgets.QGroupBox("Logging")
-        lf = QtWidgets.QFormLayout(logg)
+        logg, lf = section("Logging", QtWidgets.QFormLayout)
         self.log = QtWidgets.QLineEdit()
         self.log.setMaxLength(32)
         self.log.setToolTip(
@@ -610,8 +609,7 @@ class PageEventsTab(QtWidgets.QWidget):
         left.addWidget(self.events, 1)
         lay.addLayout(left)
         right = QtWidgets.QVBoxLayout()
-        self.cmd_group = QtWidgets.QGroupBox("Command")
-        cg = QtWidgets.QVBoxLayout(self.cmd_group)
+        self.cmd_group, cg = section("Command", QtWidgets.QVBoxLayout)
         self.cmd = CommandEdit("", limit=_EVENT_MAX, min_lines=3)
         cg.addWidget(self.cmd, 1)
         row = QtWidgets.QHBoxLayout()
@@ -857,21 +855,14 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         self._status = _theme.note_label("", "danger")
         self._status.hide()
         layout.addWidget(self._status)
-        buttons = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.Ok
-            | QtWidgets.QDialogButtonBox.Cancel
-            | QtWidgets.QDialogButtonBox.Apply
-            | QtWidgets.QDialogButtonBox.Help
-        )
-        buttons.accepted.connect(self._ok)
-        buttons.rejected.connect(self.reject)
+        from ..dialog_buttons import dialog_buttons
+
+        buttons = dialog_buttons(self, accept=self._ok, apply=self.apply, help=self._show_help)
         self._btn_ok = buttons.button(QtWidgets.QDialogButtonBox.Ok)
         self._btn_apply = buttons.button(QtWidgets.QDialogButtonBox.Apply)
-        self._btn_apply.clicked.connect(self.apply)
         buttons.button(QtWidgets.QDialogButtonBox.Help).setToolTip(
             "Open the help page of the current tab (F1)"
         )
-        buttons.helpRequested.connect(self._show_help)
         layout.addWidget(buttons)
         self._building = False
         self._revalidate()
@@ -1000,8 +991,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
     def _build_security(self, grid: QtWidgets.QGridLayout) -> None:
         """The Security group: all areas or the page's area."""
         # Security
-        sec = QtWidgets.QGroupBox("Security")
-        sf = QtWidgets.QGridLayout(sec)
+        sec, sf = section("Security", QtWidgets.QGridLayout)
         self._chk_all_areas = QtWidgets.QCheckBox("All areas")
         self._chk_all_areas.setToolTip("The page belongs to every area")
         self._cb_area = _combo(_AREAS, limit=self._width("AREA"))
@@ -1026,13 +1016,12 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         from ...io import project as P
 
         # Page scan time
-        sc = QtWidgets.QGroupBox("Page scan time")
-        scf = QtWidgets.QHBoxLayout(sc)
+        sc, scf = section("Page scan time", QtWidgets.QHBoxLayout)
         self._chk_scan_default = QtWidgets.QCheckBox("Default")
         self._chk_scan_default.setToolTip(
             "Use the project's default page scan time (now %s ms)" % P.default_scan_time()
         )
-        self._sp_scan = QtWidgets.QSpinBox()
+        self._sp_scan = NumberField()
         self._sp_scan.setRange(0, 60000)
         self._sp_scan.setSingleStep(50)
         self._sp_scan.setSuffix(" ms")
@@ -1058,8 +1047,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         from ...io import project as P
 
         # Logging
-        lg = QtWidgets.QGroupBox("Logging")
-        lgf = QtWidgets.QFormLayout(lg)
+        lg, lgf = section("Logging", QtWidgets.QFormLayout)
         devices = self._chain(P.devices)
         self._devices = {r["NAME"].lower(): r for r in devices}
         self._cb_logdevice = _combo(
@@ -1080,8 +1068,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         from ...io import project as P
 
         # Cluster context
-        cl = QtWidgets.QGroupBox("Cluster context")
-        clf = QtWidgets.QGridLayout(cl)
+        cl, clf = section("Cluster context", QtWidgets.QGridLayout)
         self._chk_inherit = QtWidgets.QCheckBox("Inherit from caller")
         self._chk_inherit.setToolTip("The page takes its cluster from the page or Cicode that opens it")
         self._cb_cluster = _combo(
@@ -1270,8 +1257,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         outer = QtWidgets.QVBoxLayout(w)
 
         # ---- Template ----------------------------------------------------------
-        tgrp = QtWidgets.QGroupBox("Template")
-        tl = QtWidgets.QVBoxLayout(tgrp)
+        tgrp, tl = section("Template", QtWidgets.QVBoxLayout)
         self._tpl_index, ref = self._doc.template_reference()
         self._tpl_picker = None
         if self._tpl_index is not None:
@@ -1304,9 +1290,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
             )
 
         # ---- View area, page colour, Ignore Quality: together, at their own height -----
-        vgrp = QtWidgets.QGroupBox("Page")
-        vform = QtWidgets.QFormLayout(vgrp)
-        from ..number_field import NumberField
+        vgrp, vform = section("Page", QtWidgets.QFormLayout)
 
         self._sp_w = NumberField(lo=16, hi=32767, suffix=" px")
         self._sp_h = NumberField(lo=16, hi=32767, suffix=" px")

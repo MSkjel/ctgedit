@@ -297,7 +297,7 @@ class DiskChanges:
             return False
         if ui_state(doc).supergenie_view and new.supergenie_link() is not None:
             # a page created from a super genie that was opened read-only
-            # (SuperGeniePageDialog) stays read-only when it is reloaded
+            # (SuperGeniePageQuestion) stays read-only when it is reloaded
             new.read_only = True
             new.ui.supergenie_view = True
         from ..recovery import AutosaveController

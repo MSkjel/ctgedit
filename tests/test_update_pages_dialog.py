@@ -520,8 +520,10 @@ def test_the_projects_come_first_and_the_count_and_backup_stay_by_the_action(app
     try:
         dlg.show()
         app.processEvents()
-        what = next(b for b in dlg.findChildren(QtWidgets.QGroupBox) if b.title() == "Update")
-        projects = next(b for b in dlg.findChildren(QtWidgets.QGroupBox) if b.title() == "Projects")
+        from ctgedit.ui.dialog.section import Section
+
+        what = next(b for b in dlg.findChildren(Section) if b.title() == "Update")
+        projects = next(b for b in dlg.findChildren(Section) if b.title() == "Projects")
         top = lambda w: w.mapTo(dlg, QtCore.QPoint(0, 0)).y()  # noqa: E731
         assert top(projects) < top(what)
         # (the count and the backup are not in the scrolling body: always in view)
