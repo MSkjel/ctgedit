@@ -432,7 +432,7 @@ def test_help_actions_never_run_in_a_closed_window(win):
         hw.statusBar().clearMessage()
         hw.actionRequested.emit("help")
         assert not ran
-        assert "no editor window is open" in hw.statusBar().currentMessage()
+        assert "No editor window is open" in hw.statusBar().currentMessage()
     finally:
         MainWindow.instances[:] = saved
     HelpWindow.instance().close()

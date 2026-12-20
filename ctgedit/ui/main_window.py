@@ -533,9 +533,7 @@ class MainWindow(
         self.act_new = self._act("&New…", self.new_blank_dialog, "Ctrl+N", "new")
         self.act_open = self._act("&Open…", self.open_dialog, QtGui.QKeySequence.Open, "open")
         self.act_quick_open = self._act("Quick Open…", self.quick_open, "Ctrl+Shift+O", "search")
-        self.act_quick_open.setToolTip(
-            "Find a page, symbol, genie, tag or Cicode function of the page's project by name"
-        )
+        self.act_quick_open.setToolTip("Find a page, symbol, genie, tag or function by name")
         self.act_save = self._act("&Save", self.save, QtGui.QKeySequence.Save, "save")
         self.act_save_as = self._act("Save &As…", self.save_as, "Ctrl+Shift+S")
         # Alt+F10 = CtDraw's exact binding (F7 is Snap to Guidelines)
@@ -549,9 +547,7 @@ class MainWindow(
         from .prefs import keymap as _keymap
 
         self.act_repeat = self._act("Repeat", lambda: _keymap.run_repeat(self), "F4")
-        self.act_repeat.setStatusTip(
-            "Run the last align, order, rotate, flip, group, lock or text command again on the selection"
-        )
+        self.act_repeat.setStatusTip("Run the last command on the selection again")
         self.act_cut = self._act("Cut", self.cut_selected, QtGui.QKeySequence.Cut, "cut")
         self.act_copy = self._act("Copy", self.copy_selected, QtGui.QKeySequence.Copy, "copy")
         self.act_paste = self._act("Paste", self._paste_command, QtGui.QKeySequence.Paste, "paste")
@@ -686,30 +682,20 @@ class MainWindow(
             checkable=True,
         )
         self.act_smart_guides.setChecked(True)
-        self.act_smart_guides.setToolTip(
-            "While you drag, snap the object's edges and centre to other objects "
-            "and the page (hold Alt to drag freely)"
-        )
+        self.act_smart_guides.setToolTip("Snap to other objects while you drag. Alt drags freely")
         self.act_isolate = self._act("Isolate Selection", self.isolate_selection, "Ctrl+Alt+I")
-        self.act_isolate.setStatusTip(
-            "Hide every object but the selected ones while you edit "
-            "them; again, or Show All, brings the rest back"
-        )
+        self.act_isolate.setStatusTip("Hide every object but the selected ones; again brings them back")
         self.act_show_all_roots = self._act("Show All Hidden Objects", self._show_all_roots)
         self.act_mark_changes = self._act("Mark Changes Since Save", self._mark_changes, checkable=True)
-        self.act_mark_changes.setStatusTip(
-            "Mark the objects that are new, changed or removed since the save (kept up to date as you edit)"
-        )
+        self.act_mark_changes.setStatusTip("Mark the objects that are new, changed or removed since the save")
         # what the page does, without running it (ui/window/page_debug)
         self.act_preview_states = self._act(
             "Preview States", self.toggle_preview_states, "Ctrl+Shift+J", checkable=True
         )
-        self.act_preview_states.setToolTip(
-            "Set the page's conditions and expressions by hand and see the page in that state. Nothing is run"
-        )
+        self.act_preview_states.setToolTip("See the page with conditions you set by hand. Nothing is run")
         self.act_click_map = self._act("Click Map", self.toggle_click_map, checkable=True)
         self.act_click_map.setToolTip(
-            "Shade what takes a click or a key on the page, and mark the objects a click never reaches"
+            "Shade what takes a click or a key, and mark what a click never reaches"
         )
         # step through the changes (ui/panels/changes_dock), also with the Changes panel closed
         self.act_next_change = self._act("Next Change", self.next_change, "Alt+F5", "next_change")
@@ -858,11 +844,7 @@ class MainWindow(
         self.act_selection_hud = self._act(
             "Show Selection Toolbar", self._toggle_selection_hud, checkable=True
         )
-        self.act_selection_hud.setToolTip(
-            "A small toolbar next to the selected objects "
-            "(Properties, Group, Bring to Front, Send to Back, "
-            "Delete)"
-        )
+        self.act_selection_hud.setToolTip("A small toolbar next to the selected objects")
         self.act_selection_hud.setChecked(True)
         self.act_status_bar = self._act("Show Status Bar", self._toggle_status_bar, checkable=True)
         self.act_status_bar.setChecked(True)
@@ -915,9 +897,7 @@ class MainWindow(
         self.act_new_from_last = self._act(
             "New Page from the Last Template", self.new_page_from_last_template
         )
-        self.act_new_from_last.setStatusTip(
-            "A new page in this project from the template File > New used last, without the New window"
-        )
+        self.act_new_from_last.setStatusTip("A new page from the template File > New used last")
         self.act_restore_backup = self._act("Restore Backup…", self._restore_backup_dialog)
         self.act_run = self._act("Run in Plant SCADA", self._run_project, "F5", "run")
         self.act_cut_link = self._act("Cut Link", self._cut_link)
@@ -963,8 +943,7 @@ class MainWindow(
         self.act_bitmap_editor = self._act("Bitmap Editor…", self._bitmap_editor, "F9")
         self.act_replace_picture = self._act("Replace Picture…", self._replace_picture)
         self.act_replace_picture.setStatusTip(
-            "Put another picture file in the selected picture's place; it keeps its size, "
-            "animations and commands"
+            "Put another picture file in its place, keeping its size, animations and commands"
         )
         self.act_export_picture = self._act("Export Picture…", self._export_picture)
         self.act_export_picture.setStatusTip("Save the selected picture as a file")
@@ -973,10 +952,7 @@ class MainWindow(
             "Store a stretched bitmap at the size it has on the page, scaled smoothly"
         )
         self.act_dup_pictures = self._act("Find Duplicate Pictures…", self._find_duplicate_pictures)
-        self.act_dup_pictures.setStatusTip(
-            "Find the pictures the project's pages store more than once, and make each a "
-            "library symbol or replace it everywhere"
-        )
+        self.act_dup_pictures.setStatusTip("Find pictures the project's pages store more than once")
         self.act_copy_to_lib = self._act("Copy to Library…", self._copy_to_library)
         # CtDraw's Hot Spot Location (X / Y) -- the element window's hot spot; the
         # marker can also be dragged on the canvas
@@ -986,12 +962,7 @@ class MainWindow(
         # everything that uses it, directly or through other genies, brought up to date
         # in order (io/genieusage)
         self.act_update_users = self._act("Update Users…", self._update_users_current)
-        self.act_update_users.setToolTip(
-            (
-                "Save the genies that use this element again, nested ones first, then update the pages "
-                "that use it"
-            )
-        )
+        self.act_update_users.setToolTip("Save the genies that use this element again, then update the pages")
         # Paste Symbol linked (CtDraw's PasteLibrary_Linked / _Unlinked): one
         # setting shared by the Library panel toggle and the symbol pickers
         self.act_paste_linked = self._act("Paste Symbols Linked", self._toggle_paste_linked)
@@ -1025,38 +996,22 @@ class MainWindow(
             "Check Page", lambda: self._check_page(show=True), "Ctrl+Shift+K", "problems"
         )
         self.act_check_page.setToolTip(
-            (
-                "Find problems on this page: unknown tags, expressions that do not compile, buttons "
-                "without a command, objects off the page, captions wider than their button, missing "
-                "library elements and duplicate keys"
-            )
+            "Find problems on this page, such as unknown tags and missing elements"
         )
         self.act_check_workspace = self._act("Check Workspace", lambda: self._check_workspace(show=True))
-        self.act_check_workspace.setToolTip(
-            "Check the Situational Awareness panes of this page: names, the default pane, "
-            "Workspace_Init / HasPanes, default pages and tab bars"
-        )
+        self.act_check_workspace.setToolTip("Check the Situational Awareness panes of this page")
         self.act_check_display = self._act("Check Page Display", lambda: self._check_page_display())
-        self.act_check_display.setToolTip(
-            "Read this page again in a separate process and compare its drawing with this window"
-        )
+        self.act_check_display.setToolTip("Draw this page again in a separate process and compare")
         self.act_simulate = self._act("Simulate Page", self._simulate_page, "Ctrl+F5", "simulate")
-        self.act_simulate.setToolTip(
-            "Show this page running in the Simulate window, with its tags to change and its "
-            "output. Nothing is saved or compiled, and Plant SCADA is not started"
-        )
+        self.act_simulate.setToolTip("Run this page in the Simulate window. Nothing is saved or compiled")
         self.act_pane_labels = self._act("Show Pane Labels", self._toggle_pane_labels, checkable=True)
         self.act_pane_labels.setToolTip(
-            "Show each Situational Awareness pane's name, fill "
-            "mode and default page on the canvas (never saved "
-            "or printed)"
+            "Show each Situational Awareness pane's name, fill mode and default page"
         )
         self.act_pane_labels.setChecked(app_settings().value("view/pane_labels", True, type=bool))
         self.scene.set_pane_labels_visible(self.act_pane_labels.isChecked())
         self.act_aliased_text = self._act("Text Without Smoothing", self._toggle_aliased_text, checkable=True)
-        self.act_aliased_text.setToolTip(
-            "Draw the page's text unsmoothed, the way the Graphics Builder and the runtime draw it"
-        )
+        self.act_aliased_text.setToolTip("Draw the page's text unsmoothed, as the runtime does")
         self.act_aliased_text.setChecked(app_settings().value("view/aliased_text", False, type=bool))
         self.view.set_aliased_text(self.act_aliased_text.isChecked())
 
@@ -1393,14 +1348,13 @@ class MainWindow(
         if self.act_slow_keys.isChecked():
             notify(
                 self,
-                "The arrow keys move the selection 1 px per press while Cursor Keys "
-                "Slow Speed is on. The arrow key step in Settings is not used.",
+                "Arrow keys move the selection 1 px at a time.",
                 "info",
             )
         else:
             notify(
                 self,
-                "The arrow keys move the selection %d px per press again." % max(1, int(self._nudge_step)),
+                "Arrow keys move the selection %d px at a time again." % max(1, int(self._nudge_step)),
                 "info",
             )
 
@@ -1962,10 +1916,7 @@ class MainWindow(
         self.sel_marquee = QtWidgets.QComboBox(self)
         self.sel_marquee.addItems(["Auto", "Enclose", "Touch"])
         self.sel_marquee.setMinimumWidth(120)
-        self.sel_marquee.setToolTip(
-            "Enclose selects the objects inside the box, Touch also the ones it "
-            "crosses. Auto: Touch when you drag from right to left."
-        )
+        self.sel_marquee.setToolTip("Enclose: objects inside the box. Touch: objects it crosses too")
         self.sel_marquee.currentIndexChanged.connect(
             lambda i: self.view.set_marquee_mode(("auto", "enclose", "touch")[i])
         )
@@ -2419,9 +2370,8 @@ class MainWindow(
 
             notify(
                 self,
-                "Could not %s %s: they are part of a genie, whose objects come from its "
-                "definition. Right-click the genie > Edit Definition to change them."
-                % (verb, plural(len(members), "object")),
+                "Could not %s %s: they are part of a genie. Use Edit Definition on the genie "
+                "to change them." % (verb, plural(len(members), "object")),
                 "warning",
                 key="refused:genie member",
             )

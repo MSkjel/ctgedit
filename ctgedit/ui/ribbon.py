@@ -1373,9 +1373,7 @@ class RibbonBar(QtWidgets.QWidget):
         )
         self._chevron.setProperty(
             tips.TIP_TEXT_PROP,
-            "Show the ribbon commands again."
-            if self._collapsed
-            else "Show only the ribbon's tabs. A click on a tab shows its commands over the page.",
+            "Show the ribbon commands again." if self._collapsed else "Show only the ribbon's tabs.",
         )
 
     def apply_metrics(self) -> None:

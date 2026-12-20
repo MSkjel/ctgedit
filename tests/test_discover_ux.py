@@ -258,8 +258,7 @@ def test_the_guideline_menu_items_show_their_hints_in_the_status_bar(win):
         win.act_snap_guides,
     ):
         assert a.statusTip().endswith("."), a.text()
-    assert "Ctrl" in win.act_show_guides.statusTip()
-    assert "page edge" in win.act_show_guides.statusTip()
+    assert "off the page" in win.act_show_guides.statusTip()
     assert "ruler" in win.act_rulers.statusTip()
 
 
@@ -471,7 +470,7 @@ def test_update_pages_tips_name_the_backup_folder_and_automatic(fx_install):
     # (the helpers' count is a setting: its box says what Automatic gives)
     tip = next(r.tip for r in ROWS if r.key == "opt/helper_processes")
     assert "Automatic: half the processors, at most 4" in tip
-    assert "%d MB" % HELPER_MB in tip and "Update Pages" in tip
+    assert "%d MB" % HELPER_MB in tip
 
 
 # ---------------------------------------------------- 12: the settings choices carry their figures
@@ -493,7 +492,7 @@ def test_settings_choices_carry_their_figures():
     labels = {v: lab for v, lab in rows["opt/edge_scroll_speed"].choices}
     for name, f in viewnav.EDGE_SPEED_FACTORS.items():
         assert "%d px" % int(viewnav.EDGE_SPEED * f) in labels[name], labels
-    assert "backups folder" in rows["opt/backup_keep"].tip
+    assert "Update Pages" in rows["opt/backup_keep"].tip
 
 
 # ---------------------------------------------------- 16: the recovery note offers the pages

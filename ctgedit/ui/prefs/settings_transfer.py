@@ -96,9 +96,7 @@ def _open(path: str) -> QtCore.QSettings:
     except TypeError, ValueError:
         fmt = None
     if fmt is None:
-        raise SettingsFileError(
-            "%s is not a settings file exported from ctgedit (Settings > Export)." % os.path.basename(path)
-        )
+        raise SettingsFileError("%s is not a settings file exported from ctgedit." % os.path.basename(path))
     if fmt > EXPORT_FORMAT:
         raise SettingsFileError(
             "%s was exported by a newer ctgedit; update ctgedit to import it." % os.path.basename(path)

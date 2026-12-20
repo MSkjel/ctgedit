@@ -140,7 +140,7 @@ class KeySearchBar(QtWidgets.QWidget):
         self.record = QtWidgets.QPushButton("Record Keys")
         self.record.setCheckable(True)
         self.record.setAutoDefault(False)
-        self.record.setToolTip("Press a key to list the commands that use it. Esc or a click here stops")
+        self.record.setToolTip("Press a key to list the commands that use it. Esc stops")
         self.record.toggled.connect(self._record_toggled)
         lay.addWidget(self.record)
         self.key = ""  # the recorded key (portable text)
