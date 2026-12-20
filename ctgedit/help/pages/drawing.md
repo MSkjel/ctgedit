@@ -36,7 +36,7 @@ Modifier keys while drawing:
 - [[Ctrl]] keeps lines and segments horizontal or vertical, and makes rectangles square and
   ellipses circular.
 - [[Shift]] draws rectangles and ellipses from the centre.
-- With the design-tool modifier scheme (Settings > Canvas), [[Shift]] constrains and [[Alt]]
+- With the design-tool modifier scheme (Settings > Mouse), [[Shift]] constrains and [[Alt]]
   draws from the centre (see [Resize](selecting-and-arranging.md#resize)).
 - With Snap to Grid on, [[Alt]] turns snapping off while you drag.
 
@@ -136,7 +136,7 @@ View > Grid:
 - **Grid Setup…** sets separate horizontal and vertical pitches, the origin, major lines and
   lines or dots.
 
-The grid is drawn on the page only, unless Settings > Appearance says otherwise. It's never saved,
+The grid is drawn on the page only, unless Settings > Canvas says otherwise. It's never saved,
 printed or put in thumbnails.
 
 ## Guidelines
@@ -159,7 +159,7 @@ Guidelines are kept per page by ctgedit, never saved into the page file.
 
 With View > Smart Guides on, a dragged object snaps its edges or centre to other objects and the
 page, with a dashed line and outline showing what it lined up with. Smart guides beat Snap to
-Grid within reach. Hold [[Alt]] to drag freely. Settings > Editing sets the snap radius (8 to 12
+Grid within reach. Hold [[Alt]] to drag freely. Settings > Canvas sets the snap radius (8 to 12
 pixels works best).
 
 A label shows the position, size, or a line's length and angle while you drag.
@@ -171,7 +171,7 @@ A label shows the position, size, or a line's length and angle while you drag.
 - View > Text Without Smoothing draws text as the runtime does.
 - Tools > Advanced > Mouse Slow Speed slows drags for fine placement.
 - Tools > Advanced > Cursor Keys Slow Speed makes arrow keys move 1 pixel, instead of the step
-  in Settings > Editing > "Arrow-key move step".
+  in Settings > Keyboard > "Arrow key move step".
 
 > **Coming from the Graphics Builder:** the tools, modifiers and type-then-click text work the
 > same way, as do Snap to Grid, Snap to Guidelines, Grid Setup and Guidelines Setup. ctgedit also

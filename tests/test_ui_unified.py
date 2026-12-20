@@ -200,16 +200,12 @@ def fixed_row_heights(rel, text):
 #: raw QMessageBox (ui/messages: confirm, confirm_destructive, choose, ask_save, warn, inform,
 #: error_box)
 MESSAGE_BOX_ALLOW = {
-    "browser/dialog.py",
     "builder_close.py",
     "dialog/genie_form_editor.py",
     "dialog/replace_genie.py",
     "dialog/supergenie_dialogs.py",
     "lifecycle.py",
     "panels/diag_ui.py",
-    "prefs/settings_dialog.py",
-    "simulate/sim_dialogs.py",
-    "simulate/window.py",
     "window/auto_changes.py",
     "window/commands.py",
     "window/files.py",
@@ -252,17 +248,10 @@ BUTTON_BOX_ALLOW = {
     "panels/diag_ui.py",
     "panels/sa_pickers.py",
     "panels/styles_gallery.py",
-    "prefs/keymap_page.py",
-    "prefs/settings_dialog.py",
     "recovery.py",
-    "simulate/outside_access.py",
-    "simulate/sim_dialogs.py",
 }
 #: hex / rgb colour literals (theme.color, theme.DARK in a stylesheet, theme.fixed)
 COLOUR_LITERAL_ALLOW = {
-    "browser/dialog.py",
-    "browser/preview.py",
-    "colour_picker.py",
     "dialog/bitmap_editor.py",
     "dialog/colour_dialogs.py",
     "dialog/composite_dialogs.py",
@@ -279,20 +268,11 @@ COLOUR_LITERAL_ALLOW = {
     "panels/properties.py",
     "panels/properties_parts.py",
     "panels/styles_gallery.py",
-    "prefs/keymap_page.py",
-    "prefs/settings_dialog.py",
-    "prefs/settings_pages.py",
     "search_rows.py",
-    "simulate/alarm_panels.py",
-    "simulate/canvas.py",
-    "simulate/controls.py",
-    "simulate/perf_view.py",
     "window/view.py",
 }
 #: hand-made bold headings (theme.section_heading, theme.font)
 HEADING_ALLOW = {
-    "browser/dialog.py",
-    "browser/project_tree.py",
     "dialog/composite_dialogs.py",
     "dialog/dialogs.py",
     "dialog/genie_dialogs.py",
@@ -310,16 +290,6 @@ HEADING_ALLOW = {
     "panels/properties_parts.py",
     "panels/styles_gallery.py",
     "panels/tags_dock.py",
-    "pick_fields.py",
-    "prefs/keymap_page.py",
-    "prefs/settings_pages.py",
-    "simulate/canvas.py",
-    "simulate/outside_access.py",
-    "simulate/panels.py",
-    "simulate/perf_view.py",
-    "simulate/sim_dialogs.py",
-    "simulate/window.py",
-    "swatch_pair.py",
     "window/context_menu.py",
 }
 #: QLineEdit as a search box (theme.SearchField, theme.search_placeholder)
@@ -327,13 +297,10 @@ SEARCH_BOX_ALLOW = {
     "dialog/help_window.py",
     "dialog/palette.py",
     "panels/preview_states.py",
-    "prefs/keymap_page.py",
-    "simulate/inspector.py",
 }
 #: statusBar().showMessage (notify.say, notify.hint)
 STATUS_MESSAGE_ALLOW = {
     "builder_close.py",
-    "colour_picker.py",
     "dialog/help_window.py",
     "dialog/history_versions.py",
     "dialog/quick_open.py",
@@ -341,7 +308,6 @@ STATUS_MESSAGE_ALLOW = {
     "dialog/shortcuts_window.py",
     "dialog/updates.py",
     "editor/underlay.py",
-    "help.py",
     "jobs/job_progress.py",
     "main_window.py",
     "modeless.py",
@@ -350,9 +316,6 @@ STATUS_MESSAGE_ALLOW = {
     "panels/history_dock.py",
     "panels/styles_gallery.py",
     "prefs/keymap.py",
-    "prefs/settings_dialog.py",
-    "simulate/sim_dialogs.py",
-    "simulate/window.py",
     "window/arrange_commands.py",
     "window/auto_changes.py",
     "window/canvas_edits.py",
@@ -391,8 +354,6 @@ STATUS_MESSAGE_ALLOW = {
 }
 #: border radius numbers (theme.radius_qss, theme.surface_qss / banner_qss / chip_qss ...)
 RADIUS_ALLOW = {
-    "browser/preview.py",
-    "colour_picker.py",
     "dialog/colour_dialogs.py",
     "dialog/palette.py",
     "dialog/quick_open.py",
@@ -406,7 +367,6 @@ RADIUS_ALLOW = {
     "panels/status_items.py",
     "panels/styles_gallery.py",
     "ribbon.py",
-    "simulate/window.py",
     "toast.py",
 }
 #: plain spin boxes (number_field.NumberField)
@@ -421,7 +381,6 @@ SPIN_BOX_ALLOW = {
     "dialog/page_props.py",
     "dialog/picture_import.py",
     "dialog/rename_dialog.py",
-    "editor/canvas_options.py",
     "editor/underlay_panel.py",
     "main_window.py",
     "objprops/alarm_indicator.py",
@@ -430,11 +389,6 @@ SPIN_BOX_ALLOW = {
     "objprops/input.py",
     "objprops/trend.py",
     "objprops/vertices.py",
-    "prefs/job_options.py",
-    "prefs/settings_dialog.py",
-    "simulate/outside_access.py",
-    "simulate/panels.py",
-    "simulate/settings_dialog.py",
 }
 #: fixed row heights (theme.row_height)
 ROW_HEIGHT_ALLOW = {
@@ -445,8 +399,6 @@ ROW_HEIGHT_ALLOW = {
     "objprops/expression.py",
     "objprops/trend.py",
     "panels/tags_dock.py",
-    "prefs/keymap_page.py",
-    "simulate/inspector.py",
 }
 
 CONTRACTS = {

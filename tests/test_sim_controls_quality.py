@@ -236,16 +236,16 @@ def test_the_trend_history_setting():
     # (on by default: the trends show history, like the runtime's archive)
     assert options.OPTIONS["seed_trend_history"] == ("sim/seed_trend_history", True)
     _app()
-    from ctgedit.ui.simulate.settings_dialog import SimSettingsDialog
+    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
-    dlg = SimSettingsDialog()
+    dlg = SettingsDialog(None, page="Simulate")
     try:
-        assert dlg.trend_history.isChecked()
-        dlg.trend_history.setChecked(False)
-        dlg.store()
+        assert dlg.row_value("sim/seed_trend_history") is True
+        dlg._set_row_value("sim/seed_trend_history", False)
+        dlg._apply(accept=False)
         assert options.get("seed_trend_history") is False
-        dlg.defaults()
-        assert dlg.trend_history.isChecked()
+        dlg.restore_defaults()
+        assert dlg.row_value("sim/seed_trend_history") is True
     finally:
         options.put("seed_trend_history", True)
         dlg.deleteLater()
@@ -427,18 +427,19 @@ def test_the_new_simulate_settings_and_their_defaults():
     assert options.OPTIONS["fast_startup"] == ("sim/fast_startup", True)
     assert options.OPTIONS["value_placeholder"] == ("sim/value_placeholder", "abc")
     _app()
-    from ctgedit.ui.simulate.settings_dialog import SimSettingsDialog
+    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
-    dlg = SimSettingsDialog(None)
+    dlg = SettingsDialog(None, page="Simulate")
     try:
-        assert dlg.fast_startup.isChecked() and not dlg.fg_error_break.isChecked()
-        assert dlg.placeholder.currentData() == "abc"
-        dlg.placeholder.setCurrentIndex(dlg.placeholder.findData(""))
-        dlg.fg_error_break.setChecked(True)
-        dlg.store()
+        v = dlg.row_value
+        assert v("sim/fast_startup") is True and v("sim/foreground_error_break") is False
+        assert v("sim/value_placeholder") == "abc"
+        dlg._set_row_value("sim/value_placeholder", "")
+        dlg._set_row_value("sim/foreground_error_break", True)
+        dlg._apply(accept=False)
         assert options.get("value_placeholder") == ""  # (nothing is a value)
         assert options.get("foreground_error_break") is True
-        dlg.defaults()
-        assert dlg.placeholder.currentData() == "abc" and not dlg.fg_error_break.isChecked()
+        dlg.restore_defaults()
+        assert v("sim/value_placeholder") == "abc" and v("sim/foreground_error_break") is False
     finally:
         dlg.deleteLater()

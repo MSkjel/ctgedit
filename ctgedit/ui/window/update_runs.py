@@ -377,14 +377,14 @@ class UpdateRuns:
         return frozenset(owed)
 
     def apply_lock_waits(self) -> None:
-        """Settings > Pages and libraries > Busy projects: the new waits take effect
+        """Settings > Jobs > Busy projects: the new waits take effect
         (settings.apply_lock_waits)."""
         from ..prefs.settings import apply_lock_waits
 
         apply_lock_waits()
 
     def apply_job_options(self) -> None:
-        """Settings > Pages and libraries > Long jobs (and Find's pages per helper): the
+        """Settings > Jobs > Long jobs (and Find's pages per helper): the
         new timings take effect for the next job (ui/prefs/job_options.load)."""
         from ..prefs.job_options import load
 

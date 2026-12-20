@@ -791,7 +791,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         }
         # (several helper processes, each on every n-th page, when there are enough pages
         # for each to be worth its start and the budget of every job's helpers has room:
-        # Settings > Pages and libraries > Helper processes)
+        # Settings > Jobs > Helper processes)
         from ..jobs import helper_budget
 
         total = len(ans["stale"])

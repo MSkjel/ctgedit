@@ -89,6 +89,11 @@ Use these; tests/test_ui_unified.py lists the files that still go around them.
 - A document's UI state (fold state, scroll, chosen tab) lives in `doc.ui`
   (`DocumentUiState`), not on the window.
 - Settings keys are declared once in `ui/prefs/settings.py`, with their defaults.
+- A row of the Settings window is declared once, in `ui/prefs/setting_rows.ROWS`: page,
+  section, label, kind, tool tip and what applies it. The window builds every field from it
+  and applies each change as you edit (Close keeps it; no OK / Cancel / Apply). A field of its
+  own (`kind="widget"`) has `value()`, `set_value()` and a `changed` signal. Every row has a
+  tool tip and a named section; units are written px, ms, s, min.
 
 ## Help
 

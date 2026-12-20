@@ -56,7 +56,7 @@ deliberate exceptions are listed in that test.
   runs in a helper process (`ctgedit/workers/`, started through `infra/workers.py`); the File >
   Open preview and the display checks run in their own processes too.
 - One budget caps the helper processes that work at once, for every job together
-  (`ui/jobs/helper_budget.py`, Settings > Pages and libraries > Helper processes): the open
+  (`ui/jobs/helper_budget.py`, Settings > Jobs > Helper processes): the open
   tabs' genie helpers (each window always keeps one) and every tracked job helper count. A page
   job (Update Pages, Find, Check Project, the chain after a save, Update Users' pages step)
   asks `helper_budget.parts_for(pages)` when it starts and shares its pages between that many

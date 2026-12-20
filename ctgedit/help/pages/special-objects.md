@@ -59,7 +59,7 @@ there stores the control's new settings in the page, as one undo step.
 On the page, a control that is registered on this computer draws itself. ctgedit runs it once,
 in a separate program, and keeps the picture until the control's settings or size change.
 Until then, and for a control that isn't installed here, it shows as a box. To show every
-control as a box, turn off Settings > Canvas > "Draw embedded controls as they look".
+control as a box, turn off Settings > Drawing > "Draw embedded controls as they look".
 
 ### Tag association
 

@@ -181,7 +181,7 @@ class FormatPainter:
             raise OSError("the file could not be written: %s" % path)
 
     def print_orientation(self):
-        """The orientation File > Print starts in (Settings > Pages and libraries 'Print pages
+        """The orientation File > Print starts in (Settings > Pages 'Print pages
         in'): Landscape (the default), Portrait, the page's shape (portrait when it is taller
         than wide) or the last print's."""
         from ..prefs.settings import PRINT_ORIENTATIONS, one_of

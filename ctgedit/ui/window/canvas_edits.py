@@ -778,7 +778,7 @@ class CanvasEdits:
 
     # -- editing settings ---------------------------------------------------------------
     def apply_editing_options(self) -> None:
-        """Settings > Editing, Canvas > Copy and paste, Pages and libraries: read here, when
+        """Settings > Editing, Mouse > Moving and copying, Pages: read here, when
         the window is made and after each change in Settings, and kept on the window (a key
         press, a paste or a drop never reads the settings)."""
         from ..prefs import settings as S

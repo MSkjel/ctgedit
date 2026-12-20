@@ -28,9 +28,9 @@ TAB_CLOSE_BUTTONS = (
     ("always", "On every tab"),
     ("never", "Never (Ctrl+W or the middle button closes)"),
 )
-#: Settings > Pages and libraries: the order Ctrl+Tab goes through the tabs
+#: Settings > Pages: the order Ctrl+Tab goes through the tabs
 CTRL_TAB_ORDER = (("mru", "Most recently used"), ("position", "Tab order"))
-#: Settings > Pages and libraries: what opens when ctgedit starts
+#: Settings > Pages: what opens when ctgedit starts
 STARTUP = (("session", "Reopen the last pages"), ("start", "Show the start page"), ("none", "Open nothing"))
 #: Settings > Canvas: the largest zoom a page (an element) opens at
 OPEN_ZOOM_MAX = (("100", "100 %"), ("200", "200 %"), ("400", "400 %"), ("0", "No limit"))
@@ -1070,87 +1070,3 @@ def build_tab_strip(win, bar: DocTabBar) -> QtWidgets.QWidget:
 
 
 # ------------------------------------------------------------------------ the Settings rows
-class TabSettingsRows:
-    """The Settings window's rows for this module's settings: the largest opening zoom
-    (Canvas), the tab close buttons and compact pinned tabs (Appearance), what opens on start
-    and the Ctrl+Tab order (Pages and libraries)."""
-
-    KEYS = {
-        "view/open_zoom_max": "200",
-        "view/open_zoom_max_element": "400",
-        "ui/tab_close_button": "hover",
-        "ui/ctrl_tab_order": "mru",
-        "opt/startup": "session",
-    }
-
-    def __init__(self):
-        def combo(items, key, tip=""):
-            cb = QtWidgets.QComboBox()
-            for v, label in items:
-                cb.addItem(label, v)
-            if tip:
-                cb.setToolTip(tip)
-            return cb
-
-        self.zoom_max = combo(
-            OPEN_ZOOM_MAX,
-            "view/open_zoom_max",
-            "A small page or popup opens at this zoom at most. Fit Page still fits it",
-        )
-        self.zoom_max_element = combo(
-            OPEN_ZOOM_MAX, "view/open_zoom_max_element", "A symbol or genie opens at this zoom at most"
-        )
-        self.close_buttons = combo(
-            TAB_CLOSE_BUTTONS, "ui/tab_close_button", "A tab with unsaved changes shows a dot"
-        )
-        self.compact = QtWidgets.QCheckBox("Show pinned tabs with a short name")
-        self.compact.setToolTip("The full name is in the tab's tool tip")
-        self.startup = combo(STARTUP, "opt/startup", "A page named on the command line always opens")
-        self.ctrl_tab = combo(
-            CTRL_TAB_ORDER,
-            "ui/ctrl_tab_order",
-            "Most recently used: hold Ctrl and press Tab to pick from a list",
-        )
-        self._combos = {
-            "view/open_zoom_max": self.zoom_max,
-            "view/open_zoom_max_element": self.zoom_max_element,
-            "ui/tab_close_button": self.close_buttons,
-            "ui/ctrl_tab_order": self.ctrl_tab,
-            "opt/startup": self.startup,
-        }
-        self.load()
-
-    def canvas_rows(self, section) -> None:
-        section.row("Largest zoom when a page opens:", self.zoom_max)
-        section.row("Largest zoom when an element opens:", self.zoom_max_element)
-
-    def appearance_rows(self, page):
-        """The Document tabs section (returned: the window's other tab rows join it)."""
-        s = page.section("Document tabs")
-        s.row("Tab close buttons:", self.close_buttons)
-        s.check(self.compact)
-        return s
-
-    def library_rows(self, page):
-        """The Starting and switching pages section (returned, as appearance_rows)."""
-        s = page.section("Starting and switching pages")
-        s.row("On start:", self.startup)
-        s.row("Ctrl+Tab order:", self.ctrl_tab)
-        return s
-
-    def load(self, get=None) -> None:
-        st = app_settings()
-        get = get or (lambda key, default: st.value(key, default))
-        for key, cb in self._combos.items():
-            v = str(get(key, self.KEYS[key]) or self.KEYS[key])
-            cb.setCurrentIndex(max(0, cb.findData(v)))
-        v = get("ui/pinned_tab_compact", True)
-        self.compact.setChecked(v not in (False, "false", "0", 0))
-
-    def defaults(self) -> None:
-        self.load(lambda key, default: default)
-
-    def choices(self) -> dict:
-        out = {key: cb.currentData() for key, cb in self._combos.items()}
-        out["ui/pinned_tab_compact"] = self.compact.isChecked()
-        return out

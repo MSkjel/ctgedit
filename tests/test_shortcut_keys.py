@@ -476,13 +476,13 @@ def test_settings_in_its_window_follows_the_keymap_it_leaves(bare, monkeypatch):
     keymap.set_preset("ctgedit")
     dlg = SettingsDialog(bare)
     try:
-        dlg._shift_arrow.setCurrentIndex(dlg._shift_arrow.findData("nudge10"))
+        dlg._set_row_value("opt/shift_arrow", "nudge10")
         dlg._keymap_preset_changed("builder")
-        assert dlg._shift_arrow.currentData() == "nudge10"
+        assert dlg._row_value("opt/shift_arrow") == "nudge10"
         dlg._keymap_preset_changed("design")
-        dlg._shift_arrow.setCurrentIndex(dlg._shift_arrow.findData("nudge10"))
+        dlg._set_row_value("opt/shift_arrow", "nudge10")
         dlg._keymap_preset_changed("ctgedit")
-        assert dlg._shift_arrow.currentData() == "resize"
+        assert dlg._row_value("opt/shift_arrow") == "resize"
     finally:
         dlg.reject()
         dlg.deleteLater()

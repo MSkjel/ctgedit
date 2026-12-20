@@ -174,7 +174,7 @@ def test_menu_paths_become_show_links(win):
     _menu_target(hw, "View > Guidelines > Guidelines Setup…")
     # Settings links name the page and the option after it
     s = [t for t in hw._show_targets if t[0] == "settings"]
-    assert ("settings", "Editing", "Arrow-key move step") in s
+    assert ("settings", "Keyboard", "Arrow key move step") in s
     # links, code and headings are left alone
     body, targets = UH.link_menu_paths(
         '<h2>View &gt; Rulers</h2><p><a href="x.md">View &gt; Rulers</a> <code>View &gt; '
@@ -250,11 +250,11 @@ def test_a_settings_link_opens_settings_there(win, monkeypatch):
     monkeypatch.setattr(
         palette, "show_setting", lambda w, page, search="", key="", exec_=True: opened.append((page, search))
     )
-    assert UH.follow_show(("settings", "Editing", "Arrow-key move step")) == "settings"
+    assert UH.follow_show(("settings", "Keyboard", "Arrow key move step")) == "settings"
     _pump()
-    assert opened == [("Editing", "Arrow-key move step")]
+    assert opened == [("Keyboard", "Arrow key move step")]
     # the words after the option's name are left out; an unknown one searches nothing
-    assert UH.settings_label_for(win, "Arrow-key move step sets") == "Arrow-key move step"
+    assert UH.settings_label_for(win, "Arrow key move step sets") == "Arrow key move step"
     assert UH.settings_label_for(win, "zzqq yyww") == ""
 
 

@@ -148,7 +148,7 @@ OPTION_DEFAULTS = {
     # the last pages back (with On start: Reopen the last pages)
     "single_instance": True,
     "explorer_session": False,
-    # Settings > Pages and libraries > Files and folders: the editor window watches the
+    # Settings > Libraries > Library folders: the editor window watches the
     # library folders of its open pages (ui/window/libwatch.py): a symbol, genie or template
     # saved by another program is drawn again, after the last change settled (ms)
     "library_watch": True,
@@ -223,7 +223,7 @@ SETTINGS_KEYS = {
     # 'from>to|from>to', read at a start (infra/install.MAP_ENV)
     "opt/path_maps": "",
     "opt/open_zoom": "last",
-    # Settings > Pages and libraries 'On start:' (doc_tabs.STARTUP)
+    # Settings > Pages 'On start:' (doc_tabs.STARTUP)
     "opt/startup": "session",
     "opt/large_picture_kb": 1024,
     "opt/paste_drawing": "bitmap",
@@ -239,7 +239,7 @@ SETTINGS_KEYS = {
     "opt/history_mb": 200,
     # Settings > Canvas: Undo and Redo select what they change and bring it into view
     "ui/undo_reveal": True,
-    # Settings > Pages and libraries > Helper processes: the most that run at once, for every
+    # Settings > Jobs > Helper processes: the most that run at once, for every
     # job together (0 = Automatic: helper_processes; ui/jobs/helper_budget), and the pages a
     # helper of a page job gets at least (pages_per_helper)
     "opt/helper_processes": 0,
@@ -406,8 +406,6 @@ SETTINGS_KEYS = {
     "ui/prefs/keymap": "ctgedit",
     # the first run's status hint naming Ctrl+K and Ctrl+/ was shown
     "ui/keys_hint_shown": False,
-    # Settings: each change applies at once (Close / Revert to Opening Values); off: OK / Cancel / Apply
-    "ui/settings_live": True,
     # the last check for a newer ctgedit (seconds since 1970) and the version the user said to
     # skip (ui/dialog/updates)
     "updates/last_check": 0.0,
@@ -530,7 +528,7 @@ SETTINGS_KEYS = {
     # many windows (0 = one per object, as the Graphics Builder)
     "canvas/paste_at": "offset",
     "opt/copy_sheets_max": 7,
-    # Settings > Pages and libraries: the recent pages kept; File > Print starts in
+    # Settings > Pages: the recent pages kept; File > Print starts in
     # 'landscape', 'portrait', 'page' (the page's shape) or 'last' (the orientation of the
     # last print, opt/print_last_orientation)
     "opt/mru_max": 16,
@@ -582,7 +580,7 @@ SETTINGS_KEYS = {
     "draw/style_preview": True,
     "opt/tag_suggest": 2,
     "objprops/open_tab": "first",
-    # Settings > Pages and libraries > When a page
+    # Settings > Pages > When a page
     # opens: an automatic update of an open tab (a changed template, symbol or genie, the
     # chain's reload) waits this long for the user's steps to redo, which it would clear
     # (s, from its first wait; 0: it does not wait; ui/window/open_genie_updates.redo_wait_s)
@@ -599,7 +597,7 @@ SETTINGS_KEYS = {
     # ones first; 'tabs' = tab order (ui/jobs/genie_jobs.GenieJobs.order_key)
     "opt/genie_jobs_order": "near",
     # ui/prefs/job_options.py reads them at a start and when Settings changes one:
-    # Settings > Pages and libraries > Long jobs. A task that ran longer than this says how
+    # Settings > Jobs > Long jobs. A task that ran longer than this says how
     # it ended in the messages (s; ui/jobs/tasks.LONG_S); how often a helper process's progress
     # is read (ms; ui/jobs/helper_job, the compile and the display check); the genie helper ends
     # when idle this long (s; ui/jobs/genie_jobs.WarmWorker), sooner when free memory is below
@@ -867,13 +865,13 @@ def choice(key: str, choices, default: str) -> str:
 OPEN_ZOOM = (("last", "Where I left it"), ("fit", "Fit the page in the window"), ("100", "100 %"))
 OPEN_ZOOM_DEFAULT = "last"
 
-#: Settings > Pages and libraries > Helper processes: the most at once (0 = Automatic), the
+#: Settings > Jobs > Helper processes: the most at once (0 = Automatic), the
 #: memory one helper is counted with when Automatic chooses (the tool tips say it too), and
 #: the pages a helper of a page job gets at least
 HELPER_PROCESSES_RANGE = (0, 16)
 HELPER_MB = 400
 PAGES_PER_HELPER_RANGE = (1, 1000)
-#: Settings > Pages and libraries > Busy projects: the waits in seconds
+#: Settings > Jobs > Busy projects: the waits in seconds
 LOCK_WAIT_RANGE = (1, 600)
 
 
@@ -914,7 +912,7 @@ def page_job_parts(pages: int) -> int:
     return max(1, min(helper_limit(), int(pages) // pages_per_helper()))
 
 
-#: Settings > Pages and libraries > Progress figures: the estimate's items and seconds before
+#: Settings > Jobs > Progress figures: the estimate's items and seconds before
 #: it shows, its smoothing time (s)
 RUN_ESTIMATE_ITEMS_RANGE = (1, 1000)
 RUN_ESTIMATE_SECONDS_RANGE = (0, 600)
@@ -940,7 +938,7 @@ def run_figures() -> tuple:
 def lock_waits() -> tuple:
     """(project, page, helpers): how long a save in the editor waits for a project
     database and for a page another ctgedit process is writing, and how long a helper
-    process waits for either (seconds, Settings > Pages and libraries > Busy projects)."""
+    process waits for either (seconds, Settings > Jobs > Busy projects)."""
     return tuple(whole(k, LOCK_WAIT_RANGE) for k in ("opt/wait_project", "opt/wait_page", "opt/wait_helpers"))
 
 
@@ -995,7 +993,7 @@ COPY_SHEETS_RANGE = (0, 100)
 BACKUP_KEEP_RANGE = (3, 100)
 BACKUP_DAYS_RANGE = (0, 365)
 HISTORY_EVERY_RANGE = (0, 120)
-#: Settings > Pages and libraries 'Recent pages kept:', 'Print pages in:'
+#: Settings > Pages 'Recent pages kept:', 'Print pages in:'
 MRU_RANGE = (4, 50)
 PRINT_ORIENTATIONS = ("landscape", "portrait", "page", "last")
 #: the whole numbers above and their spans (the Settings window shows a stored number outside
@@ -1014,9 +1012,9 @@ WHOLE_SPANS = {
     "opt/wait_project": LOCK_WAIT_RANGE,
     "opt/wait_page": LOCK_WAIT_RANGE,
     "opt/wait_helpers": LOCK_WAIT_RANGE,
-    # (Settings > Pages and libraries > When a page opens)
+    # (Settings > Pages > When a page opens)
     "opt/auto_update_redo_wait_s": (0, 3600),
-    # Settings > Pages and libraries > Long jobs; ui/prefs/job_options
+    # Settings > Jobs > Long jobs; ui/prefs/job_options
     "opt/task_report_s": (0, 600),
     "opt/job_poll_ms": (50, 5000),
     "opt/worker_idle_s": (10, 3600),
@@ -1117,7 +1115,7 @@ def apply_backup_limits() -> None:
     backups.MAX_AGE_DAYS = float(whole("opt/backup_days", BACKUP_DAYS_RANGE))
 
 
-#: Settings > Pages and libraries: the code pages page text can be decoded with ('auto' = the
+#: Settings > Pages: the code pages page text can be decoded with ('auto' = the
 #: Windows ANSI code page; format/textcodec)
 CODEPAGES = (
     ("auto", "As Windows (its ANSI code page)"),
@@ -1138,7 +1136,7 @@ _LIB_PATH_AT_START = os.environ.get("CTG_LIB_PATH", "")
 
 
 def library_folders() -> list:
-    """Settings > Pages and libraries: the extra folders the library search looks in after
+    """Settings > Libraries: the extra folders the library search looks in after
     the page's project (opt/library_folders, separated by ';')."""
     raw = str(app_settings().value("opt/library_folders", "", type=str) or "")
     return [p.strip() for p in raw.split(";") if p.strip()]
@@ -1193,7 +1191,7 @@ def apply_library_folders() -> bool:
 
 
 def shared_install() -> str:
-    """Settings > Pages and libraries > Shared install: the folder holding Config and User of
+    """Settings > Libraries > Shared install: the folder holding Config and User of
     another computer's install ('' = this computer's own)."""
     try:
         return str(app_settings().value("opt/shared_install", "", type=str) or "").strip()
@@ -1202,7 +1200,7 @@ def shared_install() -> str:
 
 
 def path_maps_text() -> str:
-    """Settings > Pages and libraries > Path mappings: 'from>to|from>to' ('' = none)."""
+    """Settings > Libraries > Path mappings: 'from>to|from>to' ('' = none)."""
     try:
         return str(app_settings().value("opt/path_maps", "", type=str) or "").strip()
     except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as none

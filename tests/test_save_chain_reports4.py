@@ -752,9 +752,9 @@ def test_restore_defaults_puts_the_template_setting_back(win, monkeypatch):
     set_template_save_pages("always")
     dlg = SettingsDialog(win)
     try:
-        assert dlg._template_pages.currentData() == "always"
+        assert dlg._row_value("opt/template_save_pages") == "always"
         dlg.restore_defaults()
-        assert dlg._template_pages.currentData() == "ask"
+        assert dlg._row_value("opt/template_save_pages") == "ask"
         dlg._apply()
         assert template_save_pages() == "ask"
     finally:

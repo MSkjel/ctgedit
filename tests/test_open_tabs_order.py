@@ -187,7 +187,7 @@ def test_in_tab_order_when_set(fx_install, win, monkeypatch):
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
     rows = {r.key: r for r in SettingsDialog.ROWS}
-    assert rows["opt/genie_jobs_order"].section == "When a page opens"
+    assert rows["opt/genie_jobs_order"].section == "After saving"
     assert [v for v, _t in rows["opt/genie_jobs_order"].choices] == ["near", "tabs"]
     app_settings().setValue("opt/genie_jobs_order", "tabs")
     try:

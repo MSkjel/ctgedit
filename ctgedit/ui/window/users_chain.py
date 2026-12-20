@@ -590,7 +590,7 @@ class UsersChain:
             with contextlib.suppress(RuntimeError):
                 w._chain_templates_in_tabs(saved)
         # (then the placed symbols, as a page's open meets them before its genies; every
-        # window's tabs: Settings > Pages and libraries, Update changed symbols)
+        # window's tabs: Settings > Pages, Update changed symbols)
         with contextlib.suppress(Exception):
             self._follow_symbols_in_tabs()
         if option("auto_update_genies"):
@@ -1052,7 +1052,7 @@ class _ChainRun:
                 "backup": updatepages.backup_dir(),
                 "elements": True,
                 # (the closed pages shared between helpers as far as the budget of every job's
-                # helpers goes: Settings > Pages and libraries > Helper processes)
+                # helpers goes: Settings > Jobs > Helper processes)
                 "parts": self.parts,
                 "pages_per_helper": pages_per_helper(),
                 **files,

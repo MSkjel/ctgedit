@@ -35,7 +35,7 @@ def environment() -> dict:
 
 def environment_signature() -> tuple:
     """What of this process's environment a helper reads pages and libraries with: the
-    ctgedit switches (CTG_* and GP_*: Settings > Pages and libraries sets the nested-copies
+    ctgedit switches (CTG_* and GP_*: Settings > Pages and Libraries set the nested-copies
     mode, the extra library folders, the sibling libraries and the text replacement there,
     ui/prefs/settings.apply_library_folders)."""
     return tuple(sorted((k, v) for k, v in os.environ.items() if k.upper().startswith(("CTG_", "GP_"))))

@@ -443,7 +443,7 @@ def test_the_settings_rows(win):
         w = dlg._row_widgets["ui/message_time"]
         assert [w.itemData(k) for k in range(w.count())] == ["short", "normal", "long"]
         assert w.currentData() == "normal"
-        assert dlg._row_widgets["ui/disk_change_prompt"].currentData() == "bar"
+        assert dlg._row_value("ui/disk_change_prompt") == "bar"
         assert dlg._row_widgets["ui/toasts"].isChecked()
     finally:
         dlg.close()

@@ -62,7 +62,7 @@ class PageFiles:
 
     def new_page_from_last_template(self) -> bool:
         """File > New Page from the Last Template (the '+' button's menu): a new page in this
-        project ('NewPage' or Settings > Pages and libraries 'Name new pages:', or the first
+        project ('NewPage' or Settings > Pages 'Name new pages:', or the first
         free 'NewPage_2' ...) from the template File > New
         used last, linked as it was then, without the New window."""
         lt = self.last_template()

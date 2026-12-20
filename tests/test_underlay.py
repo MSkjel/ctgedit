@@ -896,14 +896,12 @@ def test_the_settings_rows_and_what_a_new_underlay_starts_with(tmp_path, mixer, 
         ):
             assert key in keys, key
         assert dlg._row_widgets["opt/underlay_opacity"].value() == 40
-        assert dlg._row_widgets["opt/underlay_tint"].currentData() == "grey"
-        assert dlg._row_widgets["opt/underlay_resolution"].currentData() == 2
+        assert dlg._row_value("opt/underlay_tint") == "grey"
+        assert dlg._row_value("opt/underlay_resolution") == 2
         dlg._row_widgets["opt/underlay_opacity"].setValue(65)
-        dlg._row_widgets["opt/underlay_tint"].setCurrentIndex(
-            dlg._row_widgets["opt/underlay_tint"].findData("blue")
-        )
+        dlg._set_row_value("opt/underlay_tint", "blue")
         dlg._row_widgets["opt/underlay_above"].setChecked(True)
-        dlg._store()
+        dlg._apply(accept=False)
     finally:
         dlg.close()
         dlg.deleteLater()

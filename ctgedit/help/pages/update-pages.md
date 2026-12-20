@@ -98,13 +98,13 @@ ctgedit reminds you to restart it afterwards, since it caches library elements.
 
 The progress window shows what it's doing ("Checking the pages: 5 of 120 done"), the time so
 far with an estimate of what's left, and what has happened to the pages so far (updated,
-unchanged, skipped, failed). Settings > Pages and libraries > Progress figures turns these off
+unchanged, skipped, failed). Settings > Jobs > Progress figures turns these off
 or tunes the estimate.
 
 ## Helper processes
 
 Pages are updated in helper processes so the editor stays usable. How many depends on
-Settings > Pages and libraries > Helper processes (see
+Settings > Jobs > Helper processes (see
 [Helper processes](settings.md#helper-processes)). Pages with composite genies are done by one
 helper at the end.
 
@@ -143,7 +143,7 @@ are copied first. Tools > Restore Backup… lists the runs and puts them back. S
 ## Other ways a page catches up
 
 - Opening a page updates its changed template, symbols and genies. You can undo it, and turn it
-  off in Settings > Pages and libraries. See
+  off in Settings > Libraries. See
   [When you save a genie](library-elements.md#when-you-save-a-genie).
 - Saving a template, symbol or super genie offers to run Update Pages.
 - Tools > Update Template on This Page reapplies the current page's template.

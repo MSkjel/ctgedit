@@ -849,42 +849,6 @@ class SaveStyleDialog(QtWidgets.QDialog):
         self.buttons.button(QtWidgets.QDialogButtonBox.Save).setEnabled(bool(name))
 
 
-class SharedStylesRow(QtWidgets.QWidget):
-    """Settings > Pages and libraries 'Shared styles file:': the path and Browse…."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        lay = QtWidgets.QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        self.edit = QtWidgets.QLineEdit(store().shared_path())
-        self.edit.setPlaceholderText("None")
-        self.edit.setMinimumWidth(140)
-        self.edit.setToolTip(
-            "A styles file your team shares, for example on a network "
-            "folder. Its styles are listed in Edit > Styles, read-only"
-        )
-        browse = QtWidgets.QPushButton("Browse…")
-        browse.setAutoDefault(False)
-        browse.clicked.connect(self._browse)
-        lay.addWidget(self.edit, 1)
-        lay.addWidget(browse)
-
-    def value(self) -> str:
-        return self.edit.text().strip()
-
-    def set_value(self, path: str) -> None:
-        if self.edit.text() != path:
-            self.edit.setText(path)
-
-    def _browse(self) -> None:
-        path, _f = QtWidgets.QFileDialog.getOpenFileName(
-            self, "Shared Styles File", self.value(), FILE_FILTER
-        )
-        if path:
-            self.edit.setText(path)
-
-
-# --------------------------------------------------------------------------- the preview
 def paint_preview(view, painter: QtGui.QPainter, _exposed) -> None:
     """The canvas overlay of a style being pointed at: each selected object as the style
     would make it (its fill, line colour and width; a text tinted in the text colour).

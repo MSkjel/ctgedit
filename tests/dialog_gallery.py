@@ -318,9 +318,9 @@ def _builders() -> Dict[str, Callable]:
 
     @add("Simulate Settings")
     def _(c):
-        from ctgedit.ui.simulate.settings_dialog import SimSettingsDialog
+        from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
-        return SimSettingsDialog(c.w)
+        return SettingsDialog(c.w, page="Simulate")
 
     @add("Navigation Buttons")
     def _(c):

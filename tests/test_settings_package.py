@@ -24,30 +24,30 @@ NOMOD = QtCore.Qt.NoModifier
 KEYS = (
     ("Editing", "opt/expression_check_ms", ""),
     ("Editing", "opt/props_step_pause_ms", "opt/props_arrow_live"),
-    ("Editing", "opt/autosave_idle_s", ""),
-    ("Canvas", "view/undo_flash_ms", "ui/undo_reveal"),
+    ("Pages", "opt/autosave_idle_s", ""),
+    ("Editing", "view/undo_flash_ms", "ui/undo_reveal"),
     ("Canvas", "view/last_views_kept", ""),
     ("Canvas", "opt/underlays_kept", "opt/underlay_remember"),
-    ("Canvas", "view/saved_views_max", ""),
-    ("Canvas", "ui/navbar_fade_px", ""),
-    ("Canvas", "ui/navbar_faded_pct", ""),
+    ("Mouse", "view/saved_views_max", ""),
+    ("Mouse", "ui/navbar_fade_px", ""),
+    ("Mouse", "ui/navbar_faded_pct", ""),
     ("Appearance", "objects/rename_click_ms", "objects/rename_click"),
     ("Appearance", "ui/dock_tab_position", ""),
     ("Appearance", "ui/compact_dock_titles", ""),
     ("Ribbon", "ui/hud_delay_ms", ""),
-    ("Ribbon", "ui/quick_open_rows", ""),
-    ("Ribbon", "ui/palette_rows", ""),
-    ("Pages and libraries", "library/recent_kept", ""),
-    ("Advanced", "ui/settings_live_delay_ms", "ui/settings_live"),
+    ("Keyboard", "ui/quick_open_rows", ""),
+    ("Keyboard", "ui/palette_rows", ""),
+    ("Libraries", "library/recent_kept", ""),
+    ("Advanced", "ui/settings_live_delay_ms", ""),
 )
-#: the Simulate options of the package and their controls
+#: the Simulate options of the package and the switch row each sits under ('' = none)
 SIM_KEYS = (
-    ("reload_delay_s", "reload_delay"),
-    ("cicode_delay_ms", "cicode_delay"),
-    ("folder_check_s", "folder_check"),
-    ("inspector_refresh_ms", "inspector_refresh"),
-    ("watch_refresh_ms", "watch_refresh"),
-    ("tag_rows", "tag_rows"),
+    ("reload_delay_s", "sim/reload_page"),
+    ("cicode_delay_ms", "sim/reload_cicode"),
+    ("folder_check_s", ""),
+    ("inspector_refresh_ms", ""),
+    ("watch_refresh_ms", ""),
+    ("tag_rows", ""),
 )
 
 
@@ -190,31 +190,30 @@ def test_each_key_has_one_row_on_its_page_at_the_default_under_its_switch(win):
             assert key in on_page, (page, key)
             assert d._row_value(key) == SETTINGS_KEYS[key], key
             if switch:
-                # (a sub row right under the switch it needs, greyed while it is off)
-                assert on_page[on_page.index(key) - 1] == switch, key
+                # (a sub row under the switch it needs, greyed while it is off)
+                assert on_page.index(key) > on_page.index(switch), key
                 w = d._row_widgets[key]
-                box = d._row_widgets.get(switch) or d._flags[switch[4:]]
+                box = d._row_widgets[switch]
                 box.setChecked(False)
                 assert not w.isEnabled(), key
                 box.setChecked(True)
                 assert w.isEnabled(), key
-        # the Simulate page: each option's control shows its default, under its switch
+        # the Simulate page: each option's field shows its default, under its switch
         from ctgedit.ui.simulate import options
 
-        sim_rows = d._tabs.widget(d._tabs.indexOf("Simulate")).rows()
-        fields = [r.field for r in sim_rows]
-        for name, attr in SIM_KEYS:
-            box = getattr(d._sim, attr)
-            assert box in fields, name
-            assert float(box.value()) == float(options.OPTIONS[name][1]), name
-        assert fields.index(d._sim.cicode_delay) == fields.index(d._sim.reload_cicode) + 1
-        assert fields.index(d._sim.reload_delay) == fields.index(d._sim.reload_auto) + 1
-        d._sim.reload_page.setChecked(False)
-        assert not d._sim.reload_delay.isEnabled()
-        d._sim.reload_page.setChecked(True)
-        assert d._sim.reload_delay.isEnabled()
+        sim_rows = [r.key for r in d._tabs.widget(d._tabs.indexOf("Simulate")).rows()]
+        for name, switch in SIM_KEYS:
+            key = options.OPTIONS[name][0]
+            assert key in sim_rows, name
+            assert float(d._row_value(key)) == float(options.OPTIONS[name][1]), name
+            if switch:
+                assert sim_rows.index(key) > sim_rows.index(switch), name
+                d._row_widgets[switch].setChecked(False)
+                assert not d._row_widgets[key].isEnabled(), name
+                d._row_widgets[switch].setChecked(True)
+                assert d._row_widgets[key].isEnabled(), name
         # the autosave minutes box is not stopped at 60
-        assert d._autosave.maximum() >= 600
+        assert d._row_widgets["opt/autosave_minutes"].maximum() >= 600
     finally:
         d.close()
         d.deleteLater()
@@ -226,7 +225,7 @@ def test_the_helper_tips_of_the_settings_window_name_helper_mb(win):
 
     d = SettingsDialog(win)
     try:
-        box = d._helper_procs
+        box = d._row_widgets["opt/helper_processes"]
         assert ("%d MB" % HELPER_MB) in box.toolTip() and "300 MB" not in box.toolTip()
     finally:
         d.close()

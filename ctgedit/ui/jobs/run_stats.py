@@ -113,7 +113,7 @@ class RunStats:
 
     @classmethod
     def from_settings(cls, clock=None, workers: int = 1) -> "RunStats":
-        """A RunStats with Settings > Pages and libraries > Progress figures."""
+        """A RunStats with Settings > Jobs > Progress figures."""
         from ..prefs.settings import run_figures
 
         show, items, seconds, smoothing = run_figures()

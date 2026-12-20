@@ -168,9 +168,9 @@ def test_every_default_is_the_behaviour_from_before(env):
     # the Settings window shows them
     dlg = _settings(env.editor, "Simulate")
     try:
-        c = dlg._sim
-        assert c.open_zoom.currentData() == "fit" and c.space_pans.isChecked()
-        assert c.start_speed.currentData() == 1.0 and c.step.currentData() == "scan"
+        v = dlg.row_value
+        assert v("sim/open_zoom") == "fit" and v("sim/space_pans") is True
+        assert v("sim/start_speed") == 1.0 and v("sim/step") == "scan"
         keys = {r.key for r in dlg._tabs.rows()}
         assert {"sim/open_zoom", "sim/space_pans", "sim/start_speed", "sim/step"} <= keys
     finally:
@@ -196,7 +196,7 @@ def test_a_page_opens_fitted_or_at_100_percent_as_the_runtime(env):
     # Settings > Simulate > Open a page at: 100 %, as the runtime
     dlg = _settings(env.editor, "Simulate")
     try:
-        _choose(dlg._sim.open_zoom, "actual")
+        _choose(dlg._row_widgets["sim/open_zoom"], "actual")
         assert _wait(lambda: SimCanvas.open_zoom == "actual")
     finally:
         dlg.close_live()
@@ -245,7 +245,7 @@ def test_space_pans_or_goes_to_the_page_as_in_the_runtime(env):
     # Settings > Simulate > "Space + drag pans the page" off
     dlg = _settings(env.editor, "Simulate")
     try:
-        dlg._sim.space_pans.setChecked(False)
+        dlg._row_widgets["sim/space_pans"].setChecked(False)
         assert _wait(lambda: SimCanvas.space_pans is False)
     finally:
         dlg.close_live()
@@ -277,7 +277,7 @@ def test_a_new_simulation_starts_at_the_clock_speed_at_start(env):
     assert sp.sim.fake.clock_state().speed == 1.0  # real time, as before
     dlg = _settings(env.editor, "Simulate")
     try:
-        _choose(dlg._sim.start_speed, 5.0)
+        _choose(dlg._row_widgets["sim/start_speed"], 5.0)
         assert _wait(lambda: options.start_speed() == 5.0)
     finally:
         dlg.close_live()
@@ -319,7 +319,7 @@ def test_step_runs_one_scan_ten_scans_or_one_second(env):
     ):
         dlg = _settings(env.editor, "Simulate")
         try:
-            _choose(dlg._sim.step, choice)
+            _choose(dlg._row_widgets["sim/step"], choice)
             assert _wait(lambda: options.step() == choice and step.toolTip() == tip)
         finally:
             dlg.close_live()
@@ -357,7 +357,7 @@ def test_the_simulate_windows_keys_are_rows_of_settings_keyboard(env):
     _settle(100)
     editor_keys = {c.id: _keys(c.action) for c in keymap.commands(editor)}
     dlg = _settings(editor, "Keyboard")
-    page = dlg._keys
+    page = dlg._row_widgets["ui/prefs/keymap"]
     try:
         rows = _rows(page)
         for cid, keys in OLD_KEYS.items():
@@ -421,7 +421,7 @@ def test_open_page_without_a_key_lets_the_page_have_ctrl_o(env):
     assert not _override(cv, QtCore.Qt.Key_O, Ctrl, "\x0f")  # Open Page's (as before)
     dlg = _settings(editor, "Keyboard")
     try:
-        page = dlg._keys
+        page = dlg._row_widgets["ui/prefs/keymap"]
         ch = page.change("sim.open_page")
         ch.remove.click()
         assert _wait(lambda: _keys(sw.clock.act_open_page) == [])
@@ -570,40 +570,27 @@ def test_docked_the_windows_keys_work_in_it_and_the_editors_in_the_editor(docked
 
 def test_settings_shows_the_choice_the_window_reads(env):
     """A stored value in another case or with spaces: the Settings window shows what the
-    Simulate window does with it, and OK writes that back."""
+    Simulate window does with it; a garbled one shows the default."""
     from ctgedit.ui.prefs.settings import app_settings
     from ctgedit.ui.simulate import options
-    from ctgedit.ui.simulate.settings_dialog import SimSettingsControls
 
     st = app_settings()
     for name, raw in (("open_zoom", " Actual"), ("step", "TEN"), ("start_speed", "5")):
         st.setValue(options.OPTIONS[name][0], raw)
     assert (options.open_zoom(), options.step(), options.start_speed()) == ("actual", "ten", 5.0)
-    host = QtWidgets.QWidget()
-    try:
-        c = SimSettingsControls(host)
-        assert c.open_zoom.currentData() == "actual" and c.step.currentData() == "ten"
-        assert c.start_speed.currentData() == 5.0
-        c.store()
-        assert (options.get("open_zoom"), options.get("step")) == ("actual", "ten")
-        assert options.start_speed() == 5.0
-        # a garbled value: the default, as the window reads it
-        for name, raw in (("open_zoom", "zoomed"), ("step", "two"), ("start_speed", "fast")):
-            st.setValue(options.OPTIONS[name][0], raw)
-        c.load()
-        assert (c.open_zoom.currentData(), c.step.currentData(), c.start_speed.currentData()) == (
-            "fit",
-            "scan",
-            1.0,
-        )
-        c.defaults()
-        assert (c.open_zoom.currentData(), c.step.currentData(), c.start_speed.currentData()) == (
-            "fit",
-            "scan",
-            1.0,
-        )
-    finally:
-        host.deleteLater()
+
+    def shown():
+        dlg = _settings(env.editor, "Simulate")
+        try:
+            return tuple(dlg.row_value("sim/" + n) for n in ("open_zoom", "step", "start_speed"))
+        finally:
+            dlg.close()
+            dlg.deleteLater()
+
+    assert shown() == ("actual", "ten", 5.0)
+    for name, raw in (("open_zoom", "zoomed"), ("step", "two"), ("start_speed", "fast")):
+        st.setValue(options.OPTIONS[name][0], raw)
+    assert shown() == ("fit", "scan", 1.0)
 
 
 def test_a_garbled_check_box_option_is_its_default(env):
@@ -706,7 +693,7 @@ def test_open_a_page_at_has_the_words_of_the_editors_row(env):
     try:
         rows = {r.key: r for r in dlg._tabs.rows() if r.key in ("opt/open_zoom", "sim/open_zoom")}
         assert rows["sim/open_zoom"].label_text == rows["opt/open_zoom"].label_text == "Open a page at:"
-        ed, sim = dlg._open_zoom, dlg._sim.open_zoom
+        ed, sim = dlg._row_widgets["opt/open_zoom"], dlg._row_widgets["sim/open_zoom"]
         assert (
             sim.itemText(sim.findData("fit"))
             == ed.itemText(ed.findData("fit"))

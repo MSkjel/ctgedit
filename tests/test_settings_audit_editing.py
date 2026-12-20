@@ -248,7 +248,8 @@ def test_large_arrow_key_step(win):
     combo = dlg._row_widgets["opt/ctrl_arrow"]
     assert combo.itemText(combo.findData("x10")) == "Move one large step"
     assert (
-        dlg._shift_arrow.itemText(dlg._shift_arrow.findData("nudge10")) == "Move the selection one large step"
+        dlg._row_widgets["opt/shift_arrow"].itemText(dlg._row_widgets["opt/shift_arrow"].findData("nudge10"))
+        == "Move the selection one large step"
     )
     dlg.close()
 
@@ -394,7 +395,7 @@ def test_open_the_properties_of_at_most(win, monkeypatch):
     spin = dlg._row_widgets["opt/copy_sheets_max"]
     assert spin.specialValueText() == "No limit (as the Graphics Builder)"
     assert spin.isEnabled()
-    dlg._flags["props_on_copy"].setChecked(False)
+    dlg._row_widgets["opt/props_on_copy"].setChecked(False)
     assert not spin.isEnabled()
     dlg.reject()
 
@@ -776,8 +777,8 @@ def test_the_safety_rows_in_order_and_on_one_line(win):
     dlg = SettingsDialog(win)
     dlg.show()
     _pump()
-    page = next(p for p in dlg._tabs.pages if p.title == "Editing")
-    sec = next(s for s in page.sections if s.title == "Safety")
+    page = next(p for p in dlg._tabs.pages if p.title == "Pages")
+    sec = next(s for s in page.sections if s.title == "Recovery and history")
     labels = [r.label_text for r in sec.rows if r.label_text]
     k = labels.index("Earlier versions now use:")
     assert labels[k - 3 : k] == [

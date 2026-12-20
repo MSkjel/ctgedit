@@ -132,43 +132,53 @@ def test_every_ctdraw_option_is_mapped_or_explained():
         elif not o.setting:
             assert "Not needed" in o.note  # the n/a one says why
     assert [o.label for o in opts if not o.setting] == ["ActiveX automatic page saving"]
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
+    from ctgedit.ui.prefs.setting_rows import ROWS
 
-    keys = {k for k, _l in SettingsDialog.FLAGS}
-    assert {o.setting[4:] for o in opts if o.setting.startswith("opt/")} - keys == {"transparent_paste"}
+    keys = {r.key for r in ROWS}
+    assert {o.setting for o in opts if o.setting.startswith("opt/")} <= keys
 
 
 # --------------------------------------------------------------------------- the dialog
 def test_settings_dialog_tabs_and_graphics_builder_options(win):
-    """The Graphics Builder's options sit on the page of what they do (SettingsDialog.TABS),
-    and a search for the Graphics Builder's name of each finds it."""
+    """The Graphics Builder's options sit on the page of what they do, and a search for the Graphics Builder's name of each finds it."""
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
     dlg = SettingsDialog(win)
     tabs = [dlg._tabs.tabText(i) for i in range(dlg._tabs.count())]
     assert tabs == [
-        "Editing",
-        "Canvas",
-        "Drawing",
         "Appearance",
+        "Canvas",
+        "Mouse",
         "Keyboard",
+        "Editing",
+        "Drawing",
+        "Pages",
+        "Libraries",
+        "Jobs",
         "Ribbon",
-        "Pages and libraries",
         "Simulate",
         "Advanced",
     ]
-    for title, keys in SettingsDialog.TABS:
+    for title, key in (
+        ("Editing", "opt/props_on_new"),
+        ("Mouse", "opt/props_on_copy"),
+        ("Libraries", "opt/save_template_warning"),
+        ("Editing", "opt/modify_an"),
+        ("Editing", "opt/disable_genie_forms"),
+        ("Jobs", "opt/compile_enquiry"),
+        ("Libraries", "citect/fast_display"),
+        ("Pages", "opt/list_system_pages"),
+        ("Editing", "opt/show_legacy_tools"),
+        ("Drawing", "opt/xp_buttons"),
+        ("Drawing", "opt/transparent_paste"),
+    ):
         page = dlg._tabs.widget(tabs.index(title))
-        for key in keys:
-            assert page.isAncestorOf(dlg._flags[key]), (title, key)
-    libs = dlg._tabs.widget(tabs.index("Pages and libraries"))
-    canvas = dlg._tabs.widget(tabs.index("Canvas"))
-    assert libs.isAncestorOf(dlg._fast_display) and canvas.isAncestorOf(dlg._chk_transparent)
+        assert page.isAncestorOf(dlg._row_widgets[key]), (title, key)
     assert not hasattr(dlg, "_na_note")  # (ActiveX page saving: not offered)
     # CtDraw's defaults
-    assert dlg._flags["props_on_new"].isChecked() and dlg._flags["xp_buttons"].isChecked()
-    assert not dlg._flags["props_on_copy"].isChecked()
-    assert not dlg._flags["list_system_pages"].isChecked()
+    assert dlg._row_widgets["opt/props_on_new"].isChecked() and dlg._row_widgets["opt/xp_buttons"].isChecked()
+    assert not dlg._row_widgets["opt/props_on_copy"].isChecked()
+    assert not dlg._row_widgets["opt/list_system_pages"].isChecked()
     # a search for a Graphics Builder name finds its option
     for o in S.CTDRAW_OPTIONS:
         if not o.setting:
@@ -185,8 +195,8 @@ def test_settings_dialog_tabs_and_graphics_builder_options(win):
     dlg._tabs.search.setText("")
     from ctgedit.ui.help import dialog_topic
 
-    dlg._tabs.setCurrentIndex(tabs.index("Pages and libraries"))
-    assert dialog_topic(dlg) == "settings#pages-and-libraries"
+    dlg._tabs.setCurrentIndex(tabs.index("Libraries"))
+    assert dialog_topic(dlg) == "settings#libraries"
 
 
 def test_restore_defaults_and_export_import(win, tmp_path, monkeypatch):
@@ -195,11 +205,10 @@ def test_restore_defaults_and_export_import(win, tmp_path, monkeypatch):
 
     monkeypatch.setattr(QtWidgets.QMessageBox, "warning", lambda *a, **k: None)
     dlg = SettingsDialog(win)
-    dlg._flags["props_on_copy"].setChecked(True)
-    dlg._flags["props_on_new"].setChecked(False)
-    dlg._nudge.setValue(9)
-    dlg._chk_transparent.setChecked(True)
-    dlg._transparent.set_pair(0x00FF00)
+    dlg._row_widgets["opt/props_on_copy"].setChecked(True)
+    dlg._row_widgets["opt/props_on_new"].setChecked(False)
+    dlg._row_widgets["view/nudge_step"].setValue(9)
+    dlg._set_row_value("opt/transparent_paste", "00ff00")
     dlg._apply()
     assert S.option("props_on_copy") and not S.option("props_on_new")
     assert transparent_colour() == 0x00FF00 and win._nudge_step == 9
@@ -208,9 +217,9 @@ def test_restore_defaults_and_export_import(win, tmp_path, monkeypatch):
     assert dlg.export_to(path) and os.path.isfile(path)
     # Restore Defaults: every option back, saved with OK
     dlg.restore_defaults()
-    assert dlg._flags["props_on_new"].isChecked()
-    assert not dlg._flags["props_on_copy"].isChecked()
-    assert dlg._nudge.value() == 1 and not dlg._chk_transparent.isChecked()
+    assert dlg._row_widgets["opt/props_on_new"].isChecked()
+    assert not dlg._row_widgets["opt/props_on_copy"].isChecked()
+    assert dlg._row_widgets["view/nudge_step"].value() == 1 and dlg.row_value("opt/transparent_paste") == ""
     assert S.option("props_on_copy")  # nothing saved yet
     dlg._apply()
     assert not S.option("props_on_copy") and S.option("props_on_new")
@@ -218,7 +227,9 @@ def test_restore_defaults_and_export_import(win, tmp_path, monkeypatch):
     # Import brings the exported settings back and applies them
     dlg = SettingsDialog(win)
     assert dlg.import_from(path)
-    assert dlg._flags["props_on_copy"].isChecked() and dlg._nudge.value() == 9
+    assert (
+        dlg._row_widgets["opt/props_on_copy"].isChecked() and dlg._row_widgets["view/nudge_step"].value() == 9
+    )
     assert S.option("props_on_copy") and not S.option("props_on_new")
     assert win._nudge_step == 9 and transparent_colour() == 0x00FF00
     # a file that is not a ctgedit settings export changes nothing
@@ -267,9 +278,9 @@ def test_fast_runtime_display_is_written_to_citect_ini(win, tmp_path, monkeypatc
 
     ini = _fake_ini(tmp_path, monkeypatch)
     dlg = SettingsDialog(win)
-    assert dlg._fast_display.isChecked()  # absent = on (the default)
-    assert str(ini) in dlg._fast_display.toolTip()
-    dlg._fast_display.setChecked(False)
+    assert dlg._row_widgets["citect/fast_display"].isChecked()  # absent = on (the default)
+    assert str(ini) in dlg._row_widgets["citect/fast_display"].toolTip()
+    dlg._row_widgets["citect/fast_display"].setChecked(False)
     dlg._apply()
     assert not cc.fast_display_enabled()
     assert "FastDisplay =0" in ini.read_text()
@@ -277,9 +288,9 @@ def test_fast_runtime_display_is_written_to_citect_ini(win, tmp_path, monkeypatc
     SettingsDialog(win)._apply()  # unchanged: not written
     assert ini.read_bytes() == before
     dlg = SettingsDialog(win)
-    assert not dlg._fast_display.isChecked()
+    assert not dlg._row_widgets["citect/fast_display"].isChecked()
     dlg.restore_defaults()  # leaves the Plant SCADA setting
-    assert not dlg._fast_display.isChecked()
+    assert not dlg._row_widgets["citect/fast_display"].isChecked()
 
 
 def test_a_save_with_fast_display_off_removes_the_ctf(tmp_path, monkeypatch, fx_project):
@@ -327,13 +338,15 @@ def test_turning_fast_display_on_offers_to_remove_stale_ctf(win, tmp_path, monke
     win.open_document(page)
     asked = []
     dlg = SettingsDialog(win)
-    assert not dlg._fast_display.isChecked()
-    dlg._fast_display.setChecked(True)
-    dlg.ask_remove_stale = lambda stale: asked.append(stale) or "cancel"
+    assert not dlg._row_widgets["citect/fast_display"].isChecked()
+    dlg._row_widgets["citect/fast_display"].setChecked(True)
+    field = dlg._row_widgets["citect/fast_display"]
+    field.ask_remove_stale = lambda stale: asked.append(stale) or "cancel"
     dlg._apply()
     assert asked and dlg.result() != QtWidgets.QDialog.Accepted
     assert "FastDisplay=0" in ini.read_text() and os.path.exists(ctf.ctf_path_for(page))
-    dlg.ask_remove_stale = lambda stale: "remove"
+    field.ask_remove_stale = lambda stale: "remove"
+    field.setChecked(True)
     dlg._apply()
     assert cc.fast_display_enabled() and "FastDisplay=1" in ini.read_text()
     assert ctf.ctf_path_for(page) is None  # the runtime draws the .ctg
@@ -636,8 +649,8 @@ def test_export_does_not_store_the_dialogs_pending_choices(win, tmp_path):
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
     dlg = SettingsDialog(win)
-    dlg._flags["props_on_copy"].setChecked(True)
-    dlg._nudge.setValue(7)
+    dlg._row_widgets["opt/props_on_copy"].setChecked(True)
+    dlg._row_widgets["view/nudge_step"].setValue(7)
     path = str(tmp_path / "pending.ini")
     assert dlg.export_to(path)
     dlg.reject()
@@ -722,9 +735,9 @@ def test_the_search_keeps_the_matching_settings_on_every_page(win):
 
         pages.search.setText("wheel")
         pages.search.flush()
-        # (Canvas: the mouse wheel rows; Pages and libraries: "Ctrl + wheel sizes the cards by")
-        assert visible_pages() == ["Canvas", "Pages and libraries"]
-        assert pages.tabText(pages.currentIndex()) == "Canvas"
+        # (Mouse: the mouse wheel rows; Libraries: "Ctrl+wheel sizes the cards by")
+        assert visible_pages() == ["Mouse", "Libraries"]
+        assert pages.tabText(pages.currentIndex()) == "Mouse"
         rows = [r for r in pages.widget(pages.currentIndex()).rows() if not r.isHidden()]
         # (the mouse wheel, the wheel zoom step, the stop at 100 %)
         assert len(rows) == 3 and any("mouse wheel" in r.search_text.lower() for r in rows)
@@ -763,10 +776,10 @@ def test_settings_opens_at_the_simulate_page_and_stores_it(win):
         from ctgedit.ui.help import dialog_topic
 
         assert dialog_topic(dlg) == "simulate#simulate-settings"
-        dlg._sim.fast_startup.setChecked(False)
-        dlg._store()
+        dlg._row_widgets["sim/fast_startup"].setChecked(False)
+        dlg._apply(accept=False)
         assert options.get("fast_startup") is False
         dlg.restore_defaults()
-        assert dlg._sim.fast_startup.isChecked()
+        assert dlg._row_widgets["sim/fast_startup"].isChecked()
     finally:
         dlg.close()

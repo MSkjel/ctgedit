@@ -154,7 +154,7 @@ def start_window(argv: list[str], files: Optional[List[str]] = None, defer: bool
     files = list(argv[1:] if files is None else files)
     w = MainWindow()
     failed = []
-    # Settings > Pages and libraries 'On start:': the last pages, the start page or nothing
+    # Settings > Pages 'On start:': the last pages, the start page or nothing
     # (a page named on the command line always opens; with 'A page opened from Explorer also
     # reopens the last pages' the last pages come back with it)
     mode = startup_mode()
@@ -344,7 +344,7 @@ def _say(text: str, title: str = "ctgedit") -> None:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv if argv is None else argv)
-    # Settings > Pages and libraries, before anything reads a page
+    # Settings > Pages and Libraries, before anything reads a page
     try:
         from .ui.prefs.settings import (
             apply_codepage_at_start,
@@ -486,7 +486,7 @@ _timer_period: list = []
 def hands_over(opts: Options) -> bool:
     """This start gives its pages to the editor already running (and becomes the one later
     starts give theirs to): not with --new-instance, CTG_NO_SINGLE_INSTANCE=1 or Settings >
-    Pages and libraries 'Open pages in the ctgedit already running' off."""
+    Pages 'Open pages in the ctgedit already running' off."""
     if opts.new_instance or os.environ.get("CTG_NO_SINGLE_INSTANCE") == "1":
         return False
     from .ui.prefs.window_options import single_instance
@@ -562,7 +562,7 @@ def _run_editor(argv: List[str], opts: Options) -> int:
 
 
 def editor_waits() -> None:
-    """The lock waits from Settings > Pages and libraries > Busy projects."""
+    """The lock waits from Settings > Jobs > Busy projects."""
     try:
         from .ui.prefs.settings import apply_lock_waits
 

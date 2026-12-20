@@ -30,11 +30,11 @@ KEYS = (
     ("Appearance", "objects/double_click"),
     ("Appearance", "objects/follow_selection"),
     ("Appearance", "objects/keep_filter"),
-    ("Pages and libraries", "library/hover_preview"),
-    ("Pages and libraries", "browser/fuzzy"),
-    ("Pages and libraries", "browser/short_names"),
-    ("Pages and libraries", "browser/preview_pane"),
-    ("Pages and libraries", "browser/preview_live"),
+    ("Libraries", "library/hover_preview"),
+    ("Pages", "browser/fuzzy"),
+    ("Pages", "browser/short_names"),
+    ("Pages", "browser/preview_pane"),
+    ("Pages", "browser/preview_live"),
 )
 
 
@@ -196,9 +196,9 @@ def test_one_row_each_on_its_page_at_the_default(win):
         speed = d._row_widgets["opt/scrub_speed"]
         label = next(r for r in d._tabs.rows() if r.key == "opt/scrub_speed").label
         assert speed.isEnabled() and label.isEnabled()
-        d._flags["props_scrub"].setChecked(False)
+        d._row_widgets["opt/props_scrub"].setChecked(False)
         assert not speed.isEnabled() and not label.isEnabled()  # (the label greys too)
-        d._flags["props_scrub"].setChecked(True)
+        d._row_widgets["opt/props_scrub"].setChecked(True)
         assert speed.isEnabled() and label.isEnabled()
         # the tip of Double-click a row names the choices it is about
         tip = d._row_widgets["objects/double_click"].toolTip()

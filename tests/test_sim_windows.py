@@ -372,18 +372,20 @@ def test_views_close_when_the_simulator_stops(servers, hub, project):
 
 def test_settings_dialog_has_the_tab_per_window_option():
     _app()
+    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
     from ctgedit.ui.simulate import options
-    from ctgedit.ui.simulate.settings_dialog import SimSettingsDialog
 
-    d = SimSettingsDialog()
-    assert not d.tab_window.isChecked()
-    d.tab_window.setChecked(True)
-    d.store()
+    d = SettingsDialog(None, page="Simulate")
+    assert d.row_value("sim/tab_per_window") is False
+    d._set_row_value("sim/tab_per_window", True)
+    d._apply(accept=False)
+    d.deleteLater()
     assert options.get("tab_per_window")
-    d2 = SimSettingsDialog()
-    assert d2.tab_window.isChecked()
-    d2.defaults()
-    d2.store()
+    d2 = SettingsDialog(None, page="Simulate")
+    assert d2.row_value("sim/tab_per_window") is True
+    d2.restore_defaults()
+    d2._apply(accept=False)
+    d2.deleteLater()
     assert not options.get("tab_per_window")
 
 

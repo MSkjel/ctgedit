@@ -683,7 +683,7 @@ def test_the_library_watch_counts_the_pages_shown_that_wait(fx_install, win, win
 
 
 def test_how_long_an_update_waits_for_the_steps_to_redo_is_a_setting(fx_install, win, monkeypatch):
-    """Settings > Pages and libraries > When a page opens: 'An update waits for your steps to
+    """Settings > Pages > When a page opens: 'An update waits for your steps to
     redo' (60 s; 0: no wait). The genie answer, the symbol step at a show and the idle wait
     read it; a look that leaves the steps to redo out does so whatever it is."""
     from ctgedit.ui.prefs.settings import app_settings

@@ -87,7 +87,7 @@ def library_run_going() -> bool:
 
 
 def tabs_wait_for_runs() -> bool:
-    """Settings > Pages and libraries > When a page opens: 'Open tabs wait for the update of
+    """Settings > Libraries > After saving: 'Open tabs wait for the update of
     what uses a saved genie' (opt/tabs_wait_for_runs, off by default: ui/window/tabs)."""
     return option("tabs_wait_for_runs")
 
@@ -131,7 +131,7 @@ def _editor_windows_of(doc) -> list:
 
 def editor_library_watches(doc, paths) -> list:
     """The editor windows holding ``doc`` whose library watch looks at the folder of one of
-    ``paths`` (ui/window/libwatch, Settings > Pages and libraries: on): they compose the
+    ``paths`` (ui/window/libwatch, Settings > Libraries: on): they compose the
     document's genies again for a library another program wrote, after their own pause."""
     folders = {path_key(os.path.dirname(os.path.abspath(p))) for p in paths or () if p}
     out = []

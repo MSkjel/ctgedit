@@ -22,25 +22,25 @@ FLAGS: Dict[str, Tuple[str, str]] = {
         "config",
         "1 = text the code page cannot store is written as '?', as "
         "the Graphics Builder does, instead of refused (Settings > "
-        "Pages and libraries)",
+        "Pages)",
     ),
     "CTG_GENIE_NESTED_COPIES": (
         "config",
         "1 = a placed genie where only a nested genie or "
         "symbol changed takes new copies of those only, not "
-        "a full composition (Settings > Pages and "
-        "libraries)",
+        "a full composition (Settings > "
+        "Pages)",
     ),
     "CTG_CTF_REMOVE_STALE": (
         "config",
         "1 = a save removes an out-of-date fast display "
         "(.ctF) file instead of writing a new one (Settings > "
-        "Pages and libraries)",
+        "Libraries)",
     ),
     "CTG_LIB_SIBLINGS": (
         "config",
         "1 = the symbol resolver also searches the other projects of "
-        "the install (Settings > Pages and libraries; the Graphics "
+        "the install (Settings > Libraries; the Graphics "
         "Builder does not)",
     ),
     "CTG_SCADA_BIN": (
@@ -59,14 +59,14 @@ FLAGS: Dict[str, Tuple[str, str]] = {
         "another computer's Plant SCADA data folder through a share (the folder holding "
         "Config and User): the install every lookup uses; its paths are moved under the "
         "share, citect.ini is never written, compile, the runtime and COM are off. "
-        "Default: Settings > Pages and libraries > Shared install; CTG_SCADA_ROOT wins "
+        "Default: Settings > Libraries > Shared install; CTG_SCADA_ROOT wins "
         "(infra/install.py)",
     ),
     "CTG_PATH_MAP": (
         "config",
         "path mappings 'from>to|from>to': folders an install's files name (citect.ini USER=, "
         "MASTER.DBF paths) read as folders this computer reaches; the simulator is started "
-        "with the same rules. Default: Settings > Pages and libraries > Path mappings "
+        "with the same rules. Default: Settings > Libraries > Path mappings "
         "(infra/install.py)",
     ),
     "CTG_SCADA_ROOT": (
@@ -104,7 +104,7 @@ FLAGS: Dict[str, Tuple[str, str]] = {
         "config",
         "seconds a helper process waits for a project database or a "
         "page another ctgedit process is writing; the editor sets it "
-        "for the helpers it starts (Settings > Pages and libraries > "
+        "for the helpers it starts (Settings > Jobs > "
         "Busy projects: 'Helper processes wait')",
     ),
     "CTG_TEST_EXIT_AT": (

@@ -263,7 +263,7 @@ class LibraryWatch:
         return bool(option("library_watch"))
 
     def _apply_library_watch(self) -> None:
-        """Settings > Pages and libraries > Files and folders changed (the apply hook): the
+        """Settings > Libraries > Library folders changed (the apply hook): the
         watch starts, stops or waits as long as set."""
         timer = getattr(self, "_lib_timer", None)
         if timer is None:

@@ -96,7 +96,7 @@ def find(req: dict, progress=None, skip_now=None) -> dict:
     """The rows of every closed page's hits (``req['pages']``: of these pages only, the
     ones Find's index does not hold as they are now). A request with ``part`` = [k, n]
     searches the pages k, k + n, k + 2n, ... (one of n helper processes searching at once:
-    the Find dialog, Settings > Pages and libraries) and answers with each page's record;
+    the Find dialog, Settings > Jobs) and answers with each page's record;
     :func:`merge` makes of the n answers the one of a search of every page."""
     part = req.get("part")
     k, n = (int(part[0]), int(part[1])) if part else (0, 1)

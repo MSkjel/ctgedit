@@ -736,7 +736,7 @@ def test_options_disable_genie_forms_and_group_button(fx_install, monkeypatch):
 
 
 def test_settings_offer_the_genie_form_options():
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
+    from ctgedit.ui.prefs.setting_rows import ROWS
 
-    keys = [k for k, _l in SettingsDialog.FLAGS]
-    assert "disable_genie_forms" in keys and "genie_group_button" in keys
+    keys = [r.key for r in ROWS]
+    assert "opt/disable_genie_forms" in keys and "opt/genie_group_button" in keys

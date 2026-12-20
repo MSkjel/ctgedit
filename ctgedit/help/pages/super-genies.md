@@ -19,7 +19,7 @@ after it without `@SUPER` (for example `!PumpDetail`). ctgedit makes that page f
    [Associations](page-properties.md#associations)).
 4. Save. The pages made from it that are open, in any editor window, are made again in their
    tabs at once (save them to keep it). Saving a super genie offers to run Update Pages for
-   the other pages already made from it (Settings > Pages and libraries).
+   the other pages already made from it (Settings > Libraries).
 
 ## Attach super genies
 

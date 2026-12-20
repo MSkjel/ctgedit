@@ -2083,7 +2083,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
     def accept(self) -> None:
         """Remember the root and the projects left unticked for it (a project that gains
         pages later starts ticked), the chain box and the helper processes (the same setting
-        as Settings > Pages and libraries > Update Pages; Cancel leaves it as it was)."""
+        as Settings > Libraries > After saving; Cancel leaves it as it was)."""
         import json
 
         st = app_settings()

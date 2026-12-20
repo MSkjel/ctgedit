@@ -42,7 +42,7 @@ def test_an_automatic_step_is_listed_and_undone_from_the_bar(window):
 
 
 def test_the_bar_can_be_turned_off(window):
-    """Settings > Pages and libraries > Show a bar listing the automatic updates: off, the bar
+    """Settings > Pages > Show a bar listing the automatic updates: off, the bar
     stays hidden; the step is still an automatic change and the close question knows it."""
     from ctgedit.ui.prefs.settings import app_settings
 
