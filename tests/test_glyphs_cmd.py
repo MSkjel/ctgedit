@@ -50,7 +50,10 @@ def test_every_icon_name_the_window_uses_exists():
     for group in glyphs_cmd.LIST_ICONS.values():
         names |= set(group)
     names |= set(SPECIAL_TOOLS.values()) | {ic for _t, _l, ic, _k in TOOLS}
-    missing = sorted(n for n in names if n not in theme._GLYPHS)
+    from ctgedit.ui.style import glyphs_nav
+
+    # (the view commands take the navigation bar's glyphs: main_window's icon setup)
+    missing = sorted(n for n in names if n not in theme._GLYPHS and n not in glyphs_nav.GLYPHS)
     assert not missing, missing
 
 

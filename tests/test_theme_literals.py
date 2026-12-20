@@ -7,28 +7,9 @@ import os
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ctgedit", "ui")
 
 #: data colours, by file: literal -> why it is not a theme colour
-DATA = {
-    "dialog/colour_dialogs.py": {
-        "#555555": "a swatch's frame: neutral on any colour",
-        "128,128,128,255": "the colour wheel's shading (data)",
-        "128,128,128,0": "the colour wheel's shading (data)",
-    },
-    "objprops/fill.py": {"#555555": "a swatch's frame: neutral on any colour"},
-    "panels/properties_parts.py": {"#555555": "a colour swatch's frame: neutral on any colour"},
-    "dialog/bitmap_editor.py": {
-        "255,255,255": "picture pixels / the transparency checkerboard (data)",
-        "0,0,0": "picture pixels / the pen cursor over them (data)",
-        "214,214,214": "the transparency checkerboard (data)",
-        "0,0,0,40": "the pixel lattice over a picture (data)",
-    },
-    "dialog/picture_import.py": {
-        "255,255,255": "the transparency checkerboard (data)",
-        "204,204,204": "the transparency checkerboard (data)",
-    },
-    "window/view.py": {"#d4d0c8": "a page's default colour (CtDraw's)"},
-}
+DATA: dict = {}
 #: files whose literals other packages replace (may only shrink)
-TEMPORARY = {"editor/navbar.py"}
+TEMPORARY: set = set()
 
 
 def _literal(call: ast.Call):

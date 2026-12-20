@@ -241,7 +241,7 @@ def test_a_save_used_by_unregistered_pages_only_says_so(window, fx_install, monk
     from ctgedit.ui import notify as N
 
     said = []
-    monkeypatch.setattr(N, "notify", lambda win, text, level="info", **kw: said.append((text, level)))
+    monkeypatch.setattr(N, "notify", lambda win, text, level="info", *a, **kw: said.append((text, level)))
     # (fxparts.fx_row: only FxParts places it, and FxParts is not registered)
     window._open_element(fx_install.file("FxLib", "fxparts.ctm"), "fx_row")
     row = window.doc
@@ -422,7 +422,7 @@ def test_the_symbol_saved_question_skips_unregistered_pages_only(window, fx_inst
     GW.update_closed_pages(lib, "fx_on")
     assert sorted(lbl for _k, lbl, _r in _waiting(lib, "fx_on")) == ["FxArrange", "FxSimBig"]
     said = []
-    monkeypatch.setattr(N, "notify", lambda win, text, level="info", **kw: said.append((text, level)))
+    monkeypatch.setattr(N, "notify", lambda win, text, level="info", *a, **kw: said.append((text, level)))
     window.answers["click"] = "Later"
 
     class Saved:

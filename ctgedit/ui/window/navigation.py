@@ -61,7 +61,7 @@ class NavigationCommands:
             self.nav_source = MapSource(v)
         self.navigator = NavigatorPanel(v, self.nav_source, self)
         self.navigator.set_wanted(self.act_navigator.isChecked())
-        v.viewHistoryChanged.connect(self._sync_view_history_actions)
+        v.viewHistoryChanged.connect(self._enable_view_history_actions)
         v.toolRequested.connect(self._set_tool)
         v.toolArmRequested.connect(self._arm_tool_for_a_moment)
         from ...editing import ui_state
@@ -86,10 +86,10 @@ class NavigationCommands:
 
             app._ctg_space_pan = SpacePanForwarder(app)
             app_filter().add(app._ctg_space_pan, SpacePanForwarder.TYPES)
-        self._sync_view_history_actions()
+        self._enable_view_history_actions()
 
     # ---- Previous View / Next View -----------------------------------------------------
-    def _sync_view_history_actions(self) -> None:
+    def _enable_view_history_actions(self) -> None:
         """Previous / Next View follow the view history (the one place: _update_actions
         calls it too)."""
         has_doc = getattr(self, "doc", None) is not None

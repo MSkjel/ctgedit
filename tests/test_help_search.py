@@ -177,8 +177,8 @@ def test_menu_paths_become_show_links(win):
     assert ("settings", "Keyboard", "Arrow key move step") in s
     # links, code and headings are left alone
     body, targets = UH.link_menu_paths(
-        '<h2>View &gt; Rulers</h2><p><a href="x.md">View &gt; Rulers</a> <code>View &gt; '
-        "Rulers</code> View &gt; Rulers, View &gt; No Such Thing</p>",
+        '<h2>View &gt; Show Rulers</h2><p><a href="x.md">View &gt; Show Rulers</a> <code>View &gt; '
+        "Show Rulers</code> View &gt; Show Rulers, View &gt; No Such Thing</p>",
         win,
     )
     assert body.count("show:") == 1 and len(targets) == 1 and targets[0][1] is win.act_rulers

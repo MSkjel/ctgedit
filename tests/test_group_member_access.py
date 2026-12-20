@@ -184,7 +184,7 @@ def test_ctrl_double_click_genie_member_is_read_only(win):
     assert win._sel == [hit] and win.props.is_read_only()
     # (the form shown: the panel also keeps the page's own form, hidden)
     form = win.props.widget()
-    btns = [b for b in form.findChildren(QtWidgets.QPushButton) if b.isEnabled()]
+    btns = [b for b in form.findChildren(QtWidgets.QAbstractButton) if b.isEnabled()]
     # (the element is named in the tool tip, so a long name does not overflow the dock)
     assert any(
         b.text() == "Edit Definition" and ".ctm" not in b.text() and b.toolTip().startswith("Open ")

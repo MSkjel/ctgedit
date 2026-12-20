@@ -1596,16 +1596,17 @@ class UnderlayCommands:
         """The underlay of ``doc`` (default: the page shown)."""
         return peek(self.doc if doc is None else doc)
 
-    def _sync_underlay_actions(self, ul: Optional[Underlay]) -> None:
+    def _enable_underlay_actions(self, ul: Optional[Underlay]) -> None:
         """The checkable commands show the state of the page shown's underlay."""
         self.act_underlay_show.setChecked(bool(ul is not None and ul.shown))
         self.act_underlay_above.setChecked(bool(ul is not None and ul.above))
         self.act_underlay_move.setChecked(bool(ul is not None and ul.moving))
-        for name in ("act_underlay_show", "act_underlay_above", "act_underlay_remove"):
-            getattr(self, name).setEnabled(ul is not None)
+        self.act_underlay_show.setEnabled(ul is not None)
+        self.act_underlay_above.setEnabled(ul is not None)
+        self.act_underlay_remove.setEnabled(ul is not None)
         self.act_underlay_move.setEnabled(bool(ul is not None and ul.shown and ul.ready()))
 
-    def _underlay_update_actions(self) -> None:
+    def _enable_underlay_update_actions(self) -> None:
         """_update_actions: the commands follow the page shown (and its underlay comes back
         the first time the page shows, Settings > Canvas)."""
         doc = self.doc
@@ -1626,7 +1627,7 @@ class UnderlayCommands:
             if dlg is not None and doc is not None:
                 with contextlib.suppress(RuntimeError):
                     dlg.set_document(doc)
-        self._sync_underlay_actions(ul)
+        self._enable_underlay_actions(ul)
         if ul is not None and ul.status in ("ready", "error") and not render_queue().busy_with(ul):
             stamp = file_stamp(ul.path)
             again = (
@@ -1790,7 +1791,7 @@ class UnderlayCommands:
             return
         with contextlib.suppress(RuntimeError):
             self.view.request_overlay_update(background=True)
-        self._sync_underlay_actions(ul)
+        self._enable_underlay_actions(ul)
         f = getattr(self, "status_underlay", None)
         if f is not None:
             with contextlib.suppress(RuntimeError):
@@ -1944,7 +1945,7 @@ class UnderlayCommands:
         ends, Esc puts it back)."""
         ul = peek(self.doc)
         if ul is None:
-            self._sync_underlay_actions(None)
+            self._enable_underlay_actions(None)
             return
         on = bool(on) and ul.shown and ul.ready()
         if on == ul.moving:

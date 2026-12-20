@@ -173,7 +173,14 @@ def test_the_selection_toolbar_takes_overlay_opacity_the_theme_and_the_text_size
 
         assert hud.styleSheet() == surface_qss("SelectionHUD")
         assert surface(255) in hud.styleSheet()
-        assert "border: 1px solid %s; border-radius: 8px; }" % theme.COLORS["border"] in hud.styleSheet()
+        assert (
+            "border: 1px solid %s; %s }"
+            % (
+                theme.COLORS["border"],
+                theme.radius_qss("surface"),
+            )
+            in hud.styleSheet()
+        )
         assert hud._buttons[0].iconSize() == QtCore.QSize(14, 14)
         m = hud.layout().contentsMargins()
         assert (m.left(), m.top(), m.right(), m.bottom()) == (4, 2, 4, 2)
@@ -181,7 +188,7 @@ def test_the_selection_toolbar_takes_overlay_opacity_the_theme_and_the_text_size
         app_settings().setValue("ui/overlay_opacity", 60)
         apply_canvas_nav(types.SimpleNamespace(hud=hud))
         assert surface(153) in hud.styleSheet()  # (255 x 60 %)
-        assert "border-radius: 8px" in hud.styleSheet()
+        assert theme.radius_qss("surface") in hud.styleSheet()
         assert placed == []  # (hidden: not placed)
         # the light theme at 150 %: its popup and border colours, larger icons
         theme.apply_theme(app, "light", 1.5)

@@ -543,7 +543,8 @@ def test_every_table_has_a_key_of_its_own():
     ui = os.path.join(REPO, "ctgedit", "ui")
     seen = {}
     dup = []
-    pat = re.compile(r"make_resizable\(\s*[\w.]+\s*,\s*\"([^\"%]+)\"")
+    # (dialog/lists.result_view hands its key to make_resizable)
+    pat = re.compile(r"(?:make_resizable|result_view)\(\s*[\w.]+\s*,\s*\"([^\"%]+)\"")
     for root, _d, files in os.walk(ui):
         for f in files:
             if not f.endswith(".py"):

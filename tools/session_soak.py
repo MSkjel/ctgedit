@@ -257,8 +257,10 @@ def install_dialog_guards(notes: list) -> None:
                 return b
         return MB.Ok
 
-    def question(parent, title, text, buttons=MB.Yes | MB.No, default=MB.NoButton):
+    def question(parent, title, text, buttons=None, default=MB.NoButton):
         notes.append(("question", str(title), str(text)[:200]))
+        if buttons is None:  # (ui/messages asks through a stand-in without buttons: Discard / No)
+            return MB.Discard
         return _pick(buttons, MB.Discard, MB.No, MB.Cancel)
 
     def _info(kind):

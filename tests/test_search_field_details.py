@@ -124,8 +124,8 @@ def test_bold_words_never_land_in_the_key_cap_markup():
     dl.words = ["style", "color", "span"]
     r = SR.Row("help", "Page > Section", detail="Pick a style or a color with Ctrl+B <b>", meta=("Ctrl+B",))
     out = dl.snippet_html(r)
-    assert "<span <b>" not in out and "<b>style</b>='" not in out
-    assert out.count("<b>style</b>") == 1 and out.count("<b>color</b>") == 1
+    assert "<span <strong>" not in out and "<strong>style</strong>='" not in out
+    assert out.count("<strong>style</strong>") == 1 and out.count("<strong>color</strong>") == 1
     assert "&nbsp;Ctrl+B&nbsp;</span>" in out
     assert "&lt;b&gt;" in out  # (the text's own '<b>' is text)
 

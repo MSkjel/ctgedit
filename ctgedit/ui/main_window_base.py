@@ -540,7 +540,9 @@ class WindowState:
     act_bwd: Any  # set in main_window.py
     act_check_display: Any  # set in main_window.py
     act_check_workspace: Any  # set in main_window.py
+    act_click_map: Any  # set in main_window.py
     act_close_all: Any  # set in main_window.py
+    act_close_builder: Any  # set in main_window.py
     act_close_doc: Any  # set in main_window.py
     act_close_others: Any  # set in main_window.py
     act_close_right: Any  # set in main_window.py
@@ -555,11 +557,11 @@ class WindowState:
     act_cut_link: Any  # set in main_window.py
     act_cut_template_link: Any  # set in main_window.py
     act_del: Any  # set in main_window.py
+    act_drawing_room: Any  # set in main_window.py
     act_dup: Any  # set in main_window.py
     act_edit_template: Any  # set in main_window.py
     act_edit_text: Any  # set in main_window.py
     act_export_picture: Any  # set in main_window.py
-    act_drawing_room: Any  # set in main_window.py
     act_focus_mode: Any  # set in main_window.py
     act_font_dialog: Any  # set in main_window.py
     act_front: Any  # set in main_window.py
@@ -574,10 +576,13 @@ class WindowState:
     act_manage_views: Any  # set in main_window.py
     act_move_to_window: Any  # set in main_window.py
     act_navigator: Any  # set in main_window.py
+    act_new: Any  # set in main_window.py
     act_new_from_last: Any  # set in main_window.py
+    act_new_window: Any  # set in main_window.py
     act_next_page: Any  # set in main_window.py
     act_next_view: Any  # set in main_window.py
     act_obj_props: Any  # set in main_window.py
+    act_pack_libs: Any  # set in main_window.py
     act_page_props: Any  # set in main_window.py
     act_pane_labels: Any  # set in main_window.py
     act_paste_appearance: Any  # set in main_window.py
@@ -586,6 +591,7 @@ class WindowState:
     act_pin_tab: Any  # set in main_window.py
     act_prev_page: Any  # set in main_window.py
     act_prev_view: Any  # set in main_window.py
+    act_preview_states: Any  # set in main_window.py
     act_redo: Any  # set in main_window.py
     act_rename: Any  # set in main_window.py
     act_reopen_closed: Any  # set in main_window.py
@@ -603,8 +609,6 @@ class WindowState:
     act_show_in_browser: Any  # set in main_window.py
     act_show_tools: Any  # set in main_window.py
     act_simulate: Any  # set in main_window.py
-    act_preview_states: Any  # set in main_window.py
-    act_click_map: Any  # set in main_window.py
     act_slow_keys: Any  # set in main_window.py
     act_slow_mouse: Any  # set in main_window.py
     act_smart_guides: Any  # set in main_window.py
@@ -612,10 +616,12 @@ class WindowState:
     act_snap_guides: Any  # set in main_window.py
     act_status_bar: Any  # set in main_window.py
     act_thumb: Any  # set in main_window.py
+    act_to_bitmap: Any  # set in main_window.py
     act_undo: Any  # set in main_window.py
     act_ungroup: Any  # set in main_window.py
     act_unlock: Any  # set in main_window.py
     act_update_page_template: Any  # set in main_window.py
+    act_update_pages: Any  # set in main_window.py
     act_update_users: Any  # set in main_window.py
     act_used_by: Any  # set in main_window.py
     act_zoom_sel: Any  # set in main_window.py

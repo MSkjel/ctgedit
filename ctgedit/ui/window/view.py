@@ -767,13 +767,13 @@ class ViewState:
         self.act_undo.setEnabled(bool(has_doc and self.doc.can_undo()))
         self.act_redo.setEnabled(bool(has_doc and self.doc.can_redo()))
         # Previous / Next View: the page shown has views to go back or forward to
-        self._sync_view_history_actions()
+        self._enable_view_history_actions()
         self._sync_saved_views_menu()
         self.act_paste_appearance.setEnabled(bool(has_sel and getattr(self, "_appearance", None)))
         # View > Underlay (ui/editor/underlay.py): the page's underlay comes back the first time it
         # shows; the version command needs earlier versions, the others an underlay (Move
-        # with the Mouse one that shows: _sync_underlay_actions)
-        self._underlay_update_actions()
+        # with the Mouse one that shows: _enable_underlay_actions)
+        self._enable_underlay_update_actions()
         self.act_underlay_version.setEnabled(bool(has_doc and self._underlay_versions()))
         # name the step (Undo Move / Redo Colour) and note a new step's objects (history_dock)
         self._history_update_actions()

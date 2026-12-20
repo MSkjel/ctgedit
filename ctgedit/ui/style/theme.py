@@ -746,7 +746,8 @@ def row_height(role: str = "body", lines: int = 1) -> int:
     a delegate's sizeHint)."""
     fm = QtGui.QFontMetrics(font(role))
     line = max(px(16), fm.height())
-    return line * max(1, int(lines)) + 2 * (sp(1) + int(density("row_pad")))
+    # (the stylesheet's item padding plus a pixel of frame: 20 px compact, 22 comfortable)
+    return line * max(1, int(lines)) + 2 * (px(1) + int(density("row_pad")))
 
 
 # --------------------------------------------------------------------------- canvas colours

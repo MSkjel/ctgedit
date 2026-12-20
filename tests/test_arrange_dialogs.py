@@ -9,7 +9,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
-from PySide6 import QtGui, QtWidgets  # noqa: E402
+from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
 
 from ctgedit.format import geometry as G  # noqa: E402
 from qtkit import app as _app
@@ -77,14 +77,18 @@ def _snap(doc):
 
 # ------------------------------------------------------------------ keys
 def _all_keys(w):
-    """[(key, owner)] of every QAction / QShortcut in the window."""
+    """[(key, owner)] of every QAction / QShortcut in the window (not the ones a single
+    widget keeps for itself: Qt only weighs those while that widget has the focus)."""
     out = []
+    local = (QtCore.Qt.WidgetShortcut, QtCore.Qt.WidgetWithChildrenShortcut)
     for a in w.findChildren(QtGui.QAction):
+        if a.shortcutContext() in local:
+            continue
         for s in a.shortcuts():
             if s.toString():
                 out.append((s.toString(), "action %r" % a.text()))
     for sc in w.findChildren(QtGui.QShortcut):
-        if sc.key().toString():
+        if sc.key().toString() and sc.context() not in local:
             out.append((sc.key().toString(), "shortcut on %s" % type(sc.parent()).__name__))
     return out
 

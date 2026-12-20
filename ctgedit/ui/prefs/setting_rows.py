@@ -1117,7 +1117,7 @@ ROWS: List[SettingRow] = [
             ("medium", "Medium (200 x 120 px)"),
             ("large", "Large (280 x 168 px)"),
         ),
-        tip="The map over the canvas (View > Navigator). The Navigator panel keeps its own size",
+        tip="The map over the canvas (View > Show Navigator). The Navigator panel keeps its own size",
     ),
     SettingRow(
         "Mouse",

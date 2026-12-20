@@ -541,7 +541,11 @@ def keyboard_problems(dlg: QtWidgets.QWidget) -> List[str]:
         ok_off = any(
             not b.isEnabled() for box in boxes for b in box.buttons() if box.buttonRole(b) == B.AcceptRole
         )
-        if role in (B.HelpRole, B.RejectRole) and len(pushes) > 2 and not ok_off:
+        # (Close of a dialog with nothing to accept loses nothing: it may hold the focus)
+        close_only = any(f is box.button(B.Close) for box in boxes) and not any(
+            box.buttonRole(b) == B.AcceptRole for box in boxes for b in box.buttons()
+        )
+        if role in (B.HelpRole, B.RejectRole) and len(pushes) > 2 and not ok_off and not close_only:
             out.append("focus starts on %r" % f.text())
     letters: dict = {}
     for w in dlg.findChildren(QtWidgets.QWidget):

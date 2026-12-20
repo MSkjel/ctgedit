@@ -210,7 +210,7 @@ class AppearancePreview(QtWidgets.QWidget):
             p.drawRoundedRect(r.adjusted(7, 5, -7, -5), 1.5, 1.5)
         # a selected tree row and a plain one
         f = QtGui.QFont(self.font())
-        f.setPixelSize(11)
+        f.setPixelSize(theme.TYPE["caption"][0])  # (the preview is drawn at 100 %)
         p.setFont(f)
         p.fillRect(QtCore.QRectF(6, 32, 180, 16), QtGui.QColor(c["selection"]))
         p.setPen(QtGui.QColor(c["on_selection"]))
