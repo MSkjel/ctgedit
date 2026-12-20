@@ -90,6 +90,8 @@ class NavigationCommands:
 
     # ---- Previous View / Next View -----------------------------------------------------
     def _sync_view_history_actions(self) -> None:
+        """Previous / Next View follow the view history (the one place: _update_actions
+        calls it too)."""
         has_doc = getattr(self, "doc", None) is not None
         self.act_prev_view.setEnabled(bool(has_doc and self.view.can_go_back()))
         self.act_next_view.setEnabled(bool(has_doc and self.view.can_go_forward()))

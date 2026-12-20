@@ -11,7 +11,7 @@ from ..main_window_base import (
     QtWidgets,
     os,
 )
-from ..messages import inform, warn
+from ..messages import warn
 from ..notify import say
 
 
@@ -39,20 +39,17 @@ class PageTemplateCommands:
         self._refresh()
         self._update_actions()
         from ..names import plural
-        from ..notify import notify, undo_action
 
         if n:
-            # (told over the page too, with Undo)
-            notify(
+            say(
                 self,
-                "Template %s applied again (%s changed)." % (link, plural(n, "object")),
+                "Applied template %s again (%s changed)." % (link, plural(n, "object")),
                 "success",
-                actions=[undo_action(self)],
-                toast=True,
+                undo=True,
                 key="edit:template",
             )
         else:
-            notify(self, "The page already matches its template %s." % link, key="edit:template")
+            say(self, "The page already matches its template %s." % link, key="edit:template")
 
     def _page_has_template(self) -> bool:
         """The open PAGE is linked to a template (cached per edit state)."""
@@ -159,14 +156,3 @@ class PageTemplateCommands:
                 ),
                 "success",
             )
-
-    def _update_pages_running(self) -> bool:
-        """Update Pages is running (its helpers read the libraries and the composition
-        caches): say so; Pack Libraries waits until it has finished."""
-        from ..jobs.update_run import UpdatePagesRun
-
-        text = UpdatePagesRun.busy_text("Pack the libraries")
-        if not text:
-            return False
-        inform(self, "Pack Libraries", text)
-        return True

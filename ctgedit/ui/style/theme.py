@@ -2968,6 +2968,11 @@ class _GlyphEngine(QtGui.QIconEngine):
         return "ctgglyph"
 
 
+def has_glyph(name: str) -> bool:
+    """Whether the theme paints a glyph called ``name`` (icon() shows '?' otherwise)."""
+    return name in _GLYPHS
+
+
 def icon(name: str) -> QtGui.QIcon:
     """Programmatically painted icon, cached per name: the engine paints whatever size a
     widget asks for. Unknown names fall back to '?'."""

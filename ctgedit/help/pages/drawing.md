@@ -130,7 +130,7 @@ measurement stays until the next drag, [[Esc]] or another tool. It snaps like a 
 View > Grid:
 
 - **Show Grid**. Every 8th line is a major line. Minor lines fade in as you zoom.
-- **Pixel Grid** shows every pixel from 800 %.
+- **Show Pixel Grid** shows every pixel from 800 %.
 - **Snap to Grid** ([[F8]]) snaps drawn points, handles and moved objects' top-left corners.
 - **1 px** … **20 px** set both pitches.
 - **Grid Setup…** sets separate horizontal and vertical pitches, the origin, major lines and
@@ -150,7 +150,7 @@ Guidelines are lines across the page that objects snap to.
 - Double-click a guideline for Guidelines Setup; right-click it for **Guideline Position…** and
   **Delete Guideline**.
 - View > Guidelines > Clear All Guidelines.
-- **Display Guidelines** shows or hides them; **Snap to Guidelines** ([[F7]]) snaps edges and
+- **Show Guidelines** shows or hides them; **Snap to Guidelines** ([[F7]]) snaps edges and
   centres within 8 pixels.
 
 Guidelines are kept per page by ctgedit, never saved into the page file.

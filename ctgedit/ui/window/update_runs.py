@@ -1149,7 +1149,7 @@ class UpdateRuns:
             prog.close()
             tasks.end(task, ok=False, tell=False)
             if UpdatePagesRun.active is not None:
-                warn(self, "Update Pages", "Update Pages is already running.")
+                inform(self, "Update Pages", "Update Pages is already running.")
             else:
                 from ..messages import error_box
 

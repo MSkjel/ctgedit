@@ -9,7 +9,7 @@ from ..main_window_base import (
     contextlib,
     os,
 )
-from ..messages import warn
+from ..messages import inform, warn
 from .run_text import full_stop
 from ..names import plural
 from .texts import restore_hint
@@ -53,6 +53,17 @@ class PackCommands:
             dlg.deleteLater()
         if dirs:
             self._pack_database(dirs)
+
+    def _update_pages_running(self) -> bool:
+        """Update Pages is running (its helpers read the libraries and the composition
+        caches): say so; Pack Libraries waits until it has finished."""
+        from ..jobs.update_run import UpdatePagesRun
+
+        text = UpdatePagesRun.busy_text("Pack the libraries")
+        if not text:
+            return False
+        inform(self, "Pack Libraries", text)
+        return True
 
     def _refuse_while_builder_runs(self, title: str, why: str, then: str) -> bool:
         """The Graphics Builder runs (Plant SCADA Studio starts one too): say why ``title``

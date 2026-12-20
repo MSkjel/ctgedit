@@ -150,7 +150,7 @@ def test_a_contextual_tab_is_painted_in_the_accent(win):
     accent = color("accent")
     text_area = bar.tabRect(i).adjusted(4, 7, -4, -2)  # below the accent bar
     assert _accent_pixels(img, text_area, accent) > 15
-    other = bar.tabRect(1).adjusted(4, 7, -4, -2)  # Utilities: not tinted
+    other = bar.tabRect(1).adjusted(4, 7, -4, -2)  # Tools: not tinted
     assert _accent_pixels(img, other, accent) == 0
     assert bar.context_indexes() == {i}
     # two contextual tabs: the 'Selection' caption over the run
@@ -672,7 +672,7 @@ def test_the_selection_legend_keeps_the_selected_tabs_tint(win):
 
 # --------------------------------------------------------------------------- the flyout hooks
 def test_a_fold_menu_command_of_a_tab_first_shown_in_the_flyout_closes_it(fx_install, monkeypatch):
-    """Collapsed, Utilities the last tab, 900 px: Design is first laid out inside the open
+    """Collapsed, Tools the last tab, 900 px: Design is first laid out inside the open
     flyout, so its fold buttons are made after the flyout hooked its buttons."""
     from ctgedit.ui.main_window import MainWindow
     from ctgedit.ui.prefs.settings import app_settings

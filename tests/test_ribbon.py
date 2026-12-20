@@ -223,9 +223,9 @@ def test_utilities_tab_and_colour_popover():
     w = _win()
     try:
         # UTILITIES is tab 1 with the six groups
-        assert w.ribbon._tabs.tabText(1) == "Utilities"
+        assert w.ribbon._tabs.tabText(1) == "Tools"
         captions = [g.caption for g in w.ribbon._groups[1]]
-        assert captions == ["Colours", "Libraries", "Bitmap", "External"]
+        assert captions == ["Colours", "Library", "Pictures", "External Tools"]
         # the colours of new objects: the swatch pair's popover sets the one it was
         # opened for (ui/swatch_pair, ui/editor/draw_styles)
         from ctgedit.ui.editor import draw_styles as DS
@@ -797,7 +797,7 @@ def test_the_palette_knows_ctdraws_words_and_ranks_by_word_start():
 
 def test_selection_toolbar_turns_off_and_opens_genie_parameters_for_a_genie(mixer):
     """The selection toolbar's first button is what a double-click does, it sits where it
-    covers the fewest other objects, and View > Selection Toolbar turns it off."""
+    covers the fewest other objects, and View > Show Selection Toolbar turns it off."""
     from PySide6 import QtWidgets
 
     w = _win()
