@@ -38,13 +38,15 @@ rows of its Tags panel section change the first widths.
 ## Find a tag
 
 Type in the search box: the list shows the tags whose name, equipment or comment contains the
-text, and the count below says how many of how many. Tools > Tags Panel ([[Ctrl+T]]) brings
+text, and the line above the list says how many of how many ("3 of 40 tags"). Tools > Tags Panel ([[Ctrl+T]]) brings
 the panel to the front with the search box ready to type in.
 
 ## Use a tag
 
-- **Double-click** a tag (or right-click it and choose **Copy Name**) to copy its name to the
-  clipboard; the status bar says so.
+- **Double-click** a tag (or press Enter) to select the objects that use it on the page; right-click
+  for **Select Objects** too.
+- **Ctrl+C** (or right-click and **Copy Name**) copies its name to the clipboard; the status bar
+  says so.
 - **Drag** a tag into any text or expression field (the object properties, Page Properties, a
   genie's parameters) to type its name there.
 - **Drag** a tag onto a placed genie on the page. When the genie has exactly one parameter that

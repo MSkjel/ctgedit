@@ -62,7 +62,7 @@ def test_the_saved_badge_follows_the_save_and_undone_rows_are_marked(win):
     win.undo()
     hd.show_document(doc)
     assert _state(hd, 2)["undone"] and _state(hd, 2)["first_undone"] and _state(hd, 2)["saved"]
-    assert "Undone: click to do it again" in hd.list.item(2).toolTip()
+    assert "Undone: double-click to do it again" in hd.list.item(2).toolTip()
     assert hd.note.text() == "1 step. 1 can be redone. Saved at step 2."
     assert doc.dirty
     # back to the saved state: nothing unsaved, the tab's dot and the title's mark go
@@ -96,7 +96,7 @@ def test_the_panel_menu_keys_and_footer(win, monkeypatch):
     rows = QtWidgets.QApplication.clipboard().text().split("\n")
     assert rows[0].startswith("0\tOpened\t") and rows[2].startswith("2\tMove\t")
     assert rows[2].endswith("undone") and "current" in rows[1]
-    # Select Objects of This Step selects what the step moved
+    # Select Objects selects what the step moved
     win._on_canvas_selection([])
     hd.selectRequested.emit(1)
     assert win._sel == [r[0]]

@@ -237,18 +237,38 @@ def test_apply_renames_swaps_without_a_scan_per_name(win, page, monkeypatch):
     assert len(calls) <= 5, calls
 
 
-# ------------------------------------------------------------------ the filter popover
-def test_the_filter_popover_goes_when_it_closes(win, page):
+# ------------------------------------------------------------------ the filter
+def test_the_filter_is_the_panels_filter_button_and_clears(win, page):
+    """The Objects filter is panel_kit.FilterButton: its menu lists kinds and states, and
+    Clear Filters turns them off."""
+    from ctgedit.ui.panels.panel_kit import CLEAR_FILTERS, FilterButton
+
     _open(win, page)
     dock = win.objects_dock
-    for _ in range(3):
-        dock.open_filter()
-        _pump()
-        dock._popover.close()
-        _pump()
-    QtWidgets.QApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
-    _pump()
-    assert dock.findChildren(QtWidgets.QFrame, "objectsFilter") == []
+    assert isinstance(dock._filter, FilterButton) and dock._filter.text() == "Filter"
+    acts = dock._filter.menu_actions()
+    clear = next(a for a in acts if a.text() == CLEAR_FILTERS)
+    assert not clear.isEnabled()
+    next(a for a in acts if a.text().startswith("Named (")).setChecked(True)
+    assert dock.filters() == ["state:named"] and dock._filter.text() == "Filter (1)"
+    clear = next(a for a in dock._filter.menu_actions() if a.text() == CLEAR_FILTERS)
+    clear.trigger()
+    assert dock.filters() == [] and dock._filter.text() == "Filter"
+
+
+def test_the_list_says_why_it_is_empty(win, page):
+    dock = win.objects_dock
+    dock.set_page(None, [])
+    assert dock._empty.is_shown() and "Open a page" in dock._empty.state.label.text()
+    assert not dock._search.isVisibleTo(dock) and not dock._filter.isVisibleTo(dock)
+    _open(win, page)
+    assert not dock._empty.is_shown()
+    dock._search.setText("no object is called this zzqx")
+    dock._search.flush()
+    assert dock._empty.is_shown() and dock._empty.state.label.text() == "No objects match."
+    dock._search.setText("")
+    dock._search.flush()
+    assert not dock._empty.is_shown()
 
 
 # ------------------------------------------------------------------ the selection order

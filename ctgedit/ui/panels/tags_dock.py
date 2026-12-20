@@ -5,7 +5,7 @@ from __future__ import annotations
 from ...infra.logsetup import note_exception as _note_exc
 
 from ...infra.paths import path_key
-from ..style.theme import dim_colour, set_note_role
+from ..style.theme import dim_colour, empty_overlay, row_height, section_heading
 from ..style.theme import sp as _sp  # (the spacing scale)
 
 import json
@@ -13,7 +13,9 @@ import threading
 from collections import OrderedDict
 from typing import Optional, Sequence
 
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
+
+from .panel_kit import count_text, status_line
 
 TAG_MIME = "application/x-ctgedit-tag"
 TAG_INFO_MIME = "application/x-ctgedit-tag-info"
@@ -438,7 +440,8 @@ def _end_token(token) -> None:
 
 
 class TagsDock(QtWidgets.QWidget):
-    """The Tags panel; double-click copies the tag name."""
+    """The Tags panel: a double-click (or Enter) selects the tag's uses on the page; Ctrl+C
+    and the menu's Copy Name copy its name."""
 
     #: a scope with more tags than this is searched on a worker thread
     ASYNC_ROWS = 100_000
@@ -456,13 +459,16 @@ class TagsDock(QtWidgets.QWidget):
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(_sp(1), _sp(1), _sp(1), _sp(1))
         lay.setSpacing(_sp(1))
-        from ..style.theme import SearchField
+        from ..style.theme import search_field, search_placeholder
 
-        self._filter = SearchField(
-            "Search tags", tip="Searches the tag names, types, equipment, projects and comments"
+        self._filter = search_field(
+            search_placeholder("tags"),
+            self,
+            tip="Matches the tag names, types, equipment, projects and comments",
         )
         lay.addWidget(self._filter)
-        row = QtWidgets.QHBoxLayout()
+        self._scope_row = QtWidgets.QWidget(self)
+        row = QtWidgets.QHBoxLayout(self._scope_row)
         row.setContentsMargins(0, 0, 0, 0)
         self._project_label = QtWidgets.QLabel("Project:")
         row.addWidget(self._project_label)
@@ -481,7 +487,10 @@ class TagsDock(QtWidgets.QWidget):
         row.addWidget(self._root, 1)
         self._root_label.hide()
         self._root.hide()
-        lay.addLayout(row)
+        lay.addWidget(self._scope_row)
+        # what the list shows ('3 of 40 tags', or the load under way)
+        self._count = status_line(self)
+        lay.addWidget(self._count)
         self._model = TagTableModel(DOCK_COLUMNS, parent=self)
         # a column sort of a large scope runs on the search worker (_apply_filter)
         self._model.sort_worker = self._apply_filter
@@ -500,20 +509,24 @@ class TagsDock(QtWidgets.QWidget):
         _register_hooks()
         self._table.setSortingEnabled(True)
         self._table.verticalHeader().setVisible(False)
-        self._table.verticalHeader().setDefaultSectionSize(20)
+        self._table.verticalHeader().setDefaultSectionSize(row_height())
         self._table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
         self._table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self._table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self._table.setDragEnabled(True)
         self._table.setDragDropMode(QtWidgets.QAbstractItemView.DragOnly)
         self._table.setWordWrap(False)
-        self._table.doubleClicked.connect(self._copy)
+        self._table.activated.connect(self._select_uses)
         self._table.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
         self._table.customContextMenuRequested.connect(self._context_menu)
         lay.addWidget(self._table, 1)
-        self._count = QtWidgets.QLabel("")
-        set_note_role(self._count)
-        lay.addWidget(self._count)
+        self._empty = empty_overlay(self._table, "Open a page to see its tags.", "variable_tags")
+        copy = QtGui.QAction("Copy Name", self._table)
+        copy.setShortcut(QtGui.QKeySequence.Copy)
+        copy.setShortcutContext(QtCore.Qt.WidgetShortcut)
+        copy.triggered.connect(lambda: self._copy(self._table.currentIndex()))
+        self._table.addAction(copy)
+        self._copy_act = copy
         lay.addWidget(self._build_uses())
         self._table.selectionModel().currentRowChanged.connect(lambda cur, _prev: self._tag_chosen(cur))
         self._model.modelReset.connect(lambda: self._tag_chosen(self._table.currentIndex()))
@@ -632,7 +645,7 @@ class TagsDock(QtWidgets.QWidget):
         self._model.clear()
         self._index = None
         self._update_roots()
-        self._count.setText("Loading tags")
+        self._set_count("Loading tags")
         # (a background task too: the status bar's tasks button shows the projects read,
         # the time so far and Cancel; it runs by itself, so it says nothing when it ends)
         from ..jobs import tasks
@@ -654,7 +667,7 @@ class TagsDock(QtWidgets.QWidget):
         if not self._loading:
             return
         self._loader.stop()
-        self._count.setText("Stopping")
+        self._set_count("Stopping")
 
     def _end_task(self, tasks=None) -> None:
         if tasks is None:
@@ -666,7 +679,7 @@ class TagsDock(QtWidgets.QWidget):
 
     def _on_progress(self, gen: int, n: int, m: int, _project: str) -> None:
         if gen == self._gen and self._loading:
-            self._count.setText("Loading %d of %d projects" % (n, m))
+            self._set_count("Loading %d of %d projects" % (n, m))
             from ..jobs import tasks
 
             tasks.progress(getattr(self, "_task", None), n, m)
@@ -687,7 +700,7 @@ class TagsDock(QtWidgets.QWidget):
         if isinstance(result, TagIndexStopped):
             # (cancelled: the list stays as it is, read again when the panel is shown next)
             self._loaded_key = None
-            self._count.setText("Loading stopped. Show the panel again to load the tags")
+            self._set_count("Loading stopped. Show the panel again to load the tags")
             return
         if isinstance(result, Exception):
             self._show_index(self._loading_key, None, (), final=True)
@@ -888,19 +901,41 @@ class TagsDock(QtWidgets.QWidget):
         if self._loading and self._index is None and not self._model.total():
             return
         n, total = self._model.rowCount(), self._model.total()
-        if not total:
-            text = "Open a page to see its tags." if self._dir is None else "This page uses no tags."
-        elif not n:
-            text = "No tags"
+        page = self._dir is not None
+        self._filter.setVisible(page)
+        self._scope_row.setVisible(page)
+        if not page:
+            self._empty.set_text("Open a page to see its tags.")
+        elif not total:
+            self._empty.set_text("This page uses no tags.")
         else:
-            text = "%d of %d tags" % (n, total)
+            self._empty.set_text("No tags match.")
+        text = count_text(n, total, "tag") if page and total else ""
         if self._loading and total:
             text += ". Loading the other projects"
+        self._set_count(text)
+        self._empty.refresh()
+
+    def _set_count(self, text: str) -> None:
         self._count.setText(text)
+        self._count.setVisible(bool(text))
+
+    def _select_uses(self, index) -> None:
+        """A double-click or Enter on a tag: select the objects that use it on the page."""
+        if not index.isValid():
+            return
+        if self._use_indices:
+            self.usesChosen.emit(list(self._use_indices))
+        else:
+            name = self._model.name(index.row()) or ""
+            if name:
+                from .. import notify
+
+                notify.say(self, "This page does not use %s." % name)
 
     def _copy(self, index) -> None:
-        """A double-click (and the menu's Copy Name): the tag name to the clipboard, said in
-        the status bar."""
+        """Copy Name (Ctrl+C, the menu): the tag name to the clipboard, said in the status
+        bar."""
         name = self._model.name(index.row()) if index is not None and index.isValid() else ""
         if name:
             QtWidgets.QApplication.clipboard().setText(name)
@@ -915,7 +950,13 @@ class TagsDock(QtWidgets.QWidget):
         if not idx.isValid():
             return
         m = QtWidgets.QMenu(self)
-        m.addAction("Copy Name").triggered.connect(lambda: self._copy(idx))
+        sel = m.addAction("Select Objects")
+        sel.setToolTip("Select the objects that use the tag on the page")
+        sel.setEnabled(bool(self._use_indices))
+        sel.triggered.connect(lambda: self.usesChosen.emit(list(self._use_indices)))
+        copy = m.addAction("Copy Name")
+        copy.setShortcut(QtGui.QKeySequence.Copy)
+        copy.triggered.connect(lambda: self._copy(idx))
         m.exec(self._table.viewport().mapToGlobal(pos))
         m.deleteLater()
 
@@ -927,8 +968,7 @@ class TagsDock(QtWidgets.QWidget):
         v.setSpacing(_sp(1))
         head = QtWidgets.QHBoxLayout()
         head.setContentsMargins(0, 0, 0, 0)
-        self._uses_title = QtWidgets.QLabel("<b>On this page</b>")
-        self._uses_title.setTextFormat(QtCore.Qt.RichText)
+        self._uses_title = section_heading("On this page", box)
         head.addWidget(self._uses_title, 1)
         self._marks = QtWidgets.QCheckBox("Mark on page")
         self._marks.setChecked(True)
@@ -949,12 +989,10 @@ class TagsDock(QtWidgets.QWidget):
         from ..tables import make_resizable
 
         make_resizable(self._uses, "TagsDock/uses", stretch=1)
-        self._uses.setMaximumHeight(self.fontMetrics().height() * 8 + 12)
+        self._uses.setMaximumHeight(row_height() * 7)
         self._uses.itemActivated.connect(self._use_chosen)
         v.addWidget(self._uses)
-        self._uses_note = QtWidgets.QLabel("")
-        self._uses_note.setWordWrap(True)
-        set_note_role(self._uses_note)
+        self._uses_note = status_line(box)
         v.addWidget(self._uses_note)
         self.show_uses("", [])
         return box
@@ -976,17 +1014,19 @@ class TagsDock(QtWidgets.QWidget):
         """The uses of ``tag`` on the page (features/tag_uses.TagUse), or the hint."""
         tree = self._uses
         tree.clear()
+        self._use_indices = [u.index for u in uses] if tag else []
+        self._uses_title.setText("On this page")
         if not tag:
             tree.hide()
             self._uses_note.setText("Choose a tag to see where this page reads and writes it.")
             return
-        self._uses_title.setText("<b>On this page</b>: %s" % (summary or "not used"))
+        self._uses_title.setText("On this page: %s" % (summary or "not used"))
         if not uses:
             tree.hide()
             self._uses_note.setText("This page does not use %s." % tag)
             return
         tree.show()
-        self._uses_note.setText("Double-click a use to select its object.")
+        self._uses_note.setText("Double-click a use to select its object, or the tag to select them all.")
         from ...features.tag_uses import WRITES, BOTH
 
         for u in uses:

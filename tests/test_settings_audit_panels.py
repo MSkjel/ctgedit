@@ -458,11 +458,7 @@ def test_the_panel_shows_a_selection_made_elsewhere_unless_settings_say_no(win, 
 def test_the_filter_comes_back_at_a_start_unless_settings_say_no(win, fx_page):
     _page(win, fx_page)
     dock = win.objects_dock
-    dock.open_filter()
-    _pump(2)
-    dock._popover.boxes["kind:genie"].click()  # the funnel's Genies
-    dock._popover.close()
-    _pump(2)
+    next(a for a in dock._filter.menu_actions() if a.text().startswith("Genies (")).trigger()
     assert dock.filters() == ["kind:genie"]
     again = _window()  # ctgedit starts again
     try:
