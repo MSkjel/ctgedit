@@ -463,7 +463,6 @@ class FindReplaceDialog(QtWidgets.QDialog):
         srow.addWidget(self._helper.stop_button)
         lay.addLayout(srow)
 
-        btns = QtWidgets.QHBoxLayout()
         self._b_all = QtWidgets.QPushButton("Find All")
         self._b_all.setToolTip("List every field that contains the text")
         self._b_all.clicked.connect(self.find_all)
@@ -483,15 +482,19 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._b_props = QtWidgets.QPushButton("Properties…")
         self._b_props.setToolTip("Open the properties of the selected row")
         self._b_props.clicked.connect(self.open_properties)
-        for b in (self._b_all, self._b_next, self._b_rep, self._b_repall, self._b_goto, self._b_props):
-            btns.addWidget(b)
-        btns.addStretch(1)
-        # (a button box: the help system adds its Help button there)
-        box = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
-        box.button(QtWidgets.QDialogButtonBox.Close).setAutoDefault(False)
-        box.rejected.connect(self.reject)
-        btns.addWidget(box)
-        lay.addLayout(btns)
+        from ..dialog_buttons import close_buttons
+
+        # (the window's own buttons left, Close right; the help system adds its Help button
+        # to the box)
+        box = close_buttons(
+            self, extra=(self._b_all, self._b_next, self._b_rep, self._b_repall, self._b_goto, self._b_props)
+        )
+        close = box.button(QtWidgets.QDialogButtonBox.Close)
+        close.setAutoDefault(False)
+        close.setDefault(False)
+        # (Enter finds the next match)
+        self._b_next.setDefault(True)
+        lay.addWidget(box)
         sc = QtGui.QShortcut(QtGui.QKeySequence("F3"), self)
         sc.activated.connect(self.find_next)
         sc = QtGui.QShortcut(QtGui.QKeySequence("Shift+F3"), self)

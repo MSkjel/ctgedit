@@ -283,7 +283,7 @@ class PageKeyboardTab(QtWidgets.QWidget):
         self._cur = -1
         lay = QtWidgets.QHBoxLayout(self)
         left = QtWidgets.QVBoxLayout()
-        left.addWidget(QtWidgets.QLabel("Key sequence"))
+        left.addWidget(QtWidgets.QLabel("Key sequences:"))
         self.key_list = QtWidgets.QListWidget()
         self.key_list.setMinimumWidth(170)
         left.addWidget(self.key_list, 1)
@@ -855,21 +855,14 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         self._status = _theme.note_label("", "danger")
         self._status.hide()
         layout.addWidget(self._status)
-        buttons = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.Ok
-            | QtWidgets.QDialogButtonBox.Cancel
-            | QtWidgets.QDialogButtonBox.Apply
-            | QtWidgets.QDialogButtonBox.Help
-        )
-        buttons.accepted.connect(self._ok)
-        buttons.rejected.connect(self.reject)
+        from ..dialog_buttons import dialog_buttons
+
+        buttons = dialog_buttons(self, accept=self._ok, apply=self.apply, help=self._show_help)
         self._btn_ok = buttons.button(QtWidgets.QDialogButtonBox.Ok)
         self._btn_apply = buttons.button(QtWidgets.QDialogButtonBox.Apply)
-        self._btn_apply.clicked.connect(self.apply)
         buttons.button(QtWidgets.QDialogButtonBox.Help).setToolTip(
             "Open the help page of the current tab (F1)"
         )
-        buttons.helpRequested.connect(self._show_help)
         layout.addWidget(buttons)
         self._building = False
         self._revalidate()

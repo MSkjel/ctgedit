@@ -11,7 +11,7 @@ from collections import OrderedDict
 from typing import Callable, Dict, List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
-from ..style.theme import set_note_role
+from ..style.theme import font, px, row_height, set_note_role
 from ...infra.logsetup import note_exception as _note_exc
 
 # display labels for common genie binding keys (the default form)
@@ -769,7 +769,7 @@ def uses_html(name: str, use, values: Dict[str, str]) -> str:
     form's values in it (``values`` by lower-case name)."""
     from ...features import genie_uses as GU
 
-    head = "<b>%s</b>" % _html.escape(name)
+    head = "<strong>%s</strong>" % _html.escape(name)
     if use is None:
         return ""
     if not use.uses:
@@ -838,14 +838,15 @@ class _GenieDialogBase(QtWidgets.QDialog):
             self.setWindowTitle(form.title or default_title)
         else:
             self.setWindowTitle(default_title)
-            self.setMinimumWidth(460)
+            self.setMinimumWidth(px(460))
         lay = QtWidgets.QVBoxLayout(self)
         if ref:
             # the instance's AN in the header for every genie
             an_text = ""
             if an is not None and an >= 0:
                 an_text = "&nbsp;&nbsp;AN %d" % an
-            head = QtWidgets.QLabel("<b>%s</b>%s" % (_html.escape(ref), an_text))
+            head = QtWidgets.QLabel("%s%s" % (_html.escape(ref), an_text))
+            head.setFont(font("body_strong"))
             head.setToolTip(AN_TIP if an_text else "")
             head.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
             head.setWordWrap(True)
@@ -887,13 +888,14 @@ class _GenieDialogBase(QtWidgets.QDialog):
             note.setWordWrap(True)
             set_note_role(note, "text_dim")
             lay.addWidget(note)
-        buttons = dialog_buttons(self)
-        self.group_button = None
-        if group_button:
-            b = buttons.addButton("Group…", QtWidgets.QDialogButtonBox.ActionRole)
-            b.setToolTip("Open the genie's Object Properties")
-            b.clicked.connect(self.groupRequested.emit)
-            self.group_button = b
+        # (Group… is the window's own: left)
+        buttons = dialog_buttons(
+            self,
+            extra=(("Group…", self.groupRequested.emit, "Open the genie's Object Properties"),)
+            if group_button
+            else (),
+        )
+        self.group_button = buttons.extra[0] if group_button else None
         self.reference_button = None
         if self.help_topic:
             b = buttons.addButton("Genie Reference", QtWidgets.QDialogButtonBox.HelpRole)
@@ -907,7 +909,7 @@ class _GenieDialogBase(QtWidgets.QDialog):
             first[1].setFocus()
         if form is None:
             n = max(1, len(self.params_form.editors))
-            self.resize(520, min(600, 150 + 34 * n))
+            self.resize(px(520), min(px(600), px(150) + (row_height() + _sp(2)) * n))
         else:
             # the whole form at its natural size, within the screen (Qt would
             # open it at most two thirds of the screen)
