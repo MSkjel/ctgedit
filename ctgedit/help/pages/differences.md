@@ -1,8 +1,7 @@
 # Coming from the Graphics Builder
 
-ctgedit edits the same pages, symbols, genies and templates as the Graphics Builder, and writes
-files the Graphics Builder, compiler and runtime accept. This page maps the Graphics Builder's
-commands, lists what works differently, and what isn't supported yet.
+ctgedit edits the same pages, symbols, genies and templates as the Graphics Builder. This page
+maps its commands, lists what works differently, and what isn't supported yet.
 
 ## Where the commands are
 
@@ -48,52 +47,44 @@ commands, lists what works differently, and what isn't supported yet.
 ## What works differently
 
 - **Tabs**: pages and library elements open as tabs, each with its own undo, selection and zoom.
-  Open tabs come back on the next start.
 - **Saving needs no Graphics Builder**: a save writes the page, its fast-display file and its
-  database rows ([Compile and run](compile-and-run.md)). Pages also open in the Graphics Builder
-  are asked about ([Working alongside the Graphics Builder](graphics-builder.md)).
+  database rows ([Compile and run](compile-and-run.md)). See
+  [Working alongside the Graphics Builder](graphics-builder.md).
 - **Properties**: property windows stay open, the Properties panel edits the selection directly,
-  several objects can be edited at once, and every Apply is one undo step.
+  and several objects can be edited at once.
 - **Windows stay open**: Goto Object, Align, Font, Grid Setup, Guidelines Setup, the colour tools,
-  the bitmap editor and Used By. Align moves nothing until Apply.
+  the bitmap editor and Used By.
 - **Undo** covers everything, including page properties, template changes and genie parameters.
 - **Finding things**: the page browser searches every project, the Library panel the whole
-  include chain, the Objects panel the whole tree, and the command palette ([[Ctrl+K]]) every
-  command.
-- **Tags and lists** come from the page's project, its includes and the projects that include it,
-  with each entry's project shown.
-- **Templates** are chosen from thumbnails.
+  include chain, and the command palette ([[Ctrl+K]]) every command.
+- **Tags and lists** come from the page's project, its includes and the projects that include it.
 - **Placing**: smart guides snap to other objects; guidelines are per page. When a guideline and
   a grid point are equally near, ctgedit snaps to the guideline, the Graphics Builder to the
   grid. <!-- limit:WP34 -->
 - **Labels**: View > Labels shows `@(…)` labels as stored, as source text, or translated.
-- **Colours**: one colour picker everywhere, with recent colours and an eye dropper. Swap and
-  Adjust Colours can change the whole page (the Graphics Builder only changes the selection).
-  <!-- limit:WP33 -->
-- **Find and Replace** is ctgedit's own, and replaces genie texts through their parameters.
+- **Colours**: Swap and Adjust Colours can change the whole page (the Graphics Builder only
+  changes the selection). <!-- limit:WP33 -->
+- **Find and Replace** also replaces genie texts through their parameters.
 - **Copies of genies**: a copied genie that refers to its own AN is bound to the copy's AN; the
   Graphics Builder's copy keeps driving the original. <!-- limit:WP22 -->
 - **Alarm indicators** can be set on a placed genie (the Graphics Builder greys the tab but keeps
   the setting). <!-- limit:WP18 -->
 - **Cut Link** of a turned or scaled symbol applies the placement to the objects; the Graphics
   Builder keeps it as a transformation. The page looks the same. <!-- limit:WP31 -->
-- **Cut Link to Template** writes the objects as the Graphics Builder's next load leaves them; the
-  Graphics Builder's own cut writes a form that load changes. <!-- limit:WP07 -->
+- **Cut Link to Template** writes the objects as the Graphics Builder's next load leaves them.
+  <!-- limit:WP07 -->
 - **Super genie pages**: where the Graphics Builder refuses to open one, ctgedit offers the super
   genie or a read-only view.
 - **Update Pages** asks what to update and backs up every page.
-- **Used By** includes indirect users and shows what's out of date; **Update Users** saves the
-  genies in between, then updates pages. The Graphics Builder's Update Pages never updates copies
-  nested in genies. Saving a genie writes ctgedit's form, which on some older genies moves a
-  caption or extent slightly. <!-- limit:WP31 -->
-- **Previews** show a page as saved; changed genies and templates update when it opens.
-- **Help**: [[F1]] opens this manual on what you're doing, with links to AVEVA's help.
+- **Used By** includes indirect users; **Update Users** saves the genies in between, then
+  updates pages. Saving some older genies moves a caption or extent slightly.
+  <!-- limit:WP31 -->
+- **Help**: [[F1]] opens this manual on what you're doing.
 
 ## Not supported yet
 
-- **ActiveX controls** are drawn from a picture taken of each one, not run on the page. A control
-  that isn't registered on this computer shows as a box. Its own property pages open from Control
-  Properties… on its first page. <!-- limit:WP26 -->
+- **ActiveX controls** are drawn from a picture of each one, not run on the page. A control
+  that isn't registered on this computer shows as a box. <!-- limit:WP26 -->
 - **Database Exchange and Pelco camera controls** already used in the project can be placed from Edit > Insert > ActiveX Control…. <!-- limit:WP26 -->
 - **Industrial Graphics symbols** are edited in the Industrial Graphics Editor. Display a published
   Industrial Graphics page in a [Web Content object](special-objects.md#web-content). <!-- limit:WP31 -->
