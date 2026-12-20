@@ -951,11 +951,9 @@ class UsersChain:
             ("rows_pending", "Saved, their project database rows not written yet"),
             (
                 "closed_meanwhile",
-                "Not updated (open in an editor during the "
-                "update and closed before it ended; run "
-                "Update Users again)",
+                "Not updated (closed during the update; run Update Users again)",
             ),
-            ("unregistered", "Left (not registered in their project, as Update Pages leaves them)"),
+            ("unregistered", "Left (not registered in their project)"),
             ("problems", "Not checked (could not be read)"),
         ):
             if res.get(key):
@@ -1094,9 +1092,7 @@ class _ChainRun:
         self.lay.addWidget(self.label)
         self.btn = QtWidgets.QToolButton()
         self.btn.setText("Stop")
-        self.btn.setToolTip(
-            "Stop after the genie or page being updated now. The pages done so far stay updated"
-        )
+        self.btn.setToolTip("Stop after the genie or page being updated now")
         self.lay.addWidget(self.btn)
         win.statusBar().addPermanentWidget(job)
         win._users_job = job  # (tests read its label)

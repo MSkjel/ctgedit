@@ -299,9 +299,8 @@ class NewObjectColours:
             box = notice_box(
                 self,
                 "Super Genie Page",
-                "The genie opens super genies whose page could not be created, or not "
-                "completely:\n\n%s\n\nThe genie was placed; its popup opens at runtime only "
-                "once the page exists and is registered in the project."
+                "The genie was placed, but these super genie pages could not be created:"
+                "\n\n%s\n\nIts popups do not open at runtime until they exist."
                 % "\n".join("• %s (%s): %s" % (r["name"], r["element"], r["detail"]) for r in bad),
                 warning=True,
             )

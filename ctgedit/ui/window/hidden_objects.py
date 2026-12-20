@@ -173,8 +173,7 @@ class HiddenObjects:
         self._set_hidden(hide)
         say(
             self,
-            "Hid %s: the selection is alone on the page (Isolate Selection again, or Show All, "
-            "brings them back)." % plural(len(hide), "object"),
+            "Hid %s. Show All brings them back." % plural(len(hide), "object"),
         )
 
     def _solo_row(self, index: int) -> None:
@@ -239,9 +238,7 @@ class HiddenObjects:
         else:
             s.update(sel)
             self._set_hidden(s)
-            msg = "Hid %s in the editor (they stay on the page). The same key shows them again." % plural(
-                len(sel), "object"
-            )
+            msg = "Hid %s in the editor. The same key shows them again." % plural(len(sel), "object")
         say(self, msg)
 
     def _show_all_roots(self) -> None:

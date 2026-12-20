@@ -182,8 +182,8 @@ class WindowPrefs:
 
             notify(
                 self,
-                "The arrow key step is %d px, but Cursor Keys Slow Speed (Tools > "
-                "Advanced) is on, so the arrow keys move 1 px until it is unticked." % self._nudge_step,
+                "The arrow keys move 1 px, not %d px: Tools > Advanced > Cursor Keys Slow Speed "
+                "is on." % self._nudge_step,
                 "info",
             )
         self._nudge_step_seen = self._nudge_step

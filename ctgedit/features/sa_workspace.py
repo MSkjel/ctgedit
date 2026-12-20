@@ -524,8 +524,7 @@ def _check_pane_values(p: Pane, ctx: PageContext, own: str, add) -> None:
             Finding(
                 INFO,
                 "%s is an Autofill pane without Content Types, so it takes "
-                "content pages of every type. Enter the content types it shows (for "
-                "example FP for a faceplate pane)." % p.label(),
+                "content pages of every type. Enter the content types it shows." % p.label(),
                 p,
                 "Content Types",
                 "autofill-no-types",
@@ -568,9 +567,8 @@ def _check_names(rep: Report, panes: List[Pane], add) -> None:
             add(
                 Finding(
                     ERROR,
-                    "%s has the same Name as another pane on this page ('%s', "
-                    "compared without case), so it is not created. Give each pane its "
-                    "own Name." % (p.label(), p.name),
+                    "%s has the same Name as another pane on this page ('%s'), so it is "
+                    "not created. Give each pane its own Name." % (p.label(), p.name),
                     p,
                     "Name",
                     "duplicate-name",
@@ -582,10 +580,8 @@ def _check_names(rep: Report, panes: List[Pane], add) -> None:
             add(
                 Finding(
                     WARNING,
-                    "%s and pane '%s' are both the default pane (Is Default "
-                    "Pane? = TRUE). Both get the default content, and the header bar "
-                    "can follow either. Set Is Default Pane? to FALSE on all but one."
-                    % (p.label(), first.name),
+                    "%s and pane '%s' are both the default pane. Set Is Default Pane? "
+                    "to FALSE on all but one." % (p.label(), first.name),
                     p,
                     "Is Default Pane?",
                     "two-defaults",
@@ -595,9 +591,7 @@ def _check_names(rep: Report, panes: List[Pane], add) -> None:
         add(
             Finding(
                 WARNING,
-                "No pane is the default pane. The header bar takes its title "
-                "from the default pane, and pages without a content type open there. "
-                "Set Is Default Pane? to TRUE on the main content pane.",
+                "No pane is the default pane. Set Is Default Pane? to TRUE on the main content pane.",
                 code="no-default",
             )
         )
@@ -643,9 +637,8 @@ def _check_page_events(rep: Report, ctx: PageContext, add) -> None:
                 add(
                     Finding(
                         ERROR,
-                        "The page's content type is Master, but On page shown does "
-                        "not call Workspace_Init(), so its panes are never created. Enter "
-                        "Workspace_Init() in Page Properties > Events > On page shown.",
+                        "The page's content type is Master, but On page shown does not "
+                        "call Workspace_Init(). Enter it in Page Properties > Events > On page shown.",
                         field="On page shown",
                         code="init-missing",
                     )
@@ -667,11 +660,8 @@ def _check_page_events(rep: Report, ctx: PageContext, add) -> None:
                 add(
                     Finding(
                         ERROR,
-                        "The page has panes, but it does not call Workspace_Init() "
-                        "in On page shown and has no HasPanes property, so its panes are "
-                        "never created. Add HasPanes with the value 1 in Page Properties "
-                        "> Environment. A master page calls Workspace_Init() in On page "
-                        "shown instead.",
+                        "The page has panes but no HasPanes property, so they are never "
+                        "created. Add HasPanes with the value 1 in Page Properties > Environment.",
                         field="HasPanes",
                         code="haspanes-missing",
                     )

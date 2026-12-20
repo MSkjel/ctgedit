@@ -364,7 +364,7 @@ def test_an_open_page_out_of_date_that_changes_in_nothing_is_told(open_tab, monk
     assert "tablib.g1 could not be composed again" in text
     lines = _summary(tabs)
     assert lines[0].startswith("2 pages checked in 1 project, 1 out of date, 0 updated")
-    assert "Open in a tab, out of date, but nothing on it could be updated (the log says why): p1." in lines
+    assert "Open in a tab, out of date, but nothing on it could be updated: p1." in lines
 
 
 def test_update_pages_shows_the_update_in_every_window(open_tab, monkeypatch):

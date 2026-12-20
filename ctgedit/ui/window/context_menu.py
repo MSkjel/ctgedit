@@ -133,10 +133,7 @@ def _guide(win, menu, ctx) -> None:
     )
     a.triggered.connect(lambda _=False: win.guideline_setup_at(axis, pos))
     d = menu.addAction("Delete Guideline")
-    d.setStatusTip(
-        "Remove the %s guideline at %d px (dropping it at the page edge does the "
-        "same)." % ("vertical" if axis == "v" else "horizontal", pos)
-    )
+    d.setStatusTip("Remove the %s guideline at %d px." % ("vertical" if axis == "v" else "horizontal", pos))
     d.triggered.connect(lambda _=False: win.delete_guideline(axis, pos))
 
 
@@ -185,10 +182,7 @@ def _object(win, menu, ctx) -> None:
         a.setStatusTip("Change the composite genie's presentation options")
         a.triggered.connect(lambda _=False, r=comp: win._edit_genie(r, win.doc.page.objects[r]))
         a = menu.addAction("Update Composite Genie")
-        a.setStatusTip(
-            "Compose this composite genie again with the newest template "
-            "and content genies, keeping its options"
-        )
+        a.setStatusTip("Make it again from the current template, keeping its options")
         a.triggered.connect(lambda _=False, r=comp: win._update_composite(r))
     elif "GENIE" in traits:
         menu.addAction(win.act_genie_params)
@@ -330,7 +324,7 @@ def _same(win, menu, ctx) -> None:
     if win._background_candidate() is not None:
         a = menu.addAction("Lock as Background")
         a.setIcon(win.act_lock.icon())
-        a.setStatusTip("Lock it so a drag on it selects the objects on it with a box")
+        a.setStatusTip("Lock it so a drag on it draws a selection box")
         a.triggered.connect(win._lock_as_background)
 
 

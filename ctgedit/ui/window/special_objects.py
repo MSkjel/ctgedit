@@ -235,9 +235,8 @@ class SpecialObjects:
             if not confirm(
                 self,
                 "Attach Super Genies",
-                "Save the new list into the genie %s now?\n\nThe genie's library is "
-                "rewritten (like saving the genie in its own window): every page that "
-                "places it opens the new list." % genie,
+                "Save the new list into the genie %s now?\n\nEvery page that places it "
+                "opens the new list." % genie,
                 "Save to Genie",
                 safe_default=False,
             ):
@@ -368,8 +367,7 @@ class SpecialObjects:
         self._pending_control = dlg.choice()
         hint(
             self,
-            "Drag the box of the %s on the page (a click places it at its default size)."
-            % dlg.choice_label(),
+            "Drag the box of the %s on the page." % dlg.choice_label(),
             0,
         )
 

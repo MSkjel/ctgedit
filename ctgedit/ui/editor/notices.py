@@ -239,8 +239,7 @@ class PageNoticeBar(QtWidgets.QWidget):
                 Notice(
                     "supergenie",
                     "info",
-                    "This page is made from a super genie, so it is open read-only. "
-                    "Edit the super genie instead.",
+                    "This page is made from a super genie and is read-only.",
                     (("Edit Super Genie", _keep(lambda t=target: w._open_element(*t))),)
                     if target is not None
                     else (),
@@ -261,8 +260,7 @@ class PageNoticeBar(QtWidgets.QWidget):
                 Notice(
                     "damaged",
                     "error",
-                    "This page is damaged: %s. ctgedit opened what it could read. "
-                    "Save As keeps the damaged original." % "; ".join(damage),
+                    "This page is damaged: %s. Save As keeps the damaged original." % "; ".join(damage),
                     (
                         ("Save As…", _keep(lambda: w.act_save_as.trigger())),
                         ("Details", _keep(lambda d=doc: w._damage_details(d))),

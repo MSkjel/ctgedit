@@ -246,8 +246,7 @@ class RibbonSettings:
         if d is None:
             say(
                 self,
-                "The definition of this object is not in this project or the projects "
-                "it includes, so it cannot be opened here.",
+                "The definition of this object is not in this project's include path.",
                 "warning",
             )
             return

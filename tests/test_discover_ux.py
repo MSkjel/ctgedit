@@ -206,7 +206,7 @@ def test_restore_backup_with_none_names_their_folder_and_opens_it(win, boxes, mo
     assert box.icon() == QtWidgets.QMessageBox.Information
     assert "Open Backup Folder" in _labels(box)
     assert backups.backups_root() in box.informativeText()
-    assert "Replace All" in box.text()
+    assert box.text() == "There are no backups."
     opened = []
     from ctgedit.ui import messages
 

@@ -601,7 +601,7 @@ def test_window_presentation_options_ok_composes(win):
     bad = types.SimpleNamespace(
         template_source="project", template=types.SimpleNamespace(problems=["x"], path=DRIVE_XML)
     )
-    assert "has problems" in win._composite_read_only_reason(comp, bad)
+    assert "has the problems below" in win._composite_read_only_reason(comp, bad)
     w = form.widget("DisplayStatus")
     w.setCurrentIndex(w.findText("Inside Right"))
     dlg.accept()

@@ -208,11 +208,7 @@ class DiskChanges:
         name = doc.display_name if isinstance(doc, ElementDocument) else os.path.basename(doc.path)
         if doc.dirty:
             text = "%s was changed by another program, and you have unsaved changes to it here." % name
-            detail = (
-                "Reload discards your changes and shows the version on disk. Keep "
-                "Mine leaves your version open; saving it then asks before it "
-                "overwrites the other program's changes."
-            )
+            detail = "Reload discards your changes. Keep Mine leaves your version open."
             ok_label = "Reload (Discard Mine)"
         else:
             text = "%s was changed by another program." % name
@@ -259,7 +255,7 @@ class DiskChanges:
             inform(
                 self,
                 "Revert to Saved",
-                "%s has never been saved, so there is no saved version to go back to." % name,
+                "%s has never been saved." % name,
             )
             return False
         if ask and doc is self.doc:

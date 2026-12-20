@@ -116,9 +116,7 @@ class UnderlayDialog(QtWidgets.QDialog):
         self.cb_show.toggled.connect(lambda on: self._apply(shown=on))
         shows.addWidget(self.cb_show)
         self.cb_above = QtWidgets.QCheckBox("Above the objects", self)
-        self.cb_above.setToolTip(
-            "Draw it over the page's objects instead of under them. The selection and the guides stay on top"
-        )
+        self.cb_above.setToolTip("Draw it over the page's objects instead of under them")
         self.cb_above.toggled.connect(lambda on: self._apply(above=on))
         shows.addWidget(self.cb_above)
         shows.addStretch(1)
@@ -179,9 +177,7 @@ class UnderlayDialog(QtWidgets.QDialog):
         )
         self.sp_scale.setKeyboardTracking(False)
         self.sp_scale.setAccessibleName("Scale")
-        self.sp_scale.setToolTip(
-            "Its size: at 100 % one pixel of the page or picture is one pixel of this page"
-        )
+        self.sp_scale.setToolTip("Its size: at 100 % it is drawn at its own size")
         self.sp_scale.valueChanged.connect(lambda v: self._apply(scale=float(v) / 100.0))
         sc.addWidget(self.sp_scale)
         self.btn_fit = QtWidgets.QPushButton("Fit Page", self)
@@ -204,13 +200,11 @@ class UnderlayDialog(QtWidgets.QDialog):
 
         # -- the options
         self.cb_snap = QtWidgets.QCheckBox("Snap to its objects", self)
-        self.cb_snap.setToolTip(
-            "Objects you drag, draw or resize snap to the edges and centres of the underlaid page's objects"
-        )
+        self.cb_snap.setToolTip("Snap to the edges and centres of the underlaid page's objects")
         self.cb_snap.toggled.connect(lambda on: self._apply(snap=on))
         lay.addWidget(self.cb_snap)
         self.cb_template = QtWidgets.QCheckBox("Draw its template", self)
-        self.cb_template.setToolTip("Draw the underlaid page's template too (its title bar, menus and frame)")
+        self.cb_template.setToolTip("Draw the underlaid page's template too")
         self.cb_template.toggled.connect(self._template_toggled)
         lay.addWidget(self.cb_template)
         self.cb_smooth = QtWidgets.QCheckBox("Smooth scaling", self)
@@ -233,18 +227,13 @@ class UnderlayDialog(QtWidgets.QDialog):
             'QPushButton#UnderlayMove[kbdFocus="true"] { border: 2px solid %(accent)s; }'
             % {"selection": DARK["selection"], "sel_text": DARK["text"], "accent": DARK["accent"]}
         )
-        self.btn_move.setToolTip(
-            "While it is on, a drag on the page moves the underlay, not the objects (also %s)"
-            % menu_path(self._win.act_underlay_move, self._win)
-        )
+        self.btn_move.setToolTip("While it is on, a drag on the page moves the underlay, not the objects")
         self.btn_move.clicked.connect(self._move_clicked)
         mv.addWidget(self.btn_move)
         mv.addStretch(1)
         lay.addLayout(mv)
         self.move_note = QtWidgets.QLabel(
-            "Drag on the page to move it. On the page, the arrow keys move it 1 px (Shift "
-            "10 px), Enter ends it where it is and Esc puts it back. Closing this window also "
-            "ends it where it is.",
+            "Drag on the page or use the arrow keys to move it. Enter ends, Esc puts it back.",
             self,
         )
         self.move_note.setWordWrap(True)
@@ -320,8 +309,7 @@ class UnderlayDialog(QtWidgets.QDialog):
             self.cb_snap.setChecked(ul.snap)
             self.cb_snap.setEnabled(ul.is_page())
             self.cb_snap.setToolTip(
-                "Objects you drag, draw or resize snap to the edges and centres of the "
-                "underlaid page's objects"
+                "Snap to the edges and centres of the underlaid page's objects"
                 if ul.is_page()
                 else "Only a page underlay has objects to snap to"
             )

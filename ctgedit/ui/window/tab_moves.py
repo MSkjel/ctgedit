@@ -347,7 +347,7 @@ class TabMoves:
         if choice == "view":
             notify(
                 self,
-                "Opened %s read-only. It is made from its super genie: edit the super genie instead." % where,
+                "Opened %s read-only: it is made from its super genie." % where,
                 detail=path,
                 key="open:%s" % path,
             )

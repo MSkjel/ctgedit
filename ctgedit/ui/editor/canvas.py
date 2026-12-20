@@ -2101,10 +2101,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         hit = self._outline_hit(sp) if sp is not None else None
         if hit is None:
             noun = "pipe" if info.kind == "pipe" else "polygon"
-            self.reshapeRefused.emit(
-                "Point at the outline of the selected %s where the new "
-                "node should go, then press Insert or +." % noun
-            )
+            self.reshapeRefused.emit("Point at the %s's outline, then press Insert or +." % noun)
             return True
         at, (x, y) = hit
         self.nodeInsertRequested.emit(idx, at, x, y)
@@ -3078,10 +3075,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 kept = len(self._nodes) >= (3 if self._tool == "polygon" else 2)
                 self._cancel_draw()
                 if kept:
-                    self.statusMessage.emit(
-                        "Drawing cancelled. Enter or a double-click finishes a shape; "
-                        "Backspace takes the last point back."
-                    )
+                    self.statusMessage.emit("Drawing cancelled. Enter or a double-click finishes a shape.")
                 return
         if (
             self._tool == "select"

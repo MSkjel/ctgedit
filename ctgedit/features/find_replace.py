@@ -121,10 +121,10 @@ PAGE_COLUMN_NAMES = {
 _ASSOC_PARTS = ("default value", "value on error", "description")
 
 TEMPLATE_REASON = (
-    "This object belongs to the page template. Edit the template (Tools > "
-    "Edit Page Template), or allow editing template objects in Settings."
+    "This object belongs to the page template. Edit the template, or allow editing "
+    "template objects in Settings."
 )
-LOCK_REASON = "This object is locked (Edit > Lock Object). Unlock it or turn on Break Lock Mode."
+LOCK_REASON = "This object is locked. Unlock it or turn on Break Lock Mode."
 COMPOSITE_REASON = "This object is part of a composite genie. Change the genie's options instead."
 COMPOSITE_PARAM_REASON = "Change a composite genie's options with Edit Composite Genie."
 
@@ -901,10 +901,7 @@ def _member_route(
                 opts.text,
             )
         ), ()
-    return (
-        "This object is part of %s. This field comes from the genie definition; edit "
-        "the definition to change it." % what
-    ), ()
+    return ("This object is part of %s. Edit the genie definition to change this field." % what), ()
 
 
 # --------------------------------------------------------------------------- a page's fields

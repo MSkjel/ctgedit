@@ -176,11 +176,7 @@ class PictureTools:
                     % menu_path(self.act_to_bitmap, self)
                 )
             elif objs[i].type_code == bitmaps.BITMAP_TC and objs[i].subtype_size & 0x1:
-                return None, (
-                    "The selection is a library symbol; its picture belongs "
-                    "to the library (right-click > Edit Definition, or Cut "
-                    "Link first)"
-                )
+                return None, ("The selection is a library symbol: edit its definition, or Cut Link first")
             else:
                 return None, (
                     "The selection is not a bitmap. Use %s first." % menu_path(self.act_to_bitmap, self)
@@ -206,8 +202,7 @@ class PictureTools:
         if primary is None:
             say(
                 self,
-                "The bitmap's picture could not be read (its stored data is damaged); "
-                "import the picture again to replace it.",
+                "The bitmap's picture is damaged. Import the picture again.",
                 "error",
             )
             return
@@ -223,11 +218,7 @@ class PictureTools:
             rgba = bitmaps.resample(rgba, primary.width, primary.height, w, h)
             if frgba is not None:
                 frgba = bitmaps.resample(frgba, primary.width, primary.height, w, h)
-            note = (
-                "The picture is %d x %d pixels, stretched to %d x %d on the page. "
-                "It is edited at its size on the page; saving stores it at that "
-                "size." % (primary.width, primary.height, w, h)
-            )
+            note = "The picture is stretched to %d x %d on the page and is saved at that size." % (w, h)
         else:
             w, h = primary.width, primary.height
         from ..dialog.bitmap_editor import BitmapEditorDialog
@@ -266,19 +257,13 @@ class PictureTools:
             return True
         i = self._modeless_target_index(dlg, getattr(dlg, "_ctg_index", -1))
         if i is None:
-            dlg.show_problem(
-                "The bitmap is no longer on the page, so the picture cannot "
-                "be saved. Undo on the page brings the bitmap back."
-            )
+            dlg.show_problem("The bitmap is no longer on the page, so the picture cannot be saved.")
             return False
         from ...format import geometry as geom_mod
 
         po = self.doc.parsed.page.objects[i]
         if self._dib_signature(po) != getattr(dlg, "_ctg_dib", None):
-            dlg.show_problem(
-                "The bitmap's picture was changed on the page after the editor "
-                "opened, so it cannot be saved over it."
-            )
+            dlg.show_problem("The bitmap's picture changed on the page, so it cannot be saved over it.")
             return False
         l, t, r, b = geom_mod.parse_geom_header(po.body_raw).rect1
         # (a crop keeps the part it kept where it was on the page)
@@ -389,8 +374,8 @@ class PictureTools:
             warn(
                 self,
                 "Replace Picture",
-                "The selection is a drawing (a metafile): it takes another drawing (.wmf or "
-                ".emf). Delete it and import %s instead." % src.name,
+                "The selection is a drawing: it takes only a .wmf or .emf file. Delete it and import %s instead."
+                % src.name,
             )
             return
         l, t, r, b = self._picture_rect(i)

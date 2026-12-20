@@ -698,7 +698,7 @@ def test_runs_wait_can_be_left_and_the_end_is_told(win, fake_progress, monkeypat
     win._run_project()
     p = fake_progress.made[-1]
     assert p.title == "Run" and p.cancel_text == "Stop Waiting" and p.closed
-    assert "still being stopped and started in the background" in win.statusBar().currentMessage()
+    assert "still being stopped and started." in win.statusBar().currentMessage()
     for _ in range(100):
         QtTest.QTest.qWait(20)
         if win.statusBar().currentMessage().startswith("Runtime starting"):

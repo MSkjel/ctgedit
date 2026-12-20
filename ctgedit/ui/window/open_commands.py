@@ -17,7 +17,6 @@ from ..main_window_base import (
 from ..messages import inform
 from ..names import plural
 from ..notify import hint, say
-from ..prefs.keymap import menu_path
 
 
 class OpenCommands:
@@ -227,9 +226,8 @@ class OpenCommands:
         names = ", ".join(e.name for e in usage[:4]) + (" …" if len(usage) > 4 else "")
         say(
             self,
-            "%s is placed directly on %s (%s). Saving it updates the open pages and asks about "
-            "the others; %s lists every user, also through other genies."
-            % (doc.display_name, plural(len(usage), "page"), names, menu_path(self.act_used_by, self)),
+            "%s is placed on %s (%s). Saving it asks to update them."
+            % (doc.display_name, plural(len(usage), "page"), names),
         )
 
     @staticmethod

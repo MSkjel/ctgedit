@@ -204,9 +204,7 @@ def _check_empty_objects(doc, objs, rep: Report, label: Callable[[int], str]) ->
                 rep.findings.append(
                     Finding(
                         WARNING,
-                        "The button has no command: nothing happens when it is "
-                        "pressed. Give it an Up command on its Input tab, or make it a "
-                        "text.",
+                        "The button has no command. Give it an Up command on its Input tab.",
                         i,
                         "CMD",
                         "no_command",
@@ -330,9 +328,8 @@ def _check_missing_elements(objs, rep: Report, label: Callable[[int], str]) -> N
             rep.findings.append(
                 Finding(
                     ERROR,
-                    "%s was not found in the libraries: the Graphics Builder and the "
-                    "runtime show an X box instead. Add the library, or replace the "
-                    "object." % ref,
+                    "%s was not found in the libraries, so the runtime shows an X box. Add "
+                    "the library, or replace the object." % ref,
                     i,
                     "",
                     "missing_element",
@@ -570,8 +567,7 @@ def _check_clicks(doc, objs, rep: Report, label: Callable[[int], str]) -> None:
         rep.findings.append(
             Finding(
                 WARNING,
-                "A click never reaches it: %s lies over all of it and takes the clicks (unless "
-                "the page's Cicode hides it). View > Click Map shows where clicks go."
+                "A click never reaches it: %s lies over all of it."
                 % (over.label if over is not None else "another object"),
                 t.index,
                 "CMD",
@@ -661,10 +657,7 @@ def _check_genie_levels(doc, rep: Report, label: Callable[[int], str]) -> None:
     by_object: Dict[int, list] = {}
     for k, key, stored, loaded, composed in hits:
         by_object.setdefault(k, []).append((key, stored, loaded, composed))
-    fix = (
-        " The object holds substitution levels left from another genie member. To repair it, "
-        "run Tools > Update Pages with Genies and super genies and Update every page ticked."
-    )
+    fix = " To repair it, run Tools > Update Pages with Genies and super genies and Update every page ticked."
     for k, rows in by_object.items():
         key, stored, loaded, composed = rows[0]
         more = (

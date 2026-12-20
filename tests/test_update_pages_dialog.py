@@ -377,7 +377,7 @@ def test_the_summary_names_the_pages_closed_during_the_run():
         closed_meanwhile=["Mixer"],
     )
     lines = MainWindow._update_pages_summary(rep, None, (0, 0, 0, 0))
-    assert any("closed before it ended" in x and "Mixer" in x for x in lines)
+    assert any("closed during the run" in x and "Mixer" in x for x in lines)
 
 
 def test_the_summary_explains_every_out_of_date_page_in_plain_lines():
@@ -432,12 +432,11 @@ def test_the_summary_explains_every_out_of_date_page_in_plain_lines():
         "Links to library elements no longer on the page removed: p00, p01, p02, p03, p04, "
         "p05, p06, "
         "p07, p08, p09 and 2 more.",
-        "Out of date, but nothing on them could be updated (the log says why): u1.",
+        "Out of date, but nothing on them could be updated: u1.",
         "Open in a tab and updated there (save it to keep the changes): t1.",
         "Open in a tab, nothing to update: t3.",
         "Open in a tab, could not be updated (the log says why): t2.",
-        "Skipped because they are open in the Graphics Builder (close them there and run "
-        "Update Pages again): q.",
+        "Skipped because they are open in the Graphics Builder: q.",
     ]
     for x in want:
         assert x in lines, (x, lines)
@@ -495,7 +494,7 @@ def test_the_summary_counts_a_project_once_whatever_its_case():
         lines[0] == "3 pages checked in 1 project, 2 out of date, 1 updated (1 in its tab, not saved yet)."
     ), lines
     assert "Open in a tab and updated there (save it to keep the changes): T3." in lines
-    assert "Open in a tab, out of date, but nothing on it could be updated (the log says why): T4." in lines
+    assert "Open in a tab, out of date, but nothing on it could be updated: T4." in lines
 
 
 def test_old_run_folders_of_ended_editors_are_swept():
