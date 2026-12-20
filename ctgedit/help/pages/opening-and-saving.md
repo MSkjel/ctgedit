@@ -144,7 +144,7 @@ automatic updates start unticked (see [When a page opens](settings.md#pages-and-
 - **Save All** saves every page. With some unticked, the button says what it does, for example
   **Save 1, Discard 1**: it saves the ticked pages and closes the rest without saving. It stops at
   the first failure. Enter does not press it then: Enter is Cancel.
-- **Don't Save** closes them all without saving.
+- **Discard All** closes them all without saving.
 - **Cancel** closes nothing.
 
 ## Opening where you left off

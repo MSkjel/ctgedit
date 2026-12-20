@@ -759,11 +759,16 @@ def test_copy_to_library_dialog_lists_projects_libraries_and_elements(proj, chai
         projects=[chain],
     )
     try:
-        projects = [dlg._cmb_proj.itemText(k) for k in range(dlg._cmb_proj.count())]
-        assert projects[0].startswith(os.path.basename(str(proj)) + " (")  # "<name> (n libraries)"
-        assert any(p.startswith("FxMain") for p in projects)
-        assert any("supplied with Plant SCADA" in p for p in projects)  # Include
-        dlg._cmb_lib.setEditText(LIB + ".ctl")
+        from PySide6 import QtCore as _QC
+
+        combo = dlg.library.scope.combo
+        assert dlg.library.scope.project_dir() == str(proj)  # (the project it starts in)
+        projects = [combo.itemText(k) for k in range(combo.count())]
+        tips = [str(combo.itemData(k, _QC.Qt.ToolTipRole)) for k in range(combo.count())]
+        assert "FxMain" in projects and not dlg.library.scope.includes.isVisibleTo(dlg)
+        assert tips[combo.currentIndex()].startswith("1 library")
+        assert any("supplied with Plant SCADA" in t for t in tips)  # Include
+        dlg.library.set_text(LIB + ".ctl")
         assert POINTER in dlg.element_names()
         assert dlg.select_element(POINTER) and dlg._ed_elem.text() == POINTER
         assert "will be replaced" in dlg._hint.text()
@@ -777,15 +782,15 @@ def test_copy_to_library_dialog_lists_projects_libraries_and_elements(proj, chai
         dlg._ed_elem.setText("fresh")
         assert dlg.problem() == ""
         assert dlg.values() == (_lib(proj), "fresh")
-        dlg._cmb_lib.setEditText("bad-name")
+        dlg.library.set_text("bad-name")
         assert "'-'" in dlg.problem() and "'-'" in dlg._hint.text()
-        dlg._cmb_lib.setEditText("brand_new")
+        dlg.library.set_text("brand_new")
         assert dlg.problem() == "" and "will be created" in dlg._hint.text()
         dlg._chk_preview.setChecked(False)
         from ctgedit.ui.prefs.settings import app_settings
 
         assert app_settings().value("library/copy_preview", True, type=bool) is False
-        dlg._cmb_lib.setEditText(LIB + ".ctl")
+        dlg.library.set_text(LIB + ".ctl")
         dlg.select_element(POINTER)
         dlg._edit()
         assert edits == [(_lib(proj), POINTER)]
@@ -795,16 +800,17 @@ def test_copy_to_library_dialog_lists_projects_libraries_and_elements(proj, chai
 
 def test_used_by_and_hotspot_dialogs(proj):
     _app()
-    from ctgedit.io.catalog import ProjectCatalog
+    from ctgedit.io import genieusage as GU
     from ctgedit.ui.dialog.library_dialogs import HotSpotDialog, UsedByDialog
 
-    usage = ProjectCatalog(user_dir=str(proj)).element_usage(_lib(proj), POINTER)
+    usage = GU.element_users(_lib(proj), POINTER)
     opened = []
     dlg = UsedByDialog(_lib(proj), POINTER, usage, None, on_open=opened.append)
     try:
-        assert dlg.pages() == [PAGE]
+        assert [r[0] for r in dlg.users()] == [PAGE]
+        dlg._tree.setCurrentItem(dlg._tree.topLevelItem(0).child(0))
         dlg._open()
-        assert opened == [_page(proj)]
+        assert [r.path for r in opened] == [_page(proj)]
     finally:
         dlg.deleteLater()
     hs = HotSpotDialog(10, 20, None, extent=(0, 0, 40, 30))

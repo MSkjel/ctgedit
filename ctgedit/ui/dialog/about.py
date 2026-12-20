@@ -52,17 +52,20 @@ class AboutDialog(QtWidgets.QDialog):
         logo = QtWidgets.QLabel()
         logo.setPixmap(QtGui.QPixmap.fromImage(app_icon_image(64)))
         head.addWidget(logo, 0, QtCore.Qt.AlignTop)
-        from ..style.theme import type_px
+        from ..style.theme import font
 
-        # (the name in the type scale's title size at the text size now: it stays the
-        # heading at any text size)
-        title = QtWidgets.QLabel(
-            "<b style='font-size:%dpx'>ctgedit</b><br>"
-            "An editor for AVEVA Plant SCADA (Citect) graphics pages, symbols, "
-            "genies and templates." % type_px("title")
+        # (the name in the type scale's title role: it stays the heading at any text size)
+        texts = QtWidgets.QVBoxLayout()
+        title = QtWidgets.QLabel("ctgedit")
+        title.setFont(font("title"))
+        texts.addWidget(title)
+        sub = QtWidgets.QLabel(
+            "An editor for AVEVA Plant SCADA (Citect) graphics pages, symbols, genies and templates."
         )
-        title.setWordWrap(True)
-        head.addWidget(title, 1)
+        sub.setWordWrap(True)
+        texts.addWidget(sub)
+        texts.addStretch(1)
+        head.addLayout(texts, 1)
         lay.addLayout(head)
         form = QtWidgets.QFormLayout()
         self._rows = about_rows()
@@ -80,19 +83,16 @@ class AboutDialog(QtWidgets.QDialog):
             v.setObjectName("about_" + label.lower().replace(" ", "_"))
             form.addRow(label + ":", v)
         lay.addLayout(form)
-        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
-        copy = buttons.addButton("Copy Details", QtWidgets.QDialogButtonBox.ActionRole)
-        copy.setToolTip("Copy the version, commit and system details")
-        copy.clicked.connect(self.copy_details)
-        logs = buttons.addButton("Open Log Folder", QtWidgets.QDialogButtonBox.ActionRole)
-        logs.setToolTip("Open the folder with the crash reports and the log")
-        logs.clicked.connect(self.open_logs)
-        buttons.rejected.connect(self.reject)
-        for b in (copy, logs):
-            b.setAutoDefault(False)
-        close = buttons.button(QtWidgets.QDialogButtonBox.Close)
-        close.setDefault(True)
-        close.setFocus()
+        from ..dialog_buttons import close_buttons
+
+        buttons = close_buttons(
+            self,
+            extra=(
+                ("Copy Details", self.copy_details, "Copy the version, commit and system details"),
+                ("Open Log Folder", self.open_logs, "Open the folder with the crash reports and the log"),
+            ),
+        )
+        buttons.button(QtWidgets.QDialogButtonBox.Close).setFocus()
         lay.addWidget(buttons)
         self.setMinimumWidth(460)
 

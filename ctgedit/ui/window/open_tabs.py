@@ -60,8 +60,8 @@ def page_tab_showing(path: str, first=None):
 
 
 def used_by_windows() -> list:
-    """The open Used By windows (ElementUsersDialog) of every editor window."""
-    from ..dialog.library_dialogs import ElementUsersDialog
+    """The open Used By windows (UsedByDialog) of every editor window."""
+    from ..dialog.library_dialogs import UsedByDialog
 
     out = []
     for w in editor_windows():
@@ -69,7 +69,7 @@ def used_by_windows() -> list:
             dlgs = list(getattr(w, "_dialogs", {}).values())
         except RuntimeError:  # swallow-ok: a window being destroyed
             continue
-        out += [d for d in dlgs if isinstance(d, ElementUsersDialog)]
+        out += [d for d in dlgs if isinstance(d, UsedByDialog)]
     return out
 
 

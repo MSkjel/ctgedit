@@ -212,7 +212,7 @@ def test_the_dialog_itself():
     dlg.set_ticked(1, True)
     assert dlg.selected() == ["k1", "k2"]
     assert dlg.btn_save.isDefault() and dlg.btn_save.text() == "Save All"
-    assert dlg.btn_discard.text() == "Don't Save"
+    assert dlg.btn_discard.text() == "Discard All"
     assert [dlg.table.horizontalHeaderItem(c).text() for c in range(4)] == [
         "Page",
         "Project",
@@ -230,7 +230,7 @@ def test_the_dialog_itself():
 
 def test_save_selected_needs_a_ticked_page():
     """With no page ticked, Save Selected is off and Enter is Cancel: it never closes the
-    pages unsaved (only Don't Save does), and the outcome is said in words."""
+    pages unsaved (only Discard All does), and the outcome is said in words."""
     from PySide6 import QtCore
     from PySide6.QtTest import QTest
 

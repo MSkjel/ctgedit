@@ -1742,13 +1742,27 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         e = e or self.current_entry()
         if e is None or not e.is_element:
             return None
-        try:
-            usage = self.catalog.element_usage(e.path, e.name)
-        except Exception:  # noqa: BLE001 -- best effort
-            _note_exc("browser.dialog.show_used_by", path=e.path, name=e.name)
-            usage = []
+
+        def read():
+            from ...io import genieusage as GU
+            from ..busy import wait_cursor
+
+            try:
+                with wait_cursor():
+                    return GU.element_users(e.path, e.name, catalog=self.catalog)
+            except Exception:  # noqa: BLE001 -- best effort
+                _note_exc("browser.dialog.show_used_by", path=e.path, name=e.name)
+                return None
+
         dlg = UsedByDialog(
-            e.path, e.name, usage, self, on_open=self._open_other_path if self.mode == MODE_OPEN else None
+            e.path,
+            e.name,
+            read(),
+            self,
+            on_open=(lambda ref: self._open_other_path(ref.path)) if self.mode == MODE_OPEN else None,
+            on_refresh=read,
+            close_on_open=True,
+            open_kinds=("page",),
         )
         self._used_by = dlg
         dlg.exec()

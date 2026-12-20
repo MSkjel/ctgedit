@@ -430,7 +430,7 @@ class PageOpenChecks:
     def _supergenie_guard(self, doc, ask: bool = True) -> str:
         """'edit' | 'view' | 'definition' | 'cancel' for opening ``doc``: an
         ordinary page opens ('edit'); a page created from a super genie asks
-        (SuperGeniePageDialog) -- without asking (a restored session) it opens
+        (SuperGeniePageQuestion) -- without asking (a restored session) it opens
         read-only unless [CtDraw.RSC] AllowEditSuperGeniePage is set."""
         try:
             link = doc.supergenie_link()
@@ -448,10 +448,10 @@ class PageOpenChecks:
             allow = False
         if not ask:
             return "edit" if allow else "view"
-        from ..dialog.supergenie_dialogs import SuperGeniePageDialog
+        from ..dialog.supergenie_dialogs import SuperGeniePageQuestion
         from ...format import supergenie as SG
 
-        dlg = SuperGeniePageDialog(
+        dlg = SuperGeniePageQuestion(
             os.path.splitext(os.path.basename(doc.path))[0],
             "%s.%s" % (link[0], SG.page_name(link[1])),
             allow,
@@ -462,9 +462,8 @@ class PageOpenChecks:
 
     @staticmethod
     def _exec_supergenie_dialog(dlg) -> str:
-        """Show the open-a-super-genie-page question (a seam: tests answer it)."""
-        dlg.exec()
-        return dlg.choice()
+        """Ask the open-a-super-genie-page question (a seam: tests answer it)."""
+        return dlg.exec()
 
     def _damage_notice(self, doc) -> None:
         """A page that was damaged when it was opened: its notice bar says what is wrong

@@ -116,7 +116,7 @@ class ElementUsers:
             if self._raise_modeless(open_one):
                 return
         from .. import lifecycle
-        from ..dialog.library_dialogs import ElementUsersDialog
+        from ..dialog.library_dialogs import UsedByDialog
 
         usage = self._element_users(lib_path, element)
         note = ""
@@ -125,7 +125,7 @@ class ElementUsers:
 
             if element_kind(lib_path, element) == "supergenie":
                 note = lifecycle.SUPER_NOTE
-        dlg = ElementUsersDialog(
+        dlg = UsedByDialog(
             lib_path,
             element,
             usage,

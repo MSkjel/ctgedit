@@ -388,10 +388,10 @@ def _builders() -> Dict[str, Callable]:
     @add("Element Users")
     def _(c):
         from ctgedit.io import genieusage as GU
-        from ctgedit.ui.dialog.library_dialogs import ElementUsersDialog
+        from ctgedit.ui.dialog.library_dialogs import UsedByDialog
 
         lib = c.file("FxLib", "fxgenie.ctm")
-        return ElementUsersDialog(lib, "fx_pump", GU.element_users(lib, "fx_pump"), c.w)
+        return UsedByDialog(lib, "fx_pump", GU.element_users(lib, "fx_pump"), c.w)
 
     @add("Duplicate Pictures")
     def _(c):

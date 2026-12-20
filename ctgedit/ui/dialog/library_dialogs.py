@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from ...infra.paths import folder_key, path_key
 
 from ..dialog_buttons import dialog_buttons
 
@@ -18,7 +17,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..browser.thumbs import PREVIEW_SIZE, ROW_SIZE
 from ..prefs.settings import app_settings
-from ..style.theme import COLORS, note_label
+from ..style.theme import COLORS, DARK, note_label, px
 
 _PREVIEW = PREVIEW_SIZE
 _ICON = ROW_SIZE
@@ -53,12 +52,6 @@ def shipped_library(path: str) -> Optional[str]:
 class CopyToLibraryDialog(QtWidgets.QDialog):
     """Pick a project, library and element name."""
 
-    _TYPES = {
-        "ctl": "Symbol libraries (*.ctl)",
-        "ctm": "Genie libraries (*.ctm)",
-        "ctt": "Template libraries (*.ctt)",
-    }
-
     def __init__(
         self,
         start_dir: str,
@@ -70,21 +63,15 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
         name_advice=None,
         on_edit: Optional[Callable] = None,
         on_delete: Optional[Callable] = None,
-        catalog=None,
         projects=(),
     ):
         super().__init__(parent)
-        self._more_projects = [p for p in (projects or ()) if p]
         self.setWindowTitle(title)
         # ``name_advice(name) -> str``: a naming hint shown under the name
         # (a super genie: start it with '!')
         self._name_advice = name_advice
-        self._start_dir = start_dir
-        self._exts = tuple(exts)
-        self._browse_filter = ";;".join(self._TYPES[e] for e in self._exts)
         self._on_edit = on_edit
         self._on_delete = on_delete
-        self._catalog = catalog
         self.edit_requested = None  # (lib_path, element) when Edit closed it
         # (UI guide section 9: a QVBoxLayout with the buttons last, under
         # the two columns)
@@ -93,36 +80,24 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
         page.addLayout(outer, 1)
         left = QtWidgets.QVBoxLayout()
         form = QtWidgets.QFormLayout()
-        self._cmb_proj = QtWidgets.QComboBox()
-        self._cmb_proj.setMinimumWidth(320)
-        self._cmb_proj.setToolTip("The project whose library gets the element")
-        form.addRow("Project:", self._cmb_proj)
-        row = QtWidgets.QHBoxLayout()
-        self._cmb_lib = QtWidgets.QComboBox()
-        self._cmb_lib.setEditable(True)
-        self._cmb_lib.setMinimumWidth(240)
-        self._cmb_lib.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
-        self._cmb_lib.lineEdit().setPlaceholderText("Library name (a new name creates it)")
-        self._cmb_lib.setAccessibleName("Library")
-        row.addWidget(self._cmb_lib, 1)
-        self._btn_newlib = QtWidgets.QPushButton("New Library…")
-        self._btn_newlib.setToolTip("Create a library in the selected project")
-        self._btn_newlib.clicked.connect(self._new_library)
-        row.addWidget(self._btn_newlib)
-        btn = QtWidgets.QPushButton("Browse…")
-        btn.setToolTip("Choose a library file in another folder")
-        btn.clicked.connect(self._browse)
-        row.addWidget(btn)
-        form.addRow("Library:", row)
+        from .library_field import LibraryField
+
+        #: the project and the library
+        self.library = LibraryField(start_dir, exts, self, more_projects=projects)
+        for label, w in self.library.rows():
+            form.addRow(label, w)
         left.addLayout(form)
-        left.addWidget(QtWidgets.QLabel("In this library:"))
+        from ..style.theme import empty_overlay, section_heading
+
+        left.addWidget(section_heading("In this library"))
         self._list = QtWidgets.QListWidget()
         self._list.setIconSize(_ICON)
-        self._list.setMinimumHeight(170)
+        self._list.setMinimumHeight(px(170))
         self._list.setToolTip("Click an element to replace it, double-click to edit it")
         self._list.setAccessibleName("Elements in this library")
         self._list.currentItemChanged.connect(self._picked)
         self._list.itemDoubleClicked.connect(lambda _it: self._edit())
+        self._empty = empty_overlay(self._list, "")
         left.addWidget(self._list, 1)
         btns = QtWidgets.QHBoxLayout()
         self._btn_edit = QtWidgets.QPushButton("Edit")
@@ -135,6 +110,7 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
         self._btn_del.setToolTip("Delete the selected element from its library")
         self._btn_del.clicked.connect(self._delete)
         for b in (self._btn_edit, self._btn_new, self._btn_del):
+            b.setAutoDefault(False)
             btns.addWidget(b)
         btns.addStretch(1)
         left.addLayout(btns)
@@ -163,195 +139,18 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
         right.addStretch(1)
         outer.addLayout(right)
         page.addWidget(buttons)
-        self._fill_projects()
-        self._cmb_proj.currentIndexChanged.connect(self._project_changed)
-        self._cmb_lib.editTextChanged.connect(self._library_changed)
+        self.library.changed.connect(self._library_changed)
         self._ed_elem.textChanged.connect(self._update_hint)
         if library:
-            self._set_library(library)
-        else:
-            self._cmb_lib.setCurrentIndex(-1)
-            self._cmb_lib.setEditText("")
+            self.library.set_library(library)
         self._preview_toggled(self._chk_preview.isChecked())
         self._library_changed()
 
-    # -- projects / libraries -----------------------------------------------------------
-    def _catalog_or_none(self):
-        if self._catalog is not None:
-            return self._catalog
-        try:
-            from ...io.catalog import catalog_for
-
-            self._catalog = catalog_for()
-        except Exception:  # noqa: BLE001
-            _note_exc("library_dialogs._catalog_or_none")
-            self._catalog = None
-        return self._catalog
-
-    def _library_count(self, d: str) -> int:
-        try:
-            return sum(1 for n in os.listdir(d) if os.path.splitext(n)[1].lower().lstrip(".") in self._exts)
-        except OSError:
-            return 0
-
-    def _project_label(self, name: str, d: str) -> str:
-        """``'Example (3 libraries)'``; a supplied project says so."""
-        n = self._library_count(d)
-        parts = ["%d librar%s" % (n, "y" if n == 1 else "ies")]
-        if shipped_library(os.path.join(d, "x.ctl")):
-            parts.append("supplied with Plant SCADA")
-        return "%s (%s)" % (name, ", ".join(parts))
-
-    def _fill_projects(self) -> None:
-        """The start project and its include chain first (the Graphics
-        Builder's search order), a separator, then the other projects of the
-        active install (natural order) and the other open pages' projects; a
-        folder outside every project is listed first on its own."""
-        first, rest = [], []
-        cat = self._catalog_or_none()
-        if cat is not None:
-            try:
-                info = cat.project_for_dir(self._start_dir) or cat.folder(self._start_dir)
-                first = [(p.name, p.dir) for p in cat.closure(info)]
-            except Exception:  # noqa: BLE001
-                _note_exc("library_dialogs._fill_projects/start", folder=self._start_dir)
-                first = []
-            try:
-                from ...io.catalog import natural_key
-
-                rest = [(p.name, p.dir) for p in sorted(cat.projects(), key=lambda p: natural_key(p.name))]
-            except Exception:  # noqa: BLE001
-                _note_exc("library_dialogs._fill_projects/all")
-                rest = []
-            for start in self._more_projects:
-                try:
-                    info = cat.project_for_dir(start) or cat.folder(start)
-                    rest.extend((p.name, p.dir) for p in cat.closure(info))
-                except Exception:  # noqa: BLE001
-                    _note_exc("library_dialogs._fill_projects/folder", folder=start)
-                    continue
-        if not first or path_key(first[0][1]) != path_key(self._start_dir):
-            first.insert(
-                0, (os.path.basename(os.path.normpath(self._start_dir)) or self._start_dir, self._start_dir)
-            )
-        seen = set()
-        for group in (first, rest):
-            added = False
-            for name, d in group:
-                key = path_key(d)
-                if key in seen:
-                    continue
-                if not added and group is rest and self._cmb_proj.count():
-                    self._cmb_proj.insertSeparator(self._cmb_proj.count())
-                added = True
-                seen.add(key)
-                self._cmb_proj.addItem(self._project_label(name, d), d)
-                self._cmb_proj.setItemData(self._cmb_proj.count() - 1, d, QtCore.Qt.ToolTipRole)
-        self._cmb_proj.setCurrentIndex(0)
-        self._fill_libraries()
-
     def project_dir(self) -> str:
-        return str(self._cmb_proj.currentData() or self._start_dir)
-
-    def _fill_libraries(self) -> None:
-        d = self.project_dir()
-        keep = self._cmb_lib.currentText()
-        self._cmb_lib.blockSignals(True)
-        self._cmb_lib.clear()
-        try:
-            for n in sorted(os.listdir(d), key=str.lower):
-                if os.path.splitext(n)[1].lower().lstrip(".") in self._exts:
-                    self._cmb_lib.addItem(n, os.path.join(d, n))
-        except OSError:
-            pass
-        self._cmb_lib.setCurrentIndex(-1)
-        self._cmb_lib.setEditText(keep if not os.path.dirname(keep) else "")
-        self._cmb_lib.blockSignals(False)
-
-    def _project_changed(self, _i=None) -> None:
-        self._fill_libraries()
-        self._library_changed()
-
-    def _set_library(self, path: str) -> None:
-        # the library's own project first (Save As of an element of an
-        # included project starts there)
-        d = folder_key(path)
-        for k in range(self._cmb_proj.count()):
-            data = self._cmb_proj.itemData(k)
-            if data and path_key(str(data)) == d:
-                if k != self._cmb_proj.currentIndex():
-                    self._cmb_proj.setCurrentIndex(k)
-                break
-        for k in range(self._cmb_lib.count()):
-            if os.path.normcase(str(self._cmb_lib.itemData(k))) == os.path.normcase(path):
-                self._cmb_lib.setCurrentIndex(k)
-                return
-        self._cmb_lib.setEditText(path)
-
-    def _browse(self) -> None:
-        path, _f = QtWidgets.QFileDialog.getSaveFileName(
-            self,
-            "Select Library",
-            self.project_dir(),
-            self._browse_filter,
-            options=QtWidgets.QFileDialog.DontConfirmOverwrite,
-        )
-        if path:
-            self._set_library(path)
-
-    def new_library_problem(self, text: str) -> str:
-        """Why a New Library name cannot be used ('' = it can)."""
-        from ...format.element import check_library_name
-
-        text = (text or "").strip()
-        if not text:
-            return "Enter a name."
-        err = check_library_name(text)
-        if not err and os.path.exists(os.path.join(self.project_dir(), "%s.%s" % (text, self._exts[0]))):
-            err = "%s.%s already exists in this project." % (text, self._exts[0])
-        return err
-
-    def _new_library(self) -> None:
-        """CtDraw's New Library dialog (NEWLIBRARY): a name, checked by its
-        rules as it is typed (OK waits for a usable one); the library is
-        created when the element is saved."""
-        project = self._cmb_proj.currentText().split(" (")[0]
-        prompt = "Name of the new library in project %s:" % project
-        dlg = QtWidgets.QInputDialog(self)
-        dlg.setWindowTitle("New Library")
-        dlg.setLabelText(prompt)
-        dlg.setTextValue("")
-
-        def check(text: str) -> None:
-            err = self.new_library_problem(text) if text.strip() else ""
-            dlg.setLabelText(prompt + ("\n" + err if err else ""))
-            box = dlg.findChild(QtWidgets.QDialogButtonBox)
-            ok = box.button(QtWidgets.QDialogButtonBox.Ok) if box is not None else None
-            if ok is not None:
-                ok.setEnabled(bool(text.strip()) and not err)
-
-        dlg.textValueChanged.connect(check)
-        QtCore.QTimer.singleShot(0, self, lambda: check(dlg.textValue()))
-        if dlg.exec() != QtWidgets.QDialog.Accepted:
-            return
-        text = dlg.textValue().strip()
-        if self.new_library_problem(text):
-            return
-        self._cmb_lib.setEditText(text)
+        return self.library.project_dir()
 
     def _library_path(self) -> str:
-        text = self._cmb_lib.currentText().strip()
-        if not text:
-            return ""
-        k = self._cmb_lib.findText(text, QtCore.Qt.MatchFixedString)
-        if k >= 0 and self._cmb_lib.itemData(k):
-            return str(self._cmb_lib.itemData(k))
-        if not os.path.isabs(text):
-            # (a name or a relative path: in the chosen project)
-            text = os.path.normpath(os.path.join(self.project_dir(), text))
-        if not os.path.splitext(text)[1].lower().lstrip(".") in self._exts:
-            text += "." + self._exts[0]
-        return text
+        return self.library.library_path()
 
     # -- the element list --------------------------------------------------------------
     def _library_changed(self, _t=None) -> None:
@@ -380,30 +179,26 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
                         it.setIcon(QtGui.QIcon(pm))
                     it.setData(QtCore.Qt.UserRole + 1, s)
                 self._list.addItem(it)
-        if not self._list.count():
-            # (an empty library says so, rather than an empty list beside an empty preview)
-            note = QtWidgets.QListWidgetItem(
-                "This library cannot be read."
-                if self._read_error
-                else "This library has no elements yet."
-                if lib and os.path.exists(lib)
-                else "A new library."
-            )
-            note.setFlags(QtCore.Qt.NoItemFlags)
-            note.setForeground(QtGui.QBrush(QtGui.QColor(COLORS["text_dim"])))
-            self._list.addItem(note)
+        # (an empty library says so, rather than an empty list beside an empty preview)
+        self._empty.set_text(
+            "This library cannot be read."
+            if self._read_error
+            else "This library has no elements yet."
+            if lib and os.path.exists(lib)
+            else "Choose or type a library."
+            if not lib
+            else "A new library."
+        )
+        self._empty.refresh()
         self._list.blockSignals(False)
         self._sync_buttons()
         self._show_preview(None)
 
     def element_names(self) -> list:
-        names = (self._list.item(k).data(QtCore.Qt.UserRole) for k in range(self._list.count()))
-        return [n for n in names if n is not None]
+        return [self._list.item(k).data(QtCore.Qt.UserRole) for k in range(self._list.count())]
 
     def select_element(self, name: str) -> bool:
         for k in range(self._list.count()):
-            if self._list.item(k).data(QtCore.Qt.UserRole) is None:
-                continue
             if str(self._list.item(k).data(QtCore.Qt.UserRole)).lower() == name.lower():
                 self._list.setCurrentRow(k)
                 return True
@@ -411,12 +206,12 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
 
     def _current(self) -> Optional[str]:
         it = self._list.currentItem()
-        if it is None or it.data(QtCore.Qt.UserRole) is None:
-            return None  # (none, or the empty library's note)
+        if it is None:
+            return None
         return str(it.data(QtCore.Qt.UserRole))
 
     def _picked(self, cur, _prev=None) -> None:
-        if cur is None or cur.data(QtCore.Qt.UserRole) is None:
+        if cur is None:
             self._show_preview(None)
         else:
             self._ed_elem.setText(str(cur.data(QtCore.Qt.UserRole)))
@@ -442,11 +237,11 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
             self._preview.setPixmap(pm)
             return
         self._preview.setStyleSheet(
-            "background:%s; color:%s; border:1px dashed %s;"
-            % (COLORS["panel"], COLORS["text_dim"], COLORS["border"])
+            "background:%s; color:%s; border:1px solid %s;"
+            % (DARK["panel"], DARK["text_dim"], DARK["border"])
         )
         self._preview.setPixmap(QtGui.QPixmap())
-        self._preview.setText("No preview" if summary is not None else "No element selected")
+        self._preview.setText("No preview" if summary is not None else "No element chosen")
         self._preview.setWordWrap(True)
 
     def _preview_toggled(self, on: bool) -> None:
@@ -581,12 +376,10 @@ class HotSpotDialog(QtWidgets.QDialog):
         intro.setWordWrap(True)
         lay.addWidget(intro)
         form = QtWidgets.QFormLayout()
-        self._x = QtWidgets.QSpinBox()
-        self._y = QtWidgets.QSpinBox()
-        for sp, v in ((self._x, x), (self._y, y)):
-            sp.setRange(-32768, 32767)
-            sp.setValue(int(v))
-            sp.setSuffix(" px")
+        from ..number_field import NumberField
+
+        self._x = NumberField(lo=-32768, hi=32767, suffix=" px", value=int(x))
+        self._y = NumberField(lo=-32768, hi=32767, suffix=" px", value=int(y))
         form.addRow("X position:", self._x)
         form.addRow("Y position:", self._y)
         lay.addLayout(form)
@@ -620,69 +413,10 @@ class HotSpotDialog(QtWidgets.QDialog):
 
 
 class UsedByDialog(QtWidgets.QDialog):
-    """The pages that place a library element."""
-
-    def __init__(
-        self,
-        lib_path: str,
-        element: str,
-        usage,
-        parent=None,
-        on_open: Optional[Callable] = None,
-        note: str = "",
-        stay_open: bool = False,
-    ):
-        super().__init__(parent)
-        self._stay_open = bool(stay_open)
-        stem = os.path.splitext(os.path.basename(lib_path))[0]
-        self.setWindowTitle("Used By - %s.%s" % (stem, element))
-        self.setMinimumSize(460, 320)
-        self._on_open = on_open
-        lay = QtWidgets.QVBoxLayout(self)
-        head = QtWidgets.QLabel(
-            ("%s.%s is placed on %s:" % (stem, element, plural(len(usage), "page")))
-            if usage
-            else "No page of its project, or of the projects that include it, places %s.%s." % (stem, element)
-        )
-        head.setWordWrap(True)
-        lay.addWidget(head)
-        self._list = QtWidgets.QTreeWidget()
-        self._list.setHeaderLabels(["Page", "Project", "Title"])
-        self._list.setRootIsDecorated(False)
-        for e in usage:
-            it = QtWidgets.QTreeWidgetItem([e.name, e.project, e.title or ""])
-            it.setData(0, QtCore.Qt.UserRole, e.path)
-            self._list.addTopLevelItem(it)
-        from ..tables import make_resizable
-
-        make_resizable(self._list, "UsedByDialog/pages")
-        self._list.itemDoubleClicked.connect(lambda _it, _c: self._open())
-        lay.addWidget(self._list, 1)
-        if note:
-            lay.addWidget(note_label(note))
-        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
-        self._btn_open = buttons.addButton("Open Page", QtWidgets.QDialogButtonBox.ActionRole)
-        self._btn_open.setEnabled(bool(usage) and on_open is not None)
-        self._btn_open.clicked.connect(self._open)
-        buttons.rejected.connect(self.reject)
-        lay.addWidget(buttons)
-
-    def pages(self) -> list:
-        return [self._list.topLevelItem(k).text(0) for k in range(self._list.topLevelItemCount())]
-
-    def _open(self) -> None:
-        it = self._list.currentItem() or (
-            self._list.topLevelItem(0) if self._list.topLevelItemCount() else None
-        )
-        if it is None or self._on_open is None:
-            return
-        if not self._stay_open:
-            self.accept()
-        self._on_open(it.data(0, QtCore.Qt.UserRole))
-
-
-class ElementUsersDialog(QtWidgets.QDialog):
-    """Used By: every page and element that uses an element, directly or through genies."""
+    """Used By: every page and library element that uses an element, directly or through
+    genies, and which need an update (io/genieusage). The one Used By window: modeless from
+    the editor (Open, Update Out of Date…, Refresh), and from File > Open, where Open picks
+    the page (``close_on_open``) and only pages open (``open_kinds``)."""
 
     RESIZE = "both"
 
@@ -696,14 +430,18 @@ class ElementUsersDialog(QtWidgets.QDialog):
         on_update: Optional[Callable] = None,
         on_refresh: Optional[Callable] = None,
         note: str = "",
+        close_on_open: bool = False,
+        open_kinds=("page", "element"),
     ):
         super().__init__(parent)
         stem = os.path.splitext(os.path.basename(lib_path))[0]
         self.setWindowTitle("Used By - %s.%s" % (stem, element))
-        self.setMinimumSize(560, 360)
+        self.setMinimumSize(px(560), px(360))
         self.lib_path, self.element = lib_path, element
         self._label = "%s.%s" % (stem, element)
         self._on_open, self._on_update, self._on_refresh = on_open, on_update, on_refresh
+        self._close_on_open = bool(close_on_open)
+        self._open_kinds = tuple(open_kinds)
         self.usage = None
         #: a library or page was written since its users were read (the editor marks it:
         #: LibraryCommands._follow_used_by_windows); set_usage clears it
@@ -717,10 +455,11 @@ class ElementUsersDialog(QtWidgets.QDialog):
         lay.addWidget(self._only_stale)
         self._tree = QtWidgets.QTreeWidget()
         self._tree.setHeaderLabels(["Name", "Type", "Project", "Status", "Through"])
-        self._tree.setUniformRowHeights(True)
-        from ..tables import make_resizable
+        from .lists import result_view
+        from ..style.theme import empty_overlay
 
-        make_resizable(self._tree, "ElementUsersDialog/users")
+        result_view(self._tree, "UsedByDialog/users", flat=False)
+        self._empty = empty_overlay(self._tree, "", when=self._nothing_shown)
         self._tree.itemDoubleClicked.connect(lambda _it, _c: self._open())
         self._tree.currentItemChanged.connect(lambda *_a: self._sync())
         lay.addWidget(self._tree, 1)
@@ -728,27 +467,32 @@ class ElementUsersDialog(QtWidgets.QDialog):
         self._note.setVisible(bool(note))
         lay.addWidget(self._note)
         # the library files that could not be read (whole): set_usage
-        self._problems = QtWidgets.QLabel()
-        self._problems.setWordWrap(True)
+        self._problems = note_label("", "warn")
         self._problems.setVisible(False)
         lay.addWidget(self._problems)
-        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
-        self._btn_open = buttons.addButton("Open", QtWidgets.QDialogButtonBox.ActionRole)
-        self._btn_open.setDefault(True)  # (Enter opens the row, as a double-click does)
+        self._btn_open = QtWidgets.QPushButton("Open")
+        self._btn_open.setToolTip("Open the chosen page or library element")
         self._btn_open.clicked.connect(self._open)
-        self._btn_update = buttons.addButton("Update Out of Date…", QtWidgets.QDialogButtonBox.ActionRole)
+        self._btn_update = QtWidgets.QPushButton("Update Out of Date…")
         self._btn_update.setToolTip(
             "Save the genies that use it again (the ones it is nested in first), then update "
             "the pages, so every user shows its current version"
         )
         self._btn_update.clicked.connect(self._update)
-        self._btn_refresh = buttons.addButton("Refresh", QtWidgets.QDialogButtonBox.ActionRole)
+        self._btn_refresh = QtWidgets.QPushButton("Refresh")
+        self._btn_refresh.setToolTip("Read what uses it again")
         self._btn_refresh.clicked.connect(self.refresh)
+        from ..dialog_buttons import close_buttons
+
+        buttons = close_buttons(self, extra=(self._btn_open, self._btn_update, self._btn_refresh))
+        # (after the box took them: it shows its buttons)
+        self._btn_update.setVisible(on_update is not None)
         self._btn_refresh.setVisible(on_refresh is not None)
-        # (focus on them never takes Enter from Open)
+        # (Enter opens the row, as a double-click does; focus on the others never takes it)
         for b in (self._btn_update, self._btn_refresh, buttons.button(QtWidgets.QDialogButtonBox.Close)):
             b.setAutoDefault(False)
-        buttons.rejected.connect(self.reject)
+            b.setDefault(False)
+        self._btn_open.setDefault(True)
         lay.addWidget(buttons)
         self.set_usage(usage)
         self._tree.setFocus(QtCore.Qt.OtherFocusReason)
@@ -758,15 +502,12 @@ class ElementUsersDialog(QtWidgets.QDialog):
         self.usage = usage
         self.stale = False
         if usage is None or not usage.users:
-            self._head.setText(
-                "No page or genie of its project, or of the projects that include it, uses %s." % self._label
-            )
+            self._head.setText("")
         else:
             c = usage.counts()
 
             def n(k, one, many):
-                v = c.get(k, 0)
-                return "%d %s" % (v, one if v == 1 else many)
+                return plural(c.get(k, 0), one, many)
 
             direct = c["direct_pages"] + c["direct_elements"]
             indirect = len(usage.users) - direct
@@ -784,9 +525,13 @@ class ElementUsersDialog(QtWidgets.QDialog):
             else:
                 text += " All of them are up to date."
             self._head.setText(text)
+        self._head.setVisible(bool(self._head.text()))
         self._problems.setText(self.problems_text(usage))
         self._problems.setVisible(bool(self._problems.text()))
         self._fill()
+
+    def _nothing_shown(self) -> bool:
+        return not any(self._tree.topLevelItem(k).childCount() for k in range(self._tree.topLevelItemCount()))
 
     @staticmethod
     def problems_text(usage) -> str:
@@ -827,23 +572,29 @@ class ElementUsersDialog(QtWidgets.QDialog):
         cur_key = cur.ref.key if cur is not None else None
         self._tree.clear()
         usage = self.usage
+        self._empty.set_text(
+            "No page or genie of its project, or of the projects that include it, uses %s." % self._label
+            if usage is None or not usage.users
+            else "Nothing needs an update."
+        )
         if usage is None:
+            self._empty.refresh()
             self._sync()
             return
         only = self._only_stale.isChecked()
-        dim = QtGui.QBrush(QtGui.QColor(COLORS["text_dim"]))
-        warn = QtGui.QBrush(QtGui.QColor(COLORS.get("warn", "#d9a441")))
+        from ..style.theme import color, dim_colour, font
+
+        dim = QtGui.QBrush(dim_colour())
+        warn = QtGui.QBrush(color("warn"))
         for title, users in (
             ("Uses it directly", usage.direct()),
             ("Uses it through other genies", usage.indirect()),
         ):
             rows = [u for u in users if u.needs_update or not only]
-            if not users:
+            if not rows:
                 continue
             g = QtWidgets.QTreeWidgetItem(["%s (%d)" % (title, len(rows))])
-            f = g.font(0)
-            f.setBold(True)
-            g.setFont(0, f)
+            g.setFont(0, font("body_strong"))
             g.setFlags(g.flags() & ~QtCore.Qt.ItemIsSelectable)
             self._tree.addTopLevelItem(g)
             g.setFirstColumnSpanned(True)
@@ -876,6 +627,7 @@ class ElementUsersDialog(QtWidgets.QDialog):
                 if cur_key is not None and u.ref.key == cur_key:
                     self._tree.setCurrentItem(it)
             g.setExpanded(True)
+        self._empty.refresh()
         self._sync()
 
     def users(self) -> list:
@@ -903,16 +655,22 @@ class ElementUsersDialog(QtWidgets.QDialog):
             return u.registered is not False
         return not (u.shipped or getattr(u, "damaged", ""))
 
+    def _can_open(self, u) -> bool:
+        return self._on_open is not None and u is not None and u.ref.kind in self._open_kinds
+
     def _sync(self) -> None:
-        self._btn_open.setEnabled(self._on_open is not None and self._current_user() is not None)
+        self._btn_open.setEnabled(self._can_open(self._current_user()))
         need = self.usage is not None and any(self.updatable(u) for u in self.usage.users)
         self._btn_update.setEnabled(self._on_update is not None and need)
 
     # -- actions ----------------------------------------------------------------------------
     def _open(self) -> None:
         u = self._current_user()
-        if u is not None and self._on_open is not None:
-            self._on_open(u.ref)
+        if not self._can_open(u):
+            return
+        if self._close_on_open:
+            self.accept()
+        self._on_open(u.ref)
 
     def _update(self) -> None:
         """Update Out of Date: the users are read again first (``on_refresh``), so the

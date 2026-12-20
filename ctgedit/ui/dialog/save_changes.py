@@ -29,13 +29,8 @@ class SaveChangesDialog(QtWidgets.QDialog):
         lay.addWidget(intro)
         self.table = QtWidgets.QTableWidget(len(rows), len(COLUMNS), self)
         self.table.setHorizontalHeaderLabels(list(COLUMNS))
-        self.table.verticalHeader().setVisible(False)
-        self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
-        self.table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
-        self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         # one line a row: a long folder loses its middle, not all but 'C:' (the tool tip
         # has it all)
-        self.table.setWordWrap(False)
         self.table.setTextElideMode(QtCore.Qt.ElideMiddle)
         self.table.setAccessibleName("Pages with unsaved changes")
         for r, (_key, page, project, changes, folder, ticked) in enumerate(rows):
@@ -46,25 +41,36 @@ class SaveChangesDialog(QtWidgets.QDialog):
                     it.setFlags(it.flags() | QtCore.Qt.ItemIsUserCheckable)
                     it.setCheckState(QtCore.Qt.Checked if ticked else QtCore.Qt.Unchecked)
                 self.table.setItem(r, c, it)
-        from .. import tables
+        from .lists import result_view
 
-        tables.make_resizable(self.table, "SaveChangesDialog/pages", stretch=3)
+        result_view(self.table, "SaveChangesDialog/pages", stretch=3)
         lay.addWidget(self.table, 1)
         # what the save button does now, in words (the unticked pages lose their changes)
-        self.outcome = QtWidgets.QLabel()
-        self.outcome.setWordWrap(True)
+        from ..style.theme import note_label
+
+        self.outcome = note_label("", "text_dim", self)
         self.outcome.setAccessibleName("What saving does")
         lay.addWidget(self.outcome)
-        bb = QtWidgets.QDialogButtonBox(self)
-        self.btn_save = bb.addButton("Save All", QtWidgets.QDialogButtonBox.AcceptRole)
-        self.btn_discard = bb.addButton("Don't Save", QtWidgets.QDialogButtonBox.DestructiveRole)
-        self.btn_cancel = bb.addButton(QtWidgets.QDialogButtonBox.Cancel)
-        self.btn_save.setDefault(True)
+        from ..dialog_buttons import dialog_buttons
+
+        # (Discard All is the dialog's own action, left; Save and Cancel right)
+        bb = dialog_buttons(
+            self,
+            ok="Save All",
+            accept=lambda: self._done(self.SAVE),
+            reject=lambda: self._done(self.CANCEL),
+            extra=(
+                (
+                    "Discard All",
+                    lambda: self._done(self.DISCARD),
+                    "Close every page in the list without saving",
+                ),
+            ),
+        )
+        B = QtWidgets.QDialogButtonBox
+        self.btn_save, self.btn_cancel = bb.button(B.Ok), bb.button(B.Cancel)
+        self.btn_discard = bb.extra[0]
         self.btn_save.setToolTip("Save the ticked pages. Unticked pages are closed without saving")
-        self.btn_discard.setToolTip("Close every page in the list without saving")
-        self.btn_save.clicked.connect(lambda: self._done(self.SAVE))
-        self.btn_discard.clicked.connect(lambda: self._done(self.DISCARD))
-        self.btn_cancel.clicked.connect(lambda: self._done(self.CANCEL))
         lay.addWidget(bb)
         self.table.itemChanged.connect(lambda _it: self._sync())
         self._sync()
@@ -80,7 +86,7 @@ class SaveChangesDialog(QtWidgets.QDialog):
             return plural(k, "page")
 
         if n == 0:
-            text = "No page is ticked. Tick the pages to save, or choose Don't Save."
+            text = "No page is ticked. Tick the pages to save, or choose Discard All."
             label = "Save"
         elif n == total:
             text = "Save %s." % pages(n)

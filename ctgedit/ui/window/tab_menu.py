@@ -175,7 +175,7 @@ class TabMenu:
             return False
         keep = dlg.selected() if r == SaveChangesDialog.SAVE else []
         if r == SaveChangesDialog.SAVE and not keep:
-            return False  # (Save with nothing ticked never discards: only Don't Save does)
+            return False  # (Save with nothing ticked never discards: only Discard All does)
         failed = None
         for e, pending in sorted(unsaved, key=lambda u: self._entry_index(u[0])):
             if not any(e is x for x in keep):

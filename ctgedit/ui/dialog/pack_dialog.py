@@ -35,15 +35,16 @@ class PackLibrariesDialog(QtWidgets.QDialog):
         )
         form.addRow("Project:", self.scope)
         lay.addLayout(form)
-        bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
-        ok = bb.button(QtWidgets.QDialogButtonBox.Ok)
-        ok.setText("Pack")
+        from ..dialog_buttons import dialog_buttons
         from ..style.theme import enable
 
-        enable(ok, self.scope.has_projects(), "No project of this computer was found.")
-        bb.button(QtWidgets.QDialogButtonBox.Cancel).setDefault(True)  # (it rewrites every library)
-        bb.accepted.connect(self.accept)
-        bb.rejected.connect(self.reject)
+        # (Enter is Cancel: it rewrites every library)
+        bb = dialog_buttons(self, ok="Pack", safe_default=True)
+        enable(
+            bb.button(QtWidgets.QDialogButtonBox.Ok),
+            self.scope.has_projects(),
+            "No project of this computer was found.",
+        )
         lay.addWidget(bb)
 
     def project_dirs(self) -> List[str]:

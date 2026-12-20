@@ -28,16 +28,16 @@ class SelectByTagDialog(QtWidgets.QDialog):
 
         keep(self.field, "select_by_tag")
         self.field.selectAll()
-        self.field.setMinimumWidth(260)
+        from ..style.theme import px
+
+        self.field.setMinimumWidth(px(260))
         self.field.setAccessibleName("Tag")
         form.addRow("Tag:", self.field)
         lay.addLayout(form)
-        B = QtWidgets.QDialogButtonBox
-        self.buttons = B(B.Cancel)
-        self._ok = self.buttons.addButton("Select", B.AcceptRole)
-        self._ok.setDefault(True)
-        self.buttons.accepted.connect(self.accept)
-        self.buttons.rejected.connect(self.reject)
+        from ..dialog_buttons import dialog_buttons
+
+        self.buttons = dialog_buttons(self, ok="Select")
+        self._ok = self.buttons.button(QtWidgets.QDialogButtonBox.Ok)
         lay.addWidget(self.buttons)
         self.field.textChanged.connect(self._sync)
         self._sync()

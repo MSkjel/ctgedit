@@ -7,7 +7,7 @@ from ..dialog_buttons import dialog_buttons
 import os
 from typing import Callable, List, Optional, Sequence
 
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtWidgets
 
 from ...infra.logsetup import note_exception as _note_exc
 
@@ -53,35 +53,36 @@ class AttachSuperGeniesDialog(QtWidgets.QDialog):
         self._project_dir = project_dir
         self._initial = [a for a in attachments]
         lay = QtWidgets.QVBoxLayout(self)
-        from ..style.theme import set_note_role
+        from ..style.theme import note_label, px
 
         intro = QtWidgets.QLabel("Super genies this genie opens.")
         intro.setWordWrap(True)
         lay.addWidget(intro)
         self._list = QtWidgets.QListWidget()
-        self._list.setMinimumWidth(320)
+        self._list.setMinimumWidth(px(320))
+        from ..style.theme import empty_overlay
+
+        self._empty = empty_overlay(self._list, "No super genie is attached.")
         lay.addWidget(self._list, 1)
-        row = QtWidgets.QHBoxLayout()
-        self.btn_add = QtWidgets.QPushButton("&Add…")
-        self.btn_add.setToolTip("Choose a super genie")
-        self.btn_remove = QtWidgets.QPushButton("&Remove")
-        self.btn_up = QtWidgets.QPushButton("Move &Up")
-        self.btn_down = QtWidgets.QPushButton("Move &Down")
-        for b in (self.btn_add, self.btn_remove, self.btn_up, self.btn_down):
-            b.setAutoDefault(False)
-            row.addWidget(b)
-        row.addStretch(1)
+        from .lists import list_buttons
+
+        row = list_buttons(
+            self._list,
+            add=self._add,
+            remove=self._remove,
+            up=lambda: self._move(-1),
+            down=lambda: self._move(1),
+            tips={"add": "Choose a super genie"},
+            can=self._can,
+        )
+        self._buttons_row = row
+        b = row.buttons
+        self.btn_add, self.btn_remove, self.btn_up, self.btn_down = b["add"], b["remove"], b["up"], b["down"]
         lay.addLayout(row)
-        self._msg = QtWidgets.QLabel("")
-        self._msg.setWordWrap(True)
-        set_note_role(self._msg, "danger")  # (follows a theme change)
+        self._msg = note_label("", "danger", self)
         lay.addWidget(self._msg)
         buttons = dialog_buttons(self)
         lay.addWidget(buttons)
-        self.btn_add.clicked.connect(self._add)
-        self.btn_remove.clicked.connect(self._remove)
-        self.btn_up.clicked.connect(lambda: self._move(-1))
-        self.btn_down.clicked.connect(lambda: self._move(1))
         self._list.currentRowChanged.connect(lambda _r: self._sync())
         for name in attachments:
             self._append(name)
@@ -103,9 +104,9 @@ class AttachSuperGeniesDialog(QtWidgets.QDialog):
                 why = None
         page = SG.page_name(elem) or elem
         if why:
-            from ..style.theme import COLORS
+            from ..style.theme import color
 
-            it.setForeground(QtGui.QColor(COLORS["warn"]))
+            it.setForeground(color("warn"))
             it.setToolTip(why)
             it.setText("%s (not found)" % name)
         else:
@@ -169,61 +170,71 @@ class AttachSuperGeniesDialog(QtWidgets.QDialog):
         self._list.setCurrentRow(k)
         self._sync()
 
-    def _sync(self) -> None:
+    def _can(self, key: str) -> bool:
         r = self._list.currentRow()
         n = self._list.count()
-        self.btn_remove.setEnabled(r >= 0)
-        self.btn_up.setEnabled(r > 0)
-        self.btn_down.setEnabled(0 <= r < n - 1)
+        return {"add": True, "remove": r >= 0, "up": r > 0, "down": 0 <= r < n - 1}[key]
+
+    def _sync(self) -> None:
+        self._buttons_row.sync()
 
 
 # ------------------------------------------------------------ open guard
-class SuperGeniePageDialog(QtWidgets.QMessageBox):
-    """Asked before a page created from a super genie opens (see the module
-    docstring). ``choice()`` after exec: 'edit' (open it for editing), 'view'
-    (read-only), 'definition' (open the super genie) or 'cancel'."""
+class SuperGeniePageQuestion:
+    """Asked before a page created from a super genie opens (see the module docstring):
+    messages.choose with the ways it can open. ``choice()`` after :meth:`exec`: 'edit'
+    (open it for editing), 'view' (read-only), 'definition' (open the super genie) or
+    'cancel'."""
+
+    TITLE = "Page Created from a Super Genie"
 
     def __init__(
         self, page: str, supergenie: str, allow_edit: bool, parent=None, can_open_definition: bool = True
     ):
-        super().__init__(parent)
+        self._parent = parent
         self._choice = "cancel"
-        self.setIcon(QtWidgets.QMessageBox.Question if allow_edit else QtWidgets.QMessageBox.Information)
-        self.setWindowTitle("Page Created from a Super Genie")
         if allow_edit:
-            text = (
+            self.text = (
                 "'%s' was created from super genie '%s'. Update Pages creates it again "
                 "and overwrites your changes. Open it for editing anyway?" % (page, supergenie)
             )
         else:
-            text = (
+            self.text = (
                 "'%s' was created from super genie '%s'. To change it, edit the super "
                 "genie. You can also open the page read-only." % (page, supergenie)
             )
-        self.setText(text)
-        self.setInformativeText(
-            "Set by [CtDraw.RSC] AllowEditSuperGeniePage in citect.ini (now %d)." % (1 if allow_edit else 0)
+        self.detail = "Set by [CtDraw.RSC] AllowEditSuperGeniePage in citect.ini (now %d)." % (
+            1 if allow_edit else 0
         )
-        self._buttons = {}
+        #: the answers offered: key -> the button's text (Cancel too)
+        self.buttons = {}
         if can_open_definition:
-            self._buttons["definition"] = self.addButton("Edit Super Genie", QtWidgets.QMessageBox.AcceptRole)
+            self.buttons["definition"] = "Edit Super Genie"
         if allow_edit:
-            self._buttons["edit"] = self.addButton("Open Page", QtWidgets.QMessageBox.YesRole)
-        self._buttons["view"] = self.addButton("Open Read-Only", QtWidgets.QMessageBox.NoRole)
-        self._buttons["cancel"] = self.addButton(QtWidgets.QMessageBox.Cancel)
-        self.setDefaultButton(self._buttons.get("definition") or self._buttons["view"])
-        self.setEscapeButton(self._buttons["cancel"])
-        self.buttonClicked.connect(self._clicked)
+            self.buttons["edit"] = "Open Page"
+        self.buttons["view"] = "Open Read-Only"
+        self.buttons["cancel"] = "Cancel"
+        #: what Enter picks: the safe answer, never editing the generated page
+        self.default = "definition" if can_open_definition else "view"
 
-    def _clicked(self, button) -> None:
-        for k, b in self._buttons.items():
-            if b is button:
-                self._choice = k
-                return
+    def exec(self) -> str:
+        from ..messages import choose
+
+        actions = [t for k, t in self.buttons.items() if k != "cancel"]
+        got = choose(
+            self._parent,
+            self.TITLE,
+            self.text,
+            actions,
+            default=self.buttons[self.default],
+            detail=self.detail,
+        )
+        self._choice = next((k for k, t in self.buttons.items() if t == got), "cancel")
+        return self._choice
 
     def choice(self) -> str:
         return self._choice
 
     def choose(self, key: str) -> None:
-        """Tests: the button ``key`` as if clicked."""
+        """Tests: the answer ``key`` as if clicked."""
         self._choice = key
