@@ -75,6 +75,7 @@ from .properties_parts import (
     set_setting,
     show_private_keys,
     show_value_starts,
+    align_label_columns,
 )
 from .properties_widgets import (
     AddAnimationCombo,
@@ -444,6 +445,12 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             with contextlib.suppress(RuntimeError):
                 for form in root.findChildren(QtWidgets.QFormLayout):
                     self.style_form(form, mode)
+                align_label_columns(root, mode != "above")
+
+    def _align_labels(self, root) -> None:
+        """One field edge over the form's sections (properties_parts.align_label_columns)."""
+        with contextlib.suppress(RuntimeError):
+            align_label_columns(root, self.label_mode() != "above")
 
     def set_label_layout(self, value: str) -> None:
         """Settings > the label layout ('auto' / 'beside' / 'above'), from a section menu."""
@@ -744,6 +751,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             self._stack.setCurrentWidget(root)
             # (laid out first: then each field's width is known)
             QtCore.QTimer.singleShot(0, root, lambda r=root: show_value_starts(r))
+            QtCore.QTimer.singleShot(0, root, lambda r=root: self._align_labels(r))
             # the object form shown before goes (a kept page form stays in the stack)
             old, self._object_root = self._object_root, (None if kept else root)
             if old is not None and old is not root:

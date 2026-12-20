@@ -32,6 +32,10 @@ BUTTONS = (
     ("crosshair", "act_crosshair", "Cross Hair Cursor", 2),
     ("show_zoom", "act_zoom_window", "Magnifier", 1),
 )
+#: the buttons the bar leaves off until Customise… adds them (each stays in the menus): Snap to
+#: Grid and Smart Guides are the status bar's chips, Show Navigator has its own panel, the
+#: rest are used rarely. The bar keeps the zoom, the three fits and the page's view aids.
+OFF_BY_DEFAULT = frozenset({"zoom_box", "snap", "smart_guides", "navigator", "crosshair", "show_zoom"})
 #: Settings > Canvas > "Navigation bar" ('view/navbar_pos')
 POSITIONS = (
     ("bottom_centre", "Bottom centre"),
@@ -73,14 +77,15 @@ def overlay_background() -> str:
 def surface_qss(name: str) -> str:
     """The canvas overlays' surface (#<name>): :func:`overlay_background`, a 1 px border and
     the theme's 'surface' corners; its icon buttons with the 'control' corners, a hover
-    fill and the accent tint when checked (theme.toggle_qss's look)."""
+    fill and the accent tint when checked (no accent edge: a row of view aids that are on
+    must not read as a row of alerts)."""
     from ..style.theme import COLORS, accent_rgba, radius_qss
 
     return (
         "/*data*/#%(n)s { background: %(bg)s; border: 1px solid %(border)s; %(rs)s }"
         "#%(n)s QToolButton { border: 1px solid transparent; %(rc)s padding: 1px; }"
         "#%(n)s QToolButton:hover { background: %(hover)s; }"
-        "#%(n)s QToolButton:checked { background: %(tint)s; border-color: %(accent)s; }"
+        "#%(n)s QToolButton:checked { background: %(tint)s; }"
         "#%(n)s QToolButton::menu-indicator { image: none; width: 0px; }"
         '#%(n)s QToolButton[kbdFocus="true"] { border: 2px solid %(accent)s; '
         "padding: 0px; }"
@@ -427,8 +432,14 @@ class NavBar(QtWidgets.QFrame):
         return ""
 
     @staticmethod
+    def default_buttons() -> set:
+        """The buttons on the bar until Customise… changes them."""
+        return {b for b, _s, _l, _r in BUTTONS if b != "|"} - OFF_BY_DEFAULT
+
+    @staticmethod
     def _chosen_buttons() -> set:
-        """The buttons Customise… keeps on the bar (all when none were chosen)."""
+        """The buttons Customise… keeps on the bar (:meth:`default_buttons` when none were
+        chosen)."""
         from ..prefs.settings import app_settings
 
         try:
@@ -437,7 +448,7 @@ class NavBar(QtWidgets.QFrame):
             ids = []
         known = {b for b, _s, _l, _r in BUTTONS if b != "|"}
         chosen = {i for i in ids if i in known}
-        return (chosen | {"zoom"}) if chosen else set(known)
+        return (chosen | {"zoom"}) if chosen else NavBar.default_buttons()
 
     def set_chosen(self, ids) -> None:
         """Customise…: keep ``ids`` on the bar (stored in 'ui/navbar_buttons')."""
@@ -445,7 +456,7 @@ class NavBar(QtWidgets.QFrame):
 
         known = [b for b, _s, _l, _r in BUTTONS if b != "|"]
         ids = [i for i in known if i in set(ids) | {"zoom"}]
-        app_settings().setValue("ui/navbar_buttons", [] if set(ids) >= set(known) else ids)
+        app_settings().setValue("ui/navbar_buttons", [] if set(ids) == self.default_buttons() else ids)
         # (every editor window's bar: the choice is stored once for them all)
         for nb in self._bars():
             try:

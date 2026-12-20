@@ -453,7 +453,7 @@ ROWS: List[SettingRow] = [
         "ui/tree_eye",
         "Eye and padlock:",
         kind="choice",
-        choices=(("always", "Always"), ("hover", "When the pointer is on the row")),
+        choices=(("hover", "On the pointer's row and the selected row"), ("always", "Always")),
         tip="A hidden or locked object always shows its eye or padlock",
         apply="window:_objects_panel_settings",
     ),

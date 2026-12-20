@@ -15,7 +15,8 @@ With the Select tool ([[V]]):
 - [[Alt]]+click cycles through overlapping objects under the pointer. Right-click where objects
   overlap for a **Select** list.
 - Edit > Select All ([[Ctrl+A]]) selects everything editable; [[Esc]] deselects.
-- The ribbon's **Filter** list limits clicks to one kind of object.
+- The ribbon's **Filter** list limits clicks to one kind of object. While it's on, the status
+  bar says so; click that to select everything again.
 
 To select inside a group or genie, use the [Objects panel](objects-panel.md), or
 [[Ctrl]]+double-click to open the inner object's own properties.
@@ -122,7 +123,8 @@ Locked objects can't be selected, moved or changed. Template objects are locked 
 - Edit > Lock or Unlock Selection ([[Ctrl+L]]) toggles. With nothing selected it unlocks the
   object under the pointer.
 - Edit > Unlock All Objects ([[Ctrl+Alt+L]]), or right-click a locked object.
-- Edit > Break Lock Mode ignores locks while it's on.
+- Edit > Break Lock Mode ignores locks while it's on. The status bar shows it; click there to
+  turn it off.
 - The padlock in the Objects panel toggles one object (see
   [The eye and the padlock](objects-panel.md#the-eye-and-the-padlock)).
 

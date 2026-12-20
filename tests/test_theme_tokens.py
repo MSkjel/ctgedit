@@ -188,13 +188,16 @@ def test_fields_and_buttons_use_the_control_edge(theme):
     sheet = _app().styleSheet()
     import re
 
-    for sel in (
-        "QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {",
-        "QPushButton {",
-    ):
-        block = sheet[sheet.index(sel) :]
-        block = block[: block.index("}")]
-        assert "border: 1px solid %s" % T.COLORS["control_edge"] in block, sel
+    def block(sel):
+        b = sheet[sheet.index(sel) :]
+        return b[: b.index("}")]
+
+    assert "border: 1px solid %s" % T.COLORS["control_edge"] in block("QPushButton {")
+    # a field: soft sides, its bottom edge (and the whole edge on hover) in control_edge
+    fields = block("QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {")
+    assert "border: 1px solid %s" % T.COLORS["field_edge"] in fields
+    assert "border-bottom-color: %s" % T.COLORS["control_edge"] in fields
+    assert "border-color: %s" % T.COLORS["control_edge"] in block("QLineEdit:hover")
     assert re.search(r"QMainWindow::separator \{ background: %s" % T.COLORS["border"], sheet)
 
 
@@ -847,3 +850,56 @@ def test_a_widget_deleted_with_the_ring_leaves_nothing(theme, ring, monkeypatch,
         _pump()
         _set("ui/focus_ring", "keyboard")
         T.apply_theme(_app(), "dark", 1.0)
+
+
+def test_the_default_button_is_filled(theme):
+    T = theme
+    for scheme in ("dark", "light", "contrast"):
+        T.apply_theme(_app(), scheme, 1.0)
+        sheet = _app().styleSheet()
+        rule = sheet[sheet.index("QPushButton:default {") :]
+        rule = rule[: rule.index("}")]
+        assert "background: %s" % T.COLORS["accent"] in rule, scheme
+        assert "color: %s" % T.COLORS["on_accent"] in rule, scheme
+        # greyed states take the disabled role, not the dim text of a caption
+        assert "QPushButton:disabled { color: %s" % T.COLORS["disabled"] in sheet, scheme
+    T.apply_theme(_app(), "dark", 1.0)
+
+
+def test_spin_and_combo_arrows_grow_with_the_text(theme):
+    import re
+
+    T = theme
+    sizes = {}
+    for scale in (1.0, 1.5):
+        T.apply_theme(_app(), "dark", scale)
+        sheet = T.arrow_qss()
+        up = re.search(r"QAbstractSpinBox::up-arrow \{[^}]*width: (\d+)px", sheet)
+        btn = re.search(
+            r"QAbstractSpinBox::up-button, QAbstractSpinBox::down-button \{ width: (\d+)px", sheet
+        )
+        sizes[scale] = (int(up.group(1)), int(btn.group(1)))
+    T.apply_theme(_app(), "dark", 1.0)
+    assert sizes[1.5][0] > sizes[1.0][0] and sizes[1.5][1] >= 20 and sizes[1.0][1] >= 14
+
+
+def test_column_titles_start_at_their_column(theme):
+    """One rule for every table: a horizontal header's titles sit at the left, as the text
+    under them; a view that chose its own alignment keeps it."""
+    from PySide6 import QtCore, QtGui, QtWidgets
+
+    T = theme
+    T.apply_theme(_app(), "dark", 1.0)
+    view = QtWidgets.QTableView()
+    model = QtGui.QStandardItemModel(1, 2)
+    view.setModel(model)
+    own = QtWidgets.QTableView()
+    own.setModel(model)
+    own.horizontalHeader().setDefaultAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+    for v in (view, own):
+        v.show()
+        _app().processEvents()
+    assert view.horizontalHeader().defaultAlignment() == T.HEADER_ALIGNMENT
+    assert own.horizontalHeader().defaultAlignment() == QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter
+    for v in (view, own):
+        v.close()

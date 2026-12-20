@@ -179,6 +179,43 @@ def test_snap_chips_are_the_menu_commands(win, tmp_path, small):
     assert win.act_snap.isChecked() != was and chips[0].isChecked() == win.act_snap.isChecked()
     assert chips[0].text() == "Snap"  # (the short name stays)
     chips[0].click()
+    # quiet: no fill and no edge while on, a thin accent line under the text
+    sheet = chips[0].styleSheet()
+    on = sheet[sheet.index(":checked {") :]
+    on = on[: on.index("}")]
+    assert "background" not in on and "border-bottom-color" in on
+
+
+def test_the_select_filter_and_break_lock_chips(win, tmp_path, small):
+    """A mode that changes what a click on the canvas does shows on the status bar while it
+    is on; a click on its chip turns it off."""
+    from ctgedit.ui.panels import status_items
+
+    _open(win, tmp_path, small)
+    assert not _visible(win, "select_filter") and not _visible(win, "break_lock")
+    win.sel_filter.setCurrentIndex(2)
+    _pump()
+    chip = status_items.field(win, "select_filter").inner
+    assert _visible(win, "select_filter") and chip.text().startswith("Select: shapes")
+    chip.click()
+    _pump()
+    assert win.sel_filter.currentIndex() == 0 and not _visible(win, "select_filter")
+    win.act_break_lock.trigger()
+    _pump()
+    assert win.act_break_lock.isChecked() and _visible(win, "break_lock")
+    status_items.field(win, "break_lock").inner.click()
+    _pump()
+    assert not win.act_break_lock.isChecked() and not _visible(win, "break_lock")
+
+
+def test_the_snap_chips_outlast_the_less_needed_fields(win, tmp_path, small):
+    """A narrow window drops the pointer position and the AN count before the snap chips."""
+    from ctgedit.ui.panels import status_items
+
+    _open(win, tmp_path, small)
+    pri = {it.name: it.priority for it in status_items.items()}
+    assert pri["snap"] > max(pri["position"], pri["ans"], pri["project"])
+    assert pri["select_filter"] > pri["snap"] and pri["break_lock"] > pri["snap"]
 
 
 def test_the_labels_chip_shows_while_labels_are_not_as_stored(win, tmp_path, small):

@@ -339,8 +339,10 @@ def test_the_library_cards_follow_the_text_size(theme):
         paint_once()
         f = cards.card_fonts()
         assert f.name.pixelSize() == 12 and f.sub.pixelSize() == 11
+        # (one line when the cards do not name their library: grouped under its header)
+        n = 2 if panel.cards_name_library() else 1
         tall = d.card_height(120)
-        lines = cards.text_height(2)
+        lines = cards.text_height(n)
         opt = QtWidgets.QStyleOptionViewItem()
         head_h = d.sizeHint(opt, model.index(1, 0)).height()
         assert head_h == 28
@@ -352,8 +354,8 @@ def test_the_library_cards_follow_the_text_size(theme):
         assert f.sub.pixelSize() == theme.type_px("caption")
         assert f.badge.pixelSize() == theme.type_px("caption_strong") and f.badge.bold()
         # the name and library lines (ui/cards) grow with it
-        assert cards.text_height(2) > lines
-        assert d.card_height(120) == tall + cards.text_height(2) - lines
+        assert cards.text_height(n) > lines
+        assert d.card_height(120) == tall + cards.text_height(n) - lines
         assert d.sizeHint(opt, model.index(1, 0)).height() == 42
     finally:
         _drop(panel)

@@ -683,8 +683,8 @@ def row_info(page, index: int, obj, values=None) -> RowInfo:
     sec = []
     if primary:
         sec.append(kind)
-        if shown and what:
-            sec.append(what)
+        if shown and what and what.strip("'").lower() != shown.lower():
+            sec.append(what)  # (not the name again: a class or caption that repeats it)
     else:
         primary = kind
     if not genie and first and first not in primary and first not in what:

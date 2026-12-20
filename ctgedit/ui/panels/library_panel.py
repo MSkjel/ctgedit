@@ -404,7 +404,7 @@ class _CardDelegate(QtWidgets.QStyledItemDelegate):
 
     def card_height(self, cell_w: int) -> int:
         ww = cell_w - 2 * _PAD
-        lines = 2 if self.shows_library(ww) else 1
+        lines = 2 if self.shows_library(ww) and self._panel.cards_name_library() else 1
         return _PAD + self.well_height(ww) + cards.text_height(lines) + _PAD - 2
 
     def star_rect(self, r: QtCore.QRect) -> QtCore.QRect:
@@ -506,8 +506,12 @@ class _CardDelegate(QtWidgets.QStyledItemDelegate):
     def _paint_well(self, p, well: QtCore.QRect, e: Entry) -> None:
         inner = well.adjusted(4, 4, -4, -4)
         pm = self._panel.card_pixmap(e, inner.width(), inner.height())
-        empty = "No preview" if self._panel.has_no_thumbnail(e) else "…"
-        cards.paint_well(p, well, pm, _WELL, "" if pm is not None and not pm.isNull() else empty)
+        if pm is not None and not pm.isNull():
+            cards.paint_well(p, well, pm, _WELL)
+            return
+        # (no picture: the panel's own deep ground, not the bright page well, so an empty
+        # card is not the loudest thing in the panel)
+        cards.paint_well(p, well, None, None, "No preview" if self._panel.has_no_thumbnail(e) else "…")
 
     def _paint_star(self, p, rect: QtCore.QRect, fav: bool, hov: bool) -> None:
         if fav:
@@ -667,7 +671,13 @@ class _GridView(QtWidgets.QListView):
     def row_sizes(self) -> Tuple[Tuple[int, int], Tuple[int, int]]:
         """The delegate's :meth:`_CardDelegate.row_sizes`, kept while the width, the view
         mode, the card size and the theme are the same."""
-        key = (self.width(), self._panel.view_mode(), self._panel.card_size(), _theme.generation())
+        key = (
+            self.width(),
+            self._panel.view_mode(),
+            self._panel.card_size(),
+            _theme.generation(),
+            self._panel.cards_name_library(),
+        )
         if self._sizes_cache and self._sizes_cache[0] == key:
             return self._sizes_cache[1]
         sizes = self.itemDelegate().row_sizes()
@@ -1368,10 +1378,21 @@ class LibraryPanel(QtWidgets.QWidget):
     def card_subtitle(self, e: Entry) -> str:
         """A card's second line: the library, with the project in front where
         the cards come from several projects without a library header over
-        them (Favourites, Recent, all libraries not grouped)."""
+        them (Favourites, Recent, all libraries not grouped); nothing under a
+        library header or in one library's scope (the header or the scope bar
+        names it already)."""
+        if not self.cards_name_library():
+            return ""
+        return "%s · %s" % (e.project, e.library) if self._mixed_projects() else e.library
+
+    def _mixed_projects(self) -> bool:
         sc = self._scope
-        mixed = sc in (_FAV, _RECENT) or (sc == _ALL and not self._grouped)
-        return "%s · %s" % (e.project, e.library) if mixed else e.library
+        return sc in (_FAV, _RECENT) or (sc == _ALL and not self._grouped)
+
+    def cards_name_library(self) -> bool:
+        """The cards have a second line naming their library (see :meth:`card_subtitle`)."""
+        sc = self._scope
+        return self._mixed_projects() or not (self._grouped or sc[0] == "library")
 
     def is_flashing(self, e: Entry) -> bool:
         """The element's bitmap flashes (known once its summary is read)."""
@@ -1867,6 +1888,8 @@ class LibraryPanel(QtWidgets.QWidget):
                 w.blockSignals(False)
         self._tree.setVisible(on)
         self._save("tree_visible", on)
+        if getattr(self, "_scope_bar", None) is not None:
+            self._update_scope_bar(getattr(self, "_last_counts", (0, 0))[0])
 
     def focus_search(self) -> None:
         self._search.setFocus(QtCore.Qt.ShortcutFocusReason)
@@ -2570,6 +2593,8 @@ class LibraryPanel(QtWidgets.QWidget):
             ("%d match%s" % (n, "" if n == 1 else "es")) if self._tokens else "%d %s" % (n, noun)
         )
         self._btn_scope_clear.setVisible(self._scope != _ALL)
+        # (all libraries with the tree shown: the tree's own row says it, with its count)
+        self._scope_bar.setVisible(not (self._scope == _ALL and self._tree_visible and not self._tokens))
 
     def _update_placeholder(self) -> None:
         self._search.setPlaceholderText(search_placeholder(_KIND_NOUN[self._kind][1]))

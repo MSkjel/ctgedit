@@ -85,9 +85,9 @@ Object Properties has the tabs the Graphics Builder shows for that kind of objec
 - **Clear Property** removes a page's settings.
 - Values that can't be stored block Apply. Other advice, such as an unknown tag, does not.
 
-### Check marks and greyed pages
+### Dots and greyed pages
 
-A tab with settings has a check mark. Some pages exclude each other, such as a horizontal slider
+A tab with settings has a small dot after its name. Some pages exclude each other, such as a horizontal slider
 and horizontal movement: the other is greyed once you type into one.
 
 ### Genie members and template objects

@@ -57,7 +57,7 @@ def test_the_retuned_values():
     assert T.DARK["text_dim"] == "#969ca5"
     assert T.LIGHT["caution"] == "#9a4c00"
     assert T.contrast(T.LIGHT["caution"], T.LIGHT["caution_bg"]) >= 4.5
-    assert T.LIGHT["bg"] == "#eef0f3" and T.LIGHT["desk"] == "#d4d7dc"
+    assert T.LIGHT["bg"] == "#eef0f3" and T.LIGHT["desk"] == "#b9bdc4"
     assert T.LIGHT["selection"] == "#cfe0f7" and T.LIGHT["on_selection"] == "#0b1f3a"
     assert T._scheme_colours("light")["sel_text"] == "#0b1f3a"
 
@@ -103,3 +103,38 @@ def test_fit_contrast_and_helpers():
     assert all(T.contrast(fitted, s) >= 4.5 for s in dark_surfaces)
     assert T.fit_contrast("#4da3ff", dark_surfaces) == "#4da3ff"
     assert T.readable_on("#4da3ff", ("#ffffff", "#17191c"), 3.0) == "#17191c"
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_disabled_text_is_its_own_quieter_role(scheme):
+    """A greyed command reads as not available: about 3:1 on the panel and the field (WCAG
+    exempts it; less would be unreadable), well under the dim text of a caption or label."""
+    c = T._scheme_colours(scheme)
+    for bg in ("panel", "field"):
+        assert 2.8 <= T.contrast(c["disabled"], c[bg]) <= 3.8, (bg, c["disabled"])
+    assert c["disabled"] != c["text_dim"]
+    assert T.contrast(c["text_dim"], c["panel"]) - T.contrast(c["disabled"], c["panel"]) >= 1.5
+
+
+def test_the_default_button_text_reads_on_the_accent():
+    """The default button is filled with the accent: its text (on_accent) at 4.5:1 for every
+    preset in both schemes."""
+    for scheme in ("dark", "light"):
+        for accent in T.ACCENTS:
+            c = T._scheme_colours(scheme, accent)
+            assert T.contrast(c["on_accent"], c["accent"]) >= 4.5, (scheme, accent)
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_a_field_edge_is_soft_beside_its_bottom_edge(scheme):
+    """A field's sides are soft (field_edge, between the panel edge and control_edge); its
+    bottom edge stays control_edge, the 3:1 boundary."""
+    c = T._scheme_colours(scheme)
+    soft = T.contrast(c["field_edge"], c["panel"])
+    assert T.contrast(c["border"], c["panel"]) < soft < T.contrast(c["control_edge"], c["panel"])
+    assert T.contrast(c["control_edge"], c["panel"]) >= 3.0
+
+
+def test_the_light_desk_sets_the_page_off():
+    """The light desk is darker than a grey page (#d8d8d8 is common), so the page's edge shows."""
+    assert T.contrast(T.LIGHT["desk"], "#d8d8d8") >= 1.3

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Optional
+
 from PySide6 import QtCore, QtWidgets
 
 from ..style.theme import icon
@@ -73,6 +75,9 @@ class DockTitleBar(QtWidgets.QWidget):
         dock.visibilityChanged.connect(lambda _v: self._sync_label())
         dock.featuresChanged.connect(lambda _f: self.sync())
         dock.installEventFilter(self)
+        #: the row is folded away: the panel sits in a tab group whose tab row carries its
+        #: Float and Close (TabCorner)
+        self.folded = False
         self.sync()
 
     def _button(self, name: str) -> QtWidgets.QToolButton:
@@ -113,6 +118,26 @@ class DockTitleBar(QtWidgets.QWidget):
 
     def _sync_label(self) -> None:
         self.label.setText("" if self.tabbed() else self._dock.windowTitle())
+        win = self._dock.parentWidget()
+        if isinstance(win, QtWidgets.QMainWindow):
+            _refresh_later(win)
+
+    def set_folded(self, on: bool) -> None:
+        """Fold the row away (no height) while a :class:`TabCorner` carries its buttons."""
+        on = bool(on)
+        if on == self.folded:
+            return
+        self.folded = on
+        for w in (self.label, self.float_btn, self.close_btn):
+            w.setVisible(not on)
+        if on:
+            self.max_btn.setVisible(False)
+            self.setFixedHeight(0)
+        else:
+            self.setMinimumHeight(0)
+            self.setMaximumHeight(16777215)
+            self.sync()
+        self.updateGeometry()
 
     def _top_level_changed(self, floating: bool) -> None:
         if not floating:
@@ -159,6 +184,8 @@ class DockTitleBar(QtWidgets.QWidget):
 
     def sync(self) -> None:
         """The buttons for the panel's state and features."""
+        if self.folded:
+            return
         d = self._dock
         f = d.features()
         floating = d.isFloating()
@@ -182,6 +209,131 @@ class DockTitleBar(QtWidgets.QWidget):
         super().changeEvent(ev)
 
     # (no mouse handlers: an ignored press / move / double-click goes to the dock)
+
+
+class TabCorner(QtWidgets.QWidget):
+    """Float and Close of the panel shown in a tab group, at the right end of the group's tab
+    row: the panels' own title rows then fold away (one row less, the panel's name is on its
+    tab already). When the tabs leave no room for it, it hides and the rows come back."""
+
+    def __init__(self, tabbar: QtWidgets.QTabBar, window: QtWidgets.QMainWindow):
+        super().__init__(tabbar)
+        self.setObjectName("DockTabCorner")
+        self._bar = tabbar
+        self._win = window
+        lay = QtWidgets.QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.float_btn = self._button("Float", ICONS["float"], "Make the panel a window of its own")
+        self.float_btn.clicked.connect(self._float)
+        self.close_btn = self._button("Close", ICONS["close"], "Close the panel")
+        self.close_btn.clicked.connect(self._close)
+        lay.addWidget(self.float_btn)
+        lay.addWidget(self.close_btn)
+        tabbar.installEventFilter(self)
+
+    def _button(self, name: str, glyph: str, tip: str) -> QtWidgets.QToolButton:
+        b = QtWidgets.QToolButton(self)
+        b.setAutoRaise(True)
+        b.setAccessibleName(name)
+        b.setToolTip(tip)
+        b.setFocusPolicy(QtCore.Qt.NoFocus)
+        b.setIcon(icon(glyph))
+        n = _scaled(TITLE_COMPACT)[1]
+        b.setIconSize(QtCore.QSize(n, n))
+        return b
+
+    def dock(self) -> Optional[QtWidgets.QDockWidget]:
+        """The panel whose tab is current."""
+        i = self._bar.currentIndex()
+        return _dock_titled(self._win, self._bar.tabText(i)) if i >= 0 else None
+
+    def _float(self) -> None:
+        d = self.dock()
+        if d is not None:
+            d.setFloating(True)
+
+    def _close(self) -> None:
+        d = self.dock()
+        if d is not None:
+            d.close()
+
+    def fits(self) -> bool:
+        """The tabs leave room for the buttons at the row's right end."""
+        n = self._bar.count()
+        if n <= 0:
+            return False
+        used = max(self._bar.tabRect(i).right() for i in range(n)) + 1
+        return used + self.sizeHint().width() + 4 <= self._bar.width()
+
+    def place(self) -> None:
+        sh = self.sizeHint()
+        bar = self._bar
+        self.setGeometry(
+            bar.width() - sh.width() - 2, max(0, (bar.height() - sh.height()) // 2), sh.width(), sh.height()
+        )
+        self.raise_()
+
+    def changeEvent(self, ev):  # noqa: N802 -- Qt naming
+        if ev.type() in (QtCore.QEvent.PaletteChange, QtCore.QEvent.StyleChange):
+            self.float_btn.setIcon(icon(ICONS["float"]))
+            self.close_btn.setIcon(icon(ICONS["close"]))
+        super().changeEvent(ev)
+
+    def eventFilter(self, obj, ev):  # noqa: N802 -- Qt naming
+        if obj is self._bar and ev.type() in (
+            QtCore.QEvent.Resize,
+            QtCore.QEvent.Show,
+            QtCore.QEvent.Hide,
+            QtCore.QEvent.LayoutRequest,
+        ):
+            _refresh_later(self._win)
+        return False
+
+
+def _plain(title: str) -> str:
+    return title.replace("&", "")
+
+
+def _dock_titled(window, title: str) -> Optional[QtWidgets.QDockWidget]:
+    """The docked panel of ``window`` named ``title`` that sits in a tab group."""
+    want = _plain(title)
+    for d in window.findChildren(QtWidgets.QDockWidget, options=QtCore.Qt.FindDirectChildrenOnly):
+        if _plain(d.windowTitle()) == want and not d.isFloating():
+            return d
+    return None
+
+
+def _dock_tab_bars(window) -> list:
+    """The tab rows of ``window``'s panel groups (the main window makes them as its own
+    children; the ones it keeps unused are hidden)."""
+    titles = {
+        _plain(d.windowTitle())
+        for d in window.findChildren(QtWidgets.QDockWidget, options=QtCore.Qt.FindDirectChildrenOnly)
+    }
+    out = []
+    for tb in window.findChildren(QtWidgets.QTabBar, options=QtCore.Qt.FindDirectChildrenOnly):
+        n = tb.count()
+        if n and tb.isVisibleTo(window) and all(_plain(tb.tabText(i)) in titles for i in range(n)):
+            out.append(tb)
+    return out
+
+
+def _refresh_later(window) -> None:
+    """:func:`refresh_titles` once the main window has laid its panels out (many signals in a
+    row ask for one refresh)."""
+    if window.__dict__.get("_ctg_dock_titles_due"):
+        return
+    window.__dict__["_ctg_dock_titles_due"] = True
+
+    def run():
+        window.__dict__["_ctg_dock_titles_due"] = False
+        try:
+            refresh_titles(window)
+        except RuntimeError:  # swallow-ok: the window is being closed
+            pass
+
+    QtCore.QTimer.singleShot(0, window, run)
 
 
 def install(dock: QtWidgets.QDockWidget) -> DockTitleBar:
@@ -211,11 +363,23 @@ def install_all(window: QtWidgets.QMainWindow) -> None:
 
 
 def refresh_titles(window: QtWidgets.QMainWindow) -> None:
-    """Each panel's title bar shows its name only when no tab shows it."""
+    """Each panel's title bar shows its name only when no tab shows it; a tab group's row
+    carries Float and Close (:class:`TabCorner`) and its panels' title rows fold away."""
+    carried = set()
+    for tb in _dock_tab_bars(window):
+        corner = tb.findChild(TabCorner, options=QtCore.Qt.FindDirectChildrenOnly)
+        if corner is None:
+            corner = TabCorner(tb, window)
+        ok = corner.fits()
+        corner.setVisible(ok)
+        if ok:
+            corner.place()
+            carried.update(_plain(tb.tabText(i)) for i in range(tb.count()))
     for d in window.findChildren(QtWidgets.QDockWidget, options=QtCore.Qt.FindDirectChildrenOnly):
         bar = d.titleBarWidget()
         if isinstance(bar, DockTitleBar):
-            bar._sync_label()
+            bar.label.setText("" if bar.tabbed() else d.windowTitle())
+            bar.set_folded(bar.tabbed() and _plain(d.windowTitle()) in carried)
 
 
 def tab_position() -> str:

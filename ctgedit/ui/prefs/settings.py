@@ -418,7 +418,7 @@ SETTINGS_KEYS = {
     "view/outline_width": "thin",  # thin / medium / thick (1, 2, 3 px)
     "ui/dock_tab_position": "top",  # top / bottom
     "ui/compact_dock_titles": True,
-    "ui/tree_eye": "always",  # always / hover
+    "ui/tree_eye": "hover",  # hover (and the selected row, and a locked or hidden one) / always
     # how long messages stay (ui/notify.py), the results over the page (ui/toast),
     # the taskbar button's progress (ui/jobs/taskbar), the status bar's fields ('+name' / '-name':
     # ui/panels/status_items), a page changed on disk told in its notice bar or asked in a box

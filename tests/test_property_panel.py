@@ -507,3 +507,28 @@ def test_an_object_form_shown_again_is_the_kept_one_while_the_page_is_unchanged(
     # no document: none kept
     panel.set_target(None, [])
     assert panel.kept_form_count() == 0
+
+
+def test_every_section_starts_its_fields_at_one_edge(shapes):
+    """The name rows and every section's form share one field edge (each form would size
+    its own label column)."""
+    from PySide6 import QtCore, QtWidgets
+
+    panel, doc = _panel_doc(shapes)
+    panel.resize(360, 700)
+    panel.show()
+    r = next(i for i, o in enumerate(doc.page.objects) if o.kind.value == "rectangle")
+    panel.set_target(doc, [r])
+    for _ in range(6):
+        QtWidgets.QApplication.processEvents()
+    root = panel.widget()
+    edges = set()
+    for form in root.findChildren(QtWidgets.QFormLayout):
+        for k in range(form.rowCount()):
+            lab = form.itemAt(k, QtWidgets.QFormLayout.LabelRole)
+            fld = form.itemAt(k, QtWidgets.QFormLayout.FieldRole)
+            if lab is None or fld is None or fld.widget() is None or not lab.widget().isVisibleTo(root):
+                continue
+            edges.add(fld.widget().mapTo(root, QtCore.QPoint(0, 0)).x())
+    panel.close()
+    assert len(edges) == 1, edges
