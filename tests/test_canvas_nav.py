@@ -1557,7 +1557,7 @@ def test_a_view_past_the_limit_is_not_said_to_be_saved(win, monkeypatch):
     pop = win._save_view_popover
     pop.field.setText("Position %d" % (n + 1))
     pop._save()
-    assert told and "most it keeps" in told[0]
+    assert told and "already has %d saved views" % n in told[0]
     assert len(SV.load_views(win.doc)) == n and "Saved the view" not in win.statusBar().currentMessage()
     # a known name replaces it
     win.view.set_zoom(2.0)
@@ -1570,7 +1570,7 @@ def test_a_view_past_the_limit_is_not_said_to_be_saved(win, monkeypatch):
     win._manage_saved_views()
     dlg = win._dialogs.get("saved_views")
     try:
-        assert not dlg.b_add.isEnabled() and "most it keeps" in dlg.b_add.toolTip()
+        assert not dlg.b_add.isEnabled() and "already has %d saved views" % n in dlg.b_add.toolTip()
         dlg.list.setCurrentRow(0)
         dlg._remove()
         assert dlg.b_add.isEnabled()

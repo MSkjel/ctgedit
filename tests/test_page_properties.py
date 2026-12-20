@@ -1610,7 +1610,7 @@ def test_key_sequence_advice():
     assert "Arg2" in command_argument_warnings("F3 ### ENTER", "SP1 = Arg1; SP2 = Arg2;")[0]
     assert "does not use" in command_argument_warnings("F3 ### ENTER", "Beep()")[0]
     assert not command_argument_warnings("F3 ###, ### ENTER", "SP1 = Arg1; SP2 = ArgValue2;")
-    assert "at most 8" in command_argument_warnings(" ".join(["#"] * 9) + " ENTER", "X = Arg1")[0]
+    assert "the maximum is 8" in command_argument_warnings(" ".join(["#"] * 9) + " ENTER", "X = Arg1")[0]
 
 
 def test_key_menu_lists_the_include_chains_keys():
