@@ -60,11 +60,9 @@ def ribbon_qss() -> str:
     hover, captions and the greyed look of a command that cannot run."""
     c = dict(COLORS)
     dim = arrow_image("text_dim", 6, 3) or ""
-    dis = color("text_dim")
-    dis_text = "rgba(%d, %d, %d, 150)" % (dis.red(), dis.green(), dis.blue())
     from .style.theme import RADIUS
 
-    c.update(dim=dim, dis=dis_text, rc=RADIUS["control"])
+    c.update(dim=dim, rc=RADIUS["control"])
     rules = (
         """
 QWidget#RibbonBar, QWidget#RibbonBody, QWidget#RibbonPage, QFrame#RibbonFlyout {
@@ -93,7 +91,7 @@ QToolButton#QatArrow { padding: 0px; }
 QToolButton#QatArrow::menu-indicator { image: none; width: 0px; }
 QToolButton#RibbonChevron:checked { background: transparent; border-color: transparent; }
 QToolButton#RibbonChevron:checked:hover { background: %(hover)s; border-color: %(border)s; }
-QToolButton:disabled { color: %(dis)s; }
+QToolButton:disabled { color: %(disabled)s; }
 QLabel#RibbonEmptyText { color: %(text_dim)s; }
 """
         % c

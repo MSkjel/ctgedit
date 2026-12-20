@@ -61,7 +61,7 @@ def link_qss() -> str:
         "QToolButton#panelLink:hover { text-decoration: underline; }"
         "QToolButton#panelLink:disabled { color: %(d)s; }"
         'QToolButton#panelLink[kbdFocus="true"] { border-color: %(a)s; }'
-        % {"a": acc, "d": theme.DARK["text_dim"]}
+        % {"a": acc, "d": theme.DARK["disabled"]}
     )
 
 

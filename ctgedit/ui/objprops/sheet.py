@@ -150,17 +150,17 @@ def widget_state(w):
     return None
 
 
+#: the tool tip of a tab with the 'has settings' mark
+CONFIGURED_TIP = "Has settings"
+
+
 def check_icon() -> QtGui.QIcon:
-    """CtDraw's 'configured' tab mark."""
+    """The 'has settings' tab mark: a small neutral dot (a green tick read as 'passed')."""
 
     def draw(p):
-        pen = QtGui.QPen(color("tip"), 2.2)
-        pen.setCapStyle(QtCore.Qt.RoundCap)
-        pen.setJoinStyle(QtCore.Qt.RoundJoin)
-        p.setPen(pen)
-        p.drawPolyline(
-            QtGui.QPolygonF([QtCore.QPointF(2.5, 7.5), QtCore.QPointF(5.5, 10.5), QtCore.QPointF(11.5, 3.5)])
-        )
+        p.setPen(QtCore.Qt.NoPen)
+        p.setBrush(color("text_dim"))
+        p.drawEllipse(QtCore.QPointF(5.0, 7.0), 3.0, 3.0)  # (left: close to its title)
 
     return _paint_icon(draw)
 
@@ -1154,14 +1154,14 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             else:
                 on = p.id in configured
                 set_tab_mark(tw, k, "configured" if on else None, check)
-                tw.setTabToolTip(k, "Configured" if on else "")
+                tw.setTabToolTip(k, CONFIGURED_TIP if on else "")
                 page.setEnabled(True)
                 if on:
                     marked.add(id(tw))
         for i in range(self._tabs.count()):
             on = id(self._tabs.widget(i)) in marked
             set_tab_mark(self._tabs, i, "configured" if on else None, check)
-            self._tabs.setTabToolTip(i, "Configured" if on else "")
+            self._tabs.setTabToolTip(i, CONFIGURED_TIP if on else "")
 
     def tab_marked(self, title: str, sub: Optional[str] = None) -> bool:
         """Whether a tab carries the 'configured' mark (tests / scripting)."""
@@ -1169,12 +1169,12 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             if self._tabs.tabText(i) != title:
                 continue
             if sub is None:
-                return self._tabs.tabToolTip(i) == "Configured"
+                return self._tabs.tabToolTip(i) == CONFIGURED_TIP
             w = self._tabs.widget(i)
             if isinstance(w, QtWidgets.QTabWidget):
                 for k in range(w.count()):
                     if w.tabText(k) == sub:
-                        return w.tabToolTip(k) == "Configured"
+                        return w.tabToolTip(k) == CONFIGURED_TIP
         return False
 
     # -- Clear Property -------------------------------------------------------
