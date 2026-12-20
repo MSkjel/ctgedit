@@ -366,6 +366,8 @@ class MainWindow(
         self.start_page.openRequested.connect(self.open_page)
         self.start_page.browseRequested.connect(self.open_dialog)
         self.start_page.newRequested.connect(self.new_blank_dialog)
+        self.start_page.commandRequested.connect(lambda name: getattr(self, name).trigger())
+        self.start_page.helpRequested.connect(self.show_help)
         # hidden until _update_start_page shows it (so isHidden() tells which it is)
         self.start_page.hide()
 

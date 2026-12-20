@@ -23,6 +23,7 @@ from ..main_window_base import (
 from ..messages import warn
 from ..notify import say
 from .texts import CHECK_AGAIN, NO_LONGER_ON_PAGE, OPEN_PAGE_FIRST
+from ..panels.sa_checks import has_panes as _sa_has_panes
 from ..prefs.keymap import menu_path
 
 
@@ -222,7 +223,7 @@ class WorkspaceTools:
             panel.clear("The page checks apply to pages: %s is a library element." % doc.display_name)
         elif doc is not None:
             panel.clear(
-                "%s has not been checked yet. Click Check Again to check it."
+                "%s has not been checked yet. Click Check to check it."
                 % os.path.splitext(os.path.basename(doc.path))[0]
             )
         else:
@@ -327,6 +328,11 @@ class WorkspaceTools:
         elif isinstance(self.doc, ElementDocument):
             self.sa_checks.clear(
                 "Workspace checks apply to pages: %s is a library element." % self.doc.display_name
+            )
+        elif self.doc is not None and not _sa_has_panes(self.doc):
+            self.sa_checks.clear(
+                "%s has no Situational Awareness panes."
+                % os.path.splitext(os.path.basename(self.doc.path))[0]
             )
         else:
             self.sa_checks.clear(

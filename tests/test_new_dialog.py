@@ -289,3 +289,43 @@ def test_the_pages_of_the_projects_compiled_together_are_read_once(catalog, monk
     assert c._pages_elsewhere(info) == first
     _close(c)
     assert calls == [info.key, info.key]
+
+
+def test_new_starts_in_a_project_the_user_works_in(catalog):
+    """No page open: the project of the newest recent page; with none, the first project
+    with page templates; never a plain folder."""
+    from ctgedit.ui.browser.new_mode import has_templates, new_start_dir
+    from ctgedit.ui.prefs.settings import app_settings
+
+    st = app_settings()
+    st.remove("dir/open")
+    st.setValue("mru", [])
+    first = new_start_dir(catalog)
+    assert first and has_templates(first) and catalog.project_for_dir(first) is not None
+    other_page = next(
+        os.path.join(catalog.fx_second, f)
+        for f in os.listdir(catalog.fx_second)
+        if f.lower().endswith(".ctg")
+    )
+    st.setValue("mru", [other_page])
+    assert os.path.normcase(new_start_dir(catalog)) == os.path.normcase(catalog.fx_second)
+    st.setValue("mru", [])
+
+
+def test_a_project_without_templates_names_a_style_project_and_offers_one(catalog, fx_install):
+    lib = fx_install.project("FxLib")
+    dlg = _new(catalog, start=os.path.join(lib, "NewPage.ctg"))
+    try:
+        dlg.set_kind("page")
+        assert _target(dlg).name == "FxLib"
+        assert not dlg.tpl_none.isHidden()
+        assert "FxStyle" in dlg.tpl_none_note.text()
+        assert dlg.tpl_picker.note.isHidden()  # (one note, not two)
+        assert not dlg.ok_button.isEnabled()
+        btn = dlg.btn_use_project
+        assert not btn.isHidden() and btn.text().startswith("Use ")
+        btn.click()
+        assert _target(dlg).name != "FxLib"
+        assert dlg.tpl_none.isHidden() and dlg.tpl_picker.catalog.styles()
+    finally:
+        _close(dlg)

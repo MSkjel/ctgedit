@@ -188,7 +188,8 @@ def test_the_empty_palette_starts_with_recently_used(win):
     heads = [r.text for r in rows if r.kind == "header"]
     assert heads == ["Recently used", "Suggested", "All commands"]
     sug = rows[heads and [r.text for r in rows].index("Suggested") + 1 :]
-    assert sug[0].cid == "tool.line"
+    # no page open: how to begin, not the drawing tools that cannot run
+    assert sug[0].cid == "act_open" and "tool.line" not in [r.cid for r in sug]
     # each command once; the first row is the current one, its header shows
     cids = [r.cid for r in rows if r.kind == "command"]
     assert len(cids) == len(set(cids))
@@ -474,6 +475,31 @@ def test_the_find_prefixes_use_quick_opens_sources_and_enter(mixer, monkeypatch)
     p.open_at()
     assert _texts(p, "s:") == ["No symbols in this project"]
     assert _texts(p, "s:zzqq") == ['No symbol matches "zzqq"']
+
+
+def test_with_a_page_the_empty_palette_suggests_the_drawing_tools(mixer):
+    p = mixer.palette_popup
+    p.open_at()
+    rows = p._list.rows()
+    heads = [r.text for r in rows]
+    sug = rows[heads.index("Suggested") + 1 :]
+    assert sug[0].cid == "tool.line"
+    assert "Recent pages" not in heads
+
+
+def test_with_no_page_the_empty_palette_lists_the_recent_pages(win, fx_page):
+    from ctgedit.ui.prefs.settings import app_settings
+
+    app_settings().setValue("mru", [fx_page("FxShapes")])
+    p = win.palette_popup
+    p.open_at()
+    rows = p._list.rows()
+    k = [r.text for r in rows].index("Recent pages")
+    assert rows[k + 1].kind == "page" and rows[k + 1].text == "FxShapes"
+    p._list.setCurrentRow(k + 1)
+    p._run_current()
+    _pump()
+    assert win.doc is not None and win.doc.page.name.lower() == "fxshapes"
 
 
 # --------------------------------------------------------------------------- the tool box

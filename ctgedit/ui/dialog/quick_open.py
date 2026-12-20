@@ -882,9 +882,13 @@ class QuickOpen(QtWidgets.QFrame):
             return
         s = self._sources.scope
         self._scope_btn.setEnabled(True)
-        self._scope_btn.setText(SCOPE_LABEL[s])
+        text = SCOPE_LABEL[s]
+        if s == "project" and self._project_dir and getattr(self._window, "doc", None) is None:
+            # (no page open: say which project is searched)
+            text = "Project %s" % os.path.basename(os.path.normpath(self._project_dir))
+        self._scope_btn.setText(text)
         self._scope_btn.setToolTip(SCOPE_TIP[s])
-        self._scope_btn.setAccessibleName("Scope: %s" % SCOPE_LABEL[s])
+        self._scope_btn.setAccessibleName("Scope: %s" % text)
 
     def hits(self, text: str) -> list:
         """The rows ``text`` finds, best first (pages before symbols, genies, tags and
@@ -1051,6 +1055,10 @@ class QuickOpen(QtWidgets.QFrame):
             what = "page, symbol, genie, tag or function" if len(kinds) > 1 else KIND_LABEL[kinds[0]]
             return 'No %s matches "%s"' % (what, words or q)
         if not self._project_dir:
+            from ...io.catalog import catalog_for
+
+            if catalog_for().live_install is None:
+                return "No Plant SCADA install was found. Open a page from a folder first"
             return "Open a page first: Quick Open searches its project"
         return "No pages found"
 

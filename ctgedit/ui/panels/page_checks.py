@@ -107,8 +107,9 @@ class ChecksPanel(QtWidgets.QWidget):
         from .check_filter import CheckFilterButton, signals as _filter_signals
 
         self.filter = CheckFilterButton(self, levels_only=kind.levels_only)
+        # ('Check' until a report shows: 'Again' for a first run is wrong)
         self.again = panel_kit.panel_button(
-            "Check Again", self.recheckRequested.emit, icon_name="sync", tip=kind.again_tip, parent=self
+            "Check", self.recheckRequested.emit, icon_name="sync", tip=kind.again_tip, parent=self
         )
         heads = [self.filter, self.again]
         self.display = None
@@ -158,7 +159,8 @@ class ChecksPanel(QtWidgets.QWidget):
         self.tree.itemActivated.connect(self._activated)
         self.tree.currentItemChanged.connect(self._show_detail)
         lay.addWidget(self.tree, 1)
-        self.empty = theme.empty_overlay(self.tree, kind.empty_text, "problems")
+        # (no warning sign: an empty list is no problem, and a page not checked has none yet)
+        self.empty = theme.empty_overlay(self.tree, kind.empty_text)
         bottom = QtWidgets.QHBoxLayout()
         bottom.setSpacing(theme.sp(1))
         self.detail = QtWidgets.QLabel()
@@ -195,6 +197,7 @@ class ChecksPanel(QtWidgets.QWidget):
         self.detail.setText("")
         self.summary.setText("")
         self.summary.hide()
+        self.again.setText("Check")
         self.empty.set_text(text or self.kind.empty_text)
         self.empty.refresh()
         self._update_buttons()
@@ -213,6 +216,7 @@ class ChecksPanel(QtWidgets.QWidget):
         new = CK.keep(report.findings, checks_off())
         self.summary.setText(self.kind.summary(report, new))
         self.summary.show()
+        self.again.setText("Check Again")
         self.empty.set_text(
             "No problems found." if not report.findings else "The filter hides every finding."
         )

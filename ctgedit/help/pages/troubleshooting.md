@@ -68,7 +68,7 @@ example:
 - on Situational Awareness pages, the [workspace checks](situational-awareness.md#workspace-checks).
 
 Double-click a row (or **Show on Page**) to go to the object; **Properties…** opens where the
-field is set. **Check Again** reruns the checks.
+field is set. **Check** (then **Check Again**) runs the checks.
 
 **Filter** chooses which levels and kinds of finding the list shows. Check Page and Check
 Project share it.
