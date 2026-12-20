@@ -6,6 +6,8 @@ import os
 
 from PySide6 import QtGui, QtWidgets
 
+from ..number_field import NumberField
+
 from .colour_field import ColourPairField
 from .fields import L_COND, LINE_STYLES, Field, Sub
 from ...infra.logsetup import note_exception as _note_exc
@@ -138,7 +140,7 @@ class _LineSection(_Section):
         s = self.sheet
         box = QtWidgets.QGroupBox("Line")
         f = QtWidgets.QFormLayout(box)
-        s._sp_width = self.add(QtWidgets.QSpinBox())
+        s._sp_width = self.add(NumberField())
         s._sp_width.setRange(1, 32)
         s._sp_width.setSuffix(" px")
         s._sp_width.setToolTip("The line width (1 to 32)")
@@ -181,11 +183,7 @@ class _LineSection(_Section):
         s = self.sheet
         wide = s._sp_width.value() > 1 and not self._geometric
         s._cb_lstyle.setEnabled(not wide and not self.editor.read_only)
-        s._cb_lstyle.setToolTip(
-            "A line wider than 1 pixel is drawn solid: set the width to 1 for a dashed or dotted line."
-            if wide
-            else ""
-        )
+        s._cb_lstyle.setToolTip("Dashed and dotted lines need a width of 1" if wide else "")
 
     def apply(self, doc, i, stored) -> bool:
         from ...format import geometry as G
@@ -225,7 +223,7 @@ class _FillSection(_Section):
         s._chk_filled = self.add(QtWidgets.QCheckBox("Filled"))
         f.addRow("", s._chk_filled)
         s._col_fill = self.add(ColourPairField("Fill colour", transparent=True))
-        s._col_fill.setToolTip("The static fill colour (the Fill tab animates it)")
+        s._col_fill.setToolTip("The static fill colour")
         f.addRow("Colour:", s._col_fill)
         self._has_tail = tail is not None
         if tail is not None:
@@ -293,7 +291,7 @@ class _RectSection(_Section):
         f.addRow("", s._chk_extra)
         s._sp_radius = None
         if tail is not None and tail["kind"] == "rect":
-            s._sp_radius = self.add(QtWidgets.QSpinBox())
+            s._sp_radius = self.add(NumberField())
             s._sp_radius.setRange(0, 32)
             s._sp_radius.setSuffix(" px")
             s._sp_radius.setToolTip("0 = square corners (0 to 32)")
@@ -356,12 +354,12 @@ class _EllipseSection(_Section):
         s._cb_estyle = self.add(QtWidgets.QComboBox())
         s._cb_estyle.addItems(["Ellipse", "Pie-slice", "Arc"])
         f.addRow("Type:", s._cb_estyle)
-        s._sp_astart = self.add(QtWidgets.QSpinBox())
+        s._sp_astart = self.add(NumberField())
         s._sp_astart.setRange(-360, 360)
         s._sp_astart.setSuffix("°")
         s._sp_astart.setToolTip("Degrees clockwise from 12 o'clock")
         f.addRow("Start angle:", s._sp_astart)
-        s._sp_aend = self.add(QtWidgets.QSpinBox())
+        s._sp_aend = self.add(NumberField())
         s._sp_aend.setRange(-360, 360)
         s._sp_aend.setSuffix("°")
         s._sp_aend.setToolTip("Degrees clockwise from 12 o'clock")
@@ -451,16 +449,14 @@ class _FontSection(_Section):
         s._cb_fstyle = self.add(QtWidgets.QComboBox())
         s._cb_fstyle.addItems([n for n, _b, _i in FONT_STYLES])
         f.addRow("Style:", s._cb_fstyle)
-        s._sp_fsize = self.add(QtWidgets.QSpinBox())
+        s._sp_fsize = self.add(NumberField())
         s._sp_fsize.setRange(1, 255)
         s._sp_fsize.setSuffix(" pt")
         f.addRow("Size:", s._sp_fsize)
         s._cb_justify = self.add(QtWidgets.QComboBox())
         s._cb_justify.addItems(["Left", "Centre", "Right"])  # _JUSTIFY_ORDER
         if button:
-            s._cb_justify.setToolTip(
-                "How the lines of a multi-line caption align; the caption stays centred on the button"
-            )
+            s._cb_justify.setToolTip("How the lines of the caption align")
         f.addRow("Alignment:", s._cb_justify)
         eff = QtWidgets.QWidget()
         h = QtWidgets.QHBoxLayout(eff)
@@ -570,9 +566,8 @@ class _FontSection(_Section):
         s._lbl_script_warn.setToolTip(
             ""
             if ok
-            else "The font '%s' has no %s characters: Plant SCADA uses a different "
-            "font for this text at runtime. Choose a font that supports the "
-            "script." % (fam, s._cb_script.currentText())
+            else "The font '%s' has no %s characters. Choose a font that supports the script."
+            % (fam, s._cb_script.currentText())
         )
 
     def values(self) -> dict:
@@ -863,16 +858,13 @@ class GeneralEditor:
         if tc not in _LINE_TCS + _RECT_TCS + _ELLIPSE_TCS + _POLY_TCS + (_PIPE_TC, _TEXT_TC, _BUTTON_TC):
             # a V3/V4 class with its own page (Digital Text 0x1006): its states and
             # fonts are bag properties, listed in the Properties panel
-            note = QtWidgets.QLabel(
-                "This object's own settings (its text states and fonts) are listed in the Properties panel."
-            )
+            note = QtWidgets.QLabel("This object's settings are in the Properties panel.")
             note.setWordWrap(True)
             form.addRow(note)
             return gen
         if stored["flags"] is None and tc != _BUTTON_TC and not self.read_only:
             note = QtWidgets.QLabel(
-                "This object takes its appearance from its library element, so it has no "
-                "colours or line settings of its own. Edit the element to change them."
+                "This object takes its appearance from its library element. Edit the element to change it."
             )
             note.setWordWrap(True)
             form.addRow(note)
@@ -1064,9 +1056,7 @@ class EffectsEditor:
         w = QtWidgets.QWidget()
         v = QtWidgets.QVBoxLayout(w)
         if fl is None:
-            note = QtWidgets.QLabel(
-                "This object takes its appearance from its library element; it has no 3D effect of its own."
-            )
+            note = QtWidgets.QLabel("This object takes its 3D effect from its library element.")
             note.setWordWrap(True)
             v.addWidget(note)
             v.addStretch(1)
@@ -1091,15 +1081,13 @@ class EffectsEditor:
         drow = QtWidgets.QWidget()
         dh = QtWidgets.QHBoxLayout(drow)
         dh.setContentsMargins(0, 0, 0, 0)
-        s._sp_depth = QtWidgets.QSpinBox()
+        s._sp_depth = NumberField()
         s._sp_depth.setRange(0, 32)
         s._sp_depth.setSuffix(" px")
         s._sp_depth.setToolTip("How far the 3D edge or the shadow reaches")
         dh.addWidget(s._sp_depth)
         s._chk_auto_depth = QtWidgets.QCheckBox("Automatic")
-        s._chk_auto_depth.setToolTip(
-            "Size the depth from the object: 1 pixel per 500 pixels of width + height (200 for a shadow)"
-        )
+        s._chk_auto_depth.setToolTip("Size the depth from the object's size")
         dh.addWidget(s._chk_auto_depth)
         dh.addStretch(1)
         form.addRow("Depth:", drow)
@@ -1110,7 +1098,7 @@ class EffectsEditor:
         self._syncing = False
         s._col_shadow = ColourPairField("Shadow colour")
         s._col_shadow.set_pair(*slots[5])
-        s._col_shadow.setToolTip("The shadow's colour (it does not change at runtime)")
+        s._col_shadow.setToolTip("The shadow's colour")
         s._col_hilight3d = ColourPairField("Highlight colour")
         s._col_hilight3d.set_pair(*slots[3])
         s._col_hilight3d.setToolTip("The colour of the lit edges (Embossed: the right and lower edges)")

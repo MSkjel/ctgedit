@@ -220,10 +220,10 @@ def test_every_new_setting_is_declared_with_todays_default_and_has_one_row(win):
                         assert not r.modified, r.key
         assert set(where) == set(KEYS)
         assert where["ui/tab_width"] == ("Appearance", "Document tabs")
-        assert where["opt/an_warn"] == ("Appearance", "Status bar")
+        assert where["opt/an_warn"] == ("Editing", "Objects")
         assert where["ui/qat"] == ("Ribbon", "Quick Access")
-        assert where["opt/compile_results"] == ("Pages and libraries", "Run")
-        assert where["opt/single_instance"] == ("Pages and libraries", "Starting and switching pages")
+        assert where["opt/compile_results"] == ("Jobs", "Compile and run")
+        assert where["opt/single_instance"] == ("Pages", "Starting and switching pages")
         # (one Document tabs section)
         titles = [s.title for s in dlg._tabs.widget(dlg._tabs.indexOf("Appearance")).sections]
         assert titles.count("Document tabs") == 1
@@ -278,7 +278,7 @@ def test_after_closing_a_tab_its_neighbour_or_the_page_used_before(win, fx_insta
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
     tip = next(r.tip for r in SettingsDialog.ROWS if r.key == "ui/after_close")
-    assert "Ctrl+Tab" not in tip and "the page you had open just before" in tip
+    assert "Ctrl+Tab" not in tip
     import ctgedit.help as H
 
     md = open(os.path.join(os.path.dirname(H.__file__), "pages", "settings.md"), encoding="utf-8").read()

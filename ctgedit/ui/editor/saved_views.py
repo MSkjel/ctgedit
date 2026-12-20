@@ -74,8 +74,8 @@ def full_text() -> str:
     from ..prefs import timing_options
 
     return (
-        "This page already has %d saved views, the most it keeps (Settings > Canvas > Zoom and "
-        "scroll). Remove one, or save under the name of one to replace it." % timing_options.SAVED_VIEWS_MAX
+        "This page already has %d saved views. Remove one, or replace one by its name."
+        % timing_options.SAVED_VIEWS_MAX
     )
 
 
@@ -179,9 +179,9 @@ class ManageSavedViewsDialog(QtWidgets.QDialog):
             edit.addWidget(b)
         edit.addStretch(1)
         lay.addLayout(edit)
-        box = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
-        box.rejected.connect(self.reject)
-        lay.addWidget(box)
+        from ..dialog_buttons import close_buttons
+
+        lay.addWidget(close_buttons(self))
         self.load_for(getattr(window, "doc", None))
 
     # ---- the page shown ---------------------------------------------------------------

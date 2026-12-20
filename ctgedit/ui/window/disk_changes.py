@@ -208,17 +208,13 @@ class DiskChanges:
         name = doc.display_name if isinstance(doc, ElementDocument) else os.path.basename(doc.path)
         if doc.dirty:
             text = "%s was changed by another program, and you have unsaved changes to it here." % name
-            detail = (
-                "Reload discards your changes and shows the version on disk. Keep "
-                "Mine leaves your version open; saving it then asks before it "
-                "overwrites the other program's changes."
-            )
+            detail = "Reload discards your changes. Keep Mine leaves your version open."
             ok_label = "Reload (Discard Mine)"
         else:
             text = "%s was changed by another program." % name
             detail = "Reload it to see that version?"
             ok_label = "Reload"
-        # (Don't ask again: remembered as Settings > Pages and libraries, reload it / do
+        # (Don't ask again: remembered as Settings > Pages, reload it / do
         # nothing; a page with unsaved changes is always asked about)
         choice, again = ask_with_again(
             self,
@@ -259,7 +255,7 @@ class DiskChanges:
             inform(
                 self,
                 "Revert to Saved",
-                "%s has never been saved, so there is no saved version to go back to." % name,
+                "%s has never been saved." % name,
             )
             return False
         if ask and doc is self.doc:
@@ -297,7 +293,7 @@ class DiskChanges:
             return False
         if ui_state(doc).supergenie_view and new.supergenie_link() is not None:
             # a page created from a super genie that was opened read-only
-            # (SuperGeniePageDialog) stays read-only when it is reloaded
+            # (SuperGeniePageQuestion) stays read-only when it is reloaded
             new.read_only = True
             new.ui.supergenie_view = True
         from ..recovery import AutosaveController

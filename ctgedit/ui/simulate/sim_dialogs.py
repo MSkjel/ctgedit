@@ -8,6 +8,9 @@ from typing import Any, Dict, List, Optional, Tuple
 from PySide6 import QtCore, QtWidgets
 
 from .. import help as _help
+from ..dialog_buttons import dialog_buttons, page_buttons
+from ..messages import page_box
+from ..style import theme
 
 #: Windows' MessageBox button ids
 IDOK, IDCANCEL, IDABORT, IDRETRY, IDIGNORE, IDYES, IDNO = 1, 2, 3, 4, 5, 6, 7
@@ -144,11 +147,7 @@ class SimFormDialog(QtWidgets.QDialog):
                 w = QtWidgets.QLabel(value or label)
                 form.addRow(w)
             elif kind == "group":
-                w = QtWidgets.QLabel(label or value)
-                font = w.font()
-                font.setBold(True)
-                w.setFont(font)
-                form.addRow(w)
+                form.addRow(theme.section_heading(label or value))
             elif kind in ("check", "checkbox", "radio"):
                 if kind == "radio":
                     w = QtWidgets.QRadioButton(label)
@@ -181,8 +180,8 @@ class SimFormDialog(QtWidgets.QDialog):
                 form.addRow(label, w)
             self._fields.append([kind, w, value])
         self.choice: Optional[int] = None
-        bb = QtWidgets.QDialogButtonBox()
         names = [str(b) for b in body.get("buttons") or () if b is not None]
+        bb = page_buttons(self) if (buttons or names) else dialog_buttons(self)
         if buttons:
             # (the engine's forms: the button fields; 'buttons' only repeats their labels)
             for kind, label, index in buttons:
@@ -199,10 +198,6 @@ class SimFormDialog(QtWidgets.QDialog):
             for k, name in enumerate(names):
                 b = bb.addButton(name, QtWidgets.QDialogButtonBox.ActionRole)
                 b.clicked.connect(lambda _c=False, k=k, name=name: self._press(k + 1, name))
-        else:
-            bb.setStandardButtons(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
-            bb.accepted.connect(self.accept)
-            bb.rejected.connect(self.reject)
         lay.addWidget(bb)
 
     def _press(self, number: int, name: str) -> None:
@@ -345,14 +340,14 @@ class DialogHost(QtCore.QObject):
             self._close_widget(o.widget)
 
     def _say(self, text: str, svc=None, level: str = "") -> None:
-        """A line in Outputs (the simulation the dialog belongs to) and the status bar (for
-        its reading time and at least 8 s, times Settings > Appearance > Messages stay)."""
+        """A line in Outputs (the simulation the dialog belongs to) and a message of the
+        window (SimulateWindow.status_message: ui/notify)."""
         from . import sources as S
-        from ..notify import message_ms
 
         win = self._window
-        with contextlib.suppress(Exception):
-            win.statusBar().showMessage(text, message_ms(text, level or "info", 8000, scaled=False))
+        say = getattr(win, "status_message", None)
+        if say is not None:
+            say(text, level or "info")
         add = None
         for p in win.pages() if hasattr(win, "pages") else ():
             sim = getattr(p, "sim", None)
@@ -456,11 +451,13 @@ class DialogHost(QtCore.QObject):
 
     def _message(self, svc, did, body):
         mode = _int(body.get("mode"))
-        box = QtWidgets.QMessageBox(self._window)
+        box = page_box(
+            self._window,
+            str(body.get("title") or "Message"),
+            str(body.get("text") or ""),
+            _ICONS.get(mode & 0xF0, QtWidgets.QMessageBox.NoIcon),
+        )
         _help.set_help(box, "simulate#dialogs-the-page-shows")
-        box.setWindowTitle(str(body.get("title") or "Message"))
-        box.setText(str(body.get("text") or ""))
-        box.setIcon(_ICONS.get(mode & 0xF0, QtWidgets.QMessageBox.NoIcon))
         names = [str(b) for b in body.get("buttons") or () if b is not None]
         key = (id(svc), did)
         std = [_NAMED.get(n.replace("&", "").strip().lower()) for n in names]

@@ -54,19 +54,20 @@ def test_both_are_off_by_default_and_the_lists_are_kept_as_lists():
 
 def test_the_settings_show_what_each_mode_does():
     _app()
+    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
     from ctgedit.ui.style import theme
     from ctgedit.ui.simulate import options
     from ctgedit.ui.simulate import outside_access as OA
-    from ctgedit.ui.simulate.settings_dialog import SimSettingsDialog
 
-    dlg = SimSettingsDialog(None)
+    dlg = SettingsDialog(None, page="Simulate")
+    dll, sql = dlg._row_widgets["sim/dll_access"], dlg._row_widgets["sim/sql_access"]
     try:
-        for ctl, kind in ((dlg.dll_access, "dll"), (dlg.sql_access, "sql")):
-            assert ctl.value() == "off"
+        for ctl, kind in ((dll, "dll"), (sql, "sql")):
+            assert ctl.mode.currentData() == "off"
             assert [ctl.mode.itemText(k) for k in range(ctl.mode.count())] == ["Off", "Ask", "On"]
             seen = []
             for mode, role in (("off", "warn"), ("ask", "caution"), ("on", "danger")):
-                ctl.set_value(mode)
+                ctl.mode.setCurrentIndex(ctl.mode.findData(mode))
                 assert ctl.notice.text() == OA.NOTICES[kind][mode]
                 assert ctl.notice.text().startswith(mode.capitalize() + ":")
                 assert ctl.notice.property("noteRole") == role
@@ -77,32 +78,37 @@ def test_the_settings_show_what_each_mode_does():
         for kind in OA.NOTICES.values():
             for text in kind.values():
                 assert "\u2014" not in text and "\u2013" not in text and "!" not in text
-        dlg.dll_access.set_value("ask")
-        dlg.sql_access.set_value("on")
-        dlg.dll_access.set_allowed([r"C:\Lib\a.dll"])
-        assert dlg.dll_access.allowed_button.text() == "Allowed DLLs (1)…"
-        assert dlg.sql_access.allowed_button.text() == "Allowed Databases…"
+        dll.mode.setCurrentIndex(dll.mode.findData("ask"))
+        sql.mode.setCurrentIndex(sql.mode.findData("on"))
+        dll.set_value(dict(dll.value(), **{"sim/dll_allowed": '["C:\\\\Lib\\\\a.dll"]'}))
+        assert dll.allowed == [r"C:\Lib\a.dll"]
+        assert dll.allowed_button.text() == "Allowed DLLs (1)…"
+        assert sql.allowed_button.text() == "Allowed Databases…"
         # the DLL call time limit: no limit by default (as the runtime), seconds otherwise
-        assert dlg.dll_access.timeout.value() == 0 and dlg.dll_access.timeout.specialValueText() == "No limit"
-        assert dlg.sql_access.timeout is None
-        dlg.dll_access.timeout.setValue(30)
-        dlg.store()
+        assert dll.timeout.value() == 0 and dll.timeout.specialValueText() == "No limit"
+        assert sql.timeout is None
+        dll.timeout.setValue(30)
+        dlg._apply(accept=False)
         assert options.access("dll_access") == "ask" and options.access("sql_access") == "on"
         assert options.get_list("dll_allowed") == [r"C:\Lib\a.dll"]
-        assert options.dll_timeout() == 30 and dlg.choices()["sim/dll_timeout"] == 30
-        assert dlg.choices()["sim/dll_access"] == "ask"
-        assert dlg.choices()["sim/dll_allowed"] == '["C:\\\\Lib\\\\a.dll"]'
-        # Restore Defaults: Off again; the allowed lists are the user's data and stay
-        dlg.defaults()
-        assert dlg.dll_access.value() == "off" and dlg.sql_access.value() == "off"
-        assert dlg.dll_access.allowed == [r"C:\Lib\a.dll"]
+        assert options.dll_timeout() == 30
+        c = dlg._choices()
+        assert c["sim/dll_timeout"] == 30 and c["sim/dll_access"] == "ask"
+        assert c["sim/dll_allowed"] == '["C:\\\\Lib\\\\a.dll"]'
+        # Reset All Settings: Off again; the allowed lists are the user's data and stay
+        dlg.restore_defaults()
+        assert dll.mode.currentData() == "off" and sql.mode.currentData() == "off"
+        assert dll.allowed == [r"C:\Lib\a.dll"]
     finally:
         dlg.deleteLater()
-    d2 = SimSettingsDialog(None)
+    d2 = SettingsDialog(None, page="Simulate")
     try:
-        assert d2.dll_access.value() == "ask" and d2.sql_access.value() == "on"
-        assert d2.dll_access.allowed == [r"C:\Lib\a.dll"]
-        assert d2.dll_access.timeout.value() == 30
+        dll = d2._row_widgets["sim/dll_access"]
+        assert (
+            dll.mode.currentData() == "ask" and d2._row_widgets["sim/sql_access"].mode.currentData() == "on"
+        )
+        assert dll.allowed == [r"C:\Lib\a.dll"]
+        assert dll.timeout.value() == 30
     finally:
         d2.deleteLater()
 

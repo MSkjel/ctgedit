@@ -801,7 +801,7 @@ def test_multi_selection_visibility_is_one_undo_step(tmp_path):
         if box.layout().labelForField(w) is not None
     }
     vis = edits["Hidden when"]  # (all five have it: no count)
-    assert vis.text() == "" and vis.placeholderText() == "(different values)"
+    assert vis.text() == "" and vis.placeholderText() == "Mixed"
     assert "Disable when" in edits and "Tool tip" in edits
     n = len(doc._undo)
     changed = []

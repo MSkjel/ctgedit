@@ -184,7 +184,7 @@ def test_ctrl_double_click_genie_member_is_read_only(win):
     assert win._sel == [hit] and win.props.is_read_only()
     # (the form shown: the panel also keeps the page's own form, hidden)
     form = win.props.widget()
-    btns = [b for b in form.findChildren(QtWidgets.QPushButton) if b.isEnabled()]
+    btns = [b for b in form.findChildren(QtWidgets.QAbstractButton) if b.isEnabled()]
     # (the element is named in the tool tip, so a long name does not overflow the dock)
     assert any(
         b.text() == "Edit Definition" and ".ctm" not in b.text() and b.toolTip().startswith("Open ")
@@ -491,7 +491,7 @@ def test_goto_object_tree_is_ctdraws_tree_and_finds_by_an(win, tplwin):
     assert dlg.matches() == [owner] and dlg.current_index() == owner
     assert not dlg._btn_next.isEnabled()
     dlg._filter.setText("31999")
-    assert dlg.matches() == [] and "Cannot find object AN 31999" in dlg._status.text()
+    assert dlg.matches() == [] and "No object has AN 31999." in dlg._status.text()
     # OK after a failed search opens nothing (not the earlier match)
     assert dlg.current_index() is None
     dlg._ok()
@@ -539,7 +539,7 @@ def test_goto_picked_row_rebases_the_match_steps(win):
         dlg._filter.setText(typed % INPUT_AN)
         assert dlg.matches() == [owner], typed
     dlg._filter.setText("AN 40000")
-    assert dlg.matches() == [] and dlg._status.text() == "Cannot find object AN 40000"
+    assert dlg.matches() == [] and dlg._status.text() == "No object has AN 40000."
     dlg.reject()
 
 

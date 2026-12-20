@@ -14,7 +14,7 @@ from ...infra import gcguard, logsetup, workers
 
 #: the internal command line option of the helper (app.main)
 OPTION = "--sim-page-model"
-#: how long a user of the model waits for the helper (s; Settings > Pages and libraries >
+#: how long a user of the model waits for the helper (s; Settings > Jobs >
 #: Long jobs, ui/prefs/job_options)
 WAIT_S = 120.0
 

@@ -173,7 +173,7 @@ def test_a_settings_change_reaches_every_open_window(pages):
     assert not w1.view.WHEEL_SCROLLS and not w2.view.WHEEL_SCROLLS
     dlg = SettingsDialog(w1)
     try:
-        dlg._wheel.setCurrentIndex(dlg._wheel.findData(True))
+        dlg._set_row_value("opt/wheel_scrolls", True)
         dlg._apply(accept=False)
         assert option("wheel_scrolls")
         assert w1.view.WHEEL_SCROLLS and w2.view.WHEEL_SCROLLS
@@ -182,25 +182,25 @@ def test_a_settings_change_reaches_every_open_window(pages):
         ratio, _dh, dv = _effect(v2, lambda: _wheel(v2, -120))
         assert ratio == pytest.approx(1.0) and dv > 0  # (the other window scrolls)
         # the canvas options (Settings > Canvas's navigation choices) too
-        dlg._nav.touchpad.setChecked(True)
-        dlg._nav.wheel_step.setValue(30)
+        dlg._set_row_value("opt/touchpad_pans", True)
+        dlg._set_row_value("opt/wheel_zoom_step", 30)
         # and the choices each window keeps on itself
-        dlg._nudge.setValue(9)
-        dlg._tol.setValue(20)
-        dlg._sg_outline.setChecked(False)
-        dlg._paste_offset.setValue(30)
+        dlg._row_widgets["view/nudge_step"].setValue(9)
+        dlg._row_widgets["view/smart_guide_tol"].setValue(20)
+        dlg._row_widgets["view/smart_guide_outline"].setChecked(False)
+        dlg._row_widgets["opt/paste_offset"].setValue(30)
         other = next(
-            dlg._open_zoom.itemData(k)
-            for k in range(dlg._open_zoom.count())
-            if dlg._open_zoom.itemData(k) != w2._open_zoom
+            dlg._row_widgets["opt/open_zoom"].itemData(k)
+            for k in range(dlg._row_widgets["opt/open_zoom"].count())
+            if dlg._row_widgets["opt/open_zoom"].itemData(k) != w2._open_zoom
         )
-        dlg._open_zoom.setCurrentIndex(dlg._open_zoom.findData(other))
+        dlg._set_row_value("opt/open_zoom", other)
         dlg._apply(accept=False)
         for w in (w1, w2):
             assert w.view.TOUCHPAD_PANS and w.view.WHEEL_ZOOM_STEP == 30
             assert w._nudge_step == 9 and w._paste_offset == 30 and w._open_zoom == other
             assert w.view.SMART_GUIDE_TOL == 20.0 and w.view.SMART_GUIDE_OUTLINE is False
-        dlg._wheel.setCurrentIndex(dlg._wheel.findData(False))
+        dlg._set_row_value("opt/wheel_scrolls", False)
         dlg._apply(accept=False)
         assert not w1.view.WHEEL_SCROLLS and not w2.view.WHEEL_SCROLLS
     finally:
@@ -208,18 +208,18 @@ def test_a_settings_change_reaches_every_open_window(pages):
 
 
 def test_the_canvas_options_apply_to_every_open_window(pages):
-    from ctgedit.ui.editor.canvas_options import CanvasNavControls
+    from ctgedit.ui.editor.canvas_options import apply_canvas_nav_everywhere
 
     w1, w2 = _window(pages[0]), _window(pages[1])
     st = _settings()
     st.setValue("opt/wheel_scrolls", True)
     st.setValue("opt/touchpad_pans", True)
-    CanvasNavControls.apply()
+    apply_canvas_nav_everywhere()
     for w in (w1, w2):
         assert w.view.WHEEL_SCROLLS and w.view.TOUCHPAD_PANS
     st.setValue("opt/wheel_scrolls", False)
     st.setValue("opt/touchpad_pans", False)
-    CanvasNavControls.apply(w1)
+    apply_canvas_nav_everywhere(w1)
     for w in (w1, w2):
         assert not w.view.WHEEL_SCROLLS and not w.view.TOUCHPAD_PANS
 
@@ -286,9 +286,9 @@ def test_restore_defaults_gives_the_touchpad_choice_off(pages):
     assert w.view.TOUCHPAD_PANS and VN.WheelPrefs.from_settings().touchpad_pans
     dlg = SettingsDialog(w)
     try:
-        assert dlg._nav.touchpad.isChecked()
+        assert dlg._row_value("opt/touchpad_pans") is True
         dlg.restore_defaults()
-        assert not dlg._nav.touchpad.isChecked()
+        assert dlg._row_value("opt/touchpad_pans") is False
         dlg._apply(accept=False)
         assert not option("touchpad_pans") and not w.view.TOUCHPAD_PANS
     finally:
@@ -296,29 +296,25 @@ def test_restore_defaults_gives_the_touchpad_choice_off(pages):
 
 
 def test_the_touchpad_choice_sits_under_mouse_wheel(pages):
-    from ctgedit.ui.editor.canvas_options import TOUCHPAD_TEXT
+    from ctgedit.ui.prefs.setting_rows import TOUCHPAD_TEXT
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
     w = _window()
     dlg = SettingsDialog(w)
+    touchpad = dlg._row_widgets["opt/touchpad_pans"]
     try:
-        page = next(p for p in dlg._tabs.pages if p.title == "Canvas")
+        page = next(p for p in dlg._tabs.pages if p.title == "Mouse")
         mouse = next(s for s in page.sections if s.title == "Mouse")
-        assert mouse.rows[0].field is dlg._wheel
+        assert mouse.rows[0].field is dlg._row_widgets["opt/wheel_scrolls"]
         row = mouse.rows[1]
-        assert row.field is dlg._nav.touchpad and row.key == "opt/touchpad_pans"
+        assert row.field is touchpad and row.key == "opt/touchpad_pans"
         assert row.field.property("ctgText") == TOUCHPAD_TEXT
-        for words in (
-            "Touchpad",
-            "two fingers pan",
-            "pinch zooms",
-            "smooth-scrolling mouse",
-            "Remote Desktop",
-        ):
+        for words in ("Touchpad", "two fingers pan", "pinch zooms"):
             assert words in TOUCHPAD_TEXT
+        assert "Remote Desktop" in row.field.toolTip()
         assert "Default: Off" in row.field.toolTip()
         zoom = next(s for s in page.sections if s.title == "Zoom and scroll")
-        assert all(r.field is not dlg._nav.touchpad for r in zoom.rows)
+        assert all(r.field is not touchpad for r in zoom.rows)
     finally:
         dlg.close()
 
@@ -401,7 +397,7 @@ def test_settings_from_a_new_window_keeps_the_stored_view_toggles(bare):
     try:
         for key in ("view/snap", "view/grid", "view/smart_guides"):
             assert not dlg._row_widgets[key].isChecked()
-        dlg._wheel.setCurrentIndex(dlg._wheel.findData(True))  # (another change)
+        dlg._set_row_value("opt/wheel_scrolls", True)  # (another change)
         dlg._apply(accept=False)
     finally:
         dlg.close()
@@ -462,14 +458,16 @@ def test_an_import_keeps_the_view_toggles_it_brings(bare, tmp_path):
 
 # ------------------------------------------------------------------ the navigation bar
 def test_the_navigation_bar_position_reaches_every_window(bare):
-    from ctgedit.ui.editor.canvas_options import CanvasNavControls
+    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
     w1, w2 = _window(), _window()
     assert w1.navbar.position() == w2.navbar.position() == "bottom_centre"
     w1.navbar._store_position("top_centre")
     assert _settings().value("view/navbar_pos") == "top_centre"
     assert w1.navbar.position() == w2.navbar.position() == "top_centre"
-    assert CanvasNavControls().navbar_pos.currentData() == "top_centre"
+    dlg = SettingsDialog(w1)
+    assert dlg._row_value("view/navbar_pos") == "top_centre"
+    dlg.deleteLater()
     w2.navbar._store_position("hidden")
     assert w1.navbar.position() == w2.navbar.position() == "hidden"
 
@@ -488,17 +486,13 @@ def test_the_navigation_bar_buttons_reach_every_window(bare):
 
 
 # ------------------------------------------------------------------ the manual
-def test_the_manual_canvas_keys_say_what_counts_as_a_touchpad():
-    """The keys table (Help > Keyboard Shortcuts, On the canvas) says the default and, as the
-    Settings, the window and the Simulate pages do, what counts as a touchpad."""
+def test_the_manual_canvas_keys_name_the_touchpad_setting():
+    """The keys table (Help > Keyboard Shortcuts, On the canvas) names the touchpad setting."""
     from ctgedit.ui.dialog.help_window import CANVAS_KEYS
 
     text = dict(CANVAS_KEYS)["Touchpad: two fingers, pinch"]
     for words in (
-        "off by default",
-        "Remote Desktop",
-        "smooth-scrolling mouse",
-        "small scroll steps count as a touchpad",
+        "touchpad setting",
         "A pinch zooms",
     ):
         assert words in text

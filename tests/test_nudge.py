@@ -215,13 +215,13 @@ def test_settings_round_trips_nudge_step():
         from ctgedit.ui.prefs.settings import nudge_burst_ms
 
         d = SettingsDialog(w)
-        d._nudge.setValue(12)
-        d._nudge_burst.setValue(350)
+        d._row_widgets["view/nudge_step"].setValue(12)
+        d._row_widgets["opt/nudge_burst_ms"].setValue(350)
         d._apply()
         assert w._nudge_step == 12
         assert nudge_burst_ms() == 350
         d = SettingsDialog(w)
-        assert d._nudge_burst.value() == 350
+        assert d._row_widgets["opt/nudge_burst_ms"].value() == 350
         d.restore_defaults()
         d._apply()
         assert nudge_burst_ms() == 200

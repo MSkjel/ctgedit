@@ -503,7 +503,7 @@ def scope_projects(lib_path: str, catalog=None) -> list:
     info = catalog.project_for_dir(d) or catalog.folder(d)
     out = [info] + list(catalog.dependents(info))
     # the other projects whose search path reaches the library outside the include chain
-    # (SymbolResolver.for_page): a library folder of Settings > Pages and libraries
+    # (SymbolResolver.for_page): a library folder of Settings > Libraries
     # (CTG_LIB_PATH) is searched by every project, and with the sibling search on
     # (CTG_LIB_SIBLINGS) every project under the same User folder searches the others.
     norm = os.path.normcase

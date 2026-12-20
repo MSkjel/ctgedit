@@ -12,8 +12,11 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from ..dialog_buttons import dialog_buttons
+
 from ..dialog.genie_dialogs import BrowseField
 from ..messages import inform
+from ..style.theme import dim_colour
 
 #: the most matches a search in the equipment tree lists
 SEARCH_LIMIT = 500
@@ -51,15 +54,6 @@ def is_equipment_param(name: str) -> bool:
         return False
     stem = low.rstrip("0123456789")  # EquipTooltip9, EquipHeader8
     return not any(stem.endswith(s) for s in _NOT_EQUIPMENT)
-
-
-def _dim() -> QtGui.QColor:
-    try:
-        from ..style.theme import COLORS
-
-        return QtGui.QColor(COLORS.get("text_dim", "#969ca5"))
-    except Exception:  # noqa: BLE001  # swallow-ok: the theme's colour is optional
-        return QtGui.QColor(139, 145, 154)
 
 
 def scope_equipment(project_dir: str) -> tuple:
@@ -242,7 +236,7 @@ class EquipmentTreeModel(QtCore.QAbstractItemModel):
         if role == _ROW_ROLE:
             return node.row
         if role == QtCore.Qt.ForegroundRole and (node.row is None or col == 4):
-            return _dim()
+            return dim_colour()
         return None
 
     def headerData(self, section, orientation, role=QtCore.Qt.DisplayRole):  # noqa: N802
@@ -305,11 +299,9 @@ class EquipmentBrowserDialog(QtWidgets.QDialog):
         self.detail.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         self.detail.setMinimumHeight(34)
         lay.addWidget(self.detail)
-        self.buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Cancel)
-        self.select_btn = self.buttons.addButton("Select", QtWidgets.QDialogButtonBox.AcceptRole)
+        self.buttons = dialog_buttons(self, ok="Select", accept=self._accept)
+        self.select_btn = self.buttons.button(QtWidgets.QDialogButtonBox.Ok)
         self.select_btn.setDefault(True)
-        self.buttons.accepted.connect(self._accept)
-        self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
         counts: Dict[str, int] = {}
         for r in self.rows:
@@ -669,11 +661,9 @@ class MenuItemPickerDialog(QtWidgets.QDialog):
         self.detail.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         self.detail.setMinimumHeight(34)
         lay.addWidget(self.detail)
-        self.buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Cancel)
-        self.select_btn = self.buttons.addButton("Select", QtWidgets.QDialogButtonBox.AcceptRole)
+        self.buttons = dialog_buttons(self, ok="Select", accept=self._accept)
+        self.select_btn = self.buttons.button(QtWidgets.QDialogButtonBox.Ok)
         self.select_btn.setDefault(True)
-        self.buttons.accepted.connect(self._accept)
-        self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
         self._nodes: Dict[str, QtGui.QStandardItem] = {}
         self.menu.currentIndexChanged.connect(lambda _i: self._fill())
@@ -733,8 +723,7 @@ class MenuItemPickerDialog(QtWidgets.QDialog):
         self.view.expandToDepth(0)
         if not items:
             self.detail.setText(
-                "The menu configuration has no %smenu items (Plant SCADA Studio > Visualization > "
-                "Menu Configuration)." % ("'%s' " % page if page else "")
+                "The menu configuration has no %smenu items." % ("'%s' " % page if page else "")
             )
         self._filter(self.search.text())
 
@@ -893,8 +882,7 @@ class ParamPickers:
             return PickerSpec(
                 "multi",
                 self.pane_names(),
-                tip="Panes that keep their content when this pane changes the "
-                "context (several allowed, separated by commas)",
+                tip="Panes that keep their content on a context change, separated by commas",
             )
         if low == "tabcontrolname":
             return PickerSpec(
@@ -957,15 +945,15 @@ class ParamPickers:
             inform(
                 parent,
                 "Tab Control Name",
-                "Enter the Tab Header Pane Name first. The tab control is on that pane's default page.",
+                "Enter the Tab Header Pane Name first.",
             )
             return None
         if not names:
             inform(
                 parent,
                 "Tab Control Name",
-                "%s, the default page of pane '%s', has no named objects. Name the tab bar "
-                "genie there (Access > General > Name)." % (page or "The default page", header),
+                "%s, the default page of pane '%s', has no named objects. Name the tab bar genie there."
+                % (page or "The default page", header),
             )
             return None
         from ..messages import ask_item

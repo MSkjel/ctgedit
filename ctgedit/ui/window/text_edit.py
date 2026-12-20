@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from ..main_window_base import QtCore, QtWidgets
+from ..notify import say
+from ..prefs.keymap import key_text, menu_path
 
 
 class TextEditMixin:
@@ -20,17 +22,11 @@ class TextEditMixin:
             return "Select a text or a button first."
         obj = self.doc.page.objects[index]
         if obj.kind is ObjectKind.NUMBER:
-            return (
-                "A number shows the value of its expression. Change the "
-                "expression on the Display Value tab of Object Properties."
-            )
+            return "Change a number's expression on the Display Value tab of Object Properties."
         if obj.kind not in (ObjectKind.TEXT, ObjectKind.BUTTON):
             return "Only a text or a button caption can be edited in place."
         if self.doc.page.nearest_genie(index) is not None:
-            return (
-                "This text is part of a genie: the genie sets it. Change "
-                "the genie's parameters instead (double-click the genie)."
-            )
+            return "This text is part of a genie. Double-click the genie to change it."
         if obj.kind is ObjectKind.TEXT:
             try:
                 mode = (
@@ -45,11 +41,10 @@ class TextEditMixin:
                 )
         if self._unit_locked(self.doc.root_of(index)):
             if self._is_template_obj(self.doc.root_of(index)):
-                return (
-                    "This text belongs to the page template. Change it in the "
-                    "template (Tools > Edit Page Template)."
+                return "This text belongs to the page template. Change it in the template (%s)." % menu_path(
+                    self.act_edit_template, self
                 )
-            return "This object is locked. Turn on Edit > Break Lock Mode to change it."
+            return "This object is locked. Turn on %s to change it." % menu_path(self.act_break_lock, self)
         return None
 
     def edit_text_in_place(self, index: int | None = None) -> bool:
@@ -67,14 +62,17 @@ class TextEditMixin:
             self._refresh()
         if index is None:
             if len(self._sel) != 1:
-                self.statusBar().showMessage(
-                    "Select one text or button, then press F2 to edit its text.", 5000
+                say(
+                    self,
+                    "Select one text or button, then press %s to edit its text."
+                    % (key_text(self.act_edit_text, self) or "Edit Text in Place"),
+                    "warning",
                 )
                 return False
             index = self._sel[0]
         why = self._inplace_refusal(index)
         if why is not None:
-            self.statusBar().showMessage(why, 6000)
+            say(self, why, "warning")
             return False
         obj = self.doc.page.objects[index]
         g = obj.geometry

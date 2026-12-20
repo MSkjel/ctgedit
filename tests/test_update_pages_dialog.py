@@ -124,11 +124,11 @@ def test_the_settings_row_writes_the_key(app):
     w = MainWindow()
     try:
         d = SettingsDialog(w)
-        assert d._helper_procs.text() == "Automatic"
-        d._helper_procs.setValue(5)
-        d._store()
+        assert d._row_widgets["opt/helper_processes"].text() == "Automatic"
+        d._row_widgets["opt/helper_processes"].setValue(5)
+        d._apply(accept=False)
         assert int(str(app_settings().value("opt/helper_processes"))) == 5
-        assert SettingsDialog(w)._helper_procs.value() == 5
+        assert SettingsDialog(w)._row_value("opt/helper_processes") == 5
     finally:
         if w in MainWindow.instances:
             MainWindow.instances.remove(w)
@@ -377,7 +377,7 @@ def test_the_summary_names_the_pages_closed_during_the_run():
         closed_meanwhile=["Mixer"],
     )
     lines = MainWindow._update_pages_summary(rep, None, (0, 0, 0, 0))
-    assert any("closed before it ended" in x and "Mixer" in x for x in lines)
+    assert any("closed during the run" in x and "Mixer" in x for x in lines)
 
 
 def test_the_summary_explains_every_out_of_date_page_in_plain_lines():
@@ -432,12 +432,11 @@ def test_the_summary_explains_every_out_of_date_page_in_plain_lines():
         "Links to library elements no longer on the page removed: p00, p01, p02, p03, p04, "
         "p05, p06, "
         "p07, p08, p09 and 2 more.",
-        "Out of date, but nothing on them could be updated (the log says why): u1.",
+        "Out of date, but nothing on them could be updated: u1.",
         "Open in a tab and updated there (save it to keep the changes): t1.",
         "Open in a tab, nothing to update: t3.",
         "Open in a tab, could not be updated (the log says why): t2.",
-        "Skipped because they are open in the Graphics Builder (close them there and run "
-        "Update Pages again): q.",
+        "Skipped because they are open in the Graphics Builder: q.",
     ]
     for x in want:
         assert x in lines, (x, lines)
@@ -495,7 +494,7 @@ def test_the_summary_counts_a_project_once_whatever_its_case():
         lines[0] == "3 pages checked in 1 project, 2 out of date, 1 updated (1 in its tab, not saved yet)."
     ), lines
     assert "Open in a tab and updated there (save it to keep the changes): T3." in lines
-    assert "Open in a tab, out of date, but nothing on it could be updated (the log says why): T4." in lines
+    assert "Open in a tab, out of date, but nothing on it could be updated: T4." in lines
 
 
 def test_old_run_folders_of_ended_editors_are_swept():
@@ -520,8 +519,10 @@ def test_the_projects_come_first_and_the_count_and_backup_stay_by_the_action(app
     try:
         dlg.show()
         app.processEvents()
-        what = next(b for b in dlg.findChildren(QtWidgets.QGroupBox) if b.title() == "Update")
-        projects = next(b for b in dlg.findChildren(QtWidgets.QGroupBox) if b.title() == "Projects")
+        from ctgedit.ui.dialog.section import Section
+
+        what = next(b for b in dlg.findChildren(Section) if b.title() == "Update")
+        projects = next(b for b in dlg.findChildren(Section) if b.title() == "Projects")
         top = lambda w: w.mapTo(dlg, QtCore.QPoint(0, 0)).y()  # noqa: E731
         assert top(projects) < top(what)
         # (the count and the backup are not in the scrolling body: always in view)

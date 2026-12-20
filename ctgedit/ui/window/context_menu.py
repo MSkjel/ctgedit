@@ -133,10 +133,7 @@ def _guide(win, menu, ctx) -> None:
     )
     a.triggered.connect(lambda _=False: win.guideline_setup_at(axis, pos))
     d = menu.addAction("Delete Guideline")
-    d.setStatusTip(
-        "Remove the %s guideline at %d px (dropping it at the page edge does the "
-        "same)." % ("vertical" if axis == "v" else "horizontal", pos)
-    )
+    d.setStatusTip("Remove the %s guideline at %d px." % ("vertical" if axis == "v" else "horizontal", pos))
     d.triggered.connect(lambda _=False: win.delete_guideline(axis, pos))
 
 
@@ -185,10 +182,7 @@ def _object(win, menu, ctx) -> None:
         a.setStatusTip("Change the composite genie's presentation options")
         a.triggered.connect(lambda _=False, r=comp: win._edit_genie(r, win.doc.page.objects[r]))
         a = menu.addAction("Update Composite Genie")
-        a.setStatusTip(
-            "Compose this composite genie again with the newest template "
-            "and content genies, keeping its options"
-        )
+        a.setStatusTip("Make it again from the current template, keeping its options")
         a.triggered.connect(lambda _=False, r=comp: win._update_composite(r))
     elif "GENIE" in traits:
         menu.addAction(win.act_genie_params)
@@ -306,9 +300,7 @@ def _stack(win, menu, ctx) -> None:
             # show its check mark)
             a.setCheckable(True)
             a.setChecked(True)
-            f = a.font()
-            f.setBold(True)
-            a.setFont(f)
+            a.setFont(theme.font("body_strong"))
         a.hovered.connect(lambda u=list(unit): view.set_highlight(u))
         a.triggered.connect(lambda _=False, u=list(unit): view.select_units([u], reveal=False))
     sub.aboutToHide.connect(lambda: view.set_highlight([]))
@@ -316,9 +308,9 @@ def _stack(win, menu, ctx) -> None:
 
 
 def _same(win, menu, ctx) -> None:
-    """Select Same (Edit > Select > Select Same's commands, from the object clicked last); a
-    genie or symbol: Select All Instances of its library element; a big filled rectangle or
-    picture: Lock as Background."""
+    """Select Same (Edit > Select > Select Same's commands, from the object clicked last: a
+    genie's or symbol's instances are its Library Element); a big filled rectangle or picture:
+    Lock as Background."""
     if not ctx["indices"] or getattr(win, "doc", None) is None:
         return
     same = getattr(win, "select_same_actions", None)
@@ -329,17 +321,10 @@ def _same(win, menu, ctx) -> None:
             sub.addAction(a)
     if len(ctx["units"]) != 1:
         return
-    root = next(iter(ctx["units"]))
-    key = win._element_key(win.doc.page.objects[root], keep_case=True)
-    if key:
-        n = len(win.instances_of(root))
-        a = menu.addAction("Select All Instances of %s (%d on the page)" % (key, n))
-        a.setIcon(win.act_select_same_element.icon())
-        a.triggered.connect(lambda _=False, r=root: win.select_instances(r))
     if win._background_candidate() is not None:
         a = menu.addAction("Lock as Background")
         a.setIcon(win.act_lock.icon())
-        a.setStatusTip("Lock it so a drag on it selects the objects on it with a box")
+        a.setStatusTip("Lock it so a drag on it draws a selection box")
         a.triggered.connect(win._lock_as_background)
 
 

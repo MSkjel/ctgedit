@@ -6,7 +6,6 @@ from ...infra.paths import path_key
 
 from ..main_window_base import (
     ElementDocument,
-    QtWidgets,
     PendingPage,
     contextlib,
     default_open_dir,
@@ -25,6 +24,8 @@ from ..main_window_base import (
     app_settings,
     os,
 )
+from ..messages import SAVE
+from ..notify import say
 
 
 class WindowPrefs:
@@ -181,8 +182,8 @@ class WindowPrefs:
 
             notify(
                 self,
-                "The arrow key step is %d px, but Cursor Keys Slow Speed (Tools > "
-                "Advanced) is on, so the arrow keys move 1 px until it is unticked." % self._nudge_step,
+                "The arrow keys move 1 px, not %d px: Tools > Advanced > Cursor Keys Slow Speed "
+                "is on." % self._nudge_step,
                 "info",
             )
         self._nudge_step_seen = self._nudge_step
@@ -482,7 +483,7 @@ class WindowPrefs:
                 continue
             self.doc_tabs.setCurrentIndex(k)
             r = self._ask_save_on_close(doc, pending, "closing")
-            if r == QtWidgets.QMessageBox.Save:
+            if r == SAVE:
                 try:
                     ok = self._apply_pending_windows(pending) and (not doc.dirty or self.save())
                 except Exception as ex:  # noqa: BLE001 -- never close over a failed save
@@ -492,7 +493,7 @@ class WindowPrefs:
                         self._save_failed(doc.path, ex, offer_save_as=False)
                 if not ok:
                     unsaved.append(doc)
-            elif r == QtWidgets.QMessageBox.Cancel:
+            elif r is None:
                 e.ignore()
                 return
             else:  # Discard: its recovery copy goes too
@@ -505,10 +506,14 @@ class WindowPrefs:
                 if entry["doc"] is unsaved[-1]:
                     self.doc_tabs.setCurrentIndex(k)
                     break
-            self.statusBar().showMessage(
-                "The window stays open. Not saved: %s"
-                % ", ".join(os.path.basename(d.path) for d in reversed(unsaved)),
-                12000,
+            say(
+                self,
+                "Could not close the window: %s %s not saved."
+                % (
+                    ", ".join(os.path.basename(d.path) for d in reversed(unsaved)),
+                    "was" if len(unsaved) == 1 else "were",
+                ),
+                "warning",
             )
             return
         self._finish_close(e)

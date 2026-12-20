@@ -61,9 +61,9 @@ def window(fx_install, monkeypatch):
     )
     real_notify = N.notify
 
-    def note(win, text, level="info", **kw):
+    def note(win, text, level="info", *a, **kw):
         said.append((text, level))
-        return real_notify(win, text, level, **kw)
+        return real_notify(win, text, level, *a, **kw)
 
     monkeypatch.setattr(N, "notify", note)
     w = MainWindow()

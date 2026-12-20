@@ -64,9 +64,14 @@ def test_the_paste_offset_setting_is_clamped(monkeypatch, tmp_path):
 
 def test_duplicate_and_paste_use_the_offset():
     class Doc:
+        page = type("Page", (), {"objects": [None] * 4})()
+
         def duplicate_objects(self, sel, offset=10):
             self.offset = offset
             return list(sel)
+
+        def root_of(self, i):
+            return i
 
     class W:
         doc, _sel, _paste_offset = Doc(), [3], 0

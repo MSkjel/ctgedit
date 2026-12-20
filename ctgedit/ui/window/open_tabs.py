@@ -22,6 +22,7 @@ from ..main_window_base import (
 )
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
+from .texts import command_path
 
 
 def run_state():
@@ -60,8 +61,8 @@ def page_tab_showing(path: str, first=None):
 
 
 def used_by_windows() -> list:
-    """The open Used By windows (ElementUsersDialog) of every editor window."""
-    from ..dialog.library_dialogs import ElementUsersDialog
+    """The open Used By windows (UsedByDialog) of every editor window."""
+    from ..dialog.library_dialogs import UsedByDialog
 
     out = []
     for w in editor_windows():
@@ -69,7 +70,7 @@ def used_by_windows() -> list:
             dlgs = list(getattr(w, "_dialogs", {}).values())
         except RuntimeError:  # swallow-ok: a window being destroyed
             continue
-        out += [d for d in dlgs if isinstance(d, ElementUsersDialog)]
+        out += [d for d in dlgs if isinstance(d, UsedByDialog)]
     return out
 
 
@@ -238,13 +239,13 @@ class OpenTabsUpdate:
             )
         if self.auto:
             out.append(
-                "Open in a tab and already updated there by the automatic update (save "
-                "%s to keep the changes): %s." % (them(self.auto), name_list(label(p) for p in self.auto))
+                "Open in a tab and already updated there (save %s to keep the changes): %s."
+                % (them(self.auto), name_list(label(p) for p in self.auto))
             )
         if self.unchanged:
             out.append(
-                "Open in a tab, out of date, but nothing on %s could be updated (the "
-                "log says why): %s." % (them(self.unchanged), name_list(label(p) for p in self.unchanged))
+                "Open in a tab, out of date, but nothing on %s could be updated: %s."
+                % (them(self.unchanged), name_list(label(p) for p in self.unchanged))
             )
         if self.nothing:
             out.append("Open in a tab, nothing to update: %s." % name_list(label(p) for p in self.nothing))
@@ -272,7 +273,10 @@ class OpenTabsUpdate:
                 % (
                     its,
                     words,
-                    ", not %s template (Tools > Update Template on This Page does it)" % its if kept else "",
+                    ", not %s template (%s does it)"
+                    % (its, command_path(None, "act_update_page_template", "Update Template on This Page"))
+                    if kept
+                    else "",
                     name_list(label(p) for p in ps),
                 )
             )

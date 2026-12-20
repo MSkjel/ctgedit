@@ -21,6 +21,8 @@ from ..main_window_base import (
 )
 
 from .files import NESTED_DONE
+from ..notify import say
+from ..prefs.keymap import command_text
 
 
 class OpenGenieUpdates:
@@ -279,8 +281,11 @@ class OpenGenieUpdates:
                 doc.ui.auto_changes = []
             self._auto_bar.show_for(doc)
         elif auto:
-            self.statusBar().showMessage(
-                "You made changes after the automatic updates: undo them first (Edit > Undo).", 8000
+            say(
+                self,
+                "You made changes after the automatic updates: undo them first (%s)."
+                % command_text(self.act_undo, self),
+                "warning",
             )
 
     @staticmethod
@@ -291,27 +296,23 @@ class OpenGenieUpdates:
         return bool(undo) and all(id(c) in auto for c in undo)
 
     def _ask_save_on_close(self, doc, pending, close_word: str = "closing it"):
-        """Ask whether to save on close."""
+        """Save / Discard / Cancel before a page with changes closes (Enter saves):
+        messages.SAVE, messages.DISCARD or None."""
+        from ..messages import ask_save
+
         name = self._doc_name(doc)
         if not pending and self._only_auto_changes(doc):
             from ..editor.notices import auto_change_names
 
             whats = "; ".join(auto_change_names(doc.ui.auto_changes))
-            box = QtWidgets.QMessageBox(
-                QtWidgets.QMessageBox.Question,
-                "Unsaved Changes",
-                "%s was updated automatically: %s. Save these updates before %s?" % (name, whats, close_word),
-                QtWidgets.QMessageBox.Save | QtWidgets.QMessageBox.Discard | QtWidgets.QMessageBox.Cancel,
-                self,
+            text = "%s was updated automatically: %s. Save these updates before %s?" % (
+                name,
+                whats,
+                close_word,
             )
-            box.setDefaultButton(QtWidgets.QMessageBox.Discard)
-            return box.exec()
-        return QtWidgets.QMessageBox.question(
-            self,
-            "Unsaved Changes",
-            "Save changes to %s before %s?%s" % (name, close_word, self._pending_text(pending)),
-            QtWidgets.QMessageBox.Save | QtWidgets.QMessageBox.Discard | QtWidgets.QMessageBox.Cancel,
-        )
+        else:
+            text = "Save changes to %s before %s?%s" % (name, close_word, self._pending_text(pending))
+        return ask_save(self, "Unsaved Changes", text)
 
     def _update_stale_genies(self, doc, first: bool = False) -> list:
         """Bring the genies of ``doc`` up to date."""

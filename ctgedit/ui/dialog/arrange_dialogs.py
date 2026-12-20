@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from ..dialog_buttons import dialog_buttons
 
+from ..number_field import NumberField
+from .section import section
 from PySide6 import QtCore, QtWidgets
 
 #: the largest coordinate CtDraw's Adjust Position and Size accepts
@@ -30,8 +32,7 @@ class AlignDialog(QtWidgets.QDialog):
         (
             "even",
             "Even (centres)",
-            "Equal vertical steps between the objects' centres; the top and bottom objects stay. "
-            "Arrange > Space Equally makes the gaps between edges equal",
+            "Space the centres evenly; the top and bottom objects stay",
         ),
         ("", "None", "Leave the vertical positions as they are"),
     )
@@ -42,8 +43,7 @@ class AlignDialog(QtWidgets.QDialog):
         (
             "even",
             "Even (centres)",
-            "Equal horizontal steps between the objects' centres; the leftmost and rightmost objects "
-            "stay. Arrange > Space Equally makes the gaps between edges equal",
+            "Space the centres evenly; the leftmost and rightmost objects stay",
         ),
         ("", "None", "Leave the horizontal positions as they are"),
     )
@@ -65,7 +65,7 @@ class AlignDialog(QtWidgets.QDialog):
             ("page", "The page"),
         ):
             self.align_to.addItem(text, key)
-        self.align_to.setToolTip("What the edges and centres line up with (Settings > Editing keeps it)")
+        self.align_to.setToolTip("What the edges and centres line up with")
         ref_label.setBuddy(self.align_to)
         ref.addWidget(ref_label)
         ref.addWidget(self.align_to, 1)
@@ -81,8 +81,7 @@ class AlignDialog(QtWidgets.QDialog):
         self._groups: dict[str, QtWidgets.QButtonGroup] = {}
         self._evens: list = []
         for key, title, options in (("v", "Vertical", self.VERTICAL), ("h", "Horizontal", self.HORIZONTAL)):
-            box = QtWidgets.QGroupBox(title, self)
-            bl = QtWidgets.QVBoxLayout(box)
+            box, bl = section(title, QtWidgets.QVBoxLayout, self)
             group = QtWidgets.QButtonGroup(self)
             for mode, label, tip in options:
                 rb = QtWidgets.QRadioButton(label, box)
@@ -236,11 +235,10 @@ class AdjustPositionDialog(QtWidgets.QDialog):
         self._extra_note = ""
         lay = QtWidgets.QVBoxLayout(self)
 
-        pos = QtWidgets.QGroupBox("Position", self)
-        pf = QtWidgets.QFormLayout(pos)
-        self._sp: dict[str, QtWidgets.QSpinBox] = {}
+        pos, pf = section("Position", QtWidgets.QFormLayout, self)
+        self._sp: dict[str, NumberField] = {}
         for label, key in (("X:", "x"), ("Y:", "y")):
-            sp = QtWidgets.QSpinBox(pos)
+            sp = NumberField(pos)
             sp.setRange(-COORD_LIMIT, COORD_LIMIT)
             sp.setSuffix(" px")
             sp.setToolTip("The left edge (X) or top edge (Y) of the selection")
@@ -248,15 +246,12 @@ class AdjustPositionDialog(QtWidgets.QDialog):
             pf.addRow(label, sp)
         lay.addWidget(pos)
 
-        size = QtWidgets.QGroupBox("Size", self)
-        sg = QtWidgets.QGridLayout(size)
+        size, sg = section("Size", QtWidgets.QGridLayout, self)
         self._by_pct = QtWidgets.QRadioButton("By percentage", size)
         self._by_abs = QtWidgets.QRadioButton("By absolute size", size)
         self._by_pct.setToolTip("Scale the selection about its top-left corner; 100 keeps the size")
-        self._by_abs.setToolTip(
-            "Give the selection a new width and height in pixels; it scales about its top-left corner"
-        )
-        pct = QtWidgets.QSpinBox(size)
+        self._by_abs.setToolTip("Scale the selection to this width and height in pixels")
+        pct = NumberField(size)
         pct.setRange(1, 32767)
         pct.setSuffix(" %")
         self._sp["pct"] = pct
@@ -264,7 +259,7 @@ class AdjustPositionDialog(QtWidgets.QDialog):
         sg.addWidget(pct, 0, 1)
         sg.addWidget(self._by_abs, 1, 0, 1, 2)
         for row, (label, key) in enumerate((("Width:", "w"), ("Height:", "h")), start=2):
-            sp = QtWidgets.QSpinBox(size)
+            sp = NumberField(size)
             sp.setRange(0, COORD_LIMIT)
             sp.setSuffix(" px")
             self._sp[key] = sp
@@ -368,10 +363,9 @@ class AdjustPositionDialog(QtWidgets.QDialog):
             p = self._sp["pct"].value()
             if w * p / 100.0 + x > COORD_LIMIT or h * p / 100.0 + y > COORD_LIMIT:
                 return (
-                    "At %d%% the selection would reach past %d, the largest "
-                    "position on a page. Use a smaller percentage or move it "
-                    "first." % (p, COORD_LIMIT)
-                )
+                    "At %d%% the selection would pass %d, the page limit. Use a smaller percentage or "
+                    "move it first."
+                ) % (p, COORD_LIMIT)
             return ""
         for key, size, at, edge in (("w", w, x, "right"), ("h", h, y, "bottom")):
             if not size:
@@ -383,16 +377,12 @@ class AdjustPositionDialog(QtWidgets.QDialog):
                     COORD_LIMIT,
                 )
             if at + v > COORD_LIMIT:
-                return (
-                    "The %s edge would be at %d, past %d, the largest position "
-                    "on a page. Reduce %s or %s."
-                    % (
-                        edge,
-                        at + v,
-                        COORD_LIMIT,
-                        "X" if key == "w" else "Y",
-                        "Width" if key == "w" else "Height",
-                    )
+                return "The %s edge would be at %d, past the page limit of %d. Reduce %s or %s." % (
+                    edge,
+                    at + v,
+                    COORD_LIMIT,
+                    "X" if key == "w" else "Y",
+                    "Width" if key == "w" else "Height",
                 )
         return ""
 
@@ -527,7 +517,7 @@ class SpaceEquallyDialog(_SelectionDialog):
         from ..style import theme
 
         what = theme.note_label(
-            "Equal gaps between the objects' edges. Align's Even (centres) spaces their centres instead.",
+            "Equal gaps between the objects' edges",
             "text_dim",
             self,
         )
@@ -537,11 +527,9 @@ class SpaceEquallyDialog(_SelectionDialog):
         self.direction.addItems(["Horizontal", "Vertical"])
         self._form.addRow("Direction:", self.direction)
         self.share = QtWidgets.QRadioButton("Share the room between the first and last object", self)
-        self.share.setToolTip(
-            "The outer two objects stay; the ones between are spread so that every gap is the same"
-        )
+        self.share.setToolTip("Make every gap the same; the outer two objects stay")
         self.fixed = QtWidgets.QRadioButton("Gap of", self)
-        self.gap = QtWidgets.QSpinBox(self)
+        self.gap = NumberField(self)
         self.gap.setRange(0, COORD_LIMIT)
         self.gap.setSuffix(" px")
         self.gap.setToolTip("Every gap this wide; the first object stays")
@@ -580,21 +568,18 @@ class ArrangeGridDialog(_SelectionDialog):
     def __init__(self, parent=None, units: int = 2, units_of=None):
         super().__init__(parent, units, units_of)
         self.setWindowTitle("Arrange in Grid")
-        self.columns = QtWidgets.QSpinBox(self)
+        self.columns = NumberField(self)
         self.columns.setRange(1, 999)
         self.columns.setToolTip("How many objects side by side; the rows follow")
-        self.hgap = QtWidgets.QSpinBox(self)
+        self.hgap = NumberField(self)
         self.hgap.setRange(0, COORD_LIMIT)
         self.hgap.setSuffix(" px")
-        self.vgap = QtWidgets.QSpinBox(self)
+        self.vgap = NumberField(self)
         self.vgap.setRange(0, COORD_LIMIT)
         self.vgap.setSuffix(" px")
         self.order = QtWidgets.QComboBox(self)
         self.order.addItems(["By rows", "By columns"])
-        self.order.setToolTip(
-            "By rows fills a row from left to right before the next row; "
-            "By columns fills a column from top to bottom first"
-        )
+        self.order.setToolTip("Fill rows left to right, or columns top to bottom")
         self._form.addRow("Columns:", self.columns)
         self._form.addRow("Horizontal gap:", self.hgap)
         self._form.addRow("Vertical gap:", self.vgap)

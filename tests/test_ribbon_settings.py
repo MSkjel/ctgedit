@@ -31,18 +31,18 @@ def _group(win, title, caption):
 def test_group_names_list_every_tab_and_group(win):
     names = win.ribbon.group_names()
     assert ("Design", "Select") in names and ("Design", "Data") in names
-    assert ("Utilities", "Libraries") in names and ("Text", "Font") in names
-    assert win.ribbon.tab_titles()[:2] == ["Design", "Utilities"]
+    assert ("Tools", "Library") in names and ("Text", "Font") in names
+    assert win.ribbon.tab_titles()[:2] == ["Design", "Tools"]
 
 
 def test_hidden_groups_and_the_custom_group_follow_the_settings(win):
     st = app_settings()
-    st.setValue("ui/ribbon_hidden_groups", ["Design/Data", "Utilities/External"])
+    st.setValue("ui/ribbon_hidden_groups", ["Design/Data", "Tools/External Tools"])
     st.setValue("ui/ribbon_custom", ["act_check_page", "act_quick_open", "no_such_command"])
     win.apply_ribbon_layout()
     data = _group(win, "Design", "Data")
     assert data is not None and data.hidden_by_user and data.isHidden()
-    ext = _group(win, "Utilities", "External")
+    ext = _group(win, "Tools", "External Tools")
     assert ext is not None and ext.hidden_by_user
     assert not _group(win, "Design", "Select").hidden_by_user
     mine = _group(win, "Design", win.CUSTOM_GROUP)
@@ -72,27 +72,30 @@ def test_settings_page_edits_the_ribbon_choices(win, monkeypatch):
 
     dlg = SettingsDialog(win)
     assert dlg._tabs.indexOf("Ribbon") >= 0
-    assert "Design/Data" in dlg._ribbon_boxes and dlg._ribbon_boxes["Design/Data"].isChecked()
-    dlg._ribbon_boxes["Design/Data"].setChecked(False)
+    boxes = dlg._row_widgets["ui/ribbon_hidden_groups"].boxes
+    field = dlg._row_widgets["ui/ribbon_custom"]
+    assert "Design/Data" in boxes and boxes["Design/Data"].isChecked()
+    boxes["Design/Data"].setChecked(False)
     monkeypatch.setattr(QtWidgets.QInputDialog, "getItem", staticmethod(lambda *a, **k: ("Check Page", True)))
-    dlg._ribbon_field.add_command()
+    field.add_command()
     monkeypatch.setattr(
         QtWidgets.QInputDialog, "getItem", staticmethod(lambda *a, **k: ("Quick Open…", True))
     )
-    dlg._ribbon_field.add_command()
-    dlg._ribbon_list.setCurrentRow(1)
-    dlg._ribbon_field.move(-1)
-    c = dlg.ribbon_choices()
+    field.add_command()
+    field.list.setCurrentRow(1)
+    field.move(-1)
+    c = dlg._choices()
     assert c["ui/ribbon_hidden_groups"] == ["Design/Data"]
     # (stored by command id: ui/prefs/keymap; the list shows the names)
     assert c["ui/ribbon_custom"] == ["act_quick_open", "act_check_page"]
-    assert [dlg._ribbon_list.item(k).text() for k in range(2)] == ["Quick Open…", "Check Page"]
+    assert [field.list.item(k).text() for k in range(2)] == ["Quick Open…", "Check Page"]
     assert "Design/Data" not in [x for x in dlg._choices().get("ui/ribbon_custom", [])]
     assert dlg._choices()["ui/ribbon_hidden_groups"] == ["Design/Data"]
     labels = type(win).ribbon_command_labels(win)
     assert "Check Page" in labels and labels == sorted(labels, key=str.lower)
-    dlg._ribbon_field.remove_command()
-    assert dlg.ribbon_choices()["ui/ribbon_custom"] == ["act_check_page"]
+    field.remove_command()
+    assert dlg._choices()["ui/ribbon_custom"] == ["act_check_page"]
     dlg.restore_defaults()
-    assert dlg.ribbon_choices() == {"ui/ribbon_hidden_groups": [], "ui/ribbon_custom": []}
+    c = dlg._choices()
+    assert (c["ui/ribbon_hidden_groups"], c["ui/ribbon_custom"]) == ([], [])
     dlg.reject()

@@ -219,7 +219,7 @@ class PageForm:
         try:
             self._doc.set_page_size(int(width), int(height))
         except Exception as exc:  # noqa: BLE001  # swallow-ok: reported
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             QtCore.QTimer.singleShot(0, self, self.refresh)
             return
         self.changed.emit()
@@ -270,9 +270,7 @@ class PageForm:
                 w.lineEdit().setMaxLength(max(limit(col), len(value)))
                 w.setEditText(value or panel_ALL_AREAS)
                 w.setProperty("orig", value or panel_ALL_AREAS)
-                w.setToolTip(
-                    "Only operators with access to this area can see the page (1 to 255, or an area name)"
-                )
+                w.setToolTip("Only operators with this area see the page: 1 to 255 or a name")
                 w.lineEdit().editingFinished.connect(
                     lambda c=col, cb=w: self._on_page_record(c, self._area_value(cb))
                 )
@@ -351,7 +349,7 @@ class PageForm:
         try:
             self._doc.set_page_background(pair[0] & 0xFFFFFF)
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         self.changed.emit()
 
@@ -366,11 +364,11 @@ class PageForm:
         try:
             ok = self._doc.set_page_record({column: value})
         except ValueError as exc:
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             QtCore.QTimer.singleShot(0, self, self.refresh)  # show the stored value again
             return
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit("Could not set page property %s: %s" % (column, exc))
+            self._say("Could not set page property %s: %s" % (column, exc))
             return
         if ok:
             self.changed.emit()

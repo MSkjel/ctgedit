@@ -3,6 +3,7 @@
 from __future__ import annotations
 from ..style.theme import sp as _sp  # (the spacing scale)
 
+import html
 import re
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -25,9 +26,9 @@ BUTTONS = (
     ("grid", "act_grid", "Show Grid", 11),
     ("snap", "act_snap", "Snap to Grid", 10),
     ("smart_guides", "act_smart_guides", "Smart Guides", 7),
-    ("rulers", "act_rulers", "Rulers", 5),
-    ("navigator", "act_navigator", "Navigator", 4),
-    ("guides", "act_show_guides", "Display Guidelines", 3),
+    ("rulers", "act_rulers", "Show Rulers", 5),
+    ("navigator", "act_navigator", "Show Navigator", 4),
+    ("guides", "act_show_guides", "Show Guidelines", 3),
     ("crosshair", "act_crosshair", "Cross Hair Cursor", 2),
     ("show_zoom", "act_zoom_window", "Magnifier", 1),
 )
@@ -60,48 +61,42 @@ def overlay_opacity() -> int:
     return max(lo, min(hi, v))
 
 
-def surface_qss(name: str) -> str:
-    """The canvas overlays' surface (#<name>): the theme's popup colour, 8 px corners, a 1 px
-    border; its buttons with a hover fill and a light accent tint when checked."""
+def overlay_background() -> str:
+    """The ground of a surface over the canvas: the theme's popup colour at Settings >
+    Canvas > "Overlay opacity" (the navigation bar, the HUD, the navigator, toasts)."""
     from ..style.theme import COLORS
 
     bg = QtGui.QColor(COLORS["popup"])
-    acc = QtGui.QColor(COLORS["accent"])
-    a = round(overlay_opacity() * 2.55)
+    return "rgba(%d, %d, %d, %d)" % (bg.red(), bg.green(), bg.blue(), round(overlay_opacity() * 2.55))
+
+
+def surface_qss(name: str) -> str:
+    """The canvas overlays' surface (#<name>): :func:`overlay_background`, a 1 px border and
+    the theme's 'surface' corners; its icon buttons with the 'control' corners, a hover
+    fill and the accent tint when checked (theme.toggle_qss's look)."""
+    from ..style.theme import COLORS, accent_rgba, radius_qss
+
     return (
-        "/*data*/#%(n)s { background: rgba(%(r)d, %(g)d, %(b)d, %(a)d); "
-        "border: 1px solid %(border)s; border-radius: 8px; }"
-        "#%(n)s QToolButton { border: none; border-radius: 4px; padding: 2px; }"
+        "/*data*/#%(n)s { background: %(bg)s; border: 1px solid %(border)s; %(rs)s }"
+        "#%(n)s QToolButton { border: 1px solid transparent; %(rc)s padding: 1px; }"
         "#%(n)s QToolButton:hover { background: %(hover)s; }"
-        "#%(n)s QToolButton:checked { background: rgba(%(ar)d, %(ag)d, %(ab)d, 72); }"
+        "#%(n)s QToolButton:checked { background: %(tint)s; border-color: %(accent)s; }"
         "#%(n)s QToolButton::menu-indicator { image: none; width: 0px; }"
         '#%(n)s QToolButton[kbdFocus="true"] { border: 2px solid %(accent)s; '
         "padding: 0px; }"
         "#%(n)s QLabel { color: %(text)s; }"
         % {
             "n": name,
-            "r": bg.red(),
-            "g": bg.green(),
-            "b": bg.blue(),
-            "a": a,
+            "bg": overlay_background(),
             "border": COLORS["border"],
             "hover": COLORS["hover"],
-            "ar": acc.red(),
+            "tint": accent_rgba("tint"),
             "accent": COLORS["accent"],
-            "ag": acc.green(),
-            "ab": acc.blue(),
             "text": COLORS["text"],
+            "rs": radius_qss("surface"),
+            "rc": radius_qss("control"),
         }
     )
-
-
-def tip_for(action: QtGui.QAction) -> str:
-    """The action's tool tip with its key: 'Zoom In (Ctrl+=)'."""
-    text = action.toolTip() or action.text().replace("&", "")
-    keys = action.shortcut().toString(QtGui.QKeySequence.NativeText)
-    if keys and keys not in text:
-        text = "%s (%s)" % (text.rstrip("."), keys)
-    return text
 
 
 def parse_zoom(text: str):
@@ -203,7 +198,7 @@ class ZoomField(QtWidgets.QLineEdit):
         self._view = view
         self.setObjectName("ZoomField")
         self.setAlignment(QtCore.Qt.AlignCenter)
-        self.setToolTip("Zoom level: type a zoom and press Enter. Up and Down step through the levels")
+        self.setToolTip("Type a zoom and press Enter")
         self.returnPressed.connect(self.apply)
         self.textEdited.connect(lambda _t: self.set_invalid(False))
         self._invalid = False
@@ -304,8 +299,8 @@ class ZoomField(QtWidgets.QLineEdit):
 
 
 class NavButton(QtWidgets.QToolButton):
-    """A NavBar button: its tool tip names the key (and the grid's says when it is too
-    fine to show)."""
+    """A NavBar button: the ribbon's tool tip (style/tips: the name, the key, what it does
+    and needs), and the grid's says when it is too fine to show."""
 
     def __init__(self, action, parent, extra=None):
         super().__init__(parent)
@@ -315,13 +310,17 @@ class NavButton(QtWidgets.QToolButton):
         self.setAutoRaise(True)
 
     def tip(self) -> str:
-        a = self.defaultAction()
-        text = tip_for(a) if a is not None else self.toolTip()
-        if self._extra is not None:
-            more = self._extra()
-            if more:
-                text += " " + more
-        return text
+        from ..style import tips
+
+        text = tips.tip_for(self) or self.toolTip()
+        more = self._extra() if self._extra is not None else ""
+        if not more:
+            return text
+        if text.endswith("</qt>"):
+            return text[: -len("</qt>")] + '<p style="margin-top:4px; margin-bottom:0px;">%s</p></qt>' % (
+                html.escape(more)
+            )
+        return text + " " + more
 
     def event(self, e) -> bool:
         if e.type() == QtCore.QEvent.ToolTip:
@@ -493,12 +492,14 @@ class NavBar(QtWidgets.QFrame):
             eff = QtWidgets.QGraphicsOpacityEffect(self)
             eff.setOpacity(timing_options.NAVBAR_FADED_PCT / 100.0)
         else:
-            from ..style.theme import current_scheme
+            from ..style.theme import color, current_scheme
 
             eff = QtWidgets.QGraphicsDropShadowEffect(self)
             eff.setBlurRadius(16)
             eff.setOffset(0, 4)
-            eff.setColor(QtGui.QColor(0, 0, 0, 64 if current_scheme() == "light" else 128))
+            shade = color("shadow")
+            shade.setAlpha(64 if current_scheme() == "light" else 128)
+            eff.setColor(shade)
         self.setGraphicsEffect(eff)
 
     # ---- the zoom ---------------------------------------------------------------------
@@ -693,11 +694,11 @@ class NavBarCustomiseDialog(QtWidgets.QDialog):
             cb.setChecked(bid in shown)
             lay.addWidget(cb)
             self._boxes[bid] = cb
-        box = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
-        reset = box.addButton("Show All", QtWidgets.QDialogButtonBox.ResetRole)
-        reset.clicked.connect(lambda: [cb.setChecked(True) for cb in self._boxes.values()])
-        box.accepted.connect(self.accept)
-        box.rejected.connect(self.reject)
+        from ..dialog_buttons import dialog_buttons
+
+        box = dialog_buttons(
+            self, extra=[("Show All", lambda: [cb.setChecked(True) for cb in self._boxes.values()])]
+        )
         lay.addWidget(box)
 
     def chosen(self) -> list:

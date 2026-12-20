@@ -17,6 +17,7 @@ from ..main_window_base import (
     app_filter,
     run_all_post_open,
 )
+from .texts import command_path
 
 
 class PageOpenChecks:
@@ -116,8 +117,7 @@ class PageOpenChecks:
                     self._update_actions()
                 notify(
                     self,
-                    "The associations and environment variables of %s were taken "
-                    "from its super genie (Undo keeps the old ones)." % name,
+                    "%s took the associations and environment variables of its super genie." % name,
                     detail=path,
                     key="open:sglists:%s" % path,
                 )
@@ -138,8 +138,7 @@ class PageOpenChecks:
                     self._update_actions()
                 notify(
                     self,
-                    "In %s, %s whose library is missing became %s, as in the "
-                    "Graphics Builder (Undo keeps them)."
+                    "In %s, %s whose library is missing became %s."
                     % (name, plural(n, "object"), "a placeholder" if n == 1 else "placeholders"),
                     "warning",
                     detail=path,
@@ -244,8 +243,7 @@ class PageOpenChecks:
                     self._update_actions()
                 notify(
                     self,
-                    "In %s, %s changed in %s library since the page was saved and "
-                    "%s been updated (Undo keeps the old version)."
+                    "In %s, %s changed in %s library and %s been updated."
                     % (
                         name,
                         ", ".join(names[:3]) + (" …" if len(names) > 3 else ""),
@@ -274,8 +272,7 @@ class PageOpenChecks:
                     self._update_actions()
                 notify(
                     self,
-                    "In %s, %s whose library was missing when the page was saved "
-                    "%s been placed (Undo keeps the old version)."
+                    "In %s, %s whose library was missing %s been placed."
                     % (name, plural(placed, "genie"), "has" if placed == 1 else "have"),
                     detail=path,
                     key="open:placeholder_genies:%s" % path,
@@ -302,8 +299,7 @@ class PageOpenChecks:
         if applied:
             notify(
                 self,
-                "The template %s of %s changed since the page was saved and was "
-                "applied again (Undo keeps the old version)." % (link, name),
+                "The template %s of %s changed and was applied again." % (link, name),
                 detail=path,
                 key="open:template:%s" % path,
             )
@@ -314,8 +310,8 @@ class PageOpenChecks:
             acts.append(("Update Template", a.trigger, lambda d=doc: self.doc is d and a.isEnabled()))
         notify(
             self,
-            "The template %s of %s changed since the page was saved. Tools > Update "
-            "Template on This Page applies it again." % (link, name),
+            "The template %s of %s changed since the page was saved. %s applies it again."
+            % (link, name, command_path(self, "act_update_page_template", "Update Template on This Page")),
             "warning",
             actions=acts,
             detail=path,
@@ -430,7 +426,7 @@ class PageOpenChecks:
     def _supergenie_guard(self, doc, ask: bool = True) -> str:
         """'edit' | 'view' | 'definition' | 'cancel' for opening ``doc``: an
         ordinary page opens ('edit'); a page created from a super genie asks
-        (SuperGeniePageDialog) -- without asking (a restored session) it opens
+        (SuperGeniePageQuestion) -- without asking (a restored session) it opens
         read-only unless [CtDraw.RSC] AllowEditSuperGeniePage is set."""
         try:
             link = doc.supergenie_link()
@@ -448,10 +444,10 @@ class PageOpenChecks:
             allow = False
         if not ask:
             return "edit" if allow else "view"
-        from ..dialog.supergenie_dialogs import SuperGeniePageDialog
+        from ..dialog.supergenie_dialogs import SuperGeniePageQuestion
         from ...format import supergenie as SG
 
-        dlg = SuperGeniePageDialog(
+        dlg = SuperGeniePageQuestion(
             os.path.splitext(os.path.basename(doc.path))[0],
             "%s.%s" % (link[0], SG.page_name(link[1])),
             allow,
@@ -462,9 +458,8 @@ class PageOpenChecks:
 
     @staticmethod
     def _exec_supergenie_dialog(dlg) -> str:
-        """Show the open-a-super-genie-page question (a seam: tests answer it)."""
-        dlg.exec()
-        return dlg.choice()
+        """Ask the open-a-super-genie-page question (a seam: tests answer it)."""
+        return dlg.exec()
 
     def _damage_notice(self, doc) -> None:
         """A page that was damaged when it was opened: its notice bar says what is wrong
@@ -496,8 +491,7 @@ class PageOpenChecks:
             "Damaged Page",
             "%s is damaged: %s." % (name, "; ".join(doc.damage)),
             next_steps=(
-                "ctgedit opened what it could read. Saving it in place replaces "
-                "the damaged file (ctgedit asks first).",
+                "ctgedit opened what it could read.",
                 "Use Save As to keep the original.",
             ),
             actions=(("Show in Explorer", lambda: self._reveal_in_explorer(doc.path)),),
@@ -564,7 +558,7 @@ class PageOpenChecks:
 
         error_box(
             self,
-            "Page Not Opened" if len(lines) == 1 else "Pages Not Opened",
+            "Open Page" if len(lines) == 1 else "Open Pages",
             text,
             exc=exc if isinstance(exc, BaseException) else None,
             next_steps=(self._open_next_step(path, exc),),
@@ -575,7 +569,7 @@ class PageOpenChecks:
     def _open_next_step(path: str, exc) -> str:
         """What to do about a page that did not open (one line)."""
         if isinstance(exc, FileNotFoundError) or not os.path.exists(path):
-            return "Open it from its new place with File > Open."
+            return "Open it from its new place with %s." % command_path(None, "act_open", "Open")
         if isinstance(exc, PermissionError):
             return "Close the program that has it open, then open it again."
         return "Open a backup copy of the page, or ask for the page again."
@@ -594,9 +588,8 @@ class PageOpenChecks:
                 failed.append(
                     (
                         p,
-                        "ctgedit opens graphics pages (.ctg) this way. To edit a "
-                        "symbol, genie or template, use File > Open and pick it "
-                        "in its library.",
+                        "To edit a symbol, genie or template, use %s and pick it in its library."
+                        % command_path(self, "act_open", "Open"),
                     )
                 )
                 continue
@@ -618,7 +611,7 @@ class PageOpenChecks:
             )
             error_box(
                 self,
-                "Could Not Open Page" if len(failed) == 1 else "Could Not Open Pages",
+                "Open Page" if len(failed) == 1 else "Open Pages",
                 "\n\n".join("%s\n%s" % f for f in failed),
                 next_steps=steps,
                 actions=(("Show in Explorer", lambda p=first: self._reveal_in_explorer(p)),),

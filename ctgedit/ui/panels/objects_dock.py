@@ -11,6 +11,8 @@ from typing import NamedTuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
 from ..elide import elided
+from .. import notify
+from .panel_kit import FilterButton, count_text, link_button, status_line
 
 from ...model.document import GraphicObject, ObjectKind, Page
 from ...infra.textmatch import FieldQuery
@@ -39,32 +41,6 @@ except ImportError:  # theme.py may be absent: blank-icon fallback
     def icon(name: str, size: int = 20) -> QtGui.QIcon:  # noqa: ARG001
         return QtGui.QIcon()
 
-
-# (the rows' padding is the application stylesheet's: it follows Settings > Appearance >
-# Density, ui/style/theme.DENSITY)
-_QSS = """
-QWidget { background: #26292e; font: 12px 'Segoe UI'; color: #d6d9de; }
-QLineEdit {
-    background: #1f2226; color: #d6d9de; border: 1px solid #6e7681;
-    border-radius: 3px; padding: 3px 6px; selection-background-color: #2b4a6f;
-}
-QLineEdit:focus { border: 1px solid #4da3ff; }
-QTreeWidget {
-    background: #1f2226; border: 1px solid #3a3f46; border-radius: 3px;
-    outline: none;
-}
-QTreeWidget::item { color: #d6d9de; }
-QTreeWidget::item:hover { background: #2c3036; }
-QTreeWidget[kbdFocus="true"] { border: 1px solid #4da3ff; }
-QTreeWidget::item:selected { background: #2b4a6f; color: #d6d9de; }
-QMenu { background: #26292e; color: #d6d9de; border: 1px solid #3a3f46; }
-QMenu::item { padding: 4px 18px; }
-QMenu::item:selected { background: #2b4a6f; }
-QMenu::separator { height: 1px; background: #3a3f46; margin: 3px 6px; }
-QToolButton#selectListed { border: none; color: #4da3ff; padding: 0 2px; }
-QToolButton#selectListed:hover { text-decoration: underline; }
-QToolButton#selectListed[kbdFocus="true"] { border: 1px solid #4da3ff; }
-"""
 
 _KIND_ICON = {
     ObjectKind.LINE: "line",
@@ -144,12 +120,7 @@ _COLUMN_KEYS = tuple(k for k, _h in COLUMNS)
 TEMPLATE_TIP = "From the page template: edit the template to change it."
 PART_TIP = "Part of a genie: change the genie's definition instead."
 PART_RENAME_TIP = "Part of a genie: its name comes from the genie's definition."
-SEARCH_TIP = (
-    "Matches the name, the kind, the AN, the genie's element and tags, the text and "
-    "the expressions. Words: name:Pump, tag:Mixer_, an:581, kind:genie, "
-    "lib:valve, is:hidden, is:locked. Enter selects the objects listed. This page only: "
-    "Edit > Find and Replace lists each matching field across pages"
-)
+SEARCH_TIP = "Search names, tags, text and expressions. Narrow with name:, tag:, an:, kind:, lib:, is:hidden"
 
 #: a click on the name of the one selected row starts a rename after this pause (ms): the
 #: default of Settings > Appearance > Objects panel > Rename after (objects/rename_click_ms,
@@ -403,9 +374,17 @@ class _RowDelegate(QtWidgets.QStyledItemDelegate):
         finally:
             painter.restore()
 
+    def sizeHint(self, option, index) -> QtCore.QSize:  # noqa: N802 -- Qt naming
+        """The row height of the text size and Density (theme.row_height), at least the
+        eye and padlock cells."""
+        from ..style.theme import row_height
+
+        sh = super().sizeHint(option, index)
+        return QtCore.QSize(sh.width(), max(sh.height(), row_height(), self.cell + 2))
+
     def _draw_two_tone(self, painter, rect, font, primary, secondary, fg, dim, query) -> None:
         bold = QtGui.QFont(font)
-        bold.setBold(True)
+        bold.setWeight(QtGui.QFont.DemiBold)  # (the matched text: body_strong's weight)
         fm, fmb = QtGui.QFontMetrics(font), QtGui.QFontMetrics(bold)
         gap = fm.horizontalAdvance("  ")
         p_runs = self._runs(primary, query)
@@ -532,7 +511,7 @@ class _RowDelegate(QtWidgets.QStyledItemDelegate):
             problem = self._dock._name_problem_of(editor)
             if problem:
                 # (a name that cannot be kept: dropped when the focus leaves)
-                self._dock.statusMessage.emit("Not renamed: %s" % problem)
+                notify.say(self._dock, "Not renamed: %s" % problem, "warning")
                 self.closeEditor.emit(editor, QtWidgets.QAbstractItemDelegate.RevertModelCache)
                 return True
         return super().eventFilter(editor, event)
@@ -733,64 +712,39 @@ class _ObjectsTree(QtWidgets.QTreeWidget):
         return super().viewportEvent(e)
 
 
-class _FilterPopover(QtWidgets.QFrame):
-    """The Objects panel's filter: kinds and states with their counts, Clear Filters."""
+class ObjectsFilter(FilterButton):
+    """The Objects panel's filter (panel_kit.FilterButton): kinds and states with their
+    counts on the page shown."""
 
     def __init__(self, dock: "ObjectsDock"):
-        super().__init__(dock, QtCore.Qt.Popup)
-        # (one per opening: it goes when it closes, none piles up under the dock)
-        self.setAttribute(QtCore.Qt.WA_DeleteOnClose, True)
-        self.setObjectName("objectsFilter")
-        self.setStyleSheet(
-            "#objectsFilter { background: #23262b; border: 1px solid #3a3f46; border-radius: 6px; }"
-        )
+        super().__init__(dock, "Filter by kind and state")
+        self.setObjectName("objects.filter")
         self._dock = dock
-        lay = QtWidgets.QVBoxLayout(self)
-        lay.setContentsMargins(_sp(2), _sp(2), _sp(2), _sp(2))
-        lay.setSpacing(_sp(0))
-        self.boxes = {}
-        counts = dock.filter_counts()
-        on = set(dock.filters())
-        from ..style.theme import font
 
+    def sections(self):
+        counts = self._dock.filter_counts()
+        on = set(self._dock.filters())
+        out = []
         for title, prefix, rows in (("Kinds", "kind:", FILTER_KINDS), ("States", "state:", FILTER_STATES)):
-            head = QtWidgets.QLabel(title, self)
-            head.setFont(font("body_strong"))
-            lay.addWidget(head)
+            entries = []
             for key, label in rows:
                 n = counts.get(prefix + key, 0)
-                cb = QtWidgets.QCheckBox("%s (%d)" % (label, n), self)
-                cb.setChecked(prefix + key in on)
-                cb.setEnabled(bool(n) or prefix + key in on)
-                cb.toggled.connect(lambda checked, k=prefix + key: dock.set_filter(k, checked))
-                self.boxes[prefix + key] = cb
-                lay.addWidget(cb)
-            lay.addSpacing(6)
-        clear = QtWidgets.QPushButton("Clear Filters", self)
-        clear.setAutoDefault(False)
-        clear.setEnabled(bool(on))
-        clear.clicked.connect(self._clear)
-        self.clear_button = clear
-        lay.addWidget(clear, 0, QtCore.Qt.AlignLeft)
+                entries.append((prefix + key, "%s (%d)" % (label, n), prefix + key in on, bool(n), ""))
+            out.append((title, entries))
+        return out
 
-    def _clear(self) -> None:
+    def set_entry(self, key: str, on: bool) -> None:
+        self._dock.set_filter(key, on)
+
+    def clear_all(self) -> None:
         self._dock.clear_filters()
-        for cb in self.boxes.values():
-            blocked = cb.blockSignals(True)
-            cb.setChecked(False)
-            cb.blockSignals(blocked)
-        self.clear_button.setEnabled(False)
 
-    def open_at(self, widget: QtWidgets.QWidget) -> None:
-        self.adjustSize()
-        pos = widget.mapToGlobal(QtCore.QPoint(max(0, widget.width() - self.width()), widget.height() + 2))
-        screen = QtGui.QGuiApplication.screenAt(pos)
-        if screen is not None:
-            g = screen.availableGeometry()
-            pos.setX(max(g.left(), min(pos.x(), g.right() - self.width())))
-            pos.setY(min(pos.y(), g.bottom() - self.height()))
-        self.move(pos)
-        self.show()
+    def active(self) -> int:
+        return len(self._dock.filters())
+
+    def describe(self) -> str:
+        n = self.active()
+        return "%s on" % plural(n, "filter") if n else ""
 
 
 def _rows_complete(fn):
@@ -824,11 +778,9 @@ class ObjectsDock(QtWidgets.QWidget):
     lockToggled = QtCore.Signal(int, bool)  # root index, locked
     soloRequested = QtCore.Signal(int)  # Alt+click on an eye
     hideSelectionRequested = QtCore.Signal()  # Space
-    statusMessage = QtCore.Signal(str)
 
     def __init__(self, parent: QtWidgets.QWidget | None = None):
         super().__init__(parent)
-        self.setStyleSheet(_QSS)
         self._guard = False
         self._items: dict[int, QtWidgets.QTreeWidgetItem] = {}
         # the model object each row shows (update_units keeps a moved unit's
@@ -871,17 +823,13 @@ class ObjectsDock(QtWidgets.QWidget):
             else []
         )
 
-        from ..style.theme import SearchField
+        from ..style.theme import search_field, search_placeholder
 
-        self._search = SearchField(
-            "Search objects, tags, names", self, tip=SEARCH_TIP, regex_key="Search objects"
+        self._search = search_field(
+            search_placeholder("objects"), self, tip=SEARCH_TIP, regex_key="Search objects"
         )
-        self._filter_action = QtGui.QAction(icon("filter"), "Filter", self._search)
-        self._filter_action.setObjectName("objects.filter")
-        self._filter_action.setToolTip("Filter by kind and state")
-        self._filter_action.triggered.connect(self.open_filter)
-        self._search.addAction(self._filter_action, QtWidgets.QLineEdit.TrailingPosition)
         self._search.returnPressed.connect(self._select_from_search)
+        self._filter = ObjectsFilter(self)
 
         self._tree = _ObjectsTree(self)
         self._tree.setObjectName("objectsTree")
@@ -899,36 +847,43 @@ class ObjectsDock(QtWidgets.QWidget):
         self._sync_row_sizes()
         self._apply_columns()
 
-        # the search's count and 'Select N'
+        # what the list shows ('3 of 40 objects') and 'Select N'
         self._count_row = QtWidgets.QWidget(self)
         cl = QtWidgets.QHBoxLayout(self._count_row)
-        cl.setContentsMargins(_sp(0), 0, _sp(0), 0)
+        cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(_sp(1))
-        from ..style.theme import note_label, font
-
-        self._count = note_label("", "text_dim", self._count_row)
+        self._count = status_line(self._count_row)
         self._count.setWordWrap(False)
-        self._count.setFont(font("caption"))
-        self._select_btn = QtWidgets.QToolButton(self._count_row)
-        self._select_btn.setObjectName("selectListed")
-        self._select_btn.setAutoRaise(True)
-        self._select_btn.setToolTip("Select the objects listed (Enter in the search)")
-        self._select_btn.setFont(font("caption"))
+        self._select_btn = link_button(
+            tip="Select the objects listed (Enter in the search)", parent=self._count_row
+        )
+        self._select_btn.setFont(self._count.font())
         self._select_btn.clicked.connect(self.select_listed)
         cl.addWidget(self._count, 1)
         cl.addWidget(self._select_btn)
         self._count_row.hide()
 
+        from ..style.theme import empty_overlay
+
+        self._empty = empty_overlay(
+            self._tree, "Open a page to see its objects.", "select", when=self._list_empty
+        )
+
+        head = QtWidgets.QHBoxLayout()
+        head.setContentsMargins(0, 0, 0, 0)
+        head.setSpacing(_sp(1))
+        head.addWidget(self._search, 1)
+        head.addWidget(self._filter)
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(_sp(1), _sp(1), _sp(1), _sp(1))
         lay.setSpacing(_sp(1))
-        lay.addWidget(self._search)
+        lay.addLayout(head)
         lay.addWidget(self._count_row)
         lay.addWidget(self._tree, 1)
 
         self._search.searchChanged.connect(self._apply_filter)
-        # (no Ctrl+F of its own: in the editor window that is Edit > Find)
-        self._search.attach(self._tree)
+        # (Ctrl+F while the list has the focus; elsewhere in the window it is Edit > Find)
+        self._search.attach(self._tree, self)
         # (after the search's filter: F frames the selection before typing goes to the search)
         self._tree.installEventFilter(self)
         self._tree.itemSelectionChanged.connect(self._on_selection_changed)
@@ -940,7 +895,7 @@ class ObjectsDock(QtWidgets.QWidget):
         # the rows expanded before a search opened the paths to its matches (put back when
         # it is cleared)
         self._expanded_memo = None
-        self._show_filter_mark()
+        self._filter.sync()
 
         # Delete is the window's Edit > Delete (it acts on the selection the
         # tree mirrors); a second tree-local shortcut would make the key ambiguous
@@ -1081,7 +1036,7 @@ class ObjectsDock(QtWidgets.QWidget):
         density."""
         self._delegate._an_w.clear()
         self._sync_row_sizes()
-        self._show_filter_mark()
+        self._filter.sync()
         self._tree.viewport().update()
 
     # -- public API ---------------------------------------------------------
@@ -1098,6 +1053,7 @@ class ObjectsDock(QtWidgets.QWidget):
         self._shown_page = page
         # (no page: nothing to search; the start page has New and Open)
         self._search.setVisible(page is not None)
+        self._filter.setVisible(page is not None)
         self._large_limit = None  # (the large-picture limit read once per build)
         self._guard = True
         # batch the (whole-tree) rebuild: suppressing per-item viewport updates while populating
@@ -1873,7 +1829,7 @@ class ObjectsDock(QtWidgets.QWidget):
             _settings().setValue("objects/filter", list(keys))
         except Exception:  # noqa: BLE001 -- swallow-ok: not remembered then
             pass
-        self._show_filter_mark()
+        self._filter.sync()
         self._apply_filter(self._search.text())
 
     def _states_of(self, i: int, look: RowLook, selected: set) -> set:
@@ -2015,51 +1971,31 @@ class ObjectsDock(QtWidgets.QWidget):
         if cur is not None:
             self._tree.scrollToItem(cur)
 
+    def _list_empty(self) -> bool:
+        """The list shows no row (no page, a page without objects, nothing matches)."""
+        return getattr(self, "_shown_page", None) is None or not self._count_row.property("rows")
+
     def _show_count(self, counts) -> None:
+        """The status line: 'N objects', or 'n of N objects' while a search or filter is on,
+        with Select n; the empty note follows."""
+        page = getattr(self, "_shown_page", None)
         if counts is None:
+            total = len(self._looks)
+            n = total
+        else:
+            n, total = counts
+        self._count_row.setProperty("rows", n)
+        if page is None:
             self._count_row.hide()
-            return
-        n, total = counts
-        self._count.setText("%d of %d" % (n, total))
-        self._count.setToolTip("%d of the %d objects listed in the panel match" % (n, total))
-        k = len(self.listed())
-        self._select_btn.setText("Select %d" % k if k else "")
-        self._select_btn.setVisible(bool(k))
-        self._count_row.show()
-
-    def _show_filter_mark(self) -> None:
-        """The filter button: the funnel, with an accent dot while a filter is on."""
-        on = bool(self._filter_keys)
-        self._filter_action.setIcon(self._filter_icon(on))
-        n = len(self._filter_keys)
-        self._filter_action.setToolTip(
-            "Filter by kind and state: %d on" % n if on else "Filter by kind and state"
-        )
-
-    @staticmethod
-    def _filter_icon(on: bool) -> QtGui.QIcon:
-        base = icon("filter")
-        if not on:
-            return base
-        from ..style.theme import color
-
-        out = QtGui.QIcon()
-        for scale in (1, 2):
-            pm = base.pixmap(QtCore.QSize(16, 16), scale)
-            pm = QtGui.QPixmap(pm)
-            p = QtGui.QPainter(pm)
-            p.setRenderHint(QtGui.QPainter.Antialiasing, True)
-            p.setPen(QtCore.Qt.NoPen)
-            p.setBrush(color("accent"))
-            p.drawEllipse(QtCore.QRectF(10.5, 0.5, 5.5, 5.5))
-            p.end()
-            out.addPixmap(pm)
-        return out
-
-    def open_filter(self) -> None:
-        pop = _FilterPopover(self)
-        self._popover = pop
-        pop.open_at(self._search)
+            self._empty.set_text("Open a page to see its objects.")
+        else:
+            self._count.setText(count_text(n, total, "object"))
+            k = len(self.listed()) if counts is not None else 0
+            self._select_btn.setText("Select %d" % k if k else "")
+            self._select_btn.setVisible(bool(k))
+            self._count_row.show()
+            self._empty.set_text("This page has no objects." if not total else "No objects match.")
+        self._empty.refresh()
 
     # -- selecting what is listed -----------------------------------------------------------
     def _selectable_memo_now(self):
@@ -2132,7 +2068,7 @@ class ObjectsDock(QtWidgets.QWidget):
             self._guard = False
         self.selectionChanged.emit(sorted(want))
         if want:
-            self.statusMessage.emit("%s selected." % (plural(len(want), "object")))
+            notify.hint(self, "%s selected." % (plural(len(want), "object")))
 
     @_rows_complete
     def _select_from_search(self) -> None:
@@ -2211,7 +2147,7 @@ class ObjectsDock(QtWidgets.QWidget):
             return False
         why = self.rename_refusal(idx)
         if why:
-            self.statusMessage.emit(why)
+            notify.say(self, why, "warning")
             return False
         if self._row_hidden(item) and self._active():
             # (the search or a filter hides the row: they go, so the editor can open on it)
@@ -2219,7 +2155,7 @@ class ObjectsDock(QtWidgets.QWidget):
             self.clear_filters()
             self._search.flush()
         if self._row_hidden(item):
-            self.statusMessage.emit("That object is not listed in the Objects panel.")
+            notify.say(self, "That object is not listed in the Objects panel.", "warning")
             return False
         tree = self._tree
         tree.scrollToItem(item)
@@ -2229,7 +2165,7 @@ class ObjectsDock(QtWidgets.QWidget):
         tree.setFocus(QtCore.Qt.ShortcutFocusReason)
         tree.editItem(item, 0)
         if tree.state() != QtWidgets.QAbstractItemView.EditingState:
-            self.statusMessage.emit("The name cannot be edited here now.")
+            notify.say(self, "The name cannot be edited here now.", "warning")
             return False
         return True
 
@@ -2288,7 +2224,7 @@ class ObjectsDock(QtWidgets.QWidget):
         from ..style.theme import mark_invalid
 
         mark_invalid(editor, problem)
-        self.statusMessage.emit(problem)
+        notify.say(self, problem, "warning")
 
     # -- lock -------------------------------------------------------------------------------
     @_rows_complete
@@ -2297,7 +2233,7 @@ class ObjectsDock(QtWidgets.QWidget):
         if look is None or not look.flags & F_ROOT:
             return
         if look.flags & F_TEMPLATE:
-            self.statusMessage.emit(TEMPLATE_TIP)
+            notify.say(self, TEMPLATE_TIP)
             return
         self.lockToggled.emit(idx, not look.flags & F_LOCKED)
 
@@ -2313,17 +2249,14 @@ class ObjectsDock(QtWidgets.QWidget):
         # since the two look like a pair)
         if zone == "eye":
             if idx in self._hidden:
-                return "Hidden in this editor only (not saved; the runtime shows it): click to show it"
-            return (
-                "Hide it in this editor only: not saved, and the runtime still shows it. "
-                "Alt+click: show only this object. Drag across the eyes to hide several"
-            )
+                return "Hidden in the editor only. Click to show it"
+            return "Hide in the editor only. Alt+click: show only this one"
         if zone == "lock":
             if look.flags & F_TEMPLATE:
                 return TEMPLATE_TIP
             if look.flags & F_LOCKED:
-                return "Locked, and saved with the page: click to unlock it"
-            return "Lock it, saved with the page: it cannot be selected or moved until it is unlocked"
+                return "Locked: click to unlock it"
+            return "Lock it against selecting and moving; saved with the page"
         lines = [look.primary + (("  " + look.secondary) if look.secondary else "")]
         page = getattr(self, "_shown_page", None)
         k, v = (
@@ -2352,9 +2285,8 @@ class ObjectsDock(QtWidgets.QWidget):
         lines.append(where)
         if look.flags & F_LARGE:
             lines.append(
-                "A large picture (%s): every page that shows it loads it. Tools > "
-                "Pictures > Resample Picture to Its Size makes a stretched one "
-                "smaller." % picture_text(obj)
+                "A large picture (%s). Tools > Pictures > Resample Picture to Its Size shrinks it."
+                % picture_text(obj)
             )
         if look.flags & F_TEMPLATE:
             lines.append("From the page template (locked).")

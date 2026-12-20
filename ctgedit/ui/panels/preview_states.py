@@ -8,7 +8,9 @@ from typing import Dict, List, Optional
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...features import state_preview as SP
+from ..style import theme
 from ..style.theme import sp as _sp
+from .panel_kit import FilterButton, panel_button, status_line
 
 HELP_TOPIC = "troubleshooting#preview-states"
 
@@ -115,6 +117,43 @@ class _ValueDelegate(QtWidgets.QStyledItemDelegate):
         editor.setGeometry(option.rect)
 
 
+class PreviewFilter(FilterButton):
+    """The Preview States filter (panel_kit.FilterButton): the selected objects' conditions
+    only."""
+
+    def __init__(self, panel):
+        super().__init__(panel, "Choose the conditions the list shows")
+        self.selected_only = False
+
+    def sections(self):
+        return [
+            (
+                "Objects",
+                [
+                    (
+                        "selected",
+                        "Selected objects only",
+                        self.selected_only,
+                        True,
+                        "Show only the conditions of the selected objects and their members",
+                    )
+                ],
+            )
+        ]
+
+    def set_entry(self, key: str, on: bool) -> None:
+        self.selected_only = bool(on)
+
+    def clear_all(self) -> None:
+        self.selected_only = False
+
+    def active(self) -> int:
+        return int(self.selected_only)
+
+    def describe(self) -> str:
+        return "The selected objects' conditions only" if self.selected_only else ""
+
+
 class PreviewStatesPanel(QtWidgets.QWidget):
     """One row a condition (its value, its text, how many objects use it) with a row under
     it for each field it is set in."""
@@ -133,29 +172,32 @@ class PreviewStatesPanel(QtWidgets.QWidget):
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(_sp(1), _sp(1), _sp(1), _sp(1))
         lay.setSpacing(_sp(1))
-        self.note = QtWidgets.QLabel()
-        self.note.setWordWrap(True)
-        from ..style.theme import set_note_role
-
-        set_note_role(self.note, "text_dim")
-        lay.addWidget(self.note)
-        top = QtWidgets.QHBoxLayout()
+        self.search = theme.search_field(
+            theme.search_placeholder("conditions"),
+            self,
+            tip="Matches the conditions' text and the objects they are set on",
+            regex_key="Search conditions",
+        )
+        self.search.searchChanged.connect(lambda _t: self._apply_filter())
+        self.filter = PreviewFilter(self)
+        self.filter.changed.connect(self._apply_filter)
+        self.reset_btn = panel_button(
+            "Draw All as Stored",
+            self.reset,
+            icon_name="revert",
+            tip="Draw every object as the page stores it again",
+            parent=self,
+        )
+        self._head = QtWidgets.QWidget(self)
+        top = QtWidgets.QHBoxLayout(self._head)
+        top.setContentsMargins(0, 0, 0, 0)
         top.setSpacing(_sp(1))
-        self.filter = QtWidgets.QLineEdit()
-        self.filter.setPlaceholderText("Filter")
-        self.filter.setClearButtonEnabled(True)
-        self.filter.setToolTip("Show the conditions whose text or objects contain this")
-        self.filter.textChanged.connect(lambda _t: self._apply_filter())
-        top.addWidget(self.filter, 1)
-        self.selected_only = QtWidgets.QCheckBox("Selected objects")
-        self.selected_only.setToolTip("Show only the conditions of the selected objects and their members")
-        self.selected_only.toggled.connect(lambda _on: self._apply_filter())
-        top.addWidget(self.selected_only)
-        self.reset_btn = QtWidgets.QPushButton("Reset")
-        self.reset_btn.setToolTip("Draw every object as the page stores it again")
-        self.reset_btn.clicked.connect(self.reset)
+        top.addWidget(self.search, 1)
+        top.addWidget(self.filter)
         top.addWidget(self.reset_btn)
-        lay.addLayout(top)
+        lay.addWidget(self._head)
+        self.note = status_line(self)
+        lay.addWidget(self.note)
         self.tree = QtWidgets.QTreeWidget()
         self.tree.setObjectName("previewStates")
         self.tree.setAccessibleName("Preview states")
@@ -174,12 +216,16 @@ class PreviewStatesPanel(QtWidgets.QWidget):
 
         # (the Value column wide enough for its slider; Condition takes the rest)
         make_resizable(self.tree, "PreviewStatesPanel/conditions", stretch=1, fit_on_first_fill=False)
-        self.tree.setColumnWidth(0, 190)
+        self.tree.setColumnWidth(0, theme.px(190))
         self.tree.itemChanged.connect(self._item_changed)
         self.tree.itemActivated.connect(self._activated)
         self.tree.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._menu)
         lay.addWidget(self.tree, 1)
+        self.search.attach(self.tree, self)
+        self.empty = theme.empty_overlay(
+            self.tree, "Open a page to preview its states.", "eye", when=self._list_empty
+        )
         self._building = False
         self.set_model(None)
         try:
@@ -202,7 +248,7 @@ class PreviewStatesPanel(QtWidgets.QWidget):
 
     def set_selection(self, indices) -> None:
         self._selection = list(indices or ())
-        if self.selected_only.isChecked():
+        if self.filter.selected_only:
             self._apply_filter()
 
     def value_of(self, cid: str):
@@ -296,37 +342,40 @@ class PreviewStatesPanel(QtWidgets.QWidget):
             if kind == SP.ON:
                 it.setCheckState(0, QtCore.Qt.Checked if v else QtCore.Qt.Unchecked)
             it.setText(0, value_text(kind, v))
-            f = it.font(0)
-            f.setBold(v is not None)
-            it.setFont(0, f)
+            it.setFont(0, theme.font("body_strong" if v is not None else "body"))
         finally:
             self._building = was
 
     def _update_note(self) -> None:
-        if self.model is None:
-            self.note.setText("Open a page to preview its states.")
-            return
-        n = len(self.model.conditions)
+        n = len(self.model.conditions) if self.model is not None else 0
+        self._head.setVisible(self.model is not None)
+        self.note.setVisible(bool(n))
+        self.empty.set_text(
+            "Open a page to preview its states."
+            if self.model is None
+            else "This page has no conditions or expressions to preview."
+            if not n
+            else "No conditions match."
+        )
+        self.empty.refresh()
         if not n:
-            self.note.setText("This page has no conditions or expressions to preview.")
             return
         set_n = len(self.values)
-        more = " The first %d are listed: filter to find the others." % MAX_ROWS if n > MAX_ROWS else ""
+        more = " The first %d are listed: search to find the others." % MAX_ROWS if n > MAX_ROWS else ""
         if set_n:
-            self.note.setText(
-                "%d of %d conditions set. The page shows them; nothing is run.%s" % (set_n, n, more)
-            )
+            self.note.setText("%d of %d conditions set.%s" % (set_n, n, more))
         else:
-            self.note.setText(
-                "Set a condition to see the page in that state. Nothing is run: you choose the values.%s"
-                % more
-            )
+            self.note.setText("Set a condition to see the page in that state.%s" % more)
         self.reset_btn.setEnabled(bool(set_n))
 
+    def _list_empty(self) -> bool:
+        tree = self.tree
+        return not any(not tree.topLevelItem(k).isHidden() for k in range(tree.topLevelItemCount()))
+
     def _apply_filter(self) -> None:
-        text = self.filter.text().strip().lower()
+        match = self.search.matcher()
         sel = None
-        if self.selected_only.isChecked() and self.model is not None:
+        if self.filter.selected_only and self.model is not None:
             page = self.model.doc.page
             sel = set()
             for i in self._selection:
@@ -337,11 +386,10 @@ class PreviewStatesPanel(QtWidgets.QWidget):
             hit = True
             if sel is not None:
                 hit = any(i in sel for i in top.data(0, _INDICES) or ())
-            if hit and text:
-                hit = text in top.text(1).lower() or any(
-                    text in top.child(j).text(1).lower() for j in range(top.childCount())
-                )
+            if hit and not match.empty:
+                hit = match(top.text(1), *(top.child(j).text(1) for j in range(top.childCount())))
             top.setHidden(not hit)
+        self.empty.refresh()
 
     # -- input ---------------------------------------------------------------------------
     def _item_changed(self, it: QtWidgets.QTreeWidgetItem, col: int) -> None:

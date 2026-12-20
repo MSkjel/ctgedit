@@ -4,9 +4,10 @@ every window that shows checks."""
 
 from __future__ import annotations
 
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore
 
 from ...features import check_kinds as CK
+from .panel_kit import FilterButton
 
 
 class _Signals(QtCore.QObject):
@@ -44,52 +45,41 @@ def toggle(entry: str, on: bool) -> None:
     set_checks_off(off)
 
 
-class CheckFilterButton(QtWidgets.QToolButton):
-    """'Filter' with a menu: the levels, then the kinds by group, each ticked when shown."""
+class CheckFilterButton(FilterButton):
+    """The checks' :class:`panel_kit.FilterButton`: the levels, then the kinds by group (only
+    the levels with ``levels_only``: a list whose findings have no kinds of the catalogue),
+    each ticked when shown."""
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setPopupMode(QtWidgets.QToolButton.InstantPopup)
-        self.setToolButtonStyle(QtCore.Qt.ToolButtonTextOnly)
-        self.menu_ = QtWidgets.QMenu(self)
-        self.menu_.setToolTipsVisible(True)
-        self.menu_.aboutToShow.connect(self._fill)
-        self.setMenu(self.menu_)
-        signals.changed.connect(self._sync_text)
-        self._sync_text(checks_off())
+    def __init__(self, parent=None, levels_only: bool = False):
+        super().__init__(parent, "Choose the levels and kinds of finding to show")
+        self.levels_only = levels_only
+        signals.changed.connect(lambda _off: self.sync())
+        self.sync()
 
-    def _sync_text(self, off) -> None:
-        try:
-            n = len(off)
-            self.setText("Filter (%d off)" % n if n else "Filter")
-            self.setToolTip(
-                CK.describe(off) + " Choose what to show."
-                if n
-                else "Choose the levels and kinds of finding to show"
-            )
-        except RuntimeError:  # swallow-ok: the button is being destroyed
-            pass
-
-    def _fill(self) -> None:
-        m = self.menu_
-        m.clear()
+    def sections(self):
         off = checks_off()
-        m.addSection("Levels")
-        for level, name in CK.LEVELS:
-            self._add(m, name, CK.level_entry(level), off)
-        for group, kinds in CK.groups():
-            m.addSection(group)
-            for k in kinds:
-                self._add(m, k.label, k.code, off)
-        m.addSeparator()
-        a = m.addAction("Show Everything")
-        a.setEnabled(bool(off))
-        a.triggered.connect(lambda: set_checks_off(()))
+        out = [
+            (
+                "Levels",
+                [
+                    (CK.level_entry(lv), name, CK.level_entry(lv) not in off, True, "")
+                    for lv, name in CK.LEVELS
+                ],
+            )
+        ]
+        if not self.levels_only:
+            for group, kinds in CK.groups():
+                out.append((group, [(k.code, k.label, k.code not in off, True, "") for k in kinds]))
+        return out
 
-    @staticmethod
-    def _add(menu, text: str, entry: str, off):
-        a = menu.addAction(text)
-        a.setCheckable(True)
-        a.setChecked(entry not in off)
-        a.toggled.connect(lambda on, e=entry: toggle(e, on))
-        return a
+    def set_entry(self, key: str, on: bool) -> None:
+        toggle(key, on)
+
+    def clear_all(self) -> None:
+        set_checks_off(())
+
+    def active(self) -> int:
+        return len(checks_off())
+
+    def describe(self) -> str:
+        return CK.describe(checks_off()).rstrip(".")

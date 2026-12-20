@@ -123,7 +123,7 @@ class CatalogModel(QtCore.QAbstractTableModel):
         self.keep_order = keep_order
         self._preps = [] if kind == "page" else [_search.prep(e) for e in self._all]
         self.spans_projects = len({(e.project_dir or e.project).lower() for e in self._all}) > 1
-        # (Settings > Pages and libraries > Open and Save As > Shorten a name start most
+        # (Settings > Pages > Open and Save As > Shorten a name start most
         # pages share: panel_options.SHORT_NAMES)
         self.common_prefix = (
             dominant_prefix([e.name for e in self._all]) if kind == "page" and _panels.SHORT_NAMES else ""
@@ -280,7 +280,7 @@ class CatalogModel(QtCore.QAbstractTableModel):
         rows = [i for i in base if all(t in self._all[i].haystack for t in toks)]
         if toks and not rows and _search.FUZZY:
             # (the letters in order of a name, when nothing has the words: Settings >
-            # Pages and libraries > Searching)
+            # Pages > Searching)
             cand = [t for t in toks if len(t) >= 3]
             if cand:
                 rows = [

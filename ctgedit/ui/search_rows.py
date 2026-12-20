@@ -406,9 +406,11 @@ class RowList(QtWidgets.QListView):
         self.setMouseTracking(True)
         self.setFrameShape(QtWidgets.QFrame.NoFrame)
         self.setTextElideMode(QtCore.Qt.ElideRight)
+        from .style.theme import DARK
+
         self.setStyleSheet(
             "QListView { background: transparent; border: none; }"
-            'QListView[kbdFocus="true"] { border: 1px solid #4da3ff; }'
+            'QListView[kbdFocus="true"] { border: 1px solid %s; }' % DARK["accent"]
         )
 
     # -- rows -------------------------------------------------------------------------------

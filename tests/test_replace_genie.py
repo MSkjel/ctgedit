@@ -238,6 +238,9 @@ def test_dialog_fills_the_mapping_and_refuses_the_same_genie(fx_install):
     doc = _open(fx_install)
     i = doc.place_library_element("fxgenie", "fx_pump", "ctm", (300, 200), params={"Tag": "P1", "Label": "L"})
     dlg = ReplaceGenieDialog(doc, [i])
+    # (Enter is Cancel: Replace rewrites the genies)
+    cancel = dlg.buttons.button(QtWidgets.QDialogButtonBox.Cancel)
+    assert cancel.isDefault() and not dlg.ok.isDefault() and dlg.ok.text() == "Replace"
     assert dlg.old_genies() == [("fxgenie", "fx_pump")]
     assert dlg.rb_selected.isChecked() and dlg.targets() == [i]
     assert dlg.rb_hotspot.isChecked() and dlg.keep() == "origin"  # the cross, at first
@@ -403,6 +406,9 @@ class _Win:
 
     def statusBar(self):  # noqa: N802
         return self._bar
+
+    def parent(self):
+        return None
 
     def _refresh(self):
         self.refreshed += 1
@@ -1017,3 +1023,26 @@ def test_the_dialog_suggests_a_slash_name_and_says_where_it_comes_from(fx_instal
     assert dlg.table.item(rows["Tag"], 2).text() == "Old up/down1"
     assert "up/down1" not in dlg.dropped.text() and "Tag" in dlg.dropped.text()
     dlg.deleteLater()
+
+
+def test_the_project_question_is_destructive_with_cancel_as_enter(monkeypatch):
+    """Replace Genie's question before a project run: the warning box of
+    messages.confirm_destructive (Enter is Cancel), the long list cut short."""
+    from PySide6 import QtWidgets
+    from ctgedit.ui import messages
+    from ctgedit.ui.dialog import replace_genie as RG
+
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])  # noqa: F841
+    asked = []
+    monkeypatch.setattr(
+        messages,
+        "confirm_destructive",
+        lambda parent, title, text, action, detail="": asked.append((title, text, action, detail)) or False,
+    )
+    run = RG.ProjectReplaceRun(QtWidgets.QWidget(), [], [("a", "b")], ("a", "c"), {}, "origin")
+    details = "\n".join("Page P\\%d: 1" % k for k in range(30))
+    assert run._ask("Replace 30 genies?", details) is False
+    ((title, text, action, detail),) = asked
+    assert action == "Replace" and text == "Replace 30 genies?"
+    lines = detail.splitlines()
+    assert len(lines) == RG.ProjectReplaceRun.ASK_LINES + 1 and lines[-1] == "And 18 more."

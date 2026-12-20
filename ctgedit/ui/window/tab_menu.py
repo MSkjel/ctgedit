@@ -16,6 +16,7 @@ from ..main_window_base import (
 from .tabs import (
     ShortcutKeyRecorder,
 )
+from ..notify import say
 
 
 class TabMenu:
@@ -175,7 +176,7 @@ class TabMenu:
             return False
         keep = dlg.selected() if r == SaveChangesDialog.SAVE else []
         if r == SaveChangesDialog.SAVE and not keep:
-            return False  # (Save with nothing ticked never discards: only Don't Save does)
+            return False  # (Save with nothing ticked never discards: only Discard All does)
         failed = None
         for e, pending in sorted(unsaved, key=lambda u: self._entry_index(u[0])):
             if not any(e is x for x in keep):
@@ -193,8 +194,10 @@ class TabMenu:
                 failed = e
                 break
         if failed is not None:
-            self.statusBar().showMessage(
-                "Not closed: %s was not saved." % self._tab_title(failed["doc"]), 12000
+            say(
+                self,
+                "Could not close the pages: %s was not saved." % self._tab_title(failed["doc"]),
+                "warning",
             )
             return False
         from ..recovery import AutosaveController
@@ -246,7 +249,7 @@ class TabMenu:
         else:
             name = os.path.splitext(os.path.basename(d.path))[0]
         QtWidgets.QApplication.clipboard().setText(name)
-        self.statusBar().showMessage("Copied %s." % name, 4000)
+        say(self, "Copied %s." % name, "success")
 
     def reveal_tab(self) -> None:
         """Show in Explorer: the page's folder with the file selected."""
@@ -292,9 +295,7 @@ class TabMenu:
         self._enforce_pin_order()
         self._refresh_tabs()
         self._update_actions()
-        self.statusBar().showMessage(
-            "%s %s." % (self._tab_title(e["doc"]), "pinned" if e["pinned"] else "unpinned"), 4000
-        )
+        say(self, "%s %s." % ("Pinned" if e["pinned"] else "Unpinned", self._tab_title(e["doc"])))
 
     def _unpin_tab(self, k: int) -> None:
         """A click on a pinned tab's pin."""
@@ -510,5 +511,5 @@ class TabMenu:
             self._update_actions()
             return True
         self._update_actions()
-        self.statusBar().showMessage("No closed page to reopen.", 4000)
+        say(self, "No closed page to reopen.")
         return False

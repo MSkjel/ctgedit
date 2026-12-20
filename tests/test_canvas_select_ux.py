@@ -794,9 +794,9 @@ def test_the_settings_window_has_one_row_per_new_setting(about):
             "view/handle_size",
             "view/selection_box",
             "canvas/ctrl_shift_drag",
+            "view/selection_colour",
         ):
             assert key in d._row_widgets, key
-        assert d.SELECTION_COLOUR_ROW
         d._set_row_value("view/handle_size", "large")
         d._set_row_value("canvas/modifier_scheme", "design")
         d._apply(accept=False)

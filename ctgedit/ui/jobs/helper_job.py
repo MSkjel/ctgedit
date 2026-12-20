@@ -15,7 +15,7 @@ from PySide6 import QtCore, QtWidgets
 
 from ...workers.batchjob import read_records
 
-#: ms between looks at a helper's progress (Settings > Pages and libraries > Long jobs,
+#: ms between looks at a helper's progress (Settings > Jobs > Long jobs,
 #: ui/prefs/job_options)
 POLL_MS = 300
 

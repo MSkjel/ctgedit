@@ -510,7 +510,7 @@ def test_open_files_explains_what_it_cannot_open(tmp_path, monkeypatch):
     try:
         failed = w.open_files([str(tmp_path / "gone.ctg"), str(lib)])
         assert [os.path.basename(p) for p, _ in failed] == ["gone.ctg", "pumps.ctm"]
-        assert len(warned) == 1 and warned[0][1] == "Could Not Open Pages"
+        assert len(warned) == 1 and warned[0][1] == "Open Pages"
         assert "does not exist" in warned[0][2] and "File > Open" in warned[0][2]
     finally:
         if w in MainWindow.instances:

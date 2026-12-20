@@ -616,7 +616,10 @@ def test_edit_in_editor_opens_the_object_in_the_editor(big):
         ]
         # an object that is not on the page in the editor: said, nothing opens
         assert not sw.edit_in_editor(sp, 999999)
-        assert "not on the page" in sw.statusBar().currentMessage()
+        from ctgedit.ui import notify
+
+        # (a message of the editor window: kept in its bell)
+        assert "not on the page" in notify.centre(w).newest_first()[0].text
         # the Outputs line's Edit in Editor goes the same way
         from ctgedit.ui.simulate.sources import LogEntry
 
@@ -722,26 +725,22 @@ def test_a_stopped_recording_is_only_lost_on_discard(monkeypatch):
         tools = _Tools()
         monkeypatch.setattr(win, "_sim_tools", lambda say=True: tools)
         monkeypatch.setattr(win, "_sync_record", lambda: None)
+        from ctgedit.ui import messages
+        from ctgedit.ui.simulate import window as W
+
         answers = []
-        monkeypatch.setattr(QtWidgets.QMessageBox, "exec", lambda self: None)
-        monkeypatch.setattr(
-            QtWidgets.QMessageBox,
-            "clickedButton",
-            lambda self, pick=lambda t, bs: next(b for b in bs if b.text() == t): pick(
-                answers.pop(0), self.buttons()
-            ),
-        )
+        monkeypatch.setattr(W, "ask_save", lambda *a, **k: answers.pop(0))
         tries = []
         results = [None, "rec.json"]
         win.save_scenario = lambda sc: tries.append(sc) or results.pop(0)
-        answers.append("Save…")
+        answers.append(messages.SAVE)
         win._record_toggled(False)
         assert len(tries) == 2 and not answers
         # cancelled, then Discard: one try, dropped
         tools.recording = True
         tries.clear()
         win.save_scenario = lambda sc: tries.append(sc)
-        answers.append("Discard")
+        answers.append(messages.DISCARD)
         win._record_toggled(False)
         assert len(tries) == 1 and not answers
     finally:

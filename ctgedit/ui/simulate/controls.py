@@ -7,6 +7,7 @@ from typing import Callable, Dict, List, Optional
 from PySide6 import QtGui, QtWidgets
 
 from ...render.scene import PAGE_INDEX_ROLE
+from ..style import theme
 
 _ACTIVEX = 0x0D
 #: the controls drawn as a text field: OLE CLSID (upper case) -> ProgID
@@ -47,8 +48,13 @@ class _Field(QtWidgets.QLineEdit):
         self.setFrame(False)
         # (a page colour, not a theme colour: '/*data*/' keeps the theme from recolouring it)
         self.setStyleSheet(
-            "/*data*/ QLineEdit { background: #ffffff; color: #000000; "
-            "border: 1px solid #7a7a7a; padding: 0px 2px; }"
+            "%s QLineEdit { background: %s; color: %s; border: 1px solid %s; padding: 0px 2px; }"
+            % (
+                theme.DATA_MARK,
+                theme.fixed("runtime_box").name(),
+                theme.fixed("runtime_text").name(),
+                theme.fixed("runtime_edge").name(),
+            )
         )
 
 

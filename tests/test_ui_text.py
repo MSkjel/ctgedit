@@ -41,6 +41,18 @@ def test_the_check_finds_what_it_should(tmp_path):
     assert got == [(3, "' -- ' in the text"), (11, "en dash")]
 
 
+def test_a_long_tip_is_found(tmp_path):
+    long = " ".join(["word"] * (C.TIP_WORDS + 1))
+    f = tmp_path / "tips.py"
+    f.write_text(
+        "w.setToolTip(%r)\nrow(tip=%r)\nw.setToolTip('Short and clear')\nw.setToolTip(%r)  # text-ok\n"
+        % (long, long, long),
+        encoding="utf-8",
+    )
+    found = [p for p in C.check_python(str(f)) if "a tip of more than" in p[2]]
+    assert [p[1] for p in found] == [1, 2]
+
+
 def test_pending_names_only_files_that_exist():
     missing = sorted(p for p in PENDING if not os.path.exists(os.path.join(REPO, p)))
     assert not missing, missing

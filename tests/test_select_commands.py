@@ -146,7 +146,7 @@ def test_select_same_library_element_selects_every_valve(mixer):
     w.act_select_same_element.trigger()
     assert sorted(w._sel) == valves
     msg = w.statusBar().currentMessage()
-    assert msg.startswith("Selected 8 objects like Genie AN ")
+    assert msg == "Selected 8 objects placing %s." % VALVE
     assert w.act_select_same_element.shortcut().toString() == "Ctrl+Alt+A"
 
 
@@ -205,7 +205,7 @@ def test_select_same_kind_fill_size_font_line_and_expression(mixer):
     assert "has no fill" in w.statusBar().currentMessage()
 
 
-def test_right_click_a_valve_select_all_instances(mixer):
+def test_right_click_a_valve_select_same_library_element(mixer):
     from ctgedit.ui.window import context_menu as CM
 
     w = mixer
@@ -213,10 +213,13 @@ def test_right_click_a_valve_select_all_instances(mixer):
     assert len(valves) == 8
     w._set_selection([valves[0]])
     menu = CM.build_canvas_menu(w, QtCore.QPoint(-50, -50), [valves[0]])
-    act = next(a for a in menu.actions() if a.text().startswith("Select All Instances of "))
-    assert act.text() == "Select All Instances of %s (8 on the page)" % VALVE
+    texts = [a.text() for a in menu.actions()]
+    assert not any(t.startswith("Select All Instances") for t in texts)  # (one command for it)
+    same = next(m for m in menu.findChildren(QtWidgets.QMenu) if m.title() == "Select Same")
+    act = next(a for a in same.actions() if a is w.act_select_same_element)
     act.trigger()
     assert sorted(w._sel) == valves
+    assert w.statusBar().currentMessage() == "Selected 8 objects placing %s." % VALVE
 
 
 def test_select_previous_walks_back(mixer):

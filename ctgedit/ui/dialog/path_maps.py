@@ -31,9 +31,10 @@ class PathMappingsDialog(QtWidgets.QDialog):
         self._checked_text = ""
         lay = QtWidgets.QVBoxLayout(self)
         intro = QtWidgets.QLabel(
-            "The install's files may name folders as another computer sees them. Each row reads "
-            "a folder they name as a folder this computer reaches. The longest matching folder "
-            "wins."
+            (
+                "Map the folders the install's files name to folders this computer reaches. The longest "
+                "match wins."
+            )
         )
         intro.setWordWrap(True)
         lay.addWidget(intro)
@@ -50,6 +51,7 @@ class PathMappingsDialog(QtWidgets.QDialog):
         self.table = QtWidgets.QTableWidget(0, 2)
         self.table.setHorizontalHeaderLabels(["Folder in the install's files", "Folder on this computer"])
         self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(theme.row_height())
         from ..tables import make_resizable
 
         make_resizable(self.table, "PathMappingsDialog/rules", stretch=DST)
@@ -58,29 +60,33 @@ class PathMappingsDialog(QtWidgets.QDialog):
         self.table.setToolTip("For example D:\\Projects and \\\\server\\Projects")
         lay.addWidget(self.table, 1)
 
-        row = QtWidgets.QHBoxLayout()
-        self.b_add = QtWidgets.QPushButton("Add Row")
-        self.b_remove = QtWidgets.QPushButton("Remove Row")
+        from .lists import list_buttons, result_view
+
+        row = list_buttons(
+            self.table,
+            add=lambda: self._add("", ""),
+            remove=self._remove,
+            texts={"add": "Add"},
+            tips={"add": "Add an empty row", "remove": "Remove the chosen rows"},
+        )
+        self.b_add, self.b_remove = row.buttons["add"], row.buttons["remove"]
         self.b_browse = QtWidgets.QPushButton("Browse…")
+        self.b_browse.setAutoDefault(False)
         self.b_browse.setToolTip("Pick the folder on this computer for the selected row, or for a new row")
-        for b in (self.b_add, self.b_remove, self.b_browse):
-            b.setAutoDefault(False)
-            row.addWidget(b)
-        row.addStretch(1)
+        row.insertWidget(row.count() - 1, self.b_browse)
         lay.addLayout(row)
 
         self.problem = theme.note_label("", "danger", self)
         self.problem.setVisible(False)
         lay.addWidget(self.problem)
 
-        box = QtWidgets.QGroupBox("Registered projects")
-        bl = QtWidgets.QVBoxLayout(box)
+        lay.addWidget(theme.section_heading("Registered projects"))
+        bl = lay
         self.projects = QtWidgets.QTreeWidget()
         self.projects.setColumnCount(3)
         self.projects.setHeaderLabels(["Project", "Path in the project list", "Found at"])
-        self.projects.setRootIsDecorated(False)
-        self.projects.setUniformRowHeights(True)
-        make_resizable(self.projects, "PathMappingsDialog/projects", stretch=P_FOLDER)
+        result_view(self.projects, "PathMappingsDialog/projects", stretch=P_FOLDER)
+        self._no_projects = theme.empty_overlay(self.projects, "Click Check Projects to find each project.")
         bl.addWidget(self.projects, 1)
         crow = QtWidgets.QHBoxLayout()
         self.summary = theme.note_label("")
@@ -90,13 +96,10 @@ class PathMappingsDialog(QtWidgets.QDialog):
         self.b_check.setToolTip("Read the install's project list with these rows and find each project")
         crow.addWidget(self.b_check)
         bl.addLayout(crow)
-        lay.addWidget(box, 1)
 
         self.buttons = dialog_buttons(self)
         lay.addWidget(self.buttons)
 
-        self.b_add.clicked.connect(lambda: self._add("", ""))
-        self.b_remove.clicked.connect(self._remove)
         self.b_browse.clicked.connect(self._browse)
         self.b_check.clicked.connect(self.check_projects)
         self.table.itemChanged.connect(lambda _i: self._rules_changed())
@@ -133,9 +136,16 @@ class PathMappingsDialog(QtWidgets.QDialog):
         rows = self._selected_rows()
         r = rows[0] if len(rows) == 1 else None
         cur = self.table.item(r, DST).text().strip() if r is not None and self.table.item(r, DST) else ""
-        path = QtWidgets.QFileDialog.getExistingDirectory(self, "Folder on This Computer", cur)
+        from .. import remember
+
+        path = QtWidgets.QFileDialog.getExistingDirectory(
+            self,
+            "Folder on This Computer",
+            cur if cur and os.path.isdir(cur) else remember.last_folder("path_maps"),
+        )
         if not path:
             return
+        remember.keep_folder("path_maps", os.path.join(path, "_"))
         if r is None:
             # no row or several: a new row, shown selected
             self.table.blockSignals(True)

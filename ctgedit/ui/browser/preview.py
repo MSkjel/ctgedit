@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..style.theme import COLORS, set_note_role, type_qss
+from ..style.theme import DARK, icon, set_note_role, type_qss
 
 from ...infra import logsetup
 from ..prefs.settings import option
@@ -22,6 +22,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...io.catalog import Entry, ProjectCatalog
 from ..panels import panel_options as _panels
+from ..banner import Banner
 from .thumbs import PREVIEW_SIZE, ThumbnailService, load_summary
 
 
@@ -64,7 +65,9 @@ def render_page_image(
     try:
         scene.set_page(page, thumbnail_opacity=0.0)
         img = QtGui.QImage(tw, th, QtGui.QImage.Format_ARGB32_Premultiplied)
-        img.fill(QtCore.Qt.transparent if transparent else QtGui.QColor("#d4d0c8"))
+        from ..editor.draw_styles import DEFAULT_PAGE
+
+        img.fill(QtCore.Qt.transparent if transparent else QtGui.QColor(DEFAULT_PAGE))
         p = QtGui.QPainter(img)
         p.setRenderHint(QtGui.QPainter.Antialiasing, True)
         p.setRenderHint(QtGui.QPainter.SmoothPixmapTransform, True)
@@ -518,7 +521,7 @@ def _new_token() -> int:
 
 
 def set_timeout(seconds: float) -> None:
-    """Settings > Pages and libraries > Long jobs > "Give up a live preview after"
+    """Settings > Jobs > Long jobs > "Give up a live preview after"
     (ui/prefs/job_options): a preview that takes longer is stopped."""
     _PreviewRenderer.TIMEOUT_S = float(seconds)
 
@@ -555,8 +558,7 @@ class _ImageLabel(QtWidgets.QLabel):
         self.setMinimumSize(PREVIEW_SIZE)
         self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Preferred)
         self.setStyleSheet(
-            "background:%s; border:1px solid %s; color:%s;"
-            % (COLORS["deep"], COLORS["border"], COLORS["text_dim"])
+            "background:%s; border:1px solid %s; color:%s;" % (DARK["deep"], DARK["border"], DARK["text_dim"])
         )
 
     def set_source(self, pm: Optional[QtGui.QPixmap], text: str = "") -> None:
@@ -643,10 +645,10 @@ class PreviewPane(QtWidgets.QFrame):
         self._live_timer.timeout.connect(self._live_due)
         self._live_wait: Optional[str] = None
         self.setObjectName("browserPreview")
-        self.setMinimumWidth(320)
+        # (the design colours: the theme maps them to the active scheme)
         self.setStyleSheet(
             "QFrame#browserPreview { background:%s; border-left:1px solid %s; }"
-            % (COLORS["panel"], COLORS["border"])
+            % (DARK["panel"], DARK["border"])
         )
 
         lay = QtWidgets.QVBoxLayout(self)
@@ -669,35 +671,15 @@ class PreviewPane(QtWidgets.QFrame):
         self.name = QtWidgets.QLabel()
         self.name.setWordWrap(True)
         self.name.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
-        self.name.setStyleSheet("%s color:%s;" % (type_qss("subtitle"), COLORS["head"]))
+        self.name.setStyleSheet("%s color:%s;" % (type_qss("subtitle"), DARK["head"]))
         lay.addWidget(self.name)
         self.subtitle = QtWidgets.QLabel()
         self.subtitle.setWordWrap(True)
         set_note_role(self.subtitle, "text_dim")
         lay.addWidget(self.subtitle)
 
-        self.banner = QtWidgets.QFrame()
-        self.banner.setObjectName("browserBanner")
-        self.banner.setStyleSheet(
-            "QFrame#browserBanner { background:%s; border:1px solid %s;"
-            " border-radius:4px; }" % (COLORS["banner_bg"], COLORS["banner_edge"])
-        )
-        bl = QtWidgets.QVBoxLayout(self.banner)
-        bl.setContentsMargins(_sp(2), _sp(1), _sp(2), _sp(1))
-        self.banner_text = QtWidgets.QLabel()
-        self.banner_text.setWordWrap(True)
-        self.banner_text.setStyleSheet(
-            "border:none; background:transparent; color:%s;" % COLORS["banner_text"]
-        )
-        bl.addWidget(self.banner_text)
-        brow = QtWidgets.QHBoxLayout()
-        self.btn_banner = QtWidgets.QPushButton()
-        self.btn_banner.hide()
-        self.btn_banner.setAutoDefault(False)
-        self.btn_banner.clicked.connect(self._banner_action)
-        brow.addWidget(self.btn_banner)
-        brow.addStretch(1)
-        bl.addLayout(brow)
+        # what the user should know about this page before opening it (ui/banner)
+        self.banner = Banner(parent=self)
         self.banner.hide()
         lay.addWidget(self.banner)
         self._banner_target: tuple = ()
@@ -728,7 +710,9 @@ class PreviewPane(QtWidgets.QFrame):
         self.path.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         set_note_role(self.path, "text_dim", type_qss("caption"))
         self.btn_copy = QtWidgets.QToolButton()
-        self.btn_copy.setText("Copy")
+        self.btn_copy.setIcon(icon("copy"))
+        self.btn_copy.setAutoRaise(True)
+        self.btn_copy.setAccessibleName("Copy Path")
         self.btn_copy.setToolTip("Copy the path (Ctrl+Shift+C)")
         self.btn_copy.clicked.connect(self.copy_path)
         prow.addWidget(self.path, 1)
@@ -772,7 +756,6 @@ class PreviewPane(QtWidgets.QFrame):
         self._live_for = None
         self.live_status.setText("")
         self.banner.hide()
-        self.btn_banner.hide()
         if e is None:
             self.image.set_source(None, "Nothing selected")
             self.name.setText("")
@@ -840,7 +823,7 @@ class PreviewPane(QtWidgets.QFrame):
 
     @staticmethod
     def always_live() -> bool:
-        """Settings > Pages and libraries > Open and Save As > The preview shows: A fresh
+        """Settings > Pages > Open and Save As > The preview shows: A fresh
         drawing of the page (each page selected is drawn while the pane shows; the saved
         picture shows until the drawing comes)."""
         return _panels.PREVIEW_LIVE == "live"
@@ -886,14 +869,13 @@ class PreviewPane(QtWidgets.QFrame):
         self._set("Size", "%d × %d px" % (w, h) if w and h else "")
         self._set("Objects", str(s.object_count) if s is not None and s.ok else "")
         self._set("Modified", self._modified(e))
+        set_note_role(self.fields["Registered"], "" if e.registered is not False else "warn")
         if e.registered is None:
             self._set("Registered", "")
         elif e.registered:
             self._set("Registered", "Yes")
         else:
-            self.fields["Registered"].setText(
-                "<span style='color:%s'>No (not in pages.DBF)</span>" % COLORS["warn"]
-            )
+            self.fields["Registered"].setText("No (not in pages.DBF)")
         self._banners_page(e)
 
     @staticmethod
@@ -927,7 +909,9 @@ class PreviewPane(QtWidgets.QFrame):
             ("Hidden by the copy in %s" % e.shadowed_by) if e.shadowed_by else "First on the include chain",
         )
         if e.shadowed_by:
-            self._banner("Hidden by the copy in %s, which the Graphics Builder uses." % e.shadowed_by)
+            self._banner(
+                "Hidden by the copy in %s, which the Graphics Builder uses." % e.shadowed_by, level="info"
+            )
         elif e.is_other_install:
             self._banner_other_install(e)
 
@@ -938,22 +922,16 @@ class PreviewPane(QtWidgets.QFrame):
         return datetime.datetime.fromtimestamp(e.mtime_ns / 1e9).strftime("%Y-%m-%d %H:%M")
 
     # -- banners -----------------------------------------------------------------
-    def _banner(self, text: str, button: str = "", target: tuple = ()) -> None:
-        self.banner_text.setText(text)
+    def _banner(self, text: str, button: str = "", target: tuple = (), level: str = "warning") -> None:
         self._banner_target = target
-        if button:
-            self.btn_banner.setText(button)
-            self.btn_banner.show()
-        else:
-            self.btn_banner.hide()
-        self.banner.show()
+        self.banner.show_message(text, level, [(button, self._banner_action)] if button else [])
 
     def _banner_other_install(self, e: Entry) -> None:
         live = self.catalog.live_install
         where = live.user_dir if live is not None else "another install"
         copy = self.catalog.live_copy_of(e.path) if e.kind == "page" else None
         self._banner(
-            "Other install. The Graphics Builder uses %s and does not see edits to this copy." % where,
+            "Other install: the Graphics Builder uses %s, not this copy." % where,
             "Open Active Copy" if copy else "",
             ("open", copy) if copy else (),
         )
@@ -965,8 +943,7 @@ class PreviewPane(QtWidgets.QFrame):
         if e.registered is False:
             if e.superseded_by:
                 self._banner(
-                    "Not registered in pages.DBF, so it is not compiled. It looks "
-                    "renamed to %s (registered, newer)." % e.superseded_by,
+                    "Not registered, so it is not compiled. It looks renamed to %s." % e.superseded_by,
                     "Show %s" % e.superseded_by,
                     ("select", e.superseded_by),
                 )

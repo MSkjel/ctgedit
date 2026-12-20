@@ -65,14 +65,9 @@ class KeyCapDelegate(QtWidgets.QStyledItemDelegate):
         """(edge, face, text) of a cap. The caps keep their own face on a selected row too,
         so their text stays the text colour (the selection's white text on a light cap could
         not be read); the edge takes the selection's text colour to stand out."""
-        from ..style.theme import COLORS
+        from ..style.theme import color
 
-        edge = QtGui.QColor(
-            COLORS.get("sel_text" if selected else "border", "#ffffff" if selected else "#3a3f46")
-        )
-        face = QtGui.QColor(COLORS.get("raised", "#343941"))
-        text = QtGui.QColor(COLORS.get("text", "#d6d9de"))
-        return edge, face, text
+        return color("sel_text" if selected else "border"), color("raised"), color("text")
 
     def paint(self, painter, option, index):  # noqa: D401 -- Qt naming
         keys = index.data(KEYS_ROLE)
@@ -145,7 +140,7 @@ class KeySearchBar(QtWidgets.QWidget):
         self.record = QtWidgets.QPushButton("Record Keys")
         self.record.setCheckable(True)
         self.record.setAutoDefault(False)
-        self.record.setToolTip("Press a key to list the commands that use it. Esc or a click here stops")
+        self.record.setToolTip("Press a key to list the commands that use it. Esc stops")
         self.record.toggled.connect(self._record_toggled)
         lay.addWidget(self.record)
         self.key = ""  # the recorded key (portable text)
@@ -164,7 +159,9 @@ class KeySearchBar(QtWidgets.QWidget):
             self.search.setFocus(QtCore.Qt.OtherFocusReason)
             self.search.setPlaceholderText("Press a key")
         else:
-            self.search.setPlaceholderText("Search commands or keys")
+            from ..style.theme import search_placeholder
+
+            self.search.setPlaceholderText(search_placeholder("commands or keys"))
 
     def set_key(self, key: str) -> None:
         """Show only the commands that use ``key`` (what Record Keys does)."""
@@ -254,9 +251,9 @@ class ChangeShortcutDialog(QtWidgets.QDialog):
         self.setWindowTitle("Change Shortcut - %s" % label)
         now = keymap.keys_now(window, cid, self._preset, self._user)
         lay = QtWidgets.QVBoxLayout(self)
-        head = QtWidgets.QLabel(label)
-        set_note_role(head, "head", "font-weight: 600;")
-        lay.addWidget(head)
+        from ..style.theme import section_heading
+
+        lay.addWidget(section_heading(label))
         #: the keys shown when the window opened (OK without a change stores nothing)
         self._shown = list(now)
         #: keys beyond the last field (kept as they are)
@@ -301,15 +298,17 @@ class ChangeShortcutDialog(QtWidgets.QDialog):
         crow.setContentsMargins(0, 0, 0, 0)
         self._conflict_row.hide()
         lay.addWidget(self._conflict_row)
-        bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
-        self.remove = bb.addButton("Remove", QtWidgets.QDialogButtonBox.ResetRole)
-        self.remove.setToolTip("No key for this command")
-        self.remove.clicked.connect(self._remove)
-        self.reset = bb.addButton("Reset", QtWidgets.QDialogButtonBox.ResetRole)
-        self.reset.setToolTip("The keymap's own key")
-        self.reset.clicked.connect(self._reset)
-        bb.accepted.connect(self._ok)
-        bb.rejected.connect(self.reject)
+        from ..dialog_buttons import dialog_buttons
+
+        bb = dialog_buttons(
+            self,
+            accept=self._ok,
+            extra=(
+                ("Remove", self._remove, "No key for this command"),
+                ("Reset", self._reset, "The keymap's own key"),
+            ),
+        )
+        self.remove, self.reset = bb.extra
         self._ok_button = bb.button(QtWidgets.QDialogButtonBox.Ok)
         lay.addWidget(bb)
         self._conflicts: list = []
@@ -576,7 +575,9 @@ class KeymapPage(QtWidgets.QWidget):
             fixed={3: "Simulate", 4: "Default"},
             squeeze={1},
         )
-        self.table.verticalHeader().setDefaultSectionSize(self.table.fontMetrics().height() + 10)
+        from ..style.theme import row_height
+
+        self.table.verticalHeader().setDefaultSectionSize(row_height())
         self.table.selectionModel().currentRowChanged.connect(lambda *_a: self._buttons())
         self._buttons()
 
@@ -600,6 +601,34 @@ class KeymapPage(QtWidgets.QWidget):
         st.setValue(keymap.KEYMAP_SETTING, self._preset)
         keymap.store_user_keys(self._user)
 
+    # -- as a field of the Settings window (setting_rows) -------------------------------
+    def value(self):
+        """The pending keymap: (preset, the keys changed from it)."""
+        return self.state()
+
+    def set_value(self, v) -> None:
+        preset, user = v
+        self.set_state(preset, user, emit=False)
+
+    @staticmethod
+    def stored_value():
+        return keymap.preset_name(), keymap.user_keys()
+
+    @staticmethod
+    def default_value():
+        return keymap.DEFAULT_PRESET, {}
+
+    def value_text(self, v) -> str:
+        preset, user = v
+        return keymap.preset_title(preset) + (" with changed keys" if user else "")
+
+    def store_value(self, v) -> bool:
+        """Store the keymap ``v`` and give it to every window."""
+        self.set_value(v)
+        self.store()
+        keymap.apply_everywhere()
+        return True
+
     def _changed(self) -> None:
         if self._immediate:
             self.store()
@@ -620,7 +649,18 @@ class KeymapPage(QtWidgets.QWidget):
     # -- the table --------------------------------------------------------------------
     def rows(self):
         """[(Command, keys, source)] of the pending keymap: the editor's commands, then the
-        Simulate window's (keymap.SIM_COMMANDS)."""
+        Simulate window's (keymap.SIM_COMMANDS). With no editor window open (Settings from
+        the Simulate window), the Simulate window's only."""
+        out = []
+        if self._win is not None:
+            out += self._editor_rows()
+        sim, _n = keymap.sim_resolve(self._user)
+        for c in keymap.sim_commands():
+            keys, source = sim.get(c.id, ([], "default"))
+            out.append((c, keys, "User" if source == "user" else "Default"))
+        return out
+
+    def _editor_rows(self) -> list:
         cmds = keymap.commands(self._win, fixed=True)
         eff, _n = keymap.resolve(self._win, self._preset, self._user)
         out = []
@@ -629,10 +669,6 @@ class KeymapPage(QtWidgets.QWidget):
                 out.append((c, [], "Fixed"))
                 continue
             keys, source = eff.get(c.id, ([], "default"))
-            out.append((c, keys, "User" if source == "user" else "Default"))
-        sim, _n = keymap.sim_resolve(self._user)
-        for c in keymap.sim_commands():
-            keys, source = sim.get(c.id, ([], "default"))
             out.append((c, keys, "User" if source == "user" else "Default"))
         return out
 

@@ -110,10 +110,12 @@ def test_the_panel_sets_values_and_draws_the_page_again(doc):
         panel.objectsChosen.connect(chosen.append)
         panel._activated(it.child(0), 1)
         assert chosen == [[a]]
-        panel.filter.setText("no such text")
-        assert it.isHidden()
-        panel.filter.setText("hide_me")
-        assert not it.isHidden()
+        panel.search.setText("no such text")
+        panel.search.flush()
+        assert it.isHidden() and panel.empty.is_shown()
+        panel.search.setText("hide_me")
+        panel.search.flush()
+        assert not it.isHidden() and not panel.empty.is_shown()
         panel.reset()
         assert values == {} and it.checkState(0) == QtCore.Qt.Unchecked
     finally:

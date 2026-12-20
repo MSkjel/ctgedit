@@ -101,6 +101,9 @@ from .editor.underlay import UnderlayCommands
 from .window.libwatch import LibraryWatch
 from .window.page_debug import PageDebugViews
 from .window.drawing_room import DrawingRoom
+from .notify import hint, say
+from .prefs.keymap import menu_path
+from .window.texts import SELECT_ONE_GENIE
 
 
 # the commands by topic are mixins in ctgedit/ui/window; construction is here
@@ -353,7 +356,7 @@ class MainWindow(
         self._disk_timer.setInterval(600)  # a save arrives as several events
         self._disk_timer.timeout.connect(self._check_disk_changes)
         # a library saved by another program: the pages that use it are drawn again
-        # (window/libwatch.py; Settings > Pages and libraries > Files and folders)
+        # (window/libwatch.py; Settings > Libraries > Library folders)
         self._install_library_watch()
 
     def _install_start_page(self) -> None:
@@ -421,23 +424,22 @@ class MainWindow(
 
         # Situational Awareness: the workspace checks of the open page (shown
         # when a save of a page with panes finds something)
-        from .panels.sa_checks import WorkspaceChecksPanel
+        from .panels.page_checks import PAGE_CHECKS, ChecksPanel
+        from .panels.sa_checks import WORKSPACE_CHECKS
 
-        self.sa_checks = WorkspaceChecksPanel(self)
+        self.sa_checks = ChecksPanel(WORKSPACE_CHECKS, self)
         d5 = QtWidgets.QDockWidget("Workspace Checks", self)
         d5.setObjectName("dock_sa_checks")
         d5.setWidget(self.sa_checks)
         self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, d5)
         d5.hide()
         self.dock_sa_checks = d5
-        self.sa_checks.paneActivated.connect(self._goto_sa_finding)
-        self.sa_checks.pagePropertiesRequested.connect(self._page_properties_tab)
+        self.sa_checks.findingActivated.connect(self._goto_sa_finding)
+        self.sa_checks.propertiesRequested.connect(self._sa_finding_properties)
         self.sa_checks.recheckRequested.connect(lambda: self._check_workspace(show=True))
 
         # Tools > Check Page: the page checks of the open page
-        from .panels.page_checks import PageChecksPanel
-
-        self.page_checks = PageChecksPanel(self)
+        self.page_checks = ChecksPanel(PAGE_CHECKS, self)
         d7 = QtWidgets.QDockWidget("Page Checks", self)
         d7.setObjectName("dock_page_checks")
         d7.setWidget(self.page_checks)
@@ -505,7 +507,6 @@ class MainWindow(
         self.view.hotspotMoved.connect(self._on_hotspot_moved)
         self.view.hotspotDialogRequested.connect(self._hotspot_dialog)
         self.props.changed.connect(self._after_edit)
-        self.props.statusMessage.connect(lambda m: self.statusBar().showMessage(m, 5000))
         self.props.editGenie.connect(self._edit_genie_at)
         self.props.editInput.connect(self.edit_input)
         self.props.editPage.connect(self.edit_object_page)
@@ -532,9 +533,7 @@ class MainWindow(
         self.act_new = self._act("&New…", self.new_blank_dialog, "Ctrl+N", "new")
         self.act_open = self._act("&Open…", self.open_dialog, QtGui.QKeySequence.Open, "open")
         self.act_quick_open = self._act("Quick Open…", self.quick_open, "Ctrl+Shift+O", "search")
-        self.act_quick_open.setToolTip(
-            "Find a page, symbol, genie, tag or Cicode function of the page's project by name"
-        )
+        self.act_quick_open.setToolTip("Find a page, symbol, genie, tag or function by name")
         self.act_save = self._act("&Save", self.save, QtGui.QKeySequence.Save, "save")
         self.act_save_as = self._act("Save &As…", self.save_as, "Ctrl+Shift+S")
         # Alt+F10 = CtDraw's exact binding (F7 is Snap to Guidelines)
@@ -548,9 +547,7 @@ class MainWindow(
         from .prefs import keymap as _keymap
 
         self.act_repeat = self._act("Repeat", lambda: _keymap.run_repeat(self), "F4")
-        self.act_repeat.setStatusTip(
-            "Run the last align, order, rotate, flip, group, lock or text command again on the selection"
-        )
+        self.act_repeat.setStatusTip("Run the last command on the selection again")
         self.act_cut = self._act("Cut", self.cut_selected, QtGui.QKeySequence.Cut, "cut")
         self.act_copy = self._act("Copy", self.copy_selected, QtGui.QKeySequence.Copy, "copy")
         self.act_paste = self._act("Paste", self._paste_command, QtGui.QKeySequence.Paste, "paste")
@@ -624,9 +621,11 @@ class MainWindow(
         self.act_next_view = self._act("Next View", self._next_view, "Alt+Right")
         self.act_next_view.setToolTip("Forward to the view Previous View left")
         st_nav = app_settings()
-        self.act_rulers = self._act("Rulers", self._toggle_rulers, "Ctrl+R", checkable=True)
+        self.act_rulers = self._act("Show Rulers", self._toggle_rulers, "Ctrl+R", checkable=True)
         self.act_rulers.setChecked(st_nav.value("view/rulers", True, type=bool))
-        self.act_navigator = self._act("Navigator", self._toggle_navigator, "Ctrl+Shift+N", checkable=True)
+        self.act_navigator = self._act(
+            "Show Navigator", self._toggle_navigator, "Ctrl+Shift+N", checkable=True
+        )
         self.act_navigator.setChecked(st_nav.value("view/navigator", True, type=bool))
         self.act_navigator.setToolTip("A small map of the page at the bottom right of the canvas")
         self.act_save_view = self._act("Save Current View…", self._save_view_dialog)
@@ -649,7 +648,7 @@ class MainWindow(
         self.act_grid.setChecked(self._show_grid)
         # View > Grid > Pixel Grid: a line at every page pixel from 800 % (with or
         # without the grid; editor-only)
-        self.act_pixel_grid = self._act("Pixel Grid", self._toggle_pixel_grid, checkable=True)
+        self.act_pixel_grid = self._act("Show Pixel Grid", self._toggle_pixel_grid, checkable=True)
         self.act_pixel_grid.setToolTip("At 800 % and more, a faint line at every pixel")
         self.act_pixel_grid.setChecked(app_settings().value("view/pixel_grid", True, type=bool))
         # CtDraw's exact bindings: Snap to Grid F8, Snap to Guidelines F7
@@ -666,7 +665,7 @@ class MainWindow(
         self.act_guidelines = self._act("Guidelines Setup…", self._guidelines_dialog)
         self.act_snap_guides = self._act("Snap to Guidelines", self._toggle_snap_guides, "F7", checkable=True)
         self.act_snap_guides.setChecked(True)
-        self.act_show_guides = self._act("Display Guidelines", self._toggle_show_guides, checkable=True)
+        self.act_show_guides = self._act("Show Guidelines", self._toggle_show_guides, checkable=True)
         self.act_show_guides.setChecked(True)
         # (the slot says in the status bar what the arrow keys do now)
         self.act_slow_keys = self._act("Cursor Keys Slow Speed", self._slow_keys_toggled, checkable=True)
@@ -683,30 +682,20 @@ class MainWindow(
             checkable=True,
         )
         self.act_smart_guides.setChecked(True)
-        self.act_smart_guides.setToolTip(
-            "While you drag, snap the object's edges and centre to other objects "
-            "and the page (hold Alt to drag freely)"
-        )
+        self.act_smart_guides.setToolTip("Snap to other objects while you drag. Alt drags freely")
         self.act_isolate = self._act("Isolate Selection", self.isolate_selection, "Ctrl+Alt+I")
-        self.act_isolate.setStatusTip(
-            "Hide every object but the selected ones while you edit "
-            "them; again, or Show All, brings the rest back"
-        )
+        self.act_isolate.setStatusTip("Hide every object but the selected ones; again brings them back")
         self.act_show_all_roots = self._act("Show All Hidden Objects", self._show_all_roots)
         self.act_mark_changes = self._act("Mark Changes Since Save", self._mark_changes, checkable=True)
-        self.act_mark_changes.setStatusTip(
-            "Mark the objects that are new, changed or removed since the save (kept up to date as you edit)"
-        )
+        self.act_mark_changes.setStatusTip("Mark the objects that are new, changed or removed since the save")
         # what the page does, without running it (ui/window/page_debug)
         self.act_preview_states = self._act(
             "Preview States", self.toggle_preview_states, "Ctrl+Shift+J", checkable=True
         )
-        self.act_preview_states.setToolTip(
-            "Set the page's conditions and expressions by hand and see the page in that state. Nothing is run"
-        )
+        self.act_preview_states.setToolTip("See the page with conditions you set by hand. Nothing is run")
         self.act_click_map = self._act("Click Map", self.toggle_click_map, checkable=True)
         self.act_click_map.setToolTip(
-            "Shade what takes a click or a key on the page, and mark the objects a click never reaches"
+            "Shade what takes a click or a key, and mark what a click never reaches"
         )
         # step through the changes (ui/panels/changes_dock), also with the Changes panel closed
         self.act_next_change = self._act("Next Change", self.next_change, "Alt+F5", "next_change")
@@ -847,17 +836,15 @@ class MainWindow(
             _style_help.set_help(a, "colours#named-styles")
         self._appearance = None
         self.act_to_bitmap = self._act("Convert to Bitmap", self._convert_to_bitmap)
-        self.act_options = self._act("Settings…", self._options_dialog, "Ctrl+,", "settings")
+        self.act_options = self._act("Settings…", self._options_dialog, "Ctrl+,")
         # (the command palette finds it by these words too)
         self.act_options.setProperty(_keymap.KEYWORDS_PROP, ["preferences", "options", "configure"])
         self.act_crosshair = self._act("Cross Hair Cursor", self._toggle_crosshair, checkable=True)
         self.act_crosshair.setToolTip("Lines through the pointer across the whole drawing area")
-        self.act_selection_hud = self._act("Selection Toolbar", self._toggle_selection_hud, checkable=True)
-        self.act_selection_hud.setToolTip(
-            "A small toolbar next to the selected objects "
-            "(Properties, Group, Bring to Front, Send to Back, "
-            "Delete)"
+        self.act_selection_hud = self._act(
+            "Show Selection Toolbar", self._toggle_selection_hud, checkable=True
         )
+        self.act_selection_hud.setToolTip("A small toolbar next to the selected objects")
         self.act_selection_hud.setChecked(True)
         self.act_status_bar = self._act("Show Status Bar", self._toggle_status_bar, checkable=True)
         self.act_status_bar.setChecked(True)
@@ -910,9 +897,7 @@ class MainWindow(
         self.act_new_from_last = self._act(
             "New Page from the Last Template", self.new_page_from_last_template
         )
-        self.act_new_from_last.setStatusTip(
-            "A new page in this project from the template File > New used last, without the New window"
-        )
+        self.act_new_from_last.setStatusTip("A new page from the template File > New used last")
         self.act_restore_backup = self._act("Restore Backup…", self._restore_backup_dialog)
         self.act_run = self._act("Run in Plant SCADA", self._run_project, "F5", "run")
         self.act_cut_link = self._act("Cut Link", self._cut_link)
@@ -955,11 +940,10 @@ class MainWindow(
             self.act_new_colours_auto,
         ):
             _style_help.set_help(a, "drawing#the-look-of-new-objects")
-        self.act_bitmap_editor = self._act("Bitmap Editor", self._bitmap_editor, "F9")
+        self.act_bitmap_editor = self._act("Bitmap Editor…", self._bitmap_editor, "F9")
         self.act_replace_picture = self._act("Replace Picture…", self._replace_picture)
         self.act_replace_picture.setStatusTip(
-            "Put another picture file in the selected picture's place; it keeps its size, "
-            "animations and commands"
+            "Put another picture file in its place, keeping its size, animations and commands"
         )
         self.act_export_picture = self._act("Export Picture…", self._export_picture)
         self.act_export_picture.setStatusTip("Save the selected picture as a file")
@@ -968,10 +952,7 @@ class MainWindow(
             "Store a stretched bitmap at the size it has on the page, scaled smoothly"
         )
         self.act_dup_pictures = self._act("Find Duplicate Pictures…", self._find_duplicate_pictures)
-        self.act_dup_pictures.setStatusTip(
-            "Find the pictures the project's pages store more than once, and make each a "
-            "library symbol or replace it everywhere"
-        )
+        self.act_dup_pictures.setStatusTip("Find pictures the project's pages store more than once")
         self.act_copy_to_lib = self._act("Copy to Library…", self._copy_to_library)
         # CtDraw's Hot Spot Location (X / Y) -- the element window's hot spot; the
         # marker can also be dragged on the canvas
@@ -981,12 +962,7 @@ class MainWindow(
         # everything that uses it, directly or through other genies, brought up to date
         # in order (io/genieusage)
         self.act_update_users = self._act("Update Users…", self._update_users_current)
-        self.act_update_users.setToolTip(
-            (
-                "Save the genies that use this element again, nested ones first, then update the pages "
-                "that use it"
-            )
-        )
+        self.act_update_users.setToolTip("Save the genies that use this element again, then update the pages")
         # Paste Symbol linked (CtDraw's PasteLibrary_Linked / _Unlinked): one
         # setting shared by the Library panel toggle and the symbol pickers
         self.act_paste_linked = self._act("Paste Symbols Linked", self._toggle_paste_linked)
@@ -1020,38 +996,22 @@ class MainWindow(
             "Check Page", lambda: self._check_page(show=True), "Ctrl+Shift+K", "problems"
         )
         self.act_check_page.setToolTip(
-            (
-                "Find problems on this page: unknown tags, expressions that do not compile, buttons "
-                "without a command, objects off the page, captions wider than their button, missing "
-                "library elements and duplicate keys"
-            )
+            "Find problems on this page, such as unknown tags and missing elements"
         )
         self.act_check_workspace = self._act("Check Workspace", lambda: self._check_workspace(show=True))
-        self.act_check_workspace.setToolTip(
-            "Check the Situational Awareness panes of this page: names, the default pane, "
-            "Workspace_Init / HasPanes, default pages and tab bars"
-        )
+        self.act_check_workspace.setToolTip("Check the Situational Awareness panes of this page")
         self.act_check_display = self._act("Check Page Display", lambda: self._check_page_display())
-        self.act_check_display.setToolTip(
-            "Read this page again in a separate process and compare its drawing with this window"
-        )
+        self.act_check_display.setToolTip("Draw this page again in a separate process and compare")
         self.act_simulate = self._act("Simulate Page", self._simulate_page, "Ctrl+F5", "simulate")
-        self.act_simulate.setToolTip(
-            "Show this page running in the Simulate window, with its tags to change and its "
-            "output. Nothing is saved or compiled, and Plant SCADA is not started"
-        )
-        self.act_pane_labels = self._act("Pane Labels", self._toggle_pane_labels, checkable=True)
+        self.act_simulate.setToolTip("Run this page in the Simulate window. Nothing is saved or compiled")
+        self.act_pane_labels = self._act("Show Pane Labels", self._toggle_pane_labels, checkable=True)
         self.act_pane_labels.setToolTip(
-            "Show each Situational Awareness pane's name, fill "
-            "mode and default page on the canvas (never saved "
-            "or printed)"
+            "Show each Situational Awareness pane's name, fill mode and default page"
         )
         self.act_pane_labels.setChecked(app_settings().value("view/pane_labels", True, type=bool))
         self.scene.set_pane_labels_visible(self.act_pane_labels.isChecked())
         self.act_aliased_text = self._act("Text Without Smoothing", self._toggle_aliased_text, checkable=True)
-        self.act_aliased_text.setToolTip(
-            "Draw the page's text unsmoothed, the way the Graphics Builder and the runtime draw it"
-        )
+        self.act_aliased_text.setToolTip("Draw the page's text unsmoothed, as the runtime does")
         self.act_aliased_text.setChecked(app_settings().value("view/aliased_text", False, type=bool))
         self.view.set_aliased_text(self.act_aliased_text.isChecked())
 
@@ -1223,18 +1183,13 @@ class MainWindow(
         from . import help as _help
 
         self._help_key = _help.KeyTrigger(self.act_help, self.help_for_key)
-        from .style.theme import icon as _icon
-
-        self.act_help.setIcon(_icon("help"))  # (the app's glyph, as every command)
-        self.act_getting_started = self._act(
-            "Getting Started", lambda: self.show_help("getting-started"), None, "help"
-        )
+        self.act_getting_started = self._act("Getting Started", lambda: self.show_help("getting-started"))
         self.act_shortcuts_window = self._act(
             "Keyboard Shortcuts", self.show_shortcuts_window, "Ctrl+/", "keyboard"
         )
         self.act_shortcuts_window.setToolTip("Search the keys of every command, print them or change them")
         self.act_differences = self._act(
-            "Coming from the Graphics Builder", lambda: self.show_help("differences"), None, "help"
+            "Coming from the Graphics Builder", lambda: self.show_help("differences")
         )
         self.act_troubleshooting = self._act(
             "Troubleshooting", lambda: self.show_help("troubleshooting"), None, "problems"
@@ -1244,12 +1199,9 @@ class MainWindow(
         )
         self.act_open_logs = self._act("Open Log Folder", self._open_log_folder)
         self.act_copy_diag = self._act("Copy Diagnostics", self._copy_diagnostics)
-        self.act_copy_diag.setToolTip(
-            "Copy the version, the open documents and the end of "
-            "the logs to the clipboard, for a problem report"
-        )
-        self.act_check_updates = self._act("Check for Updates…", self._check_updates, None, "import")
-        self.act_about = self._act("About ctgedit…", self._about, None, "help")
+        self.act_copy_diag.setToolTip("Copy details for a problem report")
+        self.act_check_updates = self._act("Check for Updates…", self._check_updates)
+        self.act_about = self._act("About ctgedit…", self._about)
         # the command palette: Ctrl+K anywhere; at the pointer with
         # Shift+S (and S in the ctgedit keymap: Symbol is then A) on the canvas
         self.act_palette = self._act("Command Palette…", lambda: self.palette_popup.open_at(), "Ctrl+K")
@@ -1269,10 +1221,7 @@ class MainWindow(
             self.panel_go_actions.append(a)
         self.act_next_panel = self._act("Next Panel", lambda: panel_nav.cycle(self, 1), "Ctrl+F6")
         self.act_prev_panel = self._act("Previous Panel", lambda: panel_nav.cycle(self, -1), "Ctrl+Shift+F6")
-        self.act_next_panel.setStatusTip(
-            "Move the keyboard to the page, the Properties panel, "
-            "the panel at the left and the page tabs in turn"
-        )
+        self.act_next_panel.setStatusTip("Move the keyboard focus to the next part of the window")
 
     def apply_keymap(self) -> list:
         """Every command's keys from the keymap (ui/prefs/keymap.apply_keymap): at the start, and
@@ -1294,11 +1243,14 @@ class MainWindow(
         QAction itself: the menus, the palette, the ribbon and the selection toolbar show
         the same one."""
         from .style.glyphs_cmd import ACTION_ICONS, LIST_ICONS
+        from .style.glyphs_nav import icon as nav_icon
+        from .style.theme import has_glyph
 
         for attr, name in ACTION_ICONS.items():
             a = getattr(self, attr, None)
             if isinstance(a, QtGui.QAction):
-                a.setIcon(icon(name))
+                # (the navigation bar's glyphs for the view commands the theme has none of)
+                a.setIcon(icon(name) if has_glyph(name) else nav_icon(name))
         for attr, names in LIST_ICONS.items():
             for a, name in zip(getattr(self, attr, ()) or (), names):
                 a.setIcon(icon(name))
@@ -1390,14 +1342,13 @@ class MainWindow(
         if self.act_slow_keys.isChecked():
             notify(
                 self,
-                "The arrow keys move the selection 1 px per press while Cursor Keys "
-                "Slow Speed is on. The arrow key step in Settings is not used.",
+                "Arrow keys move the selection 1 px at a time.",
                 "info",
             )
         else:
             notify(
                 self,
-                "The arrow keys move the selection %d px per press again." % max(1, int(self._nudge_step)),
+                "Arrow keys move the selection %d px at a time again." % max(1, int(self._nudge_step)),
                 "info",
             )
 
@@ -1845,7 +1796,7 @@ class MainWindow(
             self.act_pixel_grid.setChecked(look["pixel_grid"])
 
     def _toggle_pixel_grid(self) -> None:
-        """View > Grid > Pixel Grid (setting view/pixel_grid)."""
+        """View > Grid > Show Pixel Grid (setting view/pixel_grid)."""
         app_settings().setValue("view/pixel_grid", self.act_pixel_grid.isChecked())
         self.apply_canvas_look()
 
@@ -1887,7 +1838,7 @@ class MainWindow(
         self._build_styles_group(design)
         self._build_edit_groups(design)
         self._build_new_colours_swatch(create)
-        self._build_utilities_tab()
+        self._build_tools_tab()
         self._build_context_tabs()
         self._finish_ribbon(design)
 
@@ -1959,10 +1910,7 @@ class MainWindow(
         self.sel_marquee = QtWidgets.QComboBox(self)
         self.sel_marquee.addItems(["Auto", "Enclose", "Touch"])
         self.sel_marquee.setMinimumWidth(120)
-        self.sel_marquee.setToolTip(
-            "Enclose selects the objects inside the box, Touch also the ones it "
-            "crosses. Auto: Touch when you drag from right to left."
-        )
+        self.sel_marquee.setToolTip("Enclose: objects inside the box. Touch: objects it crosses too")
         self.sel_marquee.currentIndexChanged.connect(
             lambda i: self.view.set_marquee_mode(("auto", "enclose", "touch")[i])
         )
@@ -2096,14 +2044,14 @@ class MainWindow(
         _style_help.set_help(self.ribbon_styles, "colours#named-styles")
         self._update_colour_button()
 
-    def _build_utilities_tab(self) -> None:
-        util = self.ribbon.add_tab("Utilities")
+    def _build_tools_tab(self) -> None:
+        util = self.ribbon.add_tab("Tools")
         g = self.ribbon.add_group(util, "Colours", priority=2)
         g.add_big(self.act_swap_colors)
         g.add_small(self.act_adjust_colors)
         g.add_small(self.act_fav_colors)
 
-        g = self.ribbon.add_group(util, "Libraries", priority=1)
+        g = self.ribbon.add_group(util, "Library", priority=1)
         g.add_big(self.act_copy_to_lib)
         g.add_small(self.act_pack_libs)
         g.add_small(self.act_pack_db)
@@ -2117,7 +2065,7 @@ class MainWindow(
         g.add_small(self.act_hotspot)
         g.add_small(self.act_paste_linked)
 
-        g = self.ribbon.add_group(util, "Bitmap", priority=2)
+        g = self.ribbon.add_group(util, "Pictures", priority=2)
         g.add_big(self.act_bitmap_editor)
         g.add_small(self.act_import_flash)
         g.add_small(self.act_replace_picture)
@@ -2125,7 +2073,7 @@ class MainWindow(
         g.add_small(self.act_resample_picture)
         g.add_small(self.act_dup_pictures)
 
-        g = self.ribbon.add_group(util, "External", priority=3)
+        g = self.ribbon.add_group(util, "External Tools", priority=3)
         for a in self.external_actions:
             g.add_small(a)
 
@@ -2139,9 +2087,9 @@ class MainWindow(
         self.font_combo.setMinimumWidth(130)
         self.font_combo.currentFontChanged.connect(self._apply_font_face)
         g.add_field("Font", self.font_combo)
-        self.font_size = QtWidgets.QSpinBox(self)
-        self.font_size.setRange(4, 96)
-        self.font_size.setSuffix(" pt")
+        from .number_field import NumberField
+
+        self.font_size = NumberField(self, lo=4, hi=96, suffix=" pt")
         self.font_size.valueChanged.connect(self._apply_font_size)
         g.add_field("Size", self.font_size)
         # Bold / Italic / Underline / Strikeout and the justifications: two rows of icons
@@ -2153,8 +2101,7 @@ class MainWindow(
 
         shapep = self.ribbon.add_context_tab("Shape")
         g = self.ribbon.add_group(shapep, "Stroke", priority=1)
-        self.shape_width = QtWidgets.QSpinBox(self)
-        self.shape_width.setRange(1, 32)
+        self.shape_width = NumberField(self, lo=1, hi=32)
         self.shape_width.setMinimumWidth(70)
         self.shape_width.setToolTip("Line or pipe width")
         self.shape_width.setSuffix(" px")
@@ -2224,7 +2171,7 @@ class MainWindow(
     def _genie_params_selected(self) -> None:
         """Genie Parameters for the current selection."""
         if self.doc is None or not self._sel:
-            self.statusBar().showMessage("Select a genie first.", 4000)
+            say(self, SELECT_ONE_GENIE, "warning")
             return
         # (the genie the selection is or belongs to, also inside a group)
         g = self.doc.page.outermost_genie(self._sel[0])
@@ -2332,8 +2279,8 @@ class MainWindow(
         # node editing (reshape): drag / Insert / '+' on the canvas
         self.view.nodesMoved.connect(self._on_nodes_moved)
         self.view.nodeInsertRequested.connect(self._on_node_insert)
-        self.view.reshapeRefused.connect(lambda msg: self.statusBar().showMessage(msg, 6000))
-        self.view.statusMessage.connect(lambda msg: self.statusBar().showMessage(msg, 6000))
+        self.view.reshapeRefused.connect(lambda msg: say(self, msg, "warning"))
+        self.view.statusMessage.connect(lambda msg: hint(self, msg))
         self.view.set_node_editable(self._node_editable)
         self.view.set_grid(self._grid_size, self._grid_y, self._grid_origin)
         # a guideline dragged / added / deleted on the canvas: stored per page
@@ -2417,9 +2364,8 @@ class MainWindow(
 
             notify(
                 self,
-                "%s not %s: they are part of a genie, whose objects come from its "
-                "definition. Right-click the genie > Edit Definition to change them."
-                % (plural(len(members), "object"), self._done_verb(verb)),
+                "Could not %s %s: they are part of a genie. Use Edit Definition on the genie "
+                "to change them." % (verb, plural(len(members), "object")),
                 "warning",
                 key="refused:genie member",
             )
@@ -2445,8 +2391,8 @@ class MainWindow(
             if tpl_only and not self._locked:
                 notify(
                     self,
-                    "Template objects are locked. Edit the template instead, or "
-                    "allow editing them in Tools > Settings.",
+                    "Could not %s template objects: they are locked. Edit the template instead, "
+                    "or allow editing them in %s." % (verb, menu_path(self.act_options, self)),
                     "warning",
                     key="refused:template",
                 )
@@ -2455,8 +2401,8 @@ class MainWindow(
 
                 notify(
                     self,
-                    "%s not %s. Turn on Edit > Break Lock Mode to change them."
-                    % (plural(blocked, "locked object"), self._done_verb(verb)),
+                    "Could not %s %s: they are locked. Turn on %s to change them."
+                    % (verb, plural(blocked, "object"), menu_path(self.act_break_lock, self)),
                     "warning",
                     actions=[
                         (
@@ -2468,10 +2414,6 @@ class MainWindow(
                     key="refused:locked",
                 )
         return keep
-
-    @staticmethod
-    def _done_verb(verb: str) -> str:
-        return {"flip": "flipped", "cut": "cut"}.get(verb, verb + ("d" if verb.endswith("e") else "ed"))
 
     #: below this many indices the genie-member walk is cheaper than finding whole units
     WHOLE_UNIT_MIN = 64

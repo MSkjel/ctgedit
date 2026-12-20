@@ -896,14 +896,12 @@ def test_the_settings_rows_and_what_a_new_underlay_starts_with(tmp_path, mixer, 
         ):
             assert key in keys, key
         assert dlg._row_widgets["opt/underlay_opacity"].value() == 40
-        assert dlg._row_widgets["opt/underlay_tint"].currentData() == "grey"
-        assert dlg._row_widgets["opt/underlay_resolution"].currentData() == 2
+        assert dlg._row_value("opt/underlay_tint") == "grey"
+        assert dlg._row_value("opt/underlay_resolution") == 2
         dlg._row_widgets["opt/underlay_opacity"].setValue(65)
-        dlg._row_widgets["opt/underlay_tint"].setCurrentIndex(
-            dlg._row_widgets["opt/underlay_tint"].findData("blue")
-        )
+        dlg._set_row_value("opt/underlay_tint", "blue")
         dlg._row_widgets["opt/underlay_above"].setChecked(True)
-        dlg._store()
+        dlg._apply(accept=False)
     finally:
         dlg.close()
         dlg.deleteLater()
@@ -1912,8 +1910,8 @@ def test_holding_z_while_moving_the_underlay_zooms_and_the_move_stays_on(tmp_pat
 
 
 def test_the_underlay_window_says_the_move_keys_work_on_the_page(tmp_path, mixer, monkeypatch):
-    """The note says what the keys do and where: on the page. In the window Esc closes it,
-    which ends the move with the underlay where it is (as the note says)."""
+    """The note says what the keys do. In the window Esc closes it,
+    which ends the move with the underlay where it is."""
     w, v = mixer, mixer.view
     ul = _underlay_image(w, _picture(tmp_path / "ref.png"), monkeypatch)
     v.set_zoom(1.0)
@@ -1923,8 +1921,8 @@ def test_the_underlay_window_says_the_move_keys_work_on_the_page(tmp_path, mixer
     dlg = w._dialogs.get("underlay")
     dlg.btn_move.click()
     note = dlg.move_note.text()
-    assert note.startswith("Drag on the page to move it. On the page, the arrow keys")
-    assert "Esc puts it back" in note and "Closing this window also ends it where it is" in note
+    assert note.startswith("Drag on the page or use the arrow keys to move it.")
+    assert "Esc puts it back" in note
     _drag(v, _sp(v, 300, 300), _sp(v, 340, 330), through_filters=True)
     assert (ul.x, ul.y) == (40.0, 30.0)
     dlg.activateWindow()

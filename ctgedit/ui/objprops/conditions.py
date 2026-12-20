@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from PySide6 import QtCore, QtWidgets
 
+from ..style.theme import px, row_height
+
 #: the names of the conditions, in order
 LETTERS = "ABCDE"
 
@@ -26,27 +28,40 @@ def resizable(t: QtWidgets.QTableWidget, name: str) -> None:
     make_resizable(t, "ObjectPropertiesDialog/" + name)
 
 
-def property_table(headers, editable: bool = False, icon_size=None) -> QtWidgets.QTableWidget:
-    """A table of the sheet: one row selected at a time; ``editable``: its cells are typed in
-    place; ``icon_size``: the size of the colour swatches it shows."""
+def property_table(
+    headers, editable: bool = False, icon_size=None, multi: bool = False, copy: bool = True
+) -> QtWidgets.QTableWidget:
+    """The one table of the sheet: whole rows selected (one at a time, or several with
+    ``multi``), Copy on the right-click menu and Ctrl+C (``copy``), rows as high as
+    theme.row_height (Density); ``editable``: its cells are typed in place; ``icon_size``:
+    the size of the colour swatches it shows, at 100 %."""
+    from ..tables import enable_row_copy
+
     t = QtWidgets.QTableWidget(0, len(headers))
     t.setHorizontalHeaderLabels(headers)
     t.horizontalHeader().setStretchLastSection(True)
     t.verticalHeader().setVisible(False)
     t.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
-    t.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
+    mode = (
+        QtWidgets.QAbstractItemView.ExtendedSelection
+        if multi
+        else QtWidgets.QAbstractItemView.SingleSelection
+    )
+    if copy:
+        enable_row_copy(t)
+    t.setSelectionMode(mode)
     if editable:
         t.setEditTriggers(
             QtWidgets.QAbstractItemView.DoubleClicked
             | QtWidgets.QAbstractItemView.EditKeyPressed
             | QtWidgets.QAbstractItemView.AnyKeyPressed
         )
-        t.setColumnWidth(0, 110)
+        t.setColumnWidth(0, px(110))
     else:
         t.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
     if icon_size is not None:
-        t.setIconSize(QtCore.QSize(*icon_size))
-    t.verticalHeader().setDefaultSectionSize(t.fontMetrics().height() + 8)
+        t.setIconSize(QtCore.QSize(px(icon_size[0]), px(icon_size[1])))
+    t.verticalHeader().setDefaultSectionSize(row_height())
     return t
 
 
@@ -76,7 +91,7 @@ class ConditionsEditing:
         box = QtWidgets.QGroupBox("Conditions")
         grid = QtWidgets.QGridLayout(box)
         self._conds = property_table(["", "Condition (TRUE / FALSE)"])
-        self._conds.setColumnWidth(0, 28)
+        self._conds.setColumnWidth(0, px(28))
         resizable(self._conds, name)
         # (room for the five conditions CtDraw allows)
         self._conds.setFixedHeight(

@@ -13,7 +13,6 @@ from ..main_window_base import editor_windows
 from ..main_window_base import (
     ElementDocument,
     QtCore,
-    QtWidgets,
     app_settings,
     contextlib,
     hashlib,
@@ -22,6 +21,7 @@ from ..main_window_base import (
     os,
 )
 from ..messages import warn
+from ..notify import hint, say
 
 
 class Commands:
@@ -50,10 +50,10 @@ class Commands:
                         continue
                     out.append(j)
         if in_genie and not out and not quiet:
-            self.statusBar().showMessage(
-                "The selected text is part of a genie, whose objects come from its "
-                "definition. Right-click the genie > Edit Definition to change it.",
-                8000,
+            say(
+                self,
+                "The selected text is part of a genie. Right-click the genie > Edit Definition to change it.",
+                "warning",
             )
         return sorted(set(out))
 
@@ -168,14 +168,15 @@ class Commands:
         for win in editor_windows():
             with contextlib.suppress(RuntimeError):
                 win._update_title()
-        self.statusBar().showMessage(
+        say(
+            self,
             "Saved %s%s%s."
             % (
                 plural(n, "page"),
                 (", %d not saved" % n_failed) if n_failed else "",
                 (", %d left when Save All was stopped" % left) if left else "",
             ),
-            8000,
+            "success",
         )
         if failed or warned:
             from ..messages import list_box
@@ -183,8 +184,7 @@ class Commands:
             text = "Saved %s." % plural(n, "page")
             if failed:
                 text += (
-                    " %s not saved: %s changes are still open here. To keep them, show %s tab "
-                    "and use Save As to save under another name or in another folder."
+                    " %s not saved: %s changes are still open here. Use Save As on %s tab to keep them."
                     % (
                         "1 page was" if n_failed == 1 else "%d pages were" % n_failed,
                         "its" if n_failed == 1 else "their",
@@ -258,27 +258,16 @@ class Commands:
     def _compile_enquiry(self, project: str, dirty: bool) -> str:
         """The Compile enquiry message: 'compile', 'run' (without compiling)
         or 'cancel'."""
-        box = QtWidgets.QMessageBox(self)
-        box.setIcon(QtWidgets.QMessageBox.Question)
-        box.setWindowTitle("Run")
-        box.setText("Compile project %s before running it?" % project)
-        info = (
-            "The project has changes that are not compiled. Without compiling, the "
-            "runtime runs the project as it was last compiled."
-        )
+        info = "The project has changes that are not compiled."
         if dirty:
-            info += (
-                " This page's unsaved changes are saved only when you compile; "
-                "they stay in the editor otherwise."
-            )
-        box.setInformativeText(info)
-        comp = box.addButton("Compile and Run", QtWidgets.QMessageBox.YesRole)
-        run = box.addButton("Run Without Compiling", QtWidgets.QMessageBox.NoRole)
-        box.addButton(QtWidgets.QMessageBox.Cancel)
-        box.setDefaultButton(comp)
-        box.exec()
-        clicked = box.clickedButton()
-        return "compile" if clicked is comp else ("run" if clicked is run else "cancel")
+            info += " Compiling saves this page's changes."
+        from ..messages import choose
+
+        comp, run = "Compile and Run", "Run Without Compiling"
+        got = choose(
+            self, "Run", "Compile project %s before running it?" % project, [comp, run], comp, detail=info
+        )
+        return "compile" if got == comp else ("run" if got == run else "cancel")
 
     def _run_project(self) -> None:
         """File > Run: save, compile and start the runtime."""
@@ -328,15 +317,14 @@ class Commands:
         page = os.path.splitext(os.path.basename(target[1]))[0] if target[1] else project
         done = "Compiled" if compile_now else "Not compiled"
         stop_note = (
-            "Plant SCADA is shut down first: everything that runtime does on this "
-            "computer stops (displays, alarms, trends, logging, device "
-            "communication) until it has started again."
+            "Plant SCADA is shut down first: displays, alarms, trends, logging and device "
+            "communication stop until it has started again."
         )
         if running and not target[1] and runtime.runs_project(pdir):
-            self.statusBar().showMessage(
-                "%s. The runtime is running %s and shows the changes when it next displays "
-                "a page." % (done, project),
-                8000,
+            say(
+                self,
+                "%s. The runtime shows the changes when it next displays a page." % done,
+                "success",
             )
             return False
         # the runtime already running THIS project re-reads a re-displayed page
@@ -344,10 +332,12 @@ class Commands:
         if running and runtime.runs_project(pdir):
             try:
                 if ctapi.redisplay(page):
-                    self.statusBar().showMessage("%s. The runtime shows the updated %s." % (done, page), 8000)
+                    say(self, "%s. The runtime shows the updated %s." % (done, page), "success")
                     return False
-                self.statusBar().showMessage(
-                    "%s. The runtime shows the changes when it next displays %s." % (done, page), 8000
+                say(
+                    self,
+                    "%s. The runtime shows the changes when it next displays %s." % (done, page),
+                    "success",
                 )
                 return False
             except Exception as e:  # noqa: BLE001 -- no CtAPI: a restart shows it
@@ -360,8 +350,10 @@ class Commands:
                 "Restart Runtime",
                 "Restart the runtime to see the change? " + stop_note,
             ):
-                self.statusBar().showMessage(
-                    "%s. The runtime shows the changes when it next displays %s." % (done, page), 10000
+                say(
+                    self,
+                    "%s. The runtime shows the changes when it next displays %s." % (done, page),
+                    "success",
                 )
                 return False
         elif running:
@@ -379,9 +371,7 @@ class Commands:
                 "Stop and Run %s" % project,
                 "Stop it and run %s instead? %s" % (project, stop_note),
             ):
-                self.statusBar().showMessage(
-                    "%s %s. The running runtime was left as it is." % (done, project), 10000
-                )
+                say(self, "%s %s. The running runtime was left as it is." % (done, project), "success")
                 return False
         return True
 
@@ -426,20 +416,19 @@ class Commands:
                 warn(
                     self,
                     "Run",
-                    "The runtime could not be started: %s\n\nStart it from "
-                    "the Runtime Manager or Plant SCADA Studio instead." % out["error"],
+                    "The runtime could not be started: %s\n\nStart it from Plant SCADA Studio."
+                    % out["error"],
                 )
                 return
-            self.statusBar().showMessage("Runtime starting: " + "; ".join(out.get("notes") or []) + ".", 8000)
+            say(self, "Runtime starting: " + "; ".join(out.get("notes") or []) + ".")
 
         if not th.is_alive():
             finish()
             return
         # (the wait was left: the thread goes on, and says how it ended when it has)
-        self.statusBar().showMessage(
-            "The runtime is still being %s in the background. The status bar says when it "
-            "has." % ("stopped and started" if running else "started"),
-            8000,
+        say(
+            self,
+            "The runtime is still being %s." % ("stopped and started" if running else "started"),
         )
         timer = QtCore.QTimer(self)
         timer.setInterval(poll_ms())
@@ -582,4 +571,4 @@ class Commands:
         self._save_guidelines()
         self._sync_guidelines_dialog()
         if message:
-            self.statusBar().showMessage(message, 4000)
+            hint(self, message)

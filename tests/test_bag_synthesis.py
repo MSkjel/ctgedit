@@ -516,7 +516,7 @@ def test_property_panel_reports_a_failed_add(mixer, monkeypatch):
     panel = PropertyPanel()
     panel.set_target(doc, [i])
     msgs = []
-    panel.statusMessage.connect(msgs.append)
+    panel._say = lambda t, *_a, **_k: msgs.append(t)
     combo = QtWidgets.QComboBox()
     combo.addItem("Add animation…")
     combo.addItem("Hidden when", ("VISIBLE", "0"))

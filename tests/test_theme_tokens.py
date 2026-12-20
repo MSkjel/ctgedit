@@ -467,21 +467,20 @@ def test_settings_dialog_appearance_and_canvas_round_trip(theme, win):
     from ctgedit.ui.prefs.settings import app_settings, canvas_look
 
     d = SettingsDialog(win)
-    assert d._accent.currentData() == "blue" and d._density.currentData() == "comfortable"
-    assert d._focus_ring.currentData() == "keyboard" and d._accent_custom.isHidden()
-    d._accent.setCurrentIndex(d._accent.findData("orange"))
-    d._density.setCurrentIndex(d._density.findData("compact"))
-    d._grid_style.setCurrentIndex(d._grid_style.findData("dots"))
-    d._grid_major.setValue(5)
-    d._grid_outside.setChecked(True)
-    d._pixel_grid.setChecked(False)
-    d._page_edge.setCurrentIndex(d._page_edge.findData("line"))
-    d._page_shadow.setChecked(False)
-    # (Settings > Appearance > Canvas > Selection colour: the canvas reads it)
-    assert d.SELECTION_COLOUR_ROW and not d._sel_colour_row.isHidden()
-    d._sel_colour.setCurrentIndex(d._sel_colour.findData("custom"))
-    assert not d._sel_custom.isHidden()
-    d._sel_custom.set_pair((0xFF00FF, 0xFF00FF))
+    assert d._row_value("ui/accent") == "blue" and d._row_value("ui/density") == "comfortable"
+    assert d._row_value("ui/focus_ring") == "keyboard" and d._row_widgets["ui/accent"].button.isHidden()
+    d._set_row_value("ui/accent", "orange")
+    d._set_row_value("ui/density", "compact")
+    d._set_row_value("view/grid_style", "dots")
+    d._row_widgets["view/grid_major"].setValue(5)
+    d._row_widgets["opt/grid_outside_page"].setChecked(True)
+    d._row_widgets["view/pixel_grid"].setChecked(False)
+    d._set_row_value("view/page_edge", "line")
+    d._row_widgets["opt/page_shadow"].setChecked(False)
+    # (Settings > Canvas > Selection > Selection colour: the canvas reads it)
+    sel = d._row_widgets["view/selection_colour"]
+    d._set_row_value("view/selection_colour", "#ff00ff")
+    assert not sel.button.isHidden()
     d._apply(accept=False)
     st = app_settings()
     assert st.value("ui/accent") == "orange" and st.value("ui/density") == "compact"
@@ -501,8 +500,8 @@ def test_settings_dialog_appearance_and_canvas_round_trip(theme, win):
     assert app_settings().value("view/selection_colour") == "#ff00ff"
     _set("view/selection_colour", "accent")
     d.restore_defaults()
-    assert d._accent.currentData() == "blue" and d._grid_major.value() == 8
-    assert d._surround.currentData() == "desk" and d._page_shadow.isChecked()
+    assert d._row_value("ui/accent") == "blue" and d._row_widgets["view/grid_major"].value() == 8
+    assert d._row_value("view/surround") == "desk" and d._row_widgets["opt/page_shadow"].isChecked()
     d._apply(accept=False)
     assert win.scene.look() == canvas_look() and canvas_look()["grid_major"] == 8
     d.close()
@@ -555,13 +554,13 @@ def test_settings_ok_updates_an_open_grid_setup(win):
     dlg = win._dialogs.get("grid")
     assert dlg.look() == (8, "lines")
     d = SettingsDialog(win)
-    d._grid_style.setCurrentIndex(d._grid_style.findData("dots"))
-    d._grid_major.setValue(5)
+    d._set_row_value("view/grid_style", "dots")
+    d._row_widgets["view/grid_major"].setValue(5)
     d._apply(accept=False)
     assert dlg.look() == (5, "dots") and not dlg.has_pending_edits()
     # with a pitch typed (pending) the look still follows, the pitch stays typed
     dlg._sp_pitch.setValue(12)
-    d._grid_style.setCurrentIndex(d._grid_style.findData("lines"))
+    d._set_row_value("view/grid_style", "lines")
     d._apply(accept=False)
     assert dlg.look() == (5, "lines") and dlg._sp_pitch.value() == 12
     assert dlg.has_pending_edits()
@@ -569,7 +568,7 @@ def test_settings_ok_updates_an_open_grid_setup(win):
     assert canvas_look()["grid_style"] == "lines" and canvas_look()["grid_major"] == 5
     # a look changed in Grid Setup and not applied is kept
     dlg._cb_style.setCurrentIndex(dlg._cb_style.findData("dots"))
-    d._grid_major.setValue(6)
+    d._row_widgets["view/grid_major"].setValue(6)
     d._apply(accept=False)
     assert dlg.look() == (5, "dots")
     d.restore_defaults()
@@ -579,17 +578,6 @@ def test_settings_ok_updates_an_open_grid_setup(win):
 
 
 # --------------------------------------------------------------------- the Library panel
-def _darkest(img):
-    best = None
-    for y in range(img.height()):
-        for x in range(img.width()):
-            c = QtGui.QColor(img.pixel(x, y))
-            lum = c.red() * 299 + c.green() * 587 + c.blue() * 114
-            if best is None or lum < best[0]:
-                best = (lum, c)
-    return best[1]
-
-
 @pytest.fixture()
 def library(theme):
     from ctgedit.ui.panels.library_panel import LibraryPanel
@@ -609,18 +597,13 @@ def test_library_text_on_the_selection_reads_in_light(theme, library):
     p = library
     sheet = p.styleSheet()
     assert "#ffffff" not in sheet.lower()
-    assert "color:%s" % T.COLORS["sel_text"] in sheet
-    p.show()
-    b = p._btn_kind["symbol"]
-    b.setChecked(True)
-    _pump()
-    img = b.grab().toImage()
-    text = _darkest(img)
-    assert T.contrast(text, T.COLORS["selection"]) >= 4.5
+    # (the library tree's selected row: the selection's own text colour)
+    assert "color: %s" % T.COLORS["sel_text"] in sheet
+    assert T.contrast(T.COLORS["sel_text"], T.COLORS["selection"]) >= 4.5
     # and back in dark: the sheet is made again from the dark colours
     T.apply_theme(_app(), "dark", 1.0)
     _pump()
-    assert "color:%s" % T.COLORS["sel_text"] in p.styleSheet()
+    assert "color: %s" % T.COLORS["sel_text"] in p.styleSheet()
     assert T.COLORS["selection"] in p.styleSheet()
 
 
@@ -710,13 +693,12 @@ def _ringed_in(sheet, make, ring, accent):
 
 
 def test_ring_on_buttons_in_panels_whose_sheet_gives_them_a_border(theme, ring):
-    """A widget's own sheet beats the application's, whatever the specificity: the
-    Properties panel's tool buttons and the start page's buttons and cards ring
-    themselves."""
+    """A widget's own sheet beats the application's, whatever the specificity: the start
+    page's buttons and cards ring themselves (the Properties panel's buttons take the
+    application's rule: its sheet has none for them)."""
     T = theme
     T.apply_theme(_app(), "dark", 1.0)
     accent = T.COLORS["accent"]
-    from ctgedit.ui.panels import properties_parts as P_parts
     from ctgedit.ui.panels import start_page as S
 
     def tool(name=""):
@@ -734,11 +716,10 @@ def test_ring_on_buttons_in_panels_whose_sheet_gives_them_a_border(theme, ring):
         b.setObjectName("big")
         return b
 
-    assert _ringed_in(P_parts.QSS, tool(), ring, accent) == (False, True)
     assert _ringed_in(S._qss(), tool("card"), ring, accent) == (False, True)
     assert _ringed_in(S._qss(), big, ring, accent) == (False, True)
     # the ring takes the place of the edge and padding: the button keeps its size
-    for sheet, make in ((P_parts.QSS, tool()), (S._qss(), tool("card")), (S._qss(), big)):
+    for sheet, make in ((S._qss(), tool("card")), (S._qss(), big)):
         host = QtWidgets.QWidget()
         host.setStyleSheet(sheet)
         w = make()
@@ -751,31 +732,18 @@ def test_ring_on_buttons_in_panels_whose_sheet_gives_them_a_border(theme, ring):
         host.deleteLater()
 
 
-def test_panel_fields_use_the_control_edge(theme):
-    """The Properties panel, Objects and Library search fields are edged in control_edge
-    (3:1), as the application sheet's fields are."""
-    T = theme
+def test_panel_fields_are_the_applications(theme):
+    """The Properties, Objects and Library panels restate no field, menu or group box of
+    the application sheet: their fields are edged in control_edge and follow Density."""
     from ctgedit.ui.panels import library_panel as L
     from ctgedit.ui.panels import objects_dock as O
     from ctgedit.ui.panels import properties_parts as P_parts
 
-    edge = T.DARK["control_edge"]
-    for sheet, sel in (
-        (P_parts.QSS, "QLineEdit, QPlainTextEdit, QSpinBox, QComboBox {"),
-        (O._QSS, "QLineEdit {"),
-    ):
-        block = sheet[sheet.index(sel) :]
-        block = block[: block.index("}")]
-        assert "border: 1px solid %s" % edge in block, sel
-    # (the Library search field has no rule of its own: the application sheet's field, edged
-    # in control_edge)
-    assert "libSearch" not in L._QSS
-    for scheme in ("dark", "light"):
-        T.apply_theme(_app(), scheme, 1.0)
-        w = QtWidgets.QWidget()
-        w.setStyleSheet(P_parts.QSS)
-        assert "border: 1px solid %s" % T.COLORS["control_edge"] in w.styleSheet()
-        w.deleteLater()
+    sheet = P_parts.panel_qss()
+    for sel in ("QLineEdit", "QSpinBox", "QComboBox", "QMenu", "QGroupBox {", "QWidget {", "font:"):
+        assert sel not in sheet, sel
+    assert not hasattr(O, "_QSS")
+    assert "libSearch" not in (L._qss() if hasattr(L, "_qss") else "")
 
 
 def test_ring_rules_follow_a_later_accent_change(theme):

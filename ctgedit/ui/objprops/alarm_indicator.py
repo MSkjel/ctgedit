@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from PySide6 import QtCore, QtWidgets
 
+from ..number_field import NumberField
+
 from ...format import alarmind as AI
 from ..panels.sa_pickers import EquipmentField, EquipmentPickerDialog  # noqa: F401 (re-exported)
 from .colour_field import ColourPairField
@@ -51,9 +53,7 @@ class AlarmIndicatorEditor:
         w = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(w)
         self.has = QtWidgets.QCheckBox("Has alarm indicator")
-        self.has.setToolTip(
-            "Show a border and a flag around the group while its equipment has an active alarm"
-        )
+        self.has.setToolTip("Mark the group while its equipment has an active alarm")
         lay.addWidget(self.has)
         src = QtWidgets.QGroupBox("Highest priority alarm from")
         g = QtWidgets.QGridLayout(src)
@@ -82,10 +82,10 @@ class AlarmIndicatorEditor:
         f = QtWidgets.QFormLayout(border)
         self.inside = QtWidgets.QCheckBox()
         self.inside.setToolTip("Draw the border inside the group's extent")
-        self.width = QtWidgets.QSpinBox()
+        self.width = NumberField()
         self.width.setRange(*AI.WIDTH_RANGE)
         self.width.setSuffix(" px")
-        self.padding = QtWidgets.QSpinBox()
+        self.padding = NumberField()
         self.padding.setRange(*AI.PADDING_RANGE)
         self.padding.setSuffix(" px")
         self.padding.setToolTip("The space between the group and the border")
@@ -223,10 +223,7 @@ class AlarmIndicatorEditor:
                 and all(tc >= _LEGACY_FROM and tc not in _CURRENT_TCS for tc in tcs)
                 and not all(tc == _TREND_TC for tc in tcs)
             ):
-                msg = (
-                    "This group holds only version 3.xx/4.xx objects: an alarm "
-                    "indicator is not shown around those at runtime."
-                )
+                msg = "An alarm indicator is not shown around version 3.xx/4.xx objects."
             elif tcs and any(tc == _TREND_TC for tc in tcs):
                 msg = "An alarm indicator is not recommended on a group of trends."
         self.hint.setText(msg)
@@ -264,9 +261,8 @@ class AlarmIndicatorEditor:
             return None
         if "%" in v["expr"] and self._genie_instance():
             return (
-                "The Equipment cannot contain '%' here: genie syntax is not supported in "
-                "the properties of a placed genie. Enter the equipment name, or set the "
-                "indicator in the genie definition.",
+                "The Equipment cannot contain '%' on a placed genie. Enter the equipment name, "
+                "or set the indicator in the genie definition.",
                 self.expr,
             )
         from ...editing import UnencodableTextError, guard_text

@@ -1,4 +1,4 @@
-"""One budget for every job's helper processes (Settings > Pages and libraries > Helper
+"""One budget for every job's helper processes (Settings > Jobs > Helper
 processes): what Automatic gives, a page job's share, the open tabs' extra helpers."""
 
 import json

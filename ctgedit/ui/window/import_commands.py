@@ -15,6 +15,8 @@ from ..main_window_base import (
     os,
 )
 from ..messages import warn
+from ..notify import say
+from .texts import OPEN_PAGE_FIRST
 
 
 class ImportCommands:
@@ -45,7 +47,7 @@ class ImportCommands:
         """Picture files dragged from Explorer onto the page (CtDraw's drag
         import): each placed with its top-left at the drop point."""
         if self.doc is None:
-            self.statusBar().showMessage("Open a page first, then drop pictures on it.", 5000)
+            say(self, OPEN_PAGE_FIRST, "warning")
             return
         self._import_files(paths, (int(pos.x()), int(pos.y())), trigger="drop")
 
@@ -54,7 +56,7 @@ class ImportCommands:
         if self.doc is None:
             return
         if not os.path.isfile(path):
-            self.statusBar().showMessage("%s is no longer there." % path, 6000)
+            say(self, "%s is no longer there. It was moved or deleted." % path, "warning")
             return
         self._import_files([path])
 
@@ -182,7 +184,7 @@ class ImportCommands:
         if new:
             self._sel = new
             self._refresh()
-            self.statusBar().showMessage("Imported %s." % plural(len(new), "picture"), 4000)
+            say(self, "Imported %s." % plural(len(new), "picture"), "success", undo=True)
         if failed:
             from ..messages import list_box
 
@@ -228,7 +230,7 @@ class ImportCommands:
         idx = self._place_picture(pic1, flash=rgba2)
         self._sel = [idx]
         self._refresh()
-        self.statusBar().showMessage("Imported a flashing bitmap (the page shows its primary picture).", 6000)
+        say(self, "Imported a flashing bitmap (the page shows its primary picture).", "success", undo=True)
 
     def _pick_bitmap_element(self, title: str):
         """A library BITMAP symbol from the page's include chain (the Library
@@ -256,8 +258,7 @@ class ImportCommands:
         warn(
             self,
             "Paste Symbol As Flashing",
-            "%s is not a bitmap symbol (it is drawn with shapes). Paste Symbol As "
-            "Flashing needs two bitmap symbols, as in the Graphics Builder." % name,
+            "%s is not a bitmap symbol. Paste Symbol As Flashing needs two bitmap symbols." % name,
         )
         return False
 
@@ -285,7 +286,7 @@ class ImportCommands:
         idx = self._place_picture(Picture("bitmap", eb1.rgba, eb1.width, eb1.height), flash=rgba2)
         self._sel = [idx]
         self._refresh()
-        self.statusBar().showMessage("Pasted %s flashing with %s" % (first[1], second[1]), 5000)
+        say(self, "Pasted %s flashing with %s." % (first[1], second[1]), "success", undo=True)
 
     def _clipboard_has_objects(self, mime) -> bool:
         return mime is not None and (
@@ -336,7 +337,7 @@ class ImportCommands:
             warn(self, "Paste", str(e))
             return None
         if src is None:
-            self.statusBar().showMessage("The clipboard picture could not be read.", 4000)
+            say(self, "The clipboard picture could not be read.", "error")
             return None
         failed: list = []
         if options:
@@ -358,8 +359,11 @@ class ImportCommands:
         self._sel = [idx]
         self._refresh()
         w, h = pic.size
-        self.statusBar().showMessage(
-            "Pasted a %d x %d %s" % (w, h, "drawing" if pic.kind == "metafile" else "bitmap"), 4000
+        say(
+            self,
+            "Pasted a %d x %d %s." % (w, h, "drawing" if pic.kind == "metafile" else "bitmap"),
+            "success",
+            undo=True,
         )
         return idx
 
@@ -384,7 +388,7 @@ class ImportCommands:
         if (mime is not None and mime.hasImage()) or emf.clipboard_has_emf():
             formats.append(self.PASTE_WITH_OPTIONS)
         if not formats:
-            self.statusBar().showMessage("Nothing on the clipboard can be pasted.", 4000)
+            say(self, "Nothing on the clipboard can be pasted.")
             return
         from ..dialog.dialogs import PasteSpecialDialog
 
@@ -462,7 +466,7 @@ class ImportCommands:
             for hit in _glob.glob(os.path.join(b, exe)) + _glob.glob(os.path.join(b, "*", exe)):
                 QtCore.QProcess.startDetached(hit)
                 return
-        self.statusBar().showMessage("%s not found in the Plant SCADA install." % exe, 5000)
+        say(self, "Could not start %s: it is not in the Plant SCADA install." % exe, "warning")
 
     def _about(self) -> None:
         """Help > About: version, commit and date of this build (+ Python / Qt

@@ -31,19 +31,19 @@ def poll_ms() -> int:
 
 
 def users_read_window_ms() -> int:
-    """Settings > Pages and libraries > Long jobs: the search for what uses an element
+    """Settings > Jobs > Long jobs: the search for what uses an element
     shows its window after this (ms; 0: at once)."""
     return whole("opt/users_read_window_ms", WHOLE_SPANS["opt/users_read_window_ms"])
 
 
 def save_helper_records() -> int:
-    """Settings > Pages and libraries > Long jobs: the save of an element of at least this
+    """Settings > Jobs > Long jobs: the save of an element of at least this
     many objects normalises them in a helper process (0: never)."""
     return whole("opt/save_helper_records", WHOLE_SPANS["opt/save_helper_records"])
 
 
 def save_window_ms() -> int:
-    """Settings > Pages and libraries > Long jobs: the save of a large element shows its
+    """Settings > Jobs > Long jobs: the save of a large element shows its
     progress window after this (ms; 0: at once)."""
     return whole("opt/save_window_ms", WHOLE_SPANS["opt/save_window_ms"])
 
@@ -73,23 +73,3 @@ def load() -> dict:
 
     files.PageFiles.BUSY_NOTE_MS = int(v["opt/busy_note_ms"])
     return v
-
-
-def processes_box(parent=None):
-    """The Helper processes box of Settings (opt/helper_processes): 0 is Automatic. It shows
-    the setting; the caller stores it."""
-    from PySide6 import QtWidgets
-
-    from .settings import HELPER_MB, HELPER_PROCESSES_RANGE, helper_processes
-
-    box = QtWidgets.QSpinBox(parent)
-    box.setRange(*HELPER_PROCESSES_RANGE)
-    box.setSpecialValueText("Automatic")
-    box.setToolTip(
-        "The most helper processes that work at once, for every job together: updating open "
-        "tabs, Update Pages, Find in closed pages, Check Project and the update after a library "
-        "save. The open tabs come first. Automatic: half the processors, at most 4, fewer when "
-        "memory is short. Each takes about %d MB while it runs." % HELPER_MB
-    )
-    box.setValue(helper_processes())
-    return box

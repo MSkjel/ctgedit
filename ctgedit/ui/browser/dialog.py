@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from ..style.theme import COLORS, SearchField, icon, set_note_role, type_qss
+from ..style import theme
+from ..style.theme import SearchField, icon, set_note_role, type_qss
 
 from ...infra.logsetup import note_exception as _note_exc
 from ...infra.paths import path_key
@@ -31,6 +32,7 @@ from .model import COL_SORT, COL_NAME, COL_TEMPLATE, CatalogModel
 from .preview import PreviewPane
 from .new_mode import NEW_KIND_LABELS, NewMode
 from .project_tree import FLAT, TREE, ProjectTree, Scope
+from ..segmented import SegmentedControl
 from .thumbs import CARD_SIZE, ROW_SIZE, ThumbnailService
 
 MODE_OPEN = "open"
@@ -82,12 +84,8 @@ PROJECT_VIEW_KEY = _S + "project_view"
 HIDE_UNREGISTERED_KEY = _S + "hide_unregistered"
 POPUPS_KEY = _S + "popups"
 _SEARCH_TIP = (
-    "Search names, titles, comments, areas, projects and libraries. "
-    "Every word must match.\n"
-    "tpl:<name>   pages on a template\n"
-    "res:<name>   pages of a resolution\n"
-    "proj:<name>  pages of a project\n"
-    "!   system pages"
+    "Search names, titles, comments and more. Every word must match.\ntpl:<name>   pages on a "
+    "template\nres:<name>   pages of a resolution\nproj:<name>  pages of a project\n!   system pages"
 )
 
 
@@ -147,40 +145,10 @@ class BrowserResult:
     entry: Optional[Entry] = None
 
 
-def _list_icon(size: int = 16) -> QtGui.QIcon:
-    pm = QtGui.QPixmap(size, size)
-    pm.fill(QtCore.Qt.transparent)
-    p = QtGui.QPainter(pm)
-    p.setRenderHint(QtGui.QPainter.Antialiasing, True)
-    p.scale(size / 20.0, size / 20.0)
-    pen = QtGui.QPen(QtGui.QColor(COLORS["text"]), 1.6)
-    pen.setCapStyle(QtCore.Qt.RoundCap)
-    p.setPen(pen)
-    for y in (5.0, 10.0, 15.0):
-        p.drawPoint(QtCore.QPointF(3.5, y))
-        p.drawLine(QtCore.QPointF(7.0, y), QtCore.QPointF(17.0, y))
-    p.end()
-    return QtGui.QIcon(pm)
-
-
-def _tree_icon(size: int = 16) -> QtGui.QIcon:
-    """Rows under rows (the Tree view of the project lists)."""
-    pm = QtGui.QPixmap(size, size)
-    pm.fill(QtCore.Qt.transparent)
-    p = QtGui.QPainter(pm)
-    p.setRenderHint(QtGui.QPainter.Antialiasing, True)
-    p.scale(size / 20.0, size / 20.0)
-    pen = QtGui.QPen(QtGui.QColor(COLORS["text"]), 1.6)
-    pen.setCapStyle(QtCore.Qt.RoundCap)
-    p.setPen(pen)
-    p.drawLine(QtCore.QPointF(3.0, 4.0), QtCore.QPointF(12.0, 4.0))
-    p.drawLine(QtCore.QPointF(5.0, 4.0), QtCore.QPointF(5.0, 15.0))
-    p.drawLine(QtCore.QPointF(5.0, 10.0), QtCore.QPointF(8.0, 10.0))
-    p.drawLine(QtCore.QPointF(5.0, 15.0), QtCore.QPointF(8.0, 15.0))
-    p.drawLine(QtCore.QPointF(10.0, 10.0), QtCore.QPointF(17.0, 10.0))
-    p.drawLine(QtCore.QPointF(10.0, 15.0), QtCore.QPointF(17.0, 15.0))
-    p.end()
-    return QtGui.QIcon(pm)
+def text_width(widget: QtWidgets.QWidget, chars: int) -> int:
+    """The width of ``chars`` average characters in ``widget``'s font (a field's least width
+    that follows the text size)."""
+    return widget.fontMetrics().averageCharWidth() * int(chars)
 
 
 def _default_title(mode: str, kinds: Sequence[str], element_filter_super: Optional[bool]) -> str:
@@ -334,20 +302,13 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         ll.setSpacing(_sp(1))
         vrow = QtWidgets.QHBoxLayout()
         vrow.setSpacing(_sp(0))
-        self.btn_tree = QtWidgets.QToolButton()
-        self.btn_tree.setIcon(_tree_icon(16))
-        self.btn_tree.setText("Tree")
-        self.btn_tree.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-        self.btn_tree.setCheckable(True)
-        self.btn_tree.setToolTip("Show projects under the projects that include them")
-        self.btn_flat = QtWidgets.QToolButton()
-        self.btn_flat.setIcon(_list_icon(16))
-        self.btn_flat.setText("Flat")
-        self.btn_flat.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-        self.btn_flat.setCheckable(True)
-        self.btn_flat.setToolTip("Show every project once, in name order")
-        vrow.addWidget(self.btn_tree)
-        vrow.addWidget(self.btn_flat)
+        # Tree / Flat: two views of the same project list
+        self.view_seg = SegmentedControl(accessible_name="Project list")
+        self.view_seg.add_segment(
+            TREE, "Tree", icon("view_tree"), "Show projects under the projects that include them"
+        )
+        self.view_seg.add_segment(FLAT, "Flat", icon("view_list"), "Show every project once, in name order")
+        vrow.addWidget(self.view_seg)
         vrow.addStretch(1)
         ll.addLayout(vrow)
 
@@ -399,37 +360,38 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         self.kind_label.setStyleSheet(type_qss("subtitle"))
         self.kind_label.setVisible(len(self.kinds) == 1)
         top.addWidget(self.kind_label)
-        top.addStretch(1)
         # the one search box of the UI guide (theme.SearchField: its pause before the
         # search, its clear button and its '.*' toggle); the browser's own key handling
-        # (eventFilter) moves the cards and types into it
+        # (eventFilter) moves the cards and types into it. It takes the room the kinds
+        # leave (they keep theirs: they only scroll in a window too narrow for both)
         self.search = SearchField("", delay_ms=120, tip=_SEARCH_TIP, regex_key="Browser search")
         self.search.setAccessibleName("Search")
-        self.search.setMinimumWidth(200)
         self.search.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
-        self.search.setMaximumWidth(460)
+        self.search.setMaximumWidth(theme.px(460))
         self.search_regex = self.search.regex_toggle
-        top.addWidget(self.search)
+        top.addWidget(self.search, 1)
         mv.addLayout(top)
         self._build_page_list(mv)
         return self._build_status_and_preview(mid, mv, outer)
 
     def _build_page_list(self, mv):
+        # the breadcrumb (where the cards come from) and what it lists with it; the list's
+        # own filters (system pages, sort, view) are in the footer
         chips = QtWidgets.QHBoxLayout()
         self.scope_lbl = ElidedLabel()
         set_note_role(self.scope_lbl, "text_dim")
         chips.addWidget(self.scope_lbl, 1)
-        chips.addSpacing(6)
         from ..pick_fields import ProjectScopeField
 
         self.chk_includes = QtWidgets.QCheckBox(ProjectScopeField.INCLUDES_TEXT)
         self.chk_includes.setToolTip("Also list the projects this project includes")
         self.chk_includes.setChecked(self.tree.with_includes())
         chips.addWidget(self.chk_includes)
-        chips.addSpacing(6)
+        # the pages with no pages.DBF row: a chip, ticked while they are hidden
         self.chip_unreg = QtWidgets.QToolButton()
-        self.chip_unreg.setAutoRaise(True)
-        self.chip_unreg.setStyleSheet("QToolButton { color:%s; }" % COLORS["warn"])
+        self.chip_unreg.setObjectName("unregChip")
+        self.chip_unreg.setCheckable(True)
+        self.chip_unreg.setStyleSheet(theme.chip_qss("QToolButton#unregChip"))
         self.chip_unreg.setToolTip("Pages with no pages.DBF row")
         self.chip_unreg.clicked.connect(self._toggle_unregistered)
         chips.addWidget(self.chip_unreg)
@@ -438,24 +400,21 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         self.cb_popups.setToolTip("Which pages to list: system pages have names starting with '!'")
         for key, lab in _POPUPS:
             self.cb_popups.addItem(lab, key)
-        chips.addWidget(self.cb_popups)
+        self.lbl_popups = QtWidgets.QLabel("Show:")
+        self.lbl_popups.setBuddy(self.cb_popups)
         self.cb_sort = QtWidgets.QComboBox()
         self.cb_sort.setAccessibleName("Sort")
         for key, lab in _SORTS:
-            self.cb_sort.addItem("Sort: " + lab, key)
+            self.cb_sort.addItem(lab, key)
+        self.lbl_sort = QtWidgets.QLabel("Sort:")
+        self.lbl_sort.setBuddy(self.cb_sort)
         for cb in (self.cb_popups, self.cb_sort):
             cb.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
             cb.setMinimumContentsLength(8)
-        self.btn_grid = QtWidgets.QToolButton()
-        self.btn_grid.setIcon(icon("grid"))
-        self.btn_grid.setCheckable(True)
-        self.btn_grid.setToolTip("Thumbnail grid (Ctrl+1)")
-        self.btn_grid.setAccessibleName("Thumbnail grid")
-        self.btn_list = QtWidgets.QToolButton()
-        self.btn_list.setIcon(_list_icon(16))
-        self.btn_list.setCheckable(True)
-        self.btn_list.setToolTip("Details list (Ctrl+2)")
-        self.btn_list.setAccessibleName("Details list")
+        # Grid / List: two views of the same cards
+        self.layout_seg = SegmentedControl(accessible_name="View")
+        self.layout_seg.add_segment("grid", icon=icon("grid"), tip="Thumbnail grid (Ctrl+1)")
+        self.layout_seg.add_segment("list", icon=icon("view_list"), tip="Details list (Ctrl+2)")
         mv.addLayout(chips)
 
         self.model = CatalogModel(self.thumbs, self)
@@ -480,8 +439,9 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         # written in the design colours, which the theme maps to the active scheme and
         # accent on every change)
         self.grid.setStyleSheet(
-            "QListView { background:#1f2226; border:1px solid #1f2226; }"
-            'QListView[kbdFocus="true"] { border:1px solid #4da3ff; }'
+            "QListView { background:%(bg)s; border:1px solid %(bg)s; }"
+            'QListView[kbdFocus="true"] { border:1px solid %(accent)s; }'
+            % {"bg": theme.DARK["bg"], "accent": theme.DARK["accent"]}
         )
         self.table = QtWidgets.QTreeView()
         self.table.setRootIsDecorated(False)
@@ -525,20 +485,27 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         if self.mode == MODE_NEW:
             self._new_build_template_box()
         mv.addWidget(self.stack, 1)
+        # an empty list says why over the cards (and the rows), never in the footer
+        self.grid_empty = theme.empty_overlay(self.grid, "")
+        self.list_empty = theme.empty_overlay(self.table, "")
         foot = QtWidgets.QHBoxLayout()
+        foot.setSpacing(_sp(1))
         self.status = ElidedLabel()
         set_note_role(self.status, "text_dim")
         foot.addWidget(self.status, 1)
+        foot.addWidget(self.lbl_popups)
+        foot.addWidget(self.cb_popups)
+        foot.addSpacing(_sp(1))
+        foot.addWidget(self.lbl_sort)
         foot.addWidget(self.cb_sort)
-        foot.addSpacing(4)
-        foot.addWidget(self.btn_grid)
-        foot.addWidget(self.btn_list)
-        foot.addSpacing(4)
+        foot.addSpacing(_sp(1))
+        foot.addWidget(self.layout_seg)
         self.slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
         self.slider.setRange(CARD_MIN, CARD_MAX)
         self.slider.setSingleStep(8)
         self.slider.setPageStep(32)
-        self.slider.setFixedWidth(96)
+        self.slider.setMinimumWidth(theme.px(64))
+        self.slider.setMaximumWidth(theme.px(120))
         self.slider.setValue(self._card_w)
         self.slider.setToolTip("Card size (Ctrl+wheel over the grid)")
         self.slider.setAccessibleName("Card size")
@@ -548,11 +515,11 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
 
         # right: preview
         self.preview = PreviewPane(self.thumbs, self.catalog)
-        # it hides below PREVIEW_MIN_WIDTH: its own minimum (264 px with a long reference)
-        # must not keep the window wider than that, or it never gets there
-        self.preview.setMinimumWidth(200)
+        # it hides below PREVIEW_MIN_WIDTH: its own minimum (a long reference) must not keep
+        # the window wider than that, or it never gets there
+        self.preview.setMinimumWidth(theme.px(200))
         self.splitter.addWidget(self.preview)
-        self.splitter.setSizes([300, 660, 340])
+        self.splitter.setSizes(self._split_sizes(self.width()))
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setStretchFactor(2, 0)
@@ -564,11 +531,9 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         self.tree.scopeChanged.connect(self._set_scope)
         self.tree.includesChanged.connect(self._on_tree_includes)
         self.chk_includes.toggled.connect(self._on_includes_toggled)
-        self.btn_tree.clicked.connect(lambda: self.set_project_view(TREE))
-        self.btn_flat.clicked.connect(lambda: self.set_project_view(FLAT))
+        self.view_seg.changed.connect(self.set_project_view)
         self.tabs.currentChanged.connect(self._on_tab)
-        self.btn_grid.clicked.connect(lambda: self.set_view("grid"))
-        self.btn_list.clicked.connect(lambda: self.set_view("list"))
+        self.layout_seg.changed.connect(self.set_view)
         self.cb_popups.currentIndexChanged.connect(self._on_facets)
         self.cb_sort.currentIndexChanged.connect(self._on_sort)
         self.slider.valueChanged.connect(self.set_card_width)
@@ -603,111 +568,113 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
             sc("Alt+%d" % (i + 1), lambda i=i: self.tabs.setCurrentIndex(i))
 
     def _build_action_bar(self) -> QtWidgets.QWidget:
+        """The fields of Save As and New (the project, the name and the line about it), then
+        the button row of the UI guide: the dialog's own actions on the left (Delete, Move,
+        Browse), the default button, Cancel and Help on the right."""
+        from ..dialog_buttons import B, dialog_buttons
+
         bar = QtWidgets.QFrame()
         bar.setObjectName("browserActions")
+        # (the design colours: the theme maps them to the active scheme)
         bar.setStyleSheet(
             "QFrame#browserActions { background:%s; border-top:1px solid %s; }"
-            % (COLORS["panel"], COLORS["border"])
+            % (theme.DARK["panel"], theme.DARK["border"])
         )
+        lay = QtWidgets.QVBoxLayout(bar)
+        lay.setContentsMargins(_sp(3), _sp(2), _sp(3), _sp(2))
+        lay.setSpacing(_sp(1))
         self.chk_linked = None
-        self.ok_button = QtWidgets.QPushButton()
-        self.cancel_button = QtWidgets.QPushButton("Cancel")
-        self.btn_help = QtWidgets.QPushButton("Help")
-        self.btn_help.setToolTip("Open the help page for this dialog (F1)")
-        self.btn_help.setAutoDefault(False)
-        self.btn_help.clicked.connect(self.show_help)
         self.cb_project = None
         self.ed_name = None
         self.msg = None
         self.btn_browse = None
         self.btn_delete = None
         self.btn_move = None
-        if self.mode == MODE_NEW:
-            self._new_build_bar(bar)
+        extra = []
+        if self.mode == MODE_OPEN:
+            from ..help import set_help
+
+            # CtDraw's Open dialog Delete button: a page (its files and project records) or a
+            # library element (marked deleted until Pack)
+            self.btn_delete = QtWidgets.QPushButton("Delete…")
+            self.btn_delete.setToolTip(
+                "Delete the selected page from its project, or the selected element from its library"
+            )
+            self.btn_delete.clicked.connect(self.delete_current)
+            set_help(self.btn_delete, "opening-and-saving#delete-a-page-or-library-element")
+            self.btn_move = QtWidgets.QPushButton("Move…")
+            self.btn_move.setToolTip("Move the selected page to another project")
+            self.btn_move.clicked.connect(self.move_current)
+            set_help(self.btn_move, "opening-and-saving#move-a-page-to-another-project")
+            self.btn_browse = QtWidgets.QPushButton("Browse…")
+            self.btn_browse.setToolTip("Open a page from another folder")
+            self.btn_browse.clicked.connect(self._browse_files)
+            extra = [self.btn_delete, self.btn_move, self.btn_browse]
         elif self.mode == MODE_SAVE_AS:
-            grid = QtWidgets.QGridLayout(bar)
-            grid.setContentsMargins(_sp(3), _sp(2), _sp(3), _sp(2))
-            grid.setHorizontalSpacing(_sp(2))
-            grid.setVerticalSpacing(_sp(0))
-            self._action_layout = grid
             self.btn_browse = QtWidgets.QPushButton("Browse…")
             self.btn_browse.setToolTip("Save to another folder")
             self.btn_browse.clicked.connect(self._browse_save)
-            grid.addWidget(self.btn_browse, 0, 0)
-            grid.setColumnMinimumWidth(1, 4)
-            grid.addWidget(QtWidgets.QLabel("Project:"), 0, 2)
+            extra = [self.btn_browse]
+        box = dialog_buttons(
+            self, accept=self.accept_current, reject=self.reject, extra=extra, help=self.show_help
+        )
+        self.button_box = box
+        self.ok_button = box.button(B.Ok)
+        self.cancel_button = box.button(B.Cancel)
+        self.btn_help = box.button(B.Help)
+        self.btn_help.setToolTip("Open the help page for this dialog (F1)")
+        for b in extra:
+            b.setAutoDefault(False)
+        if self.btn_delete is not None:
+            # (a picker: no Delete or Move)
+            self.btn_delete.setVisible(not self._ok_text)
+            self.btn_move.setVisible(not self._ok_text)
+        if self.mode == MODE_NEW:
+            self._new_build_bar(lay)
+        elif self.mode == MODE_SAVE_AS:
+            grid = QtWidgets.QGridLayout()
+            grid.setHorizontalSpacing(_sp(2))
+            grid.setVerticalSpacing(_sp(0))
+            lbl_project = QtWidgets.QLabel("Project:")
+            grid.addWidget(lbl_project, 0, 0)
             self.cb_project = QtWidgets.QComboBox()
-            self.cb_project.setMinimumWidth(240)
+            self.cb_project.setMinimumWidth(text_width(self.cb_project, 28))
             self.cb_project.setAccessibleName("Project")
+            lbl_project.setBuddy(self.cb_project)
             self._fill_project_combo()
-            grid.addWidget(self.cb_project, 0, 3)
-            grid.setColumnMinimumWidth(4, 4)
-            grid.addWidget(QtWidgets.QLabel("Page name:"), 0, 5)
+            grid.addWidget(self.cb_project, 0, 1)
+            grid.setColumnMinimumWidth(2, _sp(1))
+            lbl_name = QtWidgets.QLabel("Page name:")
+            grid.addWidget(lbl_name, 0, 3)
             self.ed_name = QtWidgets.QLineEdit()
-            self.ed_name.setMinimumWidth(340)
+            self.ed_name.setMinimumWidth(text_width(self.ed_name, 32))
             self.ed_name.setMaxLength(120)
             self.ed_name.setAccessibleName("Page name")
+            lbl_name.setBuddy(self.ed_name)
             if self.start_path:
                 self.ed_name.setText(os.path.splitext(os.path.basename(self.start_path))[0])
-            grid.addWidget(self.ed_name, 0, 6)
+            grid.addWidget(self.ed_name, 0, 4)
             self.msg = QtWidgets.QLabel()
             self.msg.setWordWrap(True)
-            grid.addWidget(self.msg, 1, 6, 1, 5)
-            # the page name field takes the extra width (UI guide section 9)
-            grid.setColumnStretch(6, 1)
+            set_note_role(self.msg, "text_dim")
+            grid.addWidget(self.msg, 1, 4)
+            # the page name field takes the extra width
+            grid.setColumnStretch(4, 1)
+            lay.addLayout(grid)
             self.ok_button.setText("Save")
-            grid.addWidget(self.ok_button, 0, 8)
-            grid.addWidget(self.cancel_button, 0, 9)
-            grid.addWidget(self.btn_help, 0, 10)
             self.ed_name.textEdited.connect(self._on_name_edited)
             self.ed_name.textChanged.connect(lambda _t: self._validate())
             self.cb_project.currentIndexChanged.connect(lambda _i: self._validate())
+        elif self.mode == MODE_OPEN:
+            self.ok_button.setText(self._ok_text or "Open")
         else:
-            bl = QtWidgets.QHBoxLayout(bar)
-            bl.setContentsMargins(_sp(3), _sp(2), _sp(3), _sp(2))
-            self._action_layout = bl
-            if self.mode == MODE_OPEN:
-                self.btn_browse = QtWidgets.QPushButton("Browse…")
-                self.btn_browse.setToolTip("Open a page from another folder")
-                self.btn_browse.clicked.connect(self._browse_files)
-                # (Delete sits alone on the left, away from Browse and Open)
-                # CtDraw's Open dialog Delete button: a page (its files and project
-                # records) or a library element (marked deleted until Pack)
-                self.btn_delete = QtWidgets.QPushButton("Delete…")
-                self.btn_delete.setToolTip(
-                    "Delete the selected page from its project, or the selected element from its library"
-                )
-                self.btn_delete.setAutoDefault(False)
-                self.btn_delete.clicked.connect(self.delete_current)
-                from ..help import set_help
-
-                set_help(self.btn_delete, "opening-and-saving#delete-a-page-or-library-element")
-                bl.addWidget(self.btn_delete)
-                self.btn_delete.setVisible(not self._ok_text)
-                self.btn_move = QtWidgets.QPushButton("Move…")
-                self.btn_move.setToolTip("Move the selected page to another project")
-                self.btn_move.setAutoDefault(False)
-                self.btn_move.clicked.connect(self.move_current)
-                set_help(self.btn_move, "opening-and-saving#move-a-page-to-another-project")
-                bl.addWidget(self.btn_move)
-                self.btn_move.setVisible(not self._ok_text)
-                bl.addStretch(1)
-                bl.addWidget(self.btn_browse)
-                bl.addSpacing(12)
-                self.ok_button.setText(self._ok_text or "Open")
-            else:
-                bl.addStretch(1)
-                self.ok_button.setText("Select")
-            bl.addWidget(self.ok_button)
-            bl.addWidget(self.cancel_button)
-            bl.addWidget(self.btn_help)
-        self.ok_button.setDefault(True)
-        self.ok_button.setAutoDefault(True)
-        self.cancel_button.setAutoDefault(False)
-        if self.btn_browse is not None:
-            self.btn_browse.setAutoDefault(False)
-        self.ok_button.clicked.connect(self.accept_current)
-        self.cancel_button.clicked.connect(self.reject)
+            self.ok_button.setText("Select")
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(_sp(2))
+        row.addWidget(box, 1)
+        #: the button row (a picker's Linked check box goes first in it)
+        self._action_layout = row
+        lay.addLayout(row)
         return bar
 
     def add_linked_option(self) -> QtWidgets.QCheckBox:
@@ -718,9 +685,7 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
 
         if self.chk_linked is None:
             self.chk_linked = QtWidgets.QCheckBox("Linked")
-            self.chk_linked.setToolTip(
-                "Place the symbol linked to its library. Untick to place a copy of its objects."
-            )
+            self.chk_linked.setToolTip("Place the symbol linked to its library, or untick for a copy")
             self.chk_linked.setChecked(paste_linked())
             self.chk_linked.toggled.connect(set_paste_linked)
             self._action_layout.insertWidget(0, self.chk_linked)
@@ -821,9 +786,7 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
             self.tree.select_scope_id(base.id, emit=False)
 
     def _sync_view_buttons(self) -> None:
-        v = self.tree.view()
-        self.btn_tree.setChecked(v == TREE)
-        self.btn_flat.setChecked(v == FLAT)
+        self.view_seg.set_current(self.tree.view(), emit=False)
 
     # ------------------------------------------------------------------ scope / kind
     def _pick_start_scope(self) -> None:
@@ -983,6 +946,7 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
     def _sync_kind_widgets(self) -> None:
         pages = self._kind == "page"
         self.cb_popups.setVisible(pages)
+        self.lbl_popups.setVisible(pages)
         self.kind_label.setText(KIND_LABELS[self._kind])
         # symbols / genies have no resolution (a template's is its name)
         self.table.setColumnHidden(COL_TEMPLATE, self._kind in ("symbol", "genie", "supergenie"))
@@ -1025,19 +989,29 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
             entries = [e for e in entries if self.element_filter(e)]
         return entries
 
-    #: below this width the preview pane hides (the three panes need 1105 px)
+    #: below this width (px at 100 %) the preview pane hides (the three panes need 1105 px)
     PREVIEW_MIN_WIDTH = 1150
 
     def preview_wanted(self) -> bool:
-        """The preview pane shows: Settings > Pages and libraries > Open and Save As >
+        """The preview pane shows: Settings > Pages > Open and Save As >
         Preview pane (When the window is wide: from :attr:`PREVIEW_MIN_WIDTH`; Always;
         Never). File > New's page form has none (its template picker shows the page)."""
         if self.mode == MODE_NEW and self._kind == "page":
             return False
         mode = _panels.PREVIEW_PANE
         if mode == "auto":
-            return self.width() >= self.PREVIEW_MIN_WIDTH
+            return self.width() >= theme.px(self.PREVIEW_MIN_WIDTH)
         return mode == "always"
+
+    def _split_sizes(self, total: int) -> list:
+        """The widths of the project list, the cards and the preview in a window ``total``
+        pixels wide: the list and the preview take a share of it within their bounds (the
+        text size scales them), the cards the rest."""
+        total = max(int(total), theme.px(900))
+        least = self.tree.minimumSizeHint().width() if getattr(self, "tree", None) else theme.px(180)
+        left = max(least, min(theme.px(360), round(total * 0.22)))
+        right = max(theme.px(260), min(theme.px(460), round(total * 0.27)))
+        return [left, max(theme.px(300), total - left - right), right]
 
     def resizeEvent(self, ev) -> None:  # noqa: N802 (Qt API)
         super().resizeEvent(ev)
@@ -1089,13 +1063,12 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         self.scope_lbl.setToolTip("\n".join(p.name for p in s.projects) if s.kind == "chain" else "")
 
     def _update_placeholder(self) -> None:
-        n = self.model.total
-        noun = self._kind_noun(n)
-        text = ("Search %d %s" % (n, noun)) if n else "Search %s   (Ctrl+F)" % self._kind_noun()
+        text = theme.search_placeholder(self._kind_noun())
         self.search.setPlaceholderText(text)
-        # wide enough for the whole placeholder (the icon and the clear button too)
-        want = self.search.fontMetrics().horizontalAdvance(text) + 64
-        self.search.setMinimumWidth(max(200, min(self.search.maximumWidth(), want)))
+        # wide enough for the whole placeholder (the icon, the '.*' toggle and the clear
+        # button too)
+        want = self.search.fontMetrics().horizontalAdvance(text) + theme.px(72)
+        self.search.setMinimumWidth(min(self.search.maximumWidth(), want))
 
     # ------------------------------------------------------------------ filter / sort / view
     def _apply_search(self) -> None:
@@ -1137,22 +1110,17 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         self.cb_sort.blockSignals(False)
 
     def _on_counts(self, shown: int, total: int, hidden_unreg: int) -> None:
-        txt = "%d of %d shown" % (shown, total) if shown != total else "%d shown" % shown
-        s = self._scope
-        if total == 0 and self.is_picker() and (s is None or s.kind != "project"):
-            txt = "No %s on this page's include path" % self._kind_noun()
-        elif total == 0 and self.mode == MODE_NEW and s is not None:
-            txt = "No %s in %s yet." % (self._kind_noun(), s.label)
-        elif total == 0 and s is not None and s.kind == "project" and self._kind != "page":
-            txt = (
-                "No %s in %s. They usually come from its included projects: tick "
-                "'And the projects it includes'." % (self._kind_noun(), s.label)
-            )
-        elif shown == 0 and total and self.model.query:
-            txt = "No %s match '%s'." % (self._kind_noun(), self.model.query)
-        if self.model.fuzzy_used:
-            txt += ". Close matches only (no exact match)."
+        txt = ""
+        if total:
+            txt = "%d of %d shown" % (shown, total) if shown != total else "%d shown" % shown
+        if shown and self.model.fuzzy_used:
+            txt += " · close matches only, no exact match"
         self.status.setText(txt)
+        text, icon_name = self.empty_reason(shown, total)
+        for ov in (self.grid_empty, self.list_empty):
+            ov.set_text(text)
+            ov.state.set_icon(icon_name)
+            ov.refresh()
         n_unreg = self.model.unregistered_total
         if self._kind == "page" and n_unreg:
             self.chip_unreg.setText(
@@ -1163,6 +1131,35 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
             self.chip_unreg.show()
         else:
             self.chip_unreg.hide()
+
+    def empty_reason(self, shown: int, total: int) -> tuple:
+        """``(text, icon)`` of the note over an empty list: why it is empty, and what to do."""
+        s = self._scope
+        noun = self._kind_noun()
+        kind_icon = "page" if self._kind in ("page", "template") else "symbol"
+        if shown:
+            return "", ""
+        if s is None:
+            return "No project is selected.", "open"
+        if total == 0 and self.is_picker() and s.kind != "project":
+            return "No %s on this page's include path." % noun, kind_icon
+        if total == 0 and self.mode == MODE_NEW:
+            return "No %s in %s yet." % (noun, s.label), kind_icon
+        if total == 0 and s.kind == "project" and self._kind != "page":
+            return (
+                "No %s in %s. Tick 'And the projects it includes' to list theirs." % (noun, s.label),
+                kind_icon,
+            )
+        if total == 0:
+            return "No %s in %s." % (noun, s.label), kind_icon
+        if self.model.query:
+            return "No %s match '%s'." % (noun, self.model.query), "search"
+        return "The filters below hide every %s here." % self._kind_noun(1), "search"
+
+    def empty_text(self) -> str:
+        """The note shown over the empty list ('' while it has rows)."""
+        ov = self.list_empty if self.view_mode() == "list" else self.grid_empty
+        return ov.state.label.text() if ov.is_shown() else ""
 
     def _maybe_prefetch(self) -> None:
         """Queue background metadata reads when something SHOWS them: the list
@@ -1180,8 +1177,7 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         self._view_mode = "list" if lst else "grid"
         if not (self.mode == MODE_NEW and self._kind == "page"):
             self.stack.setCurrentWidget(self.table if lst else self.grid)
-        self.btn_grid.setChecked(not lst)
-        self.btn_list.setChecked(lst)
+        self.layout_seg.set_current(self._view_mode, emit=False)
         self.slider.setEnabled(not lst)
         v = self.current_view()
         idx = v.currentIndex()
@@ -1548,11 +1544,8 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
                         naming.WARN, (v.message + " " if v.level == naming.WARN else "") + warn, v.collision
                     )
         self._verdict = v
-        col = {naming.OK: COLORS["text_dim"], naming.WARN: COLORS["warn"], naming.ERROR: COLORS["danger"]}[
-            v.level
-        ]
         self.msg.setText(v.message)
-        self.msg.setStyleSheet("color:%s;" % col)
+        set_note_role(self.msg, {naming.OK: "text_dim", naming.WARN: "warn", naming.ERROR: "danger"}[v.level])
         self.ok_button.setText("Replace…" if v.collision else "Save")
         self._update_accept()
         return v
@@ -1561,18 +1554,13 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         return self._verdict if self._verdict is not None else self._validate()
 
     def _ask_replace(self, path: str) -> bool:
-        box = QtWidgets.QMessageBox(self)
-        box.setIcon(QtWidgets.QMessageBox.Question)
-        box.setWindowTitle("Replace Page")
-        box.setText(
+        return _messages.confirm_destructive(
+            self,
+            "Replace Page",
             "'%s' already exists in %s. Replace it with this page?"
-            % (os.path.splitext(os.path.basename(path))[0], os.path.dirname(path))
+            % (os.path.splitext(os.path.basename(path))[0], os.path.dirname(path)),
+            "Replace",
         )
-        rep = box.addButton("Replace", QtWidgets.QMessageBox.AcceptRole)
-        box.addButton(QtWidgets.QMessageBox.Cancel)
-        box.setDefaultButton(QtWidgets.QMessageBox.Cancel)
-        box.exec()
-        return box.clickedButton() is rep
 
     # ------------------------------------------------------------------ accept
     def _on_chain(self, e: Entry) -> bool:
@@ -1701,10 +1689,8 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         """The grid / list menu of ``e``."""
         menu = QtWidgets.QMenu(self)
         if self.ok_button.isEnabled() and self.mode != MODE_SAVE_AS:
-            a = menu.addAction(self.ok_button.text(), self.accept_current)
-            f = a.font()
-            f.setBold(True)
-            a.setFont(f)
+            # (the default action: what Enter and a double-click do; the menu shows it bold)
+            menu.setDefaultAction(menu.addAction(self.ok_button.text(), self.accept_current))
         if e.kind == "page":
             menu.addAction("Live Render", self.preview.live_render)
         if e.is_element:
@@ -1742,13 +1728,27 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         e = e or self.current_entry()
         if e is None or not e.is_element:
             return None
-        try:
-            usage = self.catalog.element_usage(e.path, e.name)
-        except Exception:  # noqa: BLE001 -- best effort
-            _note_exc("browser.dialog.show_used_by", path=e.path, name=e.name)
-            usage = []
+
+        def read():
+            from ...io import genieusage as GU
+            from ..busy import wait_cursor
+
+            try:
+                with wait_cursor():
+                    return GU.element_users(e.path, e.name, catalog=self.catalog)
+            except Exception:  # noqa: BLE001 -- best effort
+                _note_exc("browser.dialog.show_used_by", path=e.path, name=e.name)
+                return None
+
         dlg = UsedByDialog(
-            e.path, e.name, usage, self, on_open=self._open_other_path if self.mode == MODE_OPEN else None
+            e.path,
+            e.name,
+            read(),
+            self,
+            on_open=(lambda ref: self._open_other_path(ref.path)) if self.mode == MODE_OPEN else None,
+            on_refresh=read,
+            close_on_open=True,
+            open_kinds=("page",),
         )
         self._used_by = dlg
         dlg.exec()
@@ -1883,11 +1883,9 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
             self._fitted = True
             self.fit_to_screen()
         if not getattr(self, "_splitter_restored", True):
-            # first show without saved widths: the project list 300 px wide
+            # first show without saved widths: shares of the window's width
             self._splitter_restored = True
-            total = max(900, self.splitter.width())
-            right = 340
-            self.splitter.setSizes([300, max(300, total - 300 - right), right])
+            self.splitter.setSizes(self._split_sizes(self.splitter.width()))
 
     def _focus_initial(self) -> None:
         if self.mode in (MODE_SAVE_AS, MODE_NEW) and self.ed_name is not None:

@@ -149,8 +149,7 @@ DESCRIPTIONS = {
     "act_select_changed": "Select every object that is new or changed since the save.",
     # the underlay: a page or a picture drawn faded on the canvas to place objects by
     # (ui/editor/underlay.py); never part of the page
-    "act_underlay_page": "Draw another page faded on the canvas, lined up with this page, "
-    "to place objects where it has them.",
+    "act_underlay_page": "Draw another page faded on the canvas, to place objects by.",
     "act_underlay_image": "Draw a picture faded on the canvas to trace over.",
     "act_underlay_version": "Draw an earlier saved version of this page faded on the canvas.",
     "act_underlay_show": "Show or hide the underlay of this page.",
@@ -168,8 +167,7 @@ DESCRIPTIONS = {
     "act_replace": "Find text, tags and expressions and replace them.",
     "act_lock": "Keep the selected objects from moving while you edit others.",
     "act_unlock": "Let the selected locked objects move again.",
-    "act_lock_toggle": "Lock the selection, or unlock it. With nothing selected, unlock the "
-    "object under the pointer.",
+    "act_lock_toggle": "Lock or unlock the selection, or the object under the pointer.",
     "act_unlock_all": "Unlock every locked object on the page.",
     "act_hide_toggle": "Hide the selected objects in the editor, or show them again. The page keeps them.",
     "act_deselect": "Select nothing.",
@@ -235,10 +233,10 @@ DESCRIPTIONS = {
     "act_fav_colors": "Choose the colours the colour pickers offer first.",
     "act_copy_to_lib": "Save the selected objects as a symbol or genie in a library.",
     "act_pack_libs": "Make library files smaller by removing deleted elements.",
-    "act_pack_db": "Make the project's database tables smaller by removing deleted rows, as Studio's Pack does.",
+    "act_pack_db": "Make the project's database tables smaller by removing deleted rows.",
     "act_update_pages": "Bring the symbols and genies of the project's pages up to date.",
-    "act_check_project": "Check every page of a project: Cicode that does not compile, tags and pages it does not have, and the other page checks.",
-    "act_rename_pages": "Rename the project's pages, one or many at once, with their project database rows.",
+    "act_check_project": "Check every page of a project for problems.",
+    "act_rename_pages": "Rename one or more of the project's pages.",
     "act_close_builder": "Close the Graphics Builder so that it reads the changed libraries again.",
     "act_attach_super": "Attach super genies to the genie, to open from its buttons.",
     "act_genie_form": "Design the form a genie's values are entered in.",
@@ -260,7 +258,7 @@ DESCRIPTIONS = {
     "act_grid": "Show the grid dots on the page.",
     "act_snap": "Make objects you draw and move keep to the grid.",
     "act_show_tools": "Show the floating drawing toolbox.",
-    "act_collapse_ribbon": "Show only the ribbon's tabs. A click on a tab shows its commands over the page.",
+    "act_collapse_ribbon": "Show only the ribbon's tabs.",
     "act_print": "Print the page.",
     "tool.select": "Select, move and resize objects.",
     "tool.line": "Drag on the page to draw a straight line.",
@@ -325,8 +323,7 @@ DESCRIPTIONS = {
     "act_var_tags": "Show the Tags panel and put the keyboard in its search box.",
     "act_guidelines": "Add and remove guidelines by their position, and turn their display "
     "and snap on or off.",
-    "act_show_guides": "Show the guidelines on the page. Drag one to move it, hold Ctrl when "
-    "you let go to copy it, drop it at the page edge to delete it.",
+    "act_show_guides": "Show the guidelines. Drag one off the page to delete it.",
     "act_snap_guides": "Make a moved edge or centre snap to a nearby guideline.",
     "act_clear_guides": "Remove every guideline of the page.",
     "act_rulers": "Show the rulers along the canvas. Drag from a ruler to add a guideline.",
@@ -334,19 +331,16 @@ DESCRIPTIONS = {
     "act_grid_setup": "Set the grid's pitch and origin, and turn its display and snap on or off.",
     "act_page_defaults": "Choose the style, size and template new pages start with.",
     "act_focus_mode": "Hide the menu bar to give the page the room. Alt shows it.",
-    "act_drawing_room": "Hide the Objects, Library and Tags panels and collapse the ribbon. "
-    "Turn it off to put them back as they were.",
+    "act_drawing_room": "Hide the panels and collapse the ribbon. Turn it off to bring them back.",
     "act_reset_ui": "Put the panels, the ribbon and the toolbars back where they started.",
     "act_transparent_paste": "Choose the colour that is see-through in pasted pictures.",
     "act_print_setup": "Choose the printer, the paper and its orientation.",
-    "act_slow_keys": "Move the selection 1 px per arrow key press, whatever the arrow key "
-    "step in Settings is.",
+    "act_slow_keys": "Arrow keys move the selection 1 px at a time.",
     "act_slow_mouse": "Move the pointer's drags a part of the distance the mouse moves, for fine placing.",
     "act_manage_views": "Rename, reorder and remove the page's saved views.",
     "act_show_all_roots": "Show every object hidden in the editor again.",
     "act_update_page_template": "Bring this page up to date with its changed template.",
-    "act_compose_nested": "Compose every genie nested in this library element again from "
-    "its current definition, as one undo step. Save keeps it.",
+    "act_compose_nested": "Compose every nested genie again from its current definition.",
     "act_edit_template": "Open the page's template to edit it.",
     "act_cut_template_link": "Make the template's objects part of this page and forget the template.",
     "act_status_bar": "Show the status bar under the page.",
@@ -380,7 +374,7 @@ DESCRIPTIONS = {
     "act_go_tags": "Move the keyboard to the Tags panel.",
     "act_go_props": "Move the keyboard to the Properties panel.",
     "act_go_history": "Move the keyboard to the History panel.",
-    "act_thumb": "Draw the page's stored thumbnail behind the page, to compare (a developer tool).",
+    "act_thumb": "Draw the page's stored thumbnail behind the page, to compare.",
 }
 
 #: the status bar line of each submenu of the menu bar, by its title
@@ -400,9 +394,8 @@ SUBMENU_DESCRIPTIONS = {
     "Outside the Page": "What the canvas shows around the page.",
     "Grid": "The grid's display, snap and pitch.",
     "Guidelines": "Lines across the page that objects snap to.",
-    "Underlay": "A page, a picture or an earlier version drawn faded on the canvas to place objects by.",
-    "Labels": "How the page's @( ) language labels are shown: as stored, the native text, "
-    "or one language of the project.",
+    "Underlay": "A page, picture or earlier version drawn faded, to place objects by.",
+    "Labels": "How the page's @( ) language labels are shown.",
     "Panels": "Show or hide the panels, and move the keyboard to one.",
     "Draw": "The drawing tools.",
     "Colours": "Swap, adjust and choose colours, and the colours of new objects.",
@@ -467,7 +460,7 @@ NEEDS_CUSTOM = {
     "act_resample_picture": "Select one stretched picture.",
     "act_font_dialog": "Select a text, number or button.",
     "act_edit_text": "Select one text, number or button.",
-    "act_underlay_version": "Save the page with earlier versions kept (Settings > Editing > Safety).",
+    "act_underlay_version": "Turn on earlier versions in Settings > Pages first.",
     "act_underlay_show": "Underlay a page or a picture first.",
     "act_underlay_above": "Underlay a page or a picture first.",
     "act_underlay_move": "Show an underlay first.",
@@ -540,7 +533,9 @@ class WindowState:
     act_bwd: Any  # set in main_window.py
     act_check_display: Any  # set in main_window.py
     act_check_workspace: Any  # set in main_window.py
+    act_click_map: Any  # set in main_window.py
     act_close_all: Any  # set in main_window.py
+    act_close_builder: Any  # set in main_window.py
     act_close_doc: Any  # set in main_window.py
     act_close_others: Any  # set in main_window.py
     act_close_right: Any  # set in main_window.py
@@ -555,11 +550,11 @@ class WindowState:
     act_cut_link: Any  # set in main_window.py
     act_cut_template_link: Any  # set in main_window.py
     act_del: Any  # set in main_window.py
+    act_drawing_room: Any  # set in main_window.py
     act_dup: Any  # set in main_window.py
     act_edit_template: Any  # set in main_window.py
     act_edit_text: Any  # set in main_window.py
     act_export_picture: Any  # set in main_window.py
-    act_drawing_room: Any  # set in main_window.py
     act_focus_mode: Any  # set in main_window.py
     act_font_dialog: Any  # set in main_window.py
     act_front: Any  # set in main_window.py
@@ -574,10 +569,13 @@ class WindowState:
     act_manage_views: Any  # set in main_window.py
     act_move_to_window: Any  # set in main_window.py
     act_navigator: Any  # set in main_window.py
+    act_new: Any  # set in main_window.py
     act_new_from_last: Any  # set in main_window.py
+    act_new_window: Any  # set in main_window.py
     act_next_page: Any  # set in main_window.py
     act_next_view: Any  # set in main_window.py
     act_obj_props: Any  # set in main_window.py
+    act_pack_libs: Any  # set in main_window.py
     act_page_props: Any  # set in main_window.py
     act_pane_labels: Any  # set in main_window.py
     act_paste_appearance: Any  # set in main_window.py
@@ -586,6 +584,7 @@ class WindowState:
     act_pin_tab: Any  # set in main_window.py
     act_prev_page: Any  # set in main_window.py
     act_prev_view: Any  # set in main_window.py
+    act_preview_states: Any  # set in main_window.py
     act_redo: Any  # set in main_window.py
     act_rename: Any  # set in main_window.py
     act_reopen_closed: Any  # set in main_window.py
@@ -603,8 +602,6 @@ class WindowState:
     act_show_in_browser: Any  # set in main_window.py
     act_show_tools: Any  # set in main_window.py
     act_simulate: Any  # set in main_window.py
-    act_preview_states: Any  # set in main_window.py
-    act_click_map: Any  # set in main_window.py
     act_slow_keys: Any  # set in main_window.py
     act_slow_mouse: Any  # set in main_window.py
     act_smart_guides: Any  # set in main_window.py
@@ -612,10 +609,12 @@ class WindowState:
     act_snap_guides: Any  # set in main_window.py
     act_status_bar: Any  # set in main_window.py
     act_thumb: Any  # set in main_window.py
+    act_to_bitmap: Any  # set in main_window.py
     act_undo: Any  # set in main_window.py
     act_ungroup: Any  # set in main_window.py
     act_unlock: Any  # set in main_window.py
     act_update_page_template: Any  # set in main_window.py
+    act_update_pages: Any  # set in main_window.py
     act_update_users: Any  # set in main_window.py
     act_used_by: Any  # set in main_window.py
     act_zoom_sel: Any  # set in main_window.py
@@ -645,7 +644,7 @@ class WindowState:
     preview_states: Any  # PreviewStatesPanel, set in window/page_debug.py
     props: Any  # PropertyPanel, set in main_window.py
     ribbon: Any  # RibbonBar, set in main_window.py
-    sa_checks: Any  # WorkspaceChecksPanel, set in main_window.py
+    sa_checks: Any  # ChecksPanel (WORKSPACE_CHECKS), set in main_window.py
     scene: Any  # set in main_window.py, window/tabs.py
     sel_filter: Any  # QComboBox, set in main_window.py
     sel_marquee: Any  # QComboBox, set in main_window.py

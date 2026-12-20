@@ -161,7 +161,6 @@ def _box(win, i):
 # ================================================================== the Settings rows
 def test_each_setting_has_one_row_showing_its_default_and_applies_live(win):
     from ctgedit.ui.editor import canvas_look as C_look
-    from ctgedit.ui.editor import canvas_look as C_look
     from ctgedit.ui.editor.canvas_options import CANVAS_AUDIT_KEYS
     from ctgedit.ui.prefs.settings import SETTINGS_KEYS
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
@@ -176,9 +175,9 @@ def test_each_setting_has_one_row_showing_its_default_and_applies_live(win):
             assert dlg._row_value(key) == SETTINGS_KEYS[key], key
         # the edge scroll speed is a sub row of the edge scroll, off with it
         edge = dlg._row_widgets["opt/edge_scroll_speed"]
-        dlg._nav.autoscroll.setChecked(False)
+        dlg._row_widgets["opt/drag_autoscroll"].setChecked(False)
         assert not edge.isEnabled()
-        dlg._nav.autoscroll.setChecked(True)
+        dlg._row_widgets["opt/drag_autoscroll"].setChecked(True)
         assert edge.isEnabled()
         # a choice applies at once
         snap = dlg._row_widgets["view/guide_snap"]
@@ -227,7 +226,7 @@ def test_undo_changes_and_reset_put_a_custom_colour_back(win):
         assert app_settings().value("view/guide_colour") == "#445566"
         assert dlg.row_modified(row)
         # Selection colour, with its own drop-down and colour button
-        pick(dlg._sel_custom, 0x445566)
+        pick(dlg._row_widgets["view/selection_colour"].button, 0x445566)
         assert app_settings().value("view/selection_colour") == "#445566"
         dlg.undo_changes()
         _pump()

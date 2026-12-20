@@ -13,27 +13,28 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ... import help as H
 from .. import search_rows as SR
-from ..style.theme import COLORS
+from ..notify import hint
+from ..style.theme import COLORS, DARK
 
 _CSS = """
 body { color: %(text)s; font-size: 10.5pt; }
-h1 { color: %(head)s; font-size: 19pt; font-weight: 600; margin-top: 4px; margin-bottom: 10px; }
-h2 { color: %(head)s; font-size: 14pt; font-weight: 600; margin-top: 18px; margin-bottom: 6px; }
-h3 { color: %(head)s; font-size: 11.5pt; font-weight: 600; margin-top: 14px; margin-bottom: 4px; }
-h4 { color: %(dim)s; font-size: 10.5pt; font-weight: 600; margin-top: 10px; }
+h1 { color: %(head)s; font-size: 19pt; margin-top: 4px; margin-bottom: 10px; }
+h2 { color: %(head)s; font-size: 14pt; margin-top: 18px; margin-bottom: 6px; }
+h3 { color: %(head)s; font-size: 11.5pt; margin-top: 14px; margin-bottom: 4px; }
+h4 { color: %(text_dim)s; font-size: 10.5pt; margin-top: 10px; }
 p { margin-top: 4px; margin-bottom: 8px; line-height: 135%%; }
 li { margin-bottom: 4px; }
 a { color: %(accent)s; text-decoration: none; }
-code { font-family: Consolas, 'Courier New', monospace; color: #e6c07b; }
-pre { font-family: Consolas, 'Courier New', monospace; background-color: %(panel)s; color: #e6c07b; padding: 8px; }
+code { font-family: Consolas, 'Courier New', monospace; color: %(code)s; }
+pre { font-family: Consolas, 'Courier New', monospace; background-color: %(panel)s; color: %(code)s; padding: 8px; }
 table.grid { border-collapse: collapse; margin-top: 6px; margin-bottom: 10px; }
-table.grid th { background-color: %(raised)s; color: %(head)s; font-weight: 600; text-align: left; border: 1px solid %(border)s; }
+table.grid th { background-color: %(raised)s; color: %(head)s; text-align: left; border: 1px solid %(border)s; }
 table.grid td { border: 1px solid %(border)s; vertical-align: top; }
 table.callout { margin-top: 6px; margin-bottom: 10px; }
-table.note td { background-color: #25303c; border-left: 3px solid %(accent)s; }
-table.tip td { background-color: #25352a; border-left: 3px solid #5fbf77; }
-table.warning td, table.important td { background-color: #3a2a24; border-left: 3px solid #e0955c; }
-table.gb td { background-color: #2c3036; border-left: 3px solid #b6bcc4; }
+table.note td { background-color: %(note_bg)s; border-left: 3px solid %(accent)s; }
+table.tip td { background-color: %(tip_bg)s; border-left: 3px solid %(tip)s; }
+table.warning td, table.important td { background-color: %(caution_bg)s; border-left: 3px solid %(caution)s; }
+table.gb td { background-color: %(hover)s; border-left: 3px solid %(label)s; }
 span.key { font-family: Consolas, monospace; background-color: %(raised)s; color: %(head)s; border: 1px solid %(border)s; }
 hr { color: %(border)s; }
 """
@@ -53,8 +54,8 @@ def zoom_factor(zoom: int) -> float:
 
 
 def _stylesheet(zoom: int = 0) -> str:
-    c = dict(COLORS)
-    c.update(head="#f0f2f5", dim=COLORS["text_dim"], raised="#343941")
+    # (headings are bold as HTML draws them; the colours are the design's roles)
+    c = dict(DARK)
     # the fixed design colours (headings, code, callouts) in the active theme
     from ..style.theme import recolour, scale_fonts
 
@@ -85,7 +86,6 @@ class HelpResultDelegate(SR.RowDelegate):
         """The snippet as HTML: the section's keys as key caps, the words found in bold. One
         pass over the plain text, so a word never lands inside the markup ('style', 'color')
         and a key cap is never bolded inside."""
-        from ..style.theme import COLORS
 
         plain = r.detail or ""
         keys = sorted({k for k in (r.meta or ()) if k}, key=len, reverse=True)
@@ -106,7 +106,7 @@ class HelpResultDelegate(SR.RowDelegate):
         for m in re.finditer("|".join(alts), plain):
             out.append(html.escape(plain[pos : m.start()], quote=False))
             esc = html.escape(m.group(0), quote=False)
-            out.append(cap % esc if m.lastgroup == "key" else "<b>%s</b>" % esc)
+            out.append(cap % esc if m.lastgroup == "key" else "<strong>%s</strong>" % esc)
             pos = m.end()
         out.append(html.escape(plain[pos:], quote=False))
         return "".join(out)
@@ -203,15 +203,15 @@ class HelpWindow(QtWidgets.QMainWindow):
         self.act_home.setShortcut(QtGui.QKeySequence("Alt+Home"))
         self.act_home.setToolTip("Contents (Alt+Home)")
         tb.addSeparator()
-        self.find_edit = QtWidgets.QLineEdit()
-        self.find_edit.setPlaceholderText("Find in page (Ctrl+F)")
-        self.find_edit.setClearButtonEnabled(True)
-        self.find_edit.setMaximumWidth(260)
-        self.find_edit.returnPressed.connect(self._find_next)
-        # the '.*' toggle every search box has (theme.RegexToggle)
-        from ..style.theme import RegexToggle
+        from ..style.theme import SearchField, px
 
-        self.find_regex = RegexToggle(self.find_edit, "Find in page")
+        find_key = QtGui.QKeySequence(QtGui.QKeySequence.Find).toString(QtGui.QKeySequence.NativeText)
+        self.find_edit = SearchField(
+            "Find in page", tip="Find in this page (%s). Enter finds the next" % find_key
+        )
+        self.find_edit.setMaximumWidth(px(260))
+        self.find_edit.returnPressed.connect(self._find_next)
+        self.find_regex = self.find_edit.regex_toggle
         tb.addWidget(self.find_edit)
         # (a miss says so here; the page stays where the reader was)
         from ..style.theme import note_label
@@ -286,9 +286,7 @@ class HelpWindow(QtWidgets.QMainWindow):
         self.view.setOpenLinks(False)
         self.view.anchorClicked.connect(self._link)
         self.view.highlighted.connect(
-            lambda url: self.statusBar().showMessage(
-                self._describe(url.toString()) if url.toString() else "", 4000
-            )
+            lambda url: hint(self, self._describe(url.toString()) if url.toString() else "")
         )
         self.view.document().setDefaultStyleSheet(_stylesheet(self._zoom))
         self.view.document().setDocumentMargin(22)
@@ -296,8 +294,8 @@ class HelpWindow(QtWidgets.QMainWindow):
         # accent on every change; an edge in the background colour: the keyboard focus
         # ring takes its place)
         self.view.setStyleSheet(
-            "QTextBrowser { background: #1f2226; border: 1px solid #1f2226; }"
-            'QTextBrowser[kbdFocus="true"] { border: 1px solid #4da3ff; }'
+            "QTextBrowser { background: %(bg)s; border: 1px solid %(bg)s; }"
+            'QTextBrowser[kbdFocus="true"] { border: 1px solid %(accent)s; }' % DARK
         )
 
         self.split = QtWidgets.QSplitter()
@@ -380,7 +378,7 @@ class HelpWindow(QtWidgets.QMainWindow):
 
         app_settings().setValue(ZOOM_SETTING, zoom)
         self._rerender()
-        self.statusBar().showMessage("Text size %d %%." % round(zoom_factor(zoom) * 100), 3000)
+        hint(self, "Text size %d %%." % round(zoom_factor(zoom) * 100))
 
     def _rerender(self) -> None:
         self.view.document().setDefaultStyleSheet(_stylesheet(self._zoom))
@@ -809,7 +807,8 @@ class HelpWindow(QtWidgets.QMainWindow):
         if dlg.exec() == QtWidgets.QDialog.Accepted:
             doc = QtGui.QTextDocument()
             doc.setDefaultStyleSheet(
-                _stylesheet().replace(COLORS["text"], "#000000").replace("#f0f2f5", "#000000")
+                # (a printed page: black text whatever the scheme)
+                _stylesheet().replace(COLORS["text"], "black").replace(COLORS["head"], "black")
             )
             doc.setHtml("<html><body>%s</body></html>" % H.page_html(self._current[0]))
             doc.print_(printer)
@@ -829,7 +828,7 @@ CANVAS_KEYS = [
     # MainWindow._install_canvas_keys / CanvasView.keyPressEvent
     (
         "Arrow keys, Home, End, Page Up, Page Down",
-        ("Move the selection, or the selected nodes, one step (Home, Page Up, End, Page Down: diagonally)"),
+        "Move the selection or the selected nodes one step",
     ),
     (
         "Shift + arrow keys",
@@ -843,10 +842,7 @@ CANVAS_KEYS = [
     ),
     (
         "Esc",
-        (
-            "Cancel the shape being drawn, then go back to the Select tool, then clear the node "
-            "selection, then the selection"
-        ),
+        "Cancel the shape, go back to Select, then clear the selection",
     ),
     ("Enter, double-click, right-click", "Finish a polygon or pipe"),
     ("Backspace (drawing)", "Take the last point of a polygon or pipe back"),
@@ -859,22 +855,18 @@ CANVAS_KEYS = [
         "Middle mouse button double-click",
         "Fit All Objects",
     ),
-    ("Mouse wheel", "Zoom in or out about the pointer (it stops at 100 % for one notch)"),
+    ("Mouse wheel", "Zoom in or out about the pointer"),
     ("Ctrl + mouse wheel, Alt + mouse wheel", "Zoom; with Alt in small steps"),
     ("Shift + mouse wheel, sideways wheel", "Scroll sideways"),
     (
         "Touchpad: two fingers, pinch",
-        (
-            "Two fingers scroll like the mouse wheel, or pan with the touchpad setting on "
-            "(Settings > Canvas, off by default). With it on, small scroll steps count as a "
-            "touchpad: Remote Desktop and a smooth-scrolling mouse send them too. A pinch zooms"
-        ),
+        "Two fingers scroll, or pan with the touchpad setting on. A pinch zooms",
     ),
     (
         "Mouse back / forward buttons",
         "Previous View, Next View",
     ),
-    ("Hold Z", "Zoom box for a moment: drag a box to zoom into it, let go of Z for the tool you had"),
+    ("Hold Z", "Hold for the Zoom tool: drag a box to zoom into it"),
     (
         "Ctrl+Shift + drag (Select or Hand tool)",
         "Zoom into the box you drag",
@@ -907,7 +899,7 @@ CANVAS_KEYS = [
     ("Arrow keys, Home, End with nothing selected", "Scroll the page"),
     (
         "Ctrl + double-click",
-        "Open the properties of the exact object under the pointer, even inside a group or genie",
+        "Open the properties of the object under the pointer, even in a group",
     ),
     ("Ctrl when releasing a dragged guideline", "Leave the guideline and add a copy"),
     # (the command palette's keys are commands of the View menu: Command Palette,
@@ -922,8 +914,7 @@ CANVAS_KEYS = [
     # ui/help.py
     (
         "F1",
-        "Help on what has the focus: the dialog and its tab, the menu item or command "
-        "button under the pointer, the active tool or the selection",
+        "Help on the dialog, command, tool or selection in focus",
     ),
 ]
 
@@ -935,12 +926,11 @@ def shortcut_reference_html(menubar: QtWidgets.QMenuBar) -> str:
 
     rows: List[str] = [
         "<h1>Keyboard shortcuts</h1>",
-        "<p>Every command that has a keyboard shortcut, grouped by menu. "
-        "Keys that work on the canvas without a menu command are listed at "
-        "the end.</p>",
-        "<p><a href='action:shortcuts_window'>Open the Keyboard Shortcuts "
-        "window</a> (Help &gt; Keyboard Shortcuts) to search them by name or "
-        "by key, change them or print a one-page list.</p>",
+        "<p>Every command with a keyboard shortcut, by menu, then the canvas keys.</p>",
+        (
+            "<p><a href='action:shortcuts_window'>Open the Keyboard Shortcuts window</a> to search, change "
+            "or print them.</p>"
+        ),
     ]
 
     def label(text: str) -> str:

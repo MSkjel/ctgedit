@@ -5,8 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from PySide6 import QtCore, QtGui, QtWidgets
-from ..elide import elided
+from PySide6 import QtCore, QtWidgets
 
 from ...io.catalog import (
     INCLUDE_CYCLE,
@@ -17,14 +16,12 @@ from ...io.catalog import (
     ProjectInfo,
     natural_key,
 )
-from ..style.theme import COLORS, icon
+from ..rows import CountRole, LabelRole, NoteRole, NoteRowDelegate, StyleRole
+from ..style import theme
+from ..style.theme import icon
 
 ScopeRole = QtCore.Qt.UserRole + 20
-LabelRole = QtCore.Qt.UserRole + 21
-StyleRole = QtCore.Qt.UserRole + 22
 TipRole = QtCore.Qt.UserRole + 23
-NoteRole = QtCore.Qt.UserRole + 24
-CountRole = QtCore.Qt.UserRole + 25
 ProjectRole = QtCore.Qt.UserRole + 26
 StateRole = QtCore.Qt.UserRole + 27
 PathRole = QtCore.Qt.UserRole + 28
@@ -111,67 +108,6 @@ def included_by_note(info: ProjectInfo, shown: int = 2) -> str:
     return "included by %s%s" % (head, " +%d" % more if more > 0 else "")
 
 
-class RowDelegate(QtWidgets.QStyledItemDelegate):
-    """Paints a row as its name, a dim note and a right-aligned dim count."""
-
-    def paint(self, p: QtGui.QPainter, opt, index) -> None:
-        o = QtWidgets.QStyleOptionViewItem(opt)
-        self.initStyleOption(o, index)
-        widget = o.widget
-        style = widget.style() if widget is not None else QtWidgets.QApplication.style()
-        o.text = ""
-        style.drawControl(QtWidgets.QStyle.CE_ItemViewItem, o, p, widget)
-        r = style.subElementRect(QtWidgets.QStyle.SE_ItemViewItemText, o, widget)
-        r = r.adjusted(2, 0, -4, 0)
-        label = index.data(LabelRole) or index.data(QtCore.Qt.DisplayRole) or ""
-        note = index.data(NoteRole) or ""
-        count = index.data(CountRole)
-        st = index.data(StyleRole) or ""
-        sel = bool(o.state & QtWidgets.QStyle.State_Selected)
-        dim = QtGui.QColor(COLORS["text_dim"])
-        if sel:
-            fg = QtGui.QColor(COLORS.get("on_selection", "#ffffff"))
-            dim = fg
-        elif st == "warn":
-            fg = QtGui.QColor(COLORS["warn"])
-        elif st in ("dim", "section", "empty"):
-            fg = QtGui.QColor(COLORS["text_dim"])
-        else:
-            fg = QtGui.QColor(COLORS["text"])
-        p.save()
-        p.setFont(o.font)
-        fm = QtGui.QFontMetrics(o.font)
-        right = r.right()
-        if count is not None:
-            ct = str(count)
-            cw = fm.horizontalAdvance(ct)
-            p.setPen(dim)
-            p.drawText(
-                QtCore.QRect(right - cw, r.top(), cw, r.height()),
-                QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter,
-                ct,
-            )
-            right -= cw + 10
-        avail = max(10, right - r.left())
-        name_w = min(fm.horizontalAdvance(label) + 2, avail)  # (a scale over 100 %: fractions)
-        p.setPen(fg)
-        p.drawText(
-            QtCore.QRect(r.left(), r.top(), name_w, r.height()),
-            QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-            elided(fm, label, QtCore.Qt.ElideMiddle, name_w),
-        )
-        if note and avail - name_w > 24:
-            nx = r.left() + name_w + 6
-            nw = right - nx
-            p.setPen(dim)
-            p.drawText(
-                QtCore.QRect(nx, r.top(), nw, r.height()),
-                QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
-                elided(fm, note, QtCore.Qt.ElideRight, nw),
-            )
-        p.restore()
-
-
 class ProjectTree(QtWidgets.QTreeWidget):
     """Scope picker (see module docstring)."""
 
@@ -202,16 +138,15 @@ class ProjectTree(QtWidgets.QTreeWidget):
         self._chains: Dict[str, Scope] = {}
         self._building = False
         self.setHeaderHidden(True)
-        self.setMinimumWidth(200)
+        self.setMinimumWidth(theme.px(180))
         self.setIndentation(14)
         self.setUniformRowHeights(True)
         self.setExpandsOnDoubleClick(True)
         self.setTextElideMode(QtCore.Qt.ElideMiddle)
         self.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self.setAccessibleName("Projects")
-        self.setItemDelegate(RowDelegate(self))
-        self._section_font = QtGui.QFont(self.font())
-        self._section_font.setBold(True)
+        self.setItemDelegate(NoteRowDelegate(self))
+        self._section_font = theme.font("body_strong")
         self.itemExpanded.connect(self._fill_pending)
         self.rebuild()
         self.itemSelectionChanged.connect(self._on_selection)

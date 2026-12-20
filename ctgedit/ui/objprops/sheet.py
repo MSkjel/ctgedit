@@ -273,17 +273,12 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         set_note_role(self._status, "danger")
         self._status.hide()
         lay.addWidget(self._status)
+        from ..dialog_buttons import close_buttons, dialog_buttons
+
         if self.read_only_reason and not self._partial:
-            buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
+            buttons = close_buttons(self)
         else:
-            buttons = QtWidgets.QDialogButtonBox(
-                QtWidgets.QDialogButtonBox.Ok
-                | QtWidgets.QDialogButtonBox.Cancel
-                | QtWidgets.QDialogButtonBox.Apply
-            )
-            buttons.accepted.connect(self._ok)
-            buttons.button(QtWidgets.QDialogButtonBox.Apply).clicked.connect(self.apply)
-        buttons.rejected.connect(self.reject)
+            buttons = dialog_buttons(self, accept=self._ok, apply=self.apply)
         self._buttons = buttons
         lay.addWidget(buttons)
         self._load_values()
@@ -427,10 +422,8 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         if not self._tabs.count():
             pages = R.pages_for(self.context)
             if pages:
-                text = (
-                    "ctgedit cannot edit this object's pages yet (%s). Its settings "
-                    "are listed in the Properties panel."
-                    % ", ".join("%s > %s" % (p.tab, p.sub) for p in pages)
+                text = "ctgedit cannot edit %s yet. Its settings are in the Properties panel." % ", ".join(
+                    "%s > %s" % (p.tab, p.sub) for p in pages
                 )
             else:
                 text = (
@@ -442,10 +435,7 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             note.setAlignment(QtCore.Qt.AlignTop | QtCore.Qt.AlignLeft)
             self._tabs.addTab(note, "General")
 
-    _ROOT_DROP_WHY = (
-        "A placed genie keeps only its name and alarm indicator. Set this in "
-        "the genie definition (Edit Definition)."
-    )
+    _ROOT_DROP_WHY = "Set this in the genie definition."
 
     def key_blocked(self, key: str) -> str:
         """Why ``key`` can't be edited here ('' if it can)."""
@@ -1238,17 +1228,15 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
 
     # -- read-only ------------------------------------------------------------------
     def _build_read_only_banner(self) -> QtWidgets.QWidget:
-        box = QtWidgets.QFrame()
-        box.setFrameShape(QtWidgets.QFrame.StyledPanel)
-        h = QtWidgets.QHBoxLayout(box)
-        lab = QtWidgets.QLabel(self.read_only_reason)
-        lab.setWordWrap(True)
-        h.addWidget(lab, 1)
-        self._btn_definition = QtWidgets.QPushButton("Edit Definition")
-        self._btn_definition.setToolTip("Open the genie or template this object comes from")
-        self._btn_definition.clicked.connect(self._edit_definition)
+        from ..banner import Banner
+
+        box = Banner(
+            self.read_only_reason,
+            "readonly",
+            [("Edit Definition", self._edit_definition, "Open the genie or template this object comes from")],
+        )
+        self._btn_definition = box.buttons[0]
         self._btn_definition.setVisible(self._definition is not None)
-        h.addWidget(self._btn_definition, 0, QtCore.Qt.AlignTop)
         box.setVisible(bool(self.read_only_reason))
         return box
 
@@ -1398,8 +1386,8 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
                 text = w.text() if isinstance(w, QtWidgets.QLineEdit) else value
                 if f.limit and len(text) > f.limit:
                     return [], (
-                        "%s is too long: %d characters. The maximum is %d; shorten "
-                        "it and apply again." % (f.label.rstrip(":"), len(text), f.limit),
+                        "%s is too long: %d characters, the maximum is %d."
+                        % (f.label.rstrip(":"), len(text), f.limit),
                         w,
                     )
             fn = getattr(w, "range_problem", None)

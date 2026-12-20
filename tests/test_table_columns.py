@@ -113,7 +113,7 @@ _FILE_EXCEPTIONS = {
 
 def test_every_ui_module_that_builds_a_table_uses_the_helper():
     """Each module under ctgedit/ui that builds a table or tree view calls
-    tables.make_resizable (directly or through a module helper), or hides
+    tables.make_resizable (directly, through dialog/lists.result_view or a module helper), or hides
     the header; else it is listed above with the reason."""
     ui = os.path.join(REPO, "ctgedit", "ui")
     bad = []
@@ -126,7 +126,7 @@ def test_every_ui_module_that_builds_a_table_uses_the_helper():
             src = open(path, encoding="utf-8").read()
             if not _VIEW.search(src):
                 continue
-            if "make_resizable(" in src or rel in _FILE_EXCEPTIONS:
+            if "make_resizable(" in src or "result_view(" in src or rel in _FILE_EXCEPTIONS:
                 continue
             bad.append(rel)
     assert not bad, "tables built without ui/tables.make_resizable: %s" % bad
@@ -217,7 +217,7 @@ def test_every_header_in_the_app_is_resizable(page):
             ("CompileResultsDialog", lambda: CompileResultsDialog(res, "FxShapes")),
             ("GotoObjectDialog", lambda: GotoObjectDialog(doc)),
             ("FindReplaceDialog", lambda: FindReplaceDialog(doc)),
-            ("UsedByDialog", lambda: UsedByDialog("tanks.ctm", "tank1", [], None)),
+            ("UsedByDialog", lambda: UsedByDialog("tanks.ctm", "tank1", None, None)),
             ("UnresolvedReferencesDialog", lambda: UnresolvedReferencesDialog(report)),
             ("InsertActiveXDialog", lambda: InsertActiveXDialog(proj, w)),
             ("PagePropertiesDialog", lambda: PagePropertiesDialog(doc, Project(proj))),
@@ -543,7 +543,8 @@ def test_every_table_has_a_key_of_its_own():
     ui = os.path.join(REPO, "ctgedit", "ui")
     seen = {}
     dup = []
-    pat = re.compile(r"make_resizable\(\s*[\w.]+\s*,\s*\"([^\"%]+)\"")
+    # (dialog/lists.result_view hands its key to make_resizable)
+    pat = re.compile(r"(?:make_resizable|result_view)\(\s*[\w.]+\s*,\s*\"([^\"%]+)\"")
     for root, _d, files in os.walk(ui):
         for f in files:
             if not f.endswith(".py"):

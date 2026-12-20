@@ -1746,6 +1746,113 @@ def g_underlay_remove(p, fg):
     lines(p, [(9.8, 9.8, 16.0, 16.0), (16.0, 9.8, 9.8, 16.0)])
 
 
+# --------------------------------------------------------------------------- the Library panel
+def _star(cx: float, cy: float, r: float) -> QtGui.QPolygonF:
+    pts = []
+    for k in range(10):
+        a = -math.pi / 2 + k * math.pi / 5
+        rr = r if k % 2 == 0 else r * 0.45
+        pts.append(P(cx + rr * math.cos(a), cy + rr * math.sin(a)))
+    return QtGui.QPolygonF(pts)
+
+
+def g_star(p, fg):
+    """A favourite: a filled star."""
+    p.setBrush(fg)
+    p.drawPolygon(_star(10.0, 10.4, 8.0))
+
+
+def g_star_outline(p, fg):
+    """Not a favourite (yet): the star's outline."""
+    p.drawPolygon(_star(10.0, 10.4, 7.6))
+
+
+def g_clock(p, fg):
+    """Recently placed."""
+    p.drawEllipse(R(3.0, 3.0, 14.0, 14.0))
+    lines(p, [(10.0, 10.0, 10.0, 5.8), (10.0, 10.0, 13.2, 11.8)])
+
+
+def g_grid_view(p, fg):
+    """A thumbnail grid (also: all libraries)."""
+    for x, y in ((3.5, 3.5), (11.0, 3.5), (3.5, 11.0), (11.0, 11.0)):
+        p.drawRoundedRect(R(x, y, 5.5, 5.5), 1.2, 1.2)
+
+
+def g_list_view(p, fg):
+    """A list of rows."""
+    for y in (5.0, 10.0, 15.0):
+        p.drawRoundedRect(R(3.0, y - 1.6, 3.2, 3.2), 0.8, 0.8)
+        lines(p, [(8.5, y, 17.0, y)])
+
+
+def g_folder(p, fg):
+    """A folder (a project)."""
+    poly(p, [(2.5, 5.5), (7.5, 5.5), (9.0, 7.0), (17.5, 7.0), (17.5, 15.5), (2.5, 15.5)], closed=True)
+
+
+def g_sidebar(p, fg):
+    """A side pane (show or hide a panel's tree)."""
+    p.drawRoundedRect(R(2.5, 3.5, 15.0, 13.0), 1.6, 1.6)
+    lines(p, [(7.5, 3.8, 7.5, 16.2)])
+
+
+def g_more(p, fg):
+    """More options: three dots."""
+    for x in (4.5, 10.0, 15.5):
+        filled(p, fg, "ellipse", x - 1.6, 8.4, 3.2, 3.2)
+
+
+# --------------------------------------------------------------------------- dock title bars
+def g_panel_dock(p, fg):
+    """Dock a floating panel: a window with a panel along its bottom."""
+    p.drawRect(R(3.5, 3.5, 13.0, 13.0))
+    filled(p, fg, "rect", 4.0, 11.5, 12.0, 4.5)
+
+
+def g_panel_float(p, fg):
+    """Float a panel: two windows, one before the other."""
+    p.drawRect(R(7.5, 3.5, 9.0, 8.0))
+    p.setCompositionMode(QtGui.QPainter.CompositionMode_Clear)
+    p.fillRect(R(3.0, 7.0, 10.5, 10.0), QtCore.Qt.transparent)
+    p.setCompositionMode(QtGui.QPainter.CompositionMode_SourceOver)
+    p.drawRect(R(3.5, 7.5, 9.0, 9.0))
+
+
+def g_panel_maximize(p, fg):
+    """Make a floating panel fill the screen: one window with a thick top."""
+    p.drawRect(R(3.5, 3.5, 13.0, 13.0))
+    lines(p, [(3.5, 5.0, 16.5, 5.0)])
+
+
+def g_panel_restore(p, fg):
+    """Give a maximized panel its size again: a window behind another."""
+    lines(p, [(7.0, 3.5, 16.5, 3.5), (16.5, 3.5, 16.5, 13.0)])
+    p.drawRect(R(3.5, 6.5, 10.0, 10.0))
+
+
+def g_view_list(p, fg):
+    """Rows of a list (a list view, a flat list)."""
+    for y in (5.0, 10.0, 15.0):
+        filled(p, fg, "ellipse", 2.7, y - 0.9, 1.8, 1.8)
+    lines(p, [(7.0, y, 17.0, y) for y in (5.0, 10.0, 15.0)])
+
+
+def g_view_tree(p, fg):
+    """Rows under rows (a tree view)."""
+    lines(
+        p,
+        [
+            (3.0, 4.0, 12.0, 4.0),
+            (5.0, 4.0, 5.0, 15.0),
+            (5.0, 10.0, 8.0, 10.0),
+            (5.0, 15.0, 8.0, 15.0),
+            (10.0, 10.0, 17.0, 10.0),
+            (10.0, 15.0, 17.0, 15.0),
+        ],
+    )
+
+
 #: name -> painter(p, fg): every command glyph of this module
 GLYPHS: Dict[str, Callable[[QtGui.QPainter, QtGui.QColor], None]] = {
     name[2:]: fn for name, fn in list(globals().items()) if name.startswith("g_") and callable(fn)
@@ -1769,7 +1876,7 @@ ACTION_ICONS = {
     "act_show_all_roots": "show_hidden",
     "act_mark_changes": "mark_changes",
     "act_preview_states": "eye",
-    "act_click_map": "mouse",
+    "act_click_map": "button",
     "act_focus_mode": "focus_mode",
     "act_drawing_room": "drawing_room",
     "act_reset_ui": "reset_layout",
@@ -1807,6 +1914,17 @@ ACTION_ICONS = {
     "act_selection_hud": "selection_toolbar",
     "act_status_bar": "status_bar",
     "act_refresh": "sync",
+    "act_rulers": "rulers",
+    "act_navigator": "navigator",
+    "act_prev_view": "prev_view",
+    "act_next_view": "next_view",
+    "act_save_view": "saved_views",
+    "act_pixel_grid": "hatched",
+    "act_pin_tab": "pin",
+    "act_move_to_window": "new_window",
+    "act_next_page": "nav_forward",
+    "act_prev_page": "nav_back",
+    "act_collapse_ribbon": "swap_vertical",
     "act_show_tools": "toolbox",
     "act_cascade": "cascade",
     "act_tile_h": "tile_h",
@@ -1829,17 +1947,17 @@ ACTION_ICONS = {
     "act_hotspot": "hotspot",
     "act_used_by": "used_by",
     "act_update_users": "update_users",
-    "act_compose_nested": "update_users",
+    "act_compose_nested": "composite_genie",
     "act_paste_linked": "link",
     "act_attach_super": "super_genie",
     "act_genie_form": "genie_form",
     "act_paste_composite": "paste_composite",
-    "act_replace_genie": "paste_genie",
+    "act_replace_genie": "puzzle",
     "act_var_tags": "variable_tags",
     "act_pack_libs": "pack_libraries",
-    "act_pack_db": "pack_libraries",
+    "act_pack_db": "db_exchange",
     "act_update_pages": "update_pages",
-    "act_close_builder": "sync",
+    "act_close_builder": "exit",
     "act_update_page_template": "update_template",
     "act_edit_template": "template",
     "act_cut_template_link": "link_off",
@@ -1854,9 +1972,12 @@ ACTION_ICONS = {
     "act_font_dialog": "font",
     "act_edit_text": "edit_in_place",
     "act_help": "help",
+    "act_getting_started": "home",
+    "act_differences": "studio",
+    "act_about": "help",
     "act_open_logs": "open_logs",
     "act_copy_diag": "diagnostics",
-    "act_check_updates": "import",
+    "act_check_updates": "web",
     # the tab menu's and the keyboard map's commands (document tabs, keys)
     "act_new_from_last": "template",
     "act_close_others": "close",
@@ -1868,10 +1989,10 @@ ACTION_ICONS = {
     "act_copy_page_name": "copy",
     "act_reveal_page": "open",
     "act_show_in_browser": "page",
-    "act_repeat": "sync",
+    "act_repeat": "step",
     "act_palette": "search",
     "act_palette_here": "search",
-    "act_manage_views": "navigator",
+    "act_manage_views": "saved_views",
     "act_clear_guides": "guidelines",
     "act_go_page": "page",
     "act_go_objects": "select",

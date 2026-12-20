@@ -536,8 +536,8 @@ def test_delete_and_rename_stamp_the_library(tmp_path):
 def test_super_genie_usage_note():
     from ctgedit.ui import lifecycle
 
-    assert "opened at runtime" in lifecycle.usage_text([], "faceplat.ctm", "!sg1_itune@SUPER")
-    assert "opened at runtime" not in lifecycle.usage_text([], "smoke.ctl", "S1")
+    assert "open a super genie" in lifecycle.usage_text([], "faceplat.ctm", "!sg1_itune@SUPER")
+    assert "open a super genie" not in lifecycle.usage_text([], "smoke.ctl", "S1")
 
 
 def test_browser_renames_and_deletes_a_library_element(tmp_path):
@@ -782,7 +782,7 @@ def test_new_page_outside_a_project_does_not_claim_registration(win, EX, tmp_pat
     _fake_use_template(monkeypatch, win, new, EX)
     win._new_page()
     assert win.doc is not None and win.doc.dirty and not os.path.exists(new)
-    assert "New page Loose" in win.statusBar().currentMessage()
+    assert "the new page Loose" in win.statusBar().currentMessage()
     assert "registered" not in win.statusBar().currentMessage()
 
 

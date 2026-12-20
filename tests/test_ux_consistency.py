@@ -466,11 +466,10 @@ def test_the_genie_form_editor_takes_the_canvas_keys(tmp_path, fx_install, monke
         _key(ed.design, M.Key_Escape)
         assert ed.design.selected_items() == [] and ed.isVisible()  # (Esc: the selection)
         asked = []
-        monkeypatch.setattr(
-            QtWidgets.QMessageBox,
-            "question",
-            lambda *a, **k: (asked.append(a[2]), QtWidgets.QMessageBox.Cancel)[1],
-        )
+        from ctgedit.ui import messages
+
+        # (Cancel: the form stays open)
+        monkeypatch.setattr(messages, "ask_save", lambda *a, **k: asked.append(a[2]))
         assert ed.dirty()
         # (sent: the key goes on from the grid to the window, as a real press does)
         QtWidgets.QApplication.sendEvent(
@@ -478,7 +477,7 @@ def test_the_genie_form_editor_takes_the_canvas_keys(tmp_path, fx_install, monke
         )
         _pump()
         assert asked and ed.isVisible()  # (Esc with nothing selected: asks)
-        monkeypatch.setattr(QtWidgets.QMessageBox, "question", lambda *a, **k: QtWidgets.QMessageBox.Discard)
+        monkeypatch.setattr(messages, "ask_save", lambda *a, **k: messages.DISCARD)
         ed.reject()
         assert not ed.isVisible()
     finally:
@@ -639,7 +638,7 @@ def test_simulate_tabs_close_on_a_middle_click_and_have_a_menu(sim, monkeypatch)
     assert sp not in win.tab_pages()
 
 
-# ------------------------------------------------------------ 13: the Tags panel's double-click
+# ------------------------------------------------------------ 13: the Tags panel's Copy Name
 def test_the_tags_panel_says_what_a_double_click_did(win, monkeypatch):
     d = win.tags_dock
     # (a row of the model stands in for a listed tag: the fake install lists few)

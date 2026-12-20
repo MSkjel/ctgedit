@@ -25,6 +25,8 @@ from ..main_window_base import (
 from .tabs import (
     PageNotShown,
 )
+from ..notify import say
+from ..prefs.keymap import menu_path
 
 
 class TabMoves:
@@ -39,7 +41,9 @@ class TabMoves:
             a.triggered.connect(lambda _=False, win=w: self.move_tab_to_window(win))
         if not others:
             a = menu.addAction("No other window")
-            a.setStatusTip("Open another editor window (Window > New Window) to move the page to it.")
+            a.setStatusTip(
+                "Open another editor window (%s) to move the page to it." % menu_path(self.act_new_window)
+            )
             a.setEnabled(False)
 
     def move_tab_to_new_window(self):
@@ -177,7 +181,7 @@ class TabMoves:
             q[:] = [d for d in q if d is not doc]
         self._after_tab_removed(k)
         win._adopt_entry(moved, index, dialogs, self)
-        self.statusBar().showMessage("Moved %s to another window." % self._tab_title(doc), 6000)
+        say(self, "Moved %s to another window." % self._tab_title(doc), "success")
 
     def _adopt_entry(self, entry: dict, index, dialogs, old) -> None:
         """Take tab ``entry`` (its document as it is) and its ``dialogs`` from window
@@ -307,7 +311,7 @@ class TabMoves:
                 win.showNormal() if win.isMinimized() else None
                 win.raise_()
                 win.activateWindow()
-                win.statusBar().showMessage("%s is open in this window." % os.path.basename(path), 6000)
+                say(win, "%s is open in this window." % os.path.basename(path))
             win.set_document(e["doc"])
             return
         doc = self._open_page_file(path, checks=True)
@@ -343,7 +347,7 @@ class TabMoves:
         if choice == "view":
             notify(
                 self,
-                "Opened %s read-only. It is made from its super genie: edit the super genie instead." % where,
+                "Opened %s read-only: it is made from its super genie." % where,
                 detail=path,
                 key="open:%s" % path,
             )

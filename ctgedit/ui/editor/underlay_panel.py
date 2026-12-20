@@ -7,7 +7,10 @@ from typing import Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from ..number_field import DecimalField, NumberField
+
 from . import underlay as U
+from ..prefs.keymap import menu_path
 
 
 class UnderlayDialog(QtWidgets.QDialog):
@@ -37,9 +40,9 @@ class UnderlayDialog(QtWidgets.QDialog):
         self._form = form
         self._build_options(lay)
         lay.addStretch(1)
-        bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close, self)
-        bb.rejected.connect(self.reject)
-        lay.addWidget(bb)
+        from ..dialog_buttons import close_buttons
+
+        lay.addWidget(close_buttons(self))
         self._controls = (
             self.cb_show,
             self.cb_above,
@@ -107,13 +110,13 @@ class UnderlayDialog(QtWidgets.QDialog):
         shows = QtWidgets.QHBoxLayout()
         shows.setSpacing(sp(4))
         self.cb_show = QtWidgets.QCheckBox("Show", self)
-        self.cb_show.setToolTip("Show the underlay on the canvas (also View > Underlay > Show Underlay)")
+        self.cb_show.setToolTip(
+            "Show the underlay on the canvas (also %s)" % menu_path(self._win.act_underlay_show, self._win)
+        )
         self.cb_show.toggled.connect(lambda on: self._apply(shown=on))
         shows.addWidget(self.cb_show)
         self.cb_above = QtWidgets.QCheckBox("Above the objects", self)
-        self.cb_above.setToolTip(
-            "Draw it over the page's objects instead of under them. The selection and the guides stay on top"
-        )
+        self.cb_above.setToolTip("Draw it over the page's objects instead of under them")
         self.cb_above.toggled.connect(lambda on: self._apply(above=on))
         shows.addWidget(self.cb_above)
         shows.addStretch(1)
@@ -127,9 +130,7 @@ class UnderlayDialog(QtWidgets.QDialog):
         self.sl_opacity.setToolTip("How strongly the underlay shows")
         self.sl_opacity.valueChanged.connect(self._opacity_slid)
         op.addWidget(self.sl_opacity, 1)
-        self.sp_opacity = QtWidgets.QSpinBox(self)
-        self.sp_opacity.setRange(lo, hi)
-        self.sp_opacity.setSuffix(" %")
+        self.sp_opacity = NumberField(self, lo=lo, hi=hi, suffix=" %")
         self.sp_opacity.setKeyboardTracking(False)
         self.sp_opacity.setAccessibleName("Opacity")
         self.sp_opacity.setToolTip("How strongly the underlay shows, %d to %d %%" % (lo, hi))
@@ -148,11 +149,8 @@ class UnderlayDialog(QtWidgets.QDialog):
         from ..style.theme import sp
 
         # -- where it lies
-        def coord(name: str, tip: str) -> QtWidgets.QDoubleSpinBox:
-            s = QtWidgets.QDoubleSpinBox(self)
-            s.setRange(-U.COORD_RANGE, U.COORD_RANGE)
-            s.setDecimals(1)
-            s.setSuffix(" px")
+        def coord(name: str, tip: str) -> DecimalField:
+            s = DecimalField(self, lo=-U.COORD_RANGE, hi=U.COORD_RANGE, decimals=1, suffix=" px")
             s.setKeyboardTracking(False)
             s.setAccessibleName(name)
             s.setToolTip(tip)
@@ -174,15 +172,12 @@ class UnderlayDialog(QtWidgets.QDialog):
         form.addRow("X:", xy)
         sc = QtWidgets.QHBoxLayout()
         sc.setSpacing(sp(2))
-        self.sp_scale = QtWidgets.QDoubleSpinBox(self)
-        self.sp_scale.setRange(U.SCALE_RANGE[0] * 100, U.SCALE_RANGE[1] * 100)
-        self.sp_scale.setDecimals(1)
-        self.sp_scale.setSuffix(" %")
+        self.sp_scale = DecimalField(
+            self, lo=U.SCALE_RANGE[0] * 100, hi=U.SCALE_RANGE[1] * 100, decimals=1, suffix=" %"
+        )
         self.sp_scale.setKeyboardTracking(False)
         self.sp_scale.setAccessibleName("Scale")
-        self.sp_scale.setToolTip(
-            "Its size: at 100 % one pixel of the page or picture is one pixel of this page"
-        )
+        self.sp_scale.setToolTip("Its size: at 100 % it is drawn at its own size")
         self.sp_scale.valueChanged.connect(lambda v: self._apply(scale=float(v) / 100.0))
         sc.addWidget(self.sp_scale)
         self.btn_fit = QtWidgets.QPushButton("Fit Page", self)
@@ -205,13 +200,11 @@ class UnderlayDialog(QtWidgets.QDialog):
 
         # -- the options
         self.cb_snap = QtWidgets.QCheckBox("Snap to its objects", self)
-        self.cb_snap.setToolTip(
-            "Objects you drag, draw or resize snap to the edges and centres of the underlaid page's objects"
-        )
+        self.cb_snap.setToolTip("Snap to the edges and centres of the underlaid page's objects")
         self.cb_snap.toggled.connect(lambda on: self._apply(snap=on))
         lay.addWidget(self.cb_snap)
         self.cb_template = QtWidgets.QCheckBox("Draw its template", self)
-        self.cb_template.setToolTip("Draw the underlaid page's template too (its title bar, menus and frame)")
+        self.cb_template.setToolTip("Draw the underlaid page's template too")
         self.cb_template.toggled.connect(self._template_toggled)
         lay.addWidget(self.cb_template)
         self.cb_smooth = QtWidgets.QCheckBox("Smooth scaling", self)
@@ -234,19 +227,13 @@ class UnderlayDialog(QtWidgets.QDialog):
             'QPushButton#UnderlayMove[kbdFocus="true"] { border: 2px solid %(accent)s; }'
             % {"selection": DARK["selection"], "sel_text": DARK["text"], "accent": DARK["accent"]}
         )
-        self.btn_move.setToolTip(
-            "While it is on, a drag on the page moves the underlay, not "
-            "the objects (also View > Underlay > Move Underlay with the "
-            "Mouse)"
-        )
+        self.btn_move.setToolTip("While it is on, a drag on the page moves the underlay, not the objects")
         self.btn_move.clicked.connect(self._move_clicked)
         mv.addWidget(self.btn_move)
         mv.addStretch(1)
         lay.addLayout(mv)
         self.move_note = QtWidgets.QLabel(
-            "Drag on the page to move it. On the page, the arrow keys move it 1 px (Shift "
-            "10 px), Enter ends it where it is and Esc puts it back. Closing this window also "
-            "ends it where it is.",
+            "Drag on the page or use the arrow keys to move it. Enter ends, Esc puts it back.",
             self,
         )
         self.move_note.setWordWrap(True)
@@ -322,8 +309,7 @@ class UnderlayDialog(QtWidgets.QDialog):
             self.cb_snap.setChecked(ul.snap)
             self.cb_snap.setEnabled(ul.is_page())
             self.cb_snap.setToolTip(
-                "Objects you drag, draw or resize snap to the edges and centres of the "
-                "underlaid page's objects"
+                "Snap to the edges and centres of the underlaid page's objects"
                 if ul.is_page()
                 else "Only a page underlay has objects to snap to"
             )
@@ -479,12 +465,10 @@ class VersionPickerDialog(QtWidgets.QDialog):
             self.tree.addTopLevelItem(it)
         self.tree.itemActivated.connect(lambda *_a: self.accept())
         lay.addWidget(self.tree, 1)
-        bb = QtWidgets.QDialogButtonBox(self)
-        self.ok = bb.addButton("Underlay", QtWidgets.QDialogButtonBox.AcceptRole)
-        self.ok.setDefault(True)
-        bb.addButton(QtWidgets.QDialogButtonBox.Cancel)
-        bb.accepted.connect(self.accept)
-        bb.rejected.connect(self.reject)
+        from ..dialog_buttons import dialog_buttons
+
+        bb = dialog_buttons(self, ok="Underlay")
+        self.ok = bb.button(QtWidgets.QDialogButtonBox.Ok)
         lay.addWidget(bb)
         self.resize(560, 360)
         if self.versions:

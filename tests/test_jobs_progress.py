@@ -222,10 +222,10 @@ def test_used_by_reads_behind_a_progress_window_and_cancel_gives_none(win, fake_
 
 def test_the_used_by_window_refreshes_through_the_editor_without_a_wait_cursor(app):
     from ctgedit.io import genieusage as GU
-    from ctgedit.ui.dialog.library_dialogs import ElementUsersDialog
+    from ctgedit.ui.dialog.library_dialogs import UsedByDialog
 
     usage = GU.Usage(GU.Ref("element", "C:\\P\\lib.ctm", "e1", "P"))
-    dlg = ElementUsersDialog("C:\\P\\lib.ctm", "e1", usage, on_refresh=lambda: None)
+    dlg = UsedByDialog("C:\\P\\lib.ctm", "e1", usage, on_refresh=lambda: None)
     dlg.refresh()  # (cancelled: the list stays)
     assert dlg.usage is usage and QtWidgets.QApplication.overrideCursor() is None
     dlg.close()
@@ -698,7 +698,7 @@ def test_runs_wait_can_be_left_and_the_end_is_told(win, fake_progress, monkeypat
     win._run_project()
     p = fake_progress.made[-1]
     assert p.title == "Run" and p.cancel_text == "Stop Waiting" and p.closed
-    assert "still being stopped and started in the background" in win.statusBar().currentMessage()
+    assert "still being stopped and started." in win.statusBar().currentMessage()
     for _ in range(100):
         QtTest.QTest.qWait(20)
         if win.statusBar().currentMessage().startswith("Runtime starting"):
@@ -737,7 +737,7 @@ def test_cut_link_on_a_selection_cuts_every_symbol_as_one_step(win, fx_page, fak
     assert all(doc.symbol_link(i) is None for i in win._sel)
     p = fake_progress.made[-1]
     assert p.title == "Cut Link" and p.phase == "unlink" and len(p.ticks) == 3 and p.closed
-    assert win.statusBar().currentMessage().startswith("3 symbols are now groups of their own")
+    assert win.statusBar().currentMessage().startswith("Cut the library link of 3 symbols")
     win.act_undo.trigger()
     assert all(doc.symbol_link(i) is not None for i in chosen)
 

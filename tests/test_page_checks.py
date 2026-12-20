@@ -166,7 +166,7 @@ def test_check_page_fills_the_panel_and_goes_to_the_object(win, monkeypatch):
     assert panel.report is rep
     doc.ui.page_report = None
     win._show_page_report()
-    assert "not been checked" in panel.summary.text()
+    assert "not been checked" in panel.empty.state.label.text()
 
 
 def test_a_finding_goes_to_its_object_after_an_edit_above_it(win, monkeypatch):
@@ -201,12 +201,12 @@ def test_the_finding_being_read_stays_selected_when_results_arrive():
     from PySide6 import QtWidgets
 
     from ctgedit.features import page_checks as PC
-    from ctgedit.ui.panels.page_checks import PageChecksPanel
+    from ctgedit.ui.panels.page_checks import PAGE_CHECKS, ChecksPanel
 
     QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     a = PC.Finding("warning", "first", index=1, field="TEXT", label="Text AN 1")
     b = PC.Finding("warning", "second", index=2, field="TEXT", label="Text AN 2")
-    panel = PageChecksPanel()
+    panel = ChecksPanel(PAGE_CHECKS)
     try:
         panel.show_report(PC.Report("P", [a, b]))
         assert panel._current() is a  # (nothing chosen yet: the first)
@@ -226,11 +226,11 @@ def test_a_refresh_with_new_findings_keeps_the_rows_and_the_details_being_read()
     from PySide6 import QtWidgets
 
     from ctgedit.features import page_checks as PC
-    from ctgedit.ui.panels.page_checks import PageChecksPanel
+    from ctgedit.ui.panels.page_checks import PAGE_CHECKS, ChecksPanel
 
     QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     fs = [PC.Finding("warning", "m%d" % k, index=k, field="TEXT", label="T %d" % k) for k in range(5)]
-    panel = PageChecksPanel()
+    panel = ChecksPanel(PAGE_CHECKS)
     try:
         panel.show_report(PC.Report("P", fs))
         panel.tree.setCurrentItem(panel.tree.topLevelItem(2))

@@ -12,11 +12,7 @@ class PackLibrariesDialog(QtWidgets.QDialog):
 
     RESIZE = "width"
     TITLE = "Pack Libraries"
-    INTRO = (
-        "Compact the symbol, genie and template libraries of the project (deleted elements are "
-        "removed). Composite genie instances no page uses are removed from the composition caches "
-        "too (you are asked first)."
-    )
+    INTRO = "Compact the project's libraries and remove composite genie instances no page uses"
     WHAT = "The project whose libraries are packed"
     INCLUDES_WHAT = "the libraries"
 
@@ -35,15 +31,16 @@ class PackLibrariesDialog(QtWidgets.QDialog):
         )
         form.addRow("Project:", self.scope)
         lay.addLayout(form)
-        bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
-        ok = bb.button(QtWidgets.QDialogButtonBox.Ok)
-        ok.setText("Pack")
+        from ..dialog_buttons import dialog_buttons
         from ..style.theme import enable
 
-        enable(ok, self.scope.has_projects(), "No project of this computer was found.")
-        bb.button(QtWidgets.QDialogButtonBox.Cancel).setDefault(True)  # (it rewrites every library)
-        bb.accepted.connect(self.accept)
-        bb.rejected.connect(self.reject)
+        # (Enter is Cancel: it rewrites every library)
+        bb = dialog_buttons(self, ok="Pack", safe_default=True)
+        enable(
+            bb.button(QtWidgets.QDialogButtonBox.Ok),
+            self.scope.has_projects(),
+            "No project of this computer was found.",
+        )
         lay.addWidget(bb)
 
     def project_dirs(self) -> List[str]:
@@ -55,8 +52,8 @@ class PackDatabaseDialog(PackLibrariesDialog):
 
     TITLE = "Pack Database"
     INTRO = (
-        "Remove the deleted rows from the project's database tables and build their indexes "
-        "again, as Studio's Pack does. Close Plant SCADA Studio and the Graphics Builder first."
+        "Remove deleted rows from the project's tables and rebuild their indexes. Close Plant SCADA "
+        "Studio and the Graphics Builder first."
     )
     WHAT = "The project whose database is packed"
     INCLUDES_WHAT = "the database tables"

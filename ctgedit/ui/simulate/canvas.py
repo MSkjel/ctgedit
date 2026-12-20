@@ -15,6 +15,7 @@ from ...render.scene import PAGE_INDEX_ROLE
 from .sources import InputEvent
 from ...format import codes as _codes
 from ..editor import viewnav as VN
+from ..style import theme
 
 #: the zoom limits: the editor canvas's
 _MIN_ZOOM, _MAX_ZOOM = VN.ZOOM_MIN, VN.ZOOM_MAX
@@ -353,15 +354,15 @@ class SimCanvas(QtWidgets.QGraphicsView):
         painter.save()
         try:
             if self.show_errors:
-                font = QtGui.QFont(painter.font())
+                # (the editor's change marks: their red and amber, a bold caption)
+                font = theme.font("caption_strong")
                 font.setPixelSize(max(1, int(round(10 / max(self._zoom, 0.05)))))
-                font.setBold(True)
                 painter.setFont(font)
                 for an, (n, _text, level) in self._errors.items():
                     r = self._area_of(an)
                     if r is None or not r.intersects(rect.adjusted(-40, -40, 40, 40)):
                         continue
-                    col = QtGui.QColor(220, 30, 30) if level == "error" else QtGui.QColor(230, 140, 0)
+                    col = theme.fixed("change_gone" if level == "error" else "change_edit")
                     pen = QtGui.QPen(col, 2)
                     pen.setCosmetic(True)
                     pen.setStyle(QtCore.Qt.DashLine)
@@ -376,7 +377,7 @@ class SimCanvas(QtWidgets.QGraphicsView):
                     painter.setPen(QtCore.Qt.NoPen)
                     painter.setBrush(col)
                     painter.drawRoundedRect(badge, h / 2, h / 2)
-                    painter.setPen(QtGui.QColor(255, 255, 255))
+                    painter.setPen(theme.fixed("badge_text"))
                     painter.drawText(badge, QtCore.Qt.AlignCenter, label)
             if self._shown_an is not None:
                 # (Settings > Appearance > Selection colour and Selection outlines)
@@ -1103,10 +1104,7 @@ class SimCanvas(QtWidgets.QGraphicsView):
         if dv is not None and layer is not None:
             look = layer._applied.get(i)
             if look is None or look.text is None:
-                return (
-                    "No value from the simulator yet for this text (Settings > Simulate > "
-                    "A text before its value)"
-                )
+                return "No value from the simulator yet"
         j, guard = i, 0
         while j is not None and 0 <= j < len(page.objects) and guard < 64:
             props = page.objects[j].raw.get("_props") or {}

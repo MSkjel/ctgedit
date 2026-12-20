@@ -174,8 +174,8 @@ def test_settings_show_the_new_rows_once(win):
             assert keys.count(k) == 1, k
         ch = dlg._choices()
         assert ch["draw/colour_mode"] == "auto" and ch["styles/shared_file"] == ""
-        dlg._new_colours.buttons["fill"].set_pair((0x123456, 0x123456))
-        dlg._new_colours._picked()
+        dlg._row_widgets["draw/colour_mode"].buttons["fill"].set_pair((0x123456, 0x123456))
+        dlg._row_widgets["draw/colour_mode"]._picked()
         assert dlg._choices()["draw/colour_mode"] == "fixed"
         assert dlg._choices()["draw/fill_colour"] == 0x123456
     finally:

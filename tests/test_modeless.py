@@ -170,7 +170,10 @@ def test_deleting_its_object_closes_it_with_the_removed_message(win, fx_install)
     assert dlg is not None
     win._delete_indices([a])
     assert dlg not in win._dialogs.values()
-    assert win.statusBar().currentMessage() == "The object was removed, so its Properties closed."
+    _pump()  # (the note joins the delete's own message)
+    assert win.statusBar().currentMessage() == (
+        "Deleted 1 object. The object was removed, so its Properties closed."
+    )
     win.undo()  # the object is back: no window
     assert not any(isinstance(d, type(dlg)) for d in win._dialogs.values())
 
@@ -342,8 +345,9 @@ def test_two_windows_closing_at_once_say_so_in_one_line(win, fx_install):
     win.object_properties(a)
     win.object_properties(b)
     win._delete_indices([a, b])
+    _pump()
     assert win.statusBar().currentMessage() == (
-        "The object was removed, so its Properties closed. 1 other window closed too."
+        "Deleted 2 objects. The object was removed, so its Properties closed. 1 other window closed too."
     )
 
 
@@ -647,7 +651,7 @@ def test_used_by_stays_open_after_open_page(win, fx_install, monkeypatch):
     opened = []
     monkeypatch.setattr(type(win), "open_page", lambda self, p: opened.append(p) or True)
     win._show_used_by(lib, "fx_pump")
-    dlg = next(d for d in win._dialogs.values() if type(d).__name__ == "ElementUsersDialog")
+    dlg = next(d for d in win._dialogs.values() if type(d).__name__ == "UsedByDialog")
     assert not dlg.isModal()
     g = dlg._tree.topLevelItem(0)
     dlg._tree.setCurrentItem(g.child(0))
@@ -655,20 +659,49 @@ def test_used_by_stays_open_after_open_page(win, fx_install, monkeypatch):
     assert opened == [page] and dlg.isVisible()
     assert not dlg._btn_update.isEnabled()  # everything up to date
     win._show_used_by(lib, "fx_pump")  # one window per element
-    assert [type(d).__name__ for d in win._dialogs.values()].count("ElementUsersDialog") == 1
+    assert [type(d).__name__ for d in win._dialogs.values()].count("UsedByDialog") == 1
 
 
-def test_used_by_from_the_page_browser_still_closes_on_open():
+def test_used_by_from_the_page_browser_closes_on_open_and_opens_pages_only():
+    """File > Open's Used By is the editor's window: Open picks the page and closes it; an
+    element row cannot be opened from there; no Update."""
     _app()
-    from types import SimpleNamespace
+    from ctgedit.io import genieusage as GU
     from ctgedit.ui.dialog.library_dialogs import UsedByDialog
 
-    usage = [SimpleNamespace(name="FxShapes", project="FxMain", title="", path="x.ctg")]
+    target = GU.Ref("element", "fxgenie.ctm", "fx_pump", "FxLib")
+    page = GU.Ref("page", "x.ctg", "", "FxMain")
+    other = GU.Ref("element", "fxparts.ctm", "fx_row", "FxLib")
+    link = GU.Link(page, target, "fxgenie.fx_pump.<ctm#1", 1, 1)
+    usage = GU.Usage(target, [GU.User(page, [link], (), True), GU.User(other, [link], (), True)])
     got = []
-    dlg = UsedByDialog("fxgenie.ctm", "fx_pump", usage, None, on_open=got.append)
+    dlg = UsedByDialog(
+        "fxgenie.ctm", "fx_pump", usage, None, on_open=got.append, close_on_open=True, open_kinds=("page",)
+    )
     dlg.show()
+    assert not dlg._btn_update.isVisibleTo(dlg) and not dlg._btn_refresh.isVisibleTo(dlg)
+    g = dlg._tree.topLevelItem(0)
+    rows = {g.child(k).text(0): g.child(k) for k in range(g.childCount())}
+    dlg._tree.setCurrentItem(rows["fxparts.fx_row"])
+    assert not dlg._btn_open.isEnabled()
+    dlg._tree.setCurrentItem(rows["x"])
     dlg._btn_open.click()
-    assert got == ["x.ctg"] and dlg.result() == QtWidgets.QDialog.Accepted
+    assert [r.path for r in got] == ["x.ctg"] and dlg.result() == QtWidgets.QDialog.Accepted
+
+
+def test_used_by_says_why_its_list_is_empty():
+    _app()
+    from ctgedit.ui.dialog.library_dialogs import UsedByDialog
+
+    dlg = UsedByDialog("fxgenie.ctm", "fx_pump", None, None)
+    dlg.show()
+    assert dlg._empty.is_shown() and "uses fxgenie.fx_pump" in dlg._empty.state.label.text()
+    assert not dlg._btn_open.isEnabled()
+    from ctgedit.ui.dialog_buttons import B
+
+    # (the window's own buttons sit left of Close)
+    assert dlg._btn_open in dlg.findChild(QtWidgets.QDialogButtonBox).buttons()
+    assert dlg.findChild(QtWidgets.QDialogButtonBox).buttonRole(dlg._btn_open) == B.ResetRole
 
 
 # ------------------------------------------------------------------ bitmap editor

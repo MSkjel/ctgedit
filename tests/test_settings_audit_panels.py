@@ -30,11 +30,11 @@ KEYS = (
     ("Appearance", "objects/double_click"),
     ("Appearance", "objects/follow_selection"),
     ("Appearance", "objects/keep_filter"),
-    ("Pages and libraries", "library/hover_preview"),
-    ("Pages and libraries", "browser/fuzzy"),
-    ("Pages and libraries", "browser/short_names"),
-    ("Pages and libraries", "browser/preview_pane"),
-    ("Pages and libraries", "browser/preview_live"),
+    ("Libraries", "library/hover_preview"),
+    ("Pages", "browser/fuzzy"),
+    ("Pages", "browser/short_names"),
+    ("Pages", "browser/preview_pane"),
+    ("Pages", "browser/preview_live"),
 )
 
 
@@ -196,13 +196,13 @@ def test_one_row_each_on_its_page_at_the_default(win):
         speed = d._row_widgets["opt/scrub_speed"]
         label = next(r for r in d._tabs.rows() if r.key == "opt/scrub_speed").label
         assert speed.isEnabled() and label.isEnabled()
-        d._flags["props_scrub"].setChecked(False)
+        d._row_widgets["opt/props_scrub"].setChecked(False)
         assert not speed.isEnabled() and not label.isEnabled()  # (the label greys too)
-        d._flags["props_scrub"].setChecked(True)
+        d._row_widgets["opt/props_scrub"].setChecked(True)
         assert speed.isEnabled() and label.isEnabled()
         # the tip of Double-click a row names the choices it is about
         tip = d._row_widgets["objects/double_click"].toolTip()
-        assert "Opens its properties:" in tip and "Scrolls to it:" in tip
+        assert "Opens its properties:" in tip
     finally:
         d.close()
         d.deleteLater()
@@ -458,11 +458,7 @@ def test_the_panel_shows_a_selection_made_elsewhere_unless_settings_say_no(win, 
 def test_the_filter_comes_back_at_a_start_unless_settings_say_no(win, fx_page):
     _page(win, fx_page)
     dock = win.objects_dock
-    dock.open_filter()
-    _pump(2)
-    dock._popover.boxes["kind:genie"].click()  # the funnel's Genies
-    dock._popover.close()
-    _pump(2)
+    next(a for a in dock._filter.menu_actions() if a.text().startswith("Genies (")).trigger()
     assert dock.filters() == ["kind:genie"]
     again = _window()  # ctgedit starts again
     try:

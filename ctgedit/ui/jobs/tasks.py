@@ -13,7 +13,7 @@ from ..elide import elided
 from ..notify import StatusPopover
 
 #: a task that ran longer than this (s) says how it ended in the window's messages
-#: (Settings > Pages and libraries > Long jobs, ui/prefs/job_options)
+#: (Settings > Jobs > Long jobs, ui/prefs/job_options)
 LONG_S = 5.0
 #: ms between frames of the turning mark
 SPIN_MS = 90

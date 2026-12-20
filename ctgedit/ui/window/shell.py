@@ -7,6 +7,7 @@ from ...infra.logsetup import note_exception as _note_exc
 from ..main_window_base import editor_windows, main_window_class
 
 from typing import TYPE_CHECKING
+from ..notify import say
 
 if TYPE_CHECKING:  # (names only the annotations use)
     from ..main_window import MainWindow
@@ -244,9 +245,7 @@ class WindowShell:
             return a
 
         # (status tips, which a menu shows; a tool tip it never does)
-        add("literal", LABEL_MODE_NAMES["literal"]).setStatusTip(
-            "Show the @( ) labels as they are stored, with the @( ) round the native text."
-        )
+        add("literal", LABEL_MODE_NAMES["literal"]).setStatusTip("Show the @( ) labels as they are stored.")
         add("native", LABEL_MODE_NAMES["native"]).setStatusTip(
             "Show the text inside @( ): the native language of the labels."
         )
@@ -269,10 +268,7 @@ class WindowShell:
                 )
         else:
             a = m.addAction("No languages in this project")
-            a.setStatusTip(
-                "A language of the project's language tables (LANG.DBF) would be "
-                "listed here, to show the @( ) labels translated."
-            )
+            a.setStatusTip("The project has no language tables to translate the @( ) labels.")
             a.setEnabled(False)
 
     def _set_label_mode(self, mode: str) -> None:
@@ -289,7 +285,7 @@ class WindowShell:
                 _note_exc("shell._set_label_mode")
                 pass
             self._refresh()
-        self.statusBar().showMessage("Labels: %s" % LABEL_MODE_NAMES.get(mode, mode), 3000)
+        say(self, "Object labels: %s." % LABEL_MODE_NAMES.get(mode, mode))
 
     def _toggle_thumb(self) -> None:
         self._show_thumb = self.act_thumb.isChecked()

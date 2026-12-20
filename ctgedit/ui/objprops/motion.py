@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 from ...format.cnum import c_atoi
-from ..style.theme import sp as _sp  # (the spacing scale)
+from ..style.theme import note_label, px, sp as _sp  # (the spacing scale)
 
 import re
 from typing import Dict, List, NamedTuple, Optional, Tuple
@@ -33,11 +33,8 @@ def _deg(label, key, default):
     return i(label, key, default, unit, lo=lo, hi=hi)
 
 
-_MOVE_NOTE = "Offsets are pixels from where the object is drawn. A negative offset moves the other way."
-_ROT_NOTE = (
-    "Angles are degrees from the object as drawn: at minimum it turns "
-    "anticlockwise, at maximum clockwise. A negative angle turns the other way."
-)
+_MOVE_NOTE = "Offsets are pixels from where the object is drawn."
+_ROT_NOTE = "Degrees from the object as drawn: anticlockwise at minimum, clockwise at maximum."
 _SCALE_NOTE = "Sizes are percentages of the size drawn; more than 100 % is allowed."
 
 MOVE_H = Sub(
@@ -325,7 +322,7 @@ class PointGrid(QtWidgets.QWidget):
         self.setFocusPolicy(QtCore.Qt.StrongFocus)
         self.setMouseTracking(True)
         w, h = {"xy": (104, 72), "x": (104, 44), "y": (60, 72)}[axes]
-        self.setFixedSize(w, h)
+        self.setFixedSize(px(w), px(h))
         self.setAccessibleName("Centre axis point")
 
     # -- the points ---------------------------------------------------------------------
@@ -495,9 +492,7 @@ class AxisPicker(QtWidgets.QWidget):
             h.addWidget(self.sp_y)
         h.addStretch(1)
         v.addWidget(self.custom)
-        self.summary = QtWidgets.QLabel()
-        self.summary.setObjectName("dim")
-        self.summary.setWordWrap(True)
+        self.summary = note_label()
         v.addWidget(self.summary)
         self.rb_custom.toggled.connect(self._on_mode)
         self.grid.changed.connect(self._emit)
@@ -563,10 +558,7 @@ class AxisPicker(QtWidgets.QWidget):
 
 
 # --------------------------------------------------------------------------- the editor
-_DROPPED_TIP = (
-    "A placed genie keeps only its name and alarm indicator. Set the axis in "
-    "the genie definition (Edit Definition)."
-)
+_DROPPED_TIP = "Set the axis in the genie definition."
 
 
 class MotionEditor:
@@ -625,9 +617,7 @@ class MotionEditor:
             elif locked:
                 picker.set_read_only(
                     True,
-                    "The stored offset '%s' is not a whole number "
-                    "this field can show. It is kept unchanged "
-                    "(Clear Property removes it)." % locked,
+                    "The stored offset '%s' is not a whole number. It is kept unchanged." % locked,
                 )
             else:
                 picker.set_read_only(False)

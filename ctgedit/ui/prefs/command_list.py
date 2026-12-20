@@ -65,6 +65,11 @@ class CommandListField(QtWidgets.QWidget):
         for cid in want:
             self._append(cid, names.get(cid) or self._label(cid, names))
 
+    def value_text(self, ids) -> str:
+        """``ids`` as the row's 'Default:' names them."""
+        names = self._names()
+        return ", ".join(names.get(str(c)) or self._label(str(c), names) for c in (ids or ())) or "None"
+
     def _names(self) -> dict:
         """{id: the name shown} of the window's commands: a command's name, with where it is
         when another command has the same name or the name alone does not say what it is (a

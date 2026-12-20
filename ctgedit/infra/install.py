@@ -67,7 +67,7 @@ def is_shared() -> bool:
 #: why a part that needs Plant SCADA on this computer is off in the shared mode
 SHARED_NOT_LOCAL = (
     "This needs Plant SCADA installed on this computer. The install in use is a shared "
-    "folder (Settings > Pages and libraries > Shared install)."
+    "folder (Settings > Libraries > Shared install)."
 )
 
 

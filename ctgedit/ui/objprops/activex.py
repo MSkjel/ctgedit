@@ -7,7 +7,7 @@ from typing import Dict, List, Tuple
 from PySide6 import QtCore, QtWidgets
 
 from .expression import ExpressionField
-from ..style.theme import set_note_role
+from ..style.theme import px, set_note_role
 from ..messages import inform, warn
 from ...infra.logsetup import note_exception as _note_exc
 
@@ -54,10 +54,7 @@ def build_general(sheet, page):
     edit.setEnabled(bool(can))
     edit.clicked.connect(lambda _=False: edit_control(sheet, edit))
     form.addRow("", edit)
-    note = QtWidgets.QLabel(
-        "The control runs in a separate program while you change it. OK there stores its new "
-        "settings in the page (one undo step)."
-    )
+    note = QtWidgets.QLabel("The control opens in its own window. OK there stores its settings.")
     note.setWordWrap(True)
     set_note_role(note, "text_dim")
     form.addRow(note)
@@ -167,7 +164,7 @@ class TagAssociationEditor:
         left = QtWidgets.QVBoxLayout()
         left.addWidget(QtWidgets.QLabel("&Properties"))
         self.list = QtWidgets.QListWidget()
-        self.list.setMinimumWidth(170)
+        self.list.setMinimumWidth(px(170))
         self.list.currentRowChanged.connect(self._select)
         self.list.itemChanged.connect(self._item_checked)
         left.addWidget(self.list, 1)
@@ -425,8 +422,7 @@ class TagAssociationEditor:
         for p, t, e in self.rows():
             if len("%s|%s" % (t, e)) > 160:
                 return (
-                    "The association of '%s' is too long (the tag and its event take at "
-                    "most 160 characters)." % p,
+                    "The association of '%s' is too long: at most 160 characters." % p,
                     self.tag,
                 )
         return None
@@ -469,10 +465,7 @@ class TagAssociationEditor:
         self.add_name.setVisible(typed)
         self.add_btn.setVisible(typed)
         self.note.setText(
-            ""
-            if not typed
-            else "The control's type library is not available on this computer. "
-            "The stored associations are shown; add a property by name."
+            "" if not typed else "The control's type library is not installed. Add a property by name."
         )
         if self.list.count():
             self.list.setCurrentRow(0)

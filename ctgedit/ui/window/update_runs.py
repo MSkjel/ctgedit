@@ -35,6 +35,7 @@ from ..main_window_base import (
     PendingPage,
 )
 from ..messages import inform, warn
+from .texts import restore_hint
 
 
 class UpdateRuns:
@@ -377,14 +378,14 @@ class UpdateRuns:
         return frozenset(owed)
 
     def apply_lock_waits(self) -> None:
-        """Settings > Pages and libraries > Busy projects: the new waits take effect
+        """Settings > Jobs > Busy projects: the new waits take effect
         (settings.apply_lock_waits)."""
         from ..prefs.settings import apply_lock_waits
 
         apply_lock_waits()
 
     def apply_job_options(self) -> None:
-        """Settings > Pages and libraries > Long jobs (and Find's pages per helper): the
+        """Settings > Jobs > Long jobs (and Find's pages per helper): the
         new timings take effect for the next job (ui/prefs/job_options.load)."""
         from ..prefs.job_options import load
 
@@ -537,8 +538,8 @@ class UpdateRuns:
             warn(
                 self,
                 "Update Pages",
-                "The project database of %s is in use (is Plant SCADA Studio open?). "
-                "Close Plant SCADA Studio, then run Update Pages again." % names,
+                "The project database of %s is in use. Close Plant SCADA Studio, then run "
+                "Update Pages again." % names,
             )
             return None
         from ..messages import confirm
@@ -546,8 +547,7 @@ class UpdateRuns:
         if not confirm(
             self,
             "Update Pages",
-            "The project database of %s is in use (is Plant SCADA Studio open?). Their "
-            "pages cannot be updated now. Update the other projects?" % names,
+            "The project database of %s is in use. Update the other projects?" % names,
             "Update the Others",
             safe_default=False,
         ):
@@ -660,7 +660,7 @@ class UpdateRuns:
             lines.append(clock.total_text())
         log = logsetup.get("update-pages")
         log.info(
-            "%d checked in %d project(s), %d out of date, updated: %s%s",
+            "%d checked in %d projects, %d out of date, updated: %s%s",
             rep.pages,
             len(rep.projects),
             rep.stale,
@@ -824,9 +824,7 @@ class UpdateRuns:
         if chain.super_pages:
             lines.append("Super genie pages created: %s." % name_list(chain.super_pages))
         if backup and saved:
-            lines.append(
-                "Backups of the changed libraries: %s (Tools > Restore Backup puts them back)" % backup
-            )
+            lines.append("Backups of the changed libraries: %s (%s)" % (backup, restore_hint()))
         paths = [f for f, _el in unreadable]
         return [full_stop(shorten_paths(x, paths)) for x in lines]
 
@@ -861,8 +859,8 @@ class UpdateRuns:
             lines.append("Stopped before the end.")
         if getattr(rep, "closed_meanwhile", None):
             lines.append(
-                "Not updated, because they were open in an editor during the run "
-                "and closed before it ended. Run Update Pages again: %s" % names(rep.closed_meanwhile)
+                "Not updated because they were closed during the run. Run Update Pages "
+                "again: %s" % names(rep.closed_meanwhile)
             )
         if getattr(rep, "symbols", 0):
             lines.append(
@@ -905,21 +903,14 @@ class UpdateRuns:
                 "Links to library elements no longer on the page removed: %s" % names(rep.links_dropped)
             )
         if getattr(rep, "unchanged", None):
-            lines.append(
-                "Out of date, but nothing on them could be updated (the log says "
-                "why): %s" % names(rep.unchanged)
-            )
+            lines.append("Out of date, but nothing on them could be updated: %s" % names(rep.unchanged))
         lines += tabs.lines(label)
         if rep.open_in_builder:
             lines.append(
-                "Skipped because they are open in the Graphics Builder (close them "
-                "there and run Update Pages again): %s" % names(rep.open_in_builder)
+                "Skipped because they are open in the Graphics Builder: %s" % names(rep.open_in_builder)
             )
         if rep.db_in_use:
-            lines.append(
-                "Not updated because the project database is in use (is Plant SCADA "
-                "Studio open?): %s" % names(rep.db_in_use)
-            )
+            lines.append("Not updated because the project database is in use: %s" % names(rep.db_in_use))
         if rep.changed_meanwhile:
             lines.append(
                 "Changed by another save while being updated. Run Update Pages "
@@ -927,9 +918,8 @@ class UpdateRuns:
             )
         if rep.rows_pending:
             lines.append(
-                "Saved, but not registered in their project yet (the project "
-                "database could not be written). The next Update Pages run "
-                "registers them: %s" % names(rep.rows_pending)
+                "Saved, but not registered in their project yet. Run Update Pages "
+                "again: %s" % names(rep.rows_pending)
             )
         if rep.rows_written:
             lines.append(
@@ -952,17 +942,15 @@ class UpdateRuns:
         if backup and rep.updated and chain_saved:
             lines.append(
                 "Backups of the changed libraries, pages and their project database "
-                "rows: %s (Tools > Restore Backup puts them back)" % backup
+                "rows: %s (%s)" % (backup, restore_hint())
             )
         elif backup and rep.updated:
             lines.append(
                 "Backups of the changed pages and their project database rows: %s "
-                "(Tools > Restore Backup puts them back)" % backup
+                "(%s)" % (backup, restore_hint())
             )
         elif backup and chain_saved:
-            lines.append(
-                "Backups of the changed libraries: %s (Tools > Restore Backup puts them back)" % backup
-            )
+            lines.append("Backups of the changed libraries: %s (%s)" % (backup, restore_hint()))
         paths = [r.get("path") for r in (getattr(rep, "records", None) or ())] + tabs.paths()
         lines = [full_stop(shorten_paths(x, paths)) for x in lines]
 
@@ -1152,7 +1140,7 @@ class UpdateRuns:
             prog.close()
             tasks.end(task, ok=False, tell=False)
             if UpdatePagesRun.active is not None:
-                warn(self, "Update Pages", "Update Pages is already running.")
+                inform(self, "Update Pages", "Update Pages is already running.")
             else:
                 from ..messages import error_box
 
@@ -1225,9 +1213,7 @@ class UpdateRuns:
             info_box(
                 self,
                 "Restore Backup",
-                "There are no backups. Update Pages, Pack Libraries, Replace All in "
-                "closed pages, Delete Page and Duplicate Pictures make one each time "
-                "they rewrite files.",
+                "There are no backups.",
                 next_steps=("The backups go to %s." % root,),
                 actions=(open_folder_action("Open Backup Folder", root),),
             )

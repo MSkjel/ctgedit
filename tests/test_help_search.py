@@ -113,7 +113,7 @@ def test_the_window_lists_commands_then_sections(win):
     # the snippet's words in bold, its keys as key caps
     dl = hw.results.itemDelegate()
     html = dl.snippet_html(sec)
-    assert "<b>Smart Guides</b>" in html or "<b>Smart</b>" in html
+    assert "<strong>Smart Guides</strong>" in html or "<strong>Smart</strong>" in html
     hw.search_for("without snapping")
     mv = next(r for r in hw.result_rows() if r.kind == "help" and r.data.anchor == "move")
     assert "background-color" in dl.snippet_html(mv) and "Alt" in dl.snippet_html(mv)
@@ -174,11 +174,11 @@ def test_menu_paths_become_show_links(win):
     _menu_target(hw, "View > Guidelines > Guidelines Setup…")
     # Settings links name the page and the option after it
     s = [t for t in hw._show_targets if t[0] == "settings"]
-    assert ("settings", "Editing", "Arrow-key move step") in s
+    assert ("settings", "Keyboard", "Arrow key move step") in s
     # links, code and headings are left alone
     body, targets = UH.link_menu_paths(
-        '<h2>View &gt; Rulers</h2><p><a href="x.md">View &gt; Rulers</a> <code>View &gt; '
-        "Rulers</code> View &gt; Rulers, View &gt; No Such Thing</p>",
+        '<h2>View &gt; Show Rulers</h2><p><a href="x.md">View &gt; Show Rulers</a> <code>View &gt; '
+        "Show Rulers</code> View &gt; Show Rulers, View &gt; No Such Thing</p>",
         win,
     )
     assert body.count("show:") == 1 and len(targets) == 1 and targets[0][1] is win.act_rulers
@@ -250,11 +250,11 @@ def test_a_settings_link_opens_settings_there(win, monkeypatch):
     monkeypatch.setattr(
         palette, "show_setting", lambda w, page, search="", key="", exec_=True: opened.append((page, search))
     )
-    assert UH.follow_show(("settings", "Editing", "Arrow-key move step")) == "settings"
+    assert UH.follow_show(("settings", "Keyboard", "Arrow key move step")) == "settings"
     _pump()
-    assert opened == [("Editing", "Arrow-key move step")]
+    assert opened == [("Keyboard", "Arrow key move step")]
     # the words after the option's name are left out; an unknown one searches nothing
-    assert UH.settings_label_for(win, "Arrow-key move step sets") == "Arrow-key move step"
+    assert UH.settings_label_for(win, "Arrow key move step sets") == "Arrow key move step"
     assert UH.settings_label_for(win, "zzqq yyww") == ""
 
 

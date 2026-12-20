@@ -8,7 +8,6 @@ from ...infra.paths import path_key
 
 import base64
 import contextlib
-import glob
 import os
 import re
 from typing import Callable, List, Optional
@@ -18,6 +17,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from ..style import theme
 from .picture_import import size_text
 from ..messages import warn
+from ..names import plural
 
 #: a library element name (Cicode-safe, the Graphics Builder's 31 characters)
 _ELEMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,30}$")
@@ -41,21 +41,23 @@ def _thumb_icon(t: dict) -> QtGui.QIcon:
 class _SymbolNameDialog(QtWidgets.QDialog):
     """The library and the symbol name for Make Library Symbol."""
 
-    def __init__(self, libraries: List[str], element: str, project_dir: str, parent=None):
+    RESIZE = "width"
+
+    def __init__(self, element: str, project_dir: str, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Make Library Symbol")
         self._dir = project_dir
         lay = QtWidgets.QVBoxLayout(self)
         lay.addWidget(QtWidgets.QLabel("The library of this project the picture goes into."))
         form = QtWidgets.QFormLayout()
-        self.library = QtWidgets.QComboBox()
-        self.library.setEditable(True)
-        self.library.addItems(libraries or ["pictures"])
-        self.library.setCurrentText("pictures" if "pictures" in libraries or not libraries else libraries[0])
-        self.library.setToolTip("A symbol library (.ctl) of this project; a new name makes a new library")
+        from .library_field import LibraryField
+
+        self.library = LibraryField(project_dir, ("ctl",), self, choose_project=False, browse=False)
+        self.library.set_text("pictures")
         self.element = QtWidgets.QLineEdit(element)
         self.element.setToolTip("Letters, digits and _, at most 31 characters")
-        form.addRow("Library:", self.library)
+        for label, w in self.library.rows():
+            form.addRow(label, w)
         form.addRow("Symbol:", self.element)
         lay.addLayout(form)
         self.problem = theme.note_label("", "danger", self)
@@ -63,12 +65,13 @@ class _SymbolNameDialog(QtWidgets.QDialog):
         lay.addWidget(self.problem)
         self.buttons = dialog_buttons(self, ok="Make Symbol")
         lay.addWidget(self.buttons)
-        self.library.currentTextChanged.connect(lambda _t: self._check())
+        self.library.changed.connect(self._check)
         self.element.textChanged.connect(lambda _t: self._check())
         self._check()
 
     def names(self):
-        return self.library.currentText().strip(), self.element.text().strip()
+        lib = os.path.splitext(os.path.basename(self.library.library_path()))[0]
+        return lib, self.element.text().strip()
 
     def exists(self) -> bool:
         lib, el = self.names()
@@ -85,7 +88,9 @@ class _SymbolNameDialog(QtWidgets.QDialog):
     def _check(self) -> None:
         lib, el = self.names()
         why = ""
-        if not _ELEMENT.match(lib):
+        if not self.library.text():
+            why = "Choose or type a library."
+        elif not _ELEMENT.match(lib) or not self.library.in_project():
             why = "The library name can have letters, digits and _ (at most 31)."
         elif not _ELEMENT.match(el):
             why = "The symbol name can have letters, digits and _ (at most 31)."
@@ -135,23 +140,21 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
         lay.addWidget(QtWidgets.QLabel("The pictures the pages of %s store more than once." % self.project))
         split = QtWidgets.QSplitter(QtCore.Qt.Vertical)
         self.groups = QtWidgets.QTreeWidget()
-        self.groups.setRootIsDecorated(False)
         self.groups.setIconSize(QtCore.QSize(48, 48))
         self.groups.setHeaderLabels(["Picture", "Pixels", "Copies", "Pages", "Each", "Could save"])
-        self.groups.setUniformRowHeights(True)
         split.addWidget(self.groups)
         self.uses = QtWidgets.QTreeWidget()
-        self.uses.setRootIsDecorated(False)
         self.uses.setHeaderLabels(["Page", "Position", "Size on the page"])
         self.uses.setToolTip("Double-click a copy to show it on its page")
         split.addWidget(self.uses)
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 2)
         lay.addWidget(split, 1)
-        from ..tables import make_resizable
+        from .lists import result_view
 
-        make_resizable(self.groups, "DuplicatePicturesDialog/groups", stretch=0)
-        make_resizable(self.uses, "DuplicatePicturesDialog/uses", stretch=0)
+        result_view(self.groups, "DuplicatePicturesDialog/groups", stretch=0)
+        result_view(self.uses, "DuplicatePicturesDialog/uses", stretch=0)
+        self._empty = theme.empty_overlay(self.groups, "")
         row = QtWidgets.QHBoxLayout()
         from ..style.theme import note_label
 
@@ -165,24 +168,20 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
         row.addWidget(self._helper.stop_button)
 
         lay.addLayout(row)
-        acts = QtWidgets.QHBoxLayout()
         # (its scope in its name, as Replace Everywhere's: it changes every page with a copy)
         self.b_symbol = QtWidgets.QPushButton("Make Symbol and Link Everywhere…")
-        self.b_symbol.setToolTip(
-            "Store the picture once, as a library symbol, and link every copy on every page to it"
-        )
+        self.b_symbol.setToolTip("Store the picture once as a library symbol and link every copy to it")
         self.b_replace = QtWidgets.QPushButton("Replace Everywhere…")
         self.b_replace.setToolTip("Put another picture file in the place of every copy")
         self.b_show = QtWidgets.QPushButton("Show")
         self.b_show.setToolTip("Open the copy's page and select it")
         self.b_scan = QtWidgets.QPushButton("Scan Again")
+        self.b_scan.setToolTip("Read the pages of the project again")
+        from ..dialog_buttons import close_buttons
+
+        bb = close_buttons(self, extra=(self.b_show, self.b_symbol, self.b_replace, self.b_scan))
         for b in (self.b_symbol, self.b_replace, self.b_show, self.b_scan):
             b.setAutoDefault(False)
-            acts.addWidget(b)
-        acts.addStretch(1)
-        lay.addLayout(acts)
-        bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
-        bb.rejected.connect(self.reject)
         lay.addWidget(bb)
         self.groups.currentItemChanged.connect(lambda *_a: self._show_uses())
         self.uses.itemDoubleClicked.connect(lambda *_a: self._show_copy())
@@ -281,17 +280,16 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
             self.groups.addTopLevelItem(it)
             total += g["wasted"]
         n = len(self._groups)
+        pages = plural(res.get("pages", 0), "page")
         text = (
-            "No picture is stored more than once in the %d pages of %s." % (res.get("pages", 0), self.project)
+            "No picture is stored more than once in the %s of %s." % (pages, self.project)
             if not n
-            else "%d picture%s stored more than once in %d pages: %s could be saved."
-            % (n, " is" if n == 1 else "s are", res.get("pages", 0), size_text(total))
+            else "%s %s stored more than once in %s: %s could be saved."
+            % (plural(n, "picture"), "is" if n == 1 else "are", pages, size_text(total))
         )
+        self._empty.set_text("No picture is stored more than once." if not res.get("stopped") else "Stopped.")
         if res.get("failed"):
-            text += " %d page%s could not be read." % (
-                len(res["failed"]),
-                "" if len(res["failed"]) == 1 else "s",
-            )
+            text += " %s could not be read." % plural(len(res["failed"]), "page")
         if res.get("stopped"):
             text = "Stopped. " + text
         self._helper.say(text)
@@ -346,8 +344,7 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
         if i is None:
             # (the scan read the saved page; the open one has changed since)
             self._helper.say(
-                "This copy is no longer where the scan found it on %s (the page changed "
-                "since). Click Scan Again to update the list." % u["name"]
+                "This copy has moved on %s since the scan. Click Scan Again to update the list." % u["name"]
             )
             return
         w._set_selection([i])
@@ -359,13 +356,16 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
         from ..messages import confirm
 
         pages = sorted({u["name"] for u in g["uses"]})
+        from .menu_text import command
+
+        # (Enter is Cancel: it rewrites every page with a copy)
         return confirm(
             self,
             self.windowTitle().split(" - ")[0],
-            "%s %d copies on %d page%s. The pages are backed up first (Tools > Restore "
-            "Backup puts them back)." % (what, len(g["uses"]), len(pages), "" if len(pages) == 1 else "s"),
+            "%s %s on %s." % (what, plural(len(g["uses"]), "copy", "copies"), plural(len(pages), "page")),
             action,
-            safe_default=False,
+            detail="The pages are backed up first (%s puts them back)."
+            % command(self, "act_restore_backup", "Restore Backup"),
         )
 
     def _base_request(self, g: dict, mode: str) -> dict:
@@ -387,12 +387,8 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
         g = self._current()
         if g is None or self._helper.running():
             return
-        libs = sorted(
-            os.path.splitext(os.path.basename(p))[0]
-            for p in glob.glob(os.path.join(self.project_dir, "*.ctl"))
-        )
         n = self.groups.indexOfTopLevelItem(self.groups.currentItem()) + 1
-        dlg = _SymbolNameDialog(libs, "picture%d" % n, self.project_dir, self)
+        dlg = _SymbolNameDialog("picture%d" % n, self.project_dir, self)
         if dlg.exec() != QtWidgets.QDialog.Accepted:
             return
         lib, el = dlg.names()
@@ -428,12 +424,13 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
         from .bitmap_import import PictureError, build, import_filter, open_source
         from .picture_import import PictureImportDialog
 
-        path, _f = QtWidgets.QFileDialog.getOpenFileName(
-            self, "Replace Everywhere", self._w._dialog_dir("import"), import_filter()
+        from ..remember import file_path
+
+        path = file_path(
+            self, "Replace Everywhere", "import", import_filter(), save=False, fallback=self.project_dir
         )
         if not path:
             return
-        self._w._remember_dir("import", path)
         try:
             src = open_source(path)
         except PictureError as e:
@@ -510,10 +507,9 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
                 w._refresh()
         upd = list(res.get("updated") or [])
         failed = list(res.get("failed") or []) + failed_open
-        text = "%s %d page%s" % (
+        text = "%s %s" % (
             "Linked the copies to %s.%s on" % what if mode == "symbol" else "Replaced the picture on",
-            len(upd) + len(changed_open),
-            "" if len(upd) + len(changed_open) == 1 else "s",
+            plural(len(upd) + len(changed_open), "page"),
         )
         if changed_open:
             text += " (%s open in the editor: save %s)" % (

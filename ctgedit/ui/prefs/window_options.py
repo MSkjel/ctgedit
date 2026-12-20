@@ -20,7 +20,7 @@ TAB_WIDTHS = (
 TAB_WIDTH_SIZES = {"narrow": (8, 160), "normal": (12, 240), "wide": (16, 360)}
 #: Ribbon > Search: the scope Quick Open starts with
 QUICK_OPEN_SCOPES = (("project", "This project"), ("install", "All projects"), ("last", "The one used last"))
-#: Pages and libraries > Run: when File > Compile opens its results window ('errors': also a
+#: Jobs > Compile and run: when File > Compile opens its results window ('errors': also a
 #: compile that did not finish)
 COMPILE_RESULTS = (
     ("always", "Always"),

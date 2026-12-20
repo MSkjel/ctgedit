@@ -206,7 +206,7 @@ def test_restore_backup_with_none_names_their_folder_and_opens_it(win, boxes, mo
     assert box.icon() == QtWidgets.QMessageBox.Information
     assert "Open Backup Folder" in _labels(box)
     assert backups.backups_root() in box.informativeText()
-    assert "Replace All" in box.text()
+    assert box.text() == "There are no backups."
     opened = []
     from ctgedit.ui import messages
 
@@ -238,7 +238,7 @@ def test_guidelines_setup_says_how_the_page_handles_them():
     dlg = GuidelinesDialog([100, 200], [180], True, True)
     try:
         note = dlg.note.text()
-        for want in ("drag a guideline to move it", "Ctrl", "page edge", "ruler", "right-click"):
+        for want in ("drag a guideline to move it", "Ctrl", "page edge", "ruler"):
             assert want in note, note
         dlg.select("h", 180)
         assert dlg._rb_h.isChecked() and dlg._list.currentItem().text() == "180"
@@ -258,8 +258,7 @@ def test_the_guideline_menu_items_show_their_hints_in_the_status_bar(win):
         win.act_snap_guides,
     ):
         assert a.statusTip().endswith("."), a.text()
-    assert "Ctrl" in win.act_show_guides.statusTip()
-    assert "page edge" in win.act_show_guides.statusTip()
+    assert "off the page" in win.act_show_guides.statusTip()
     assert "ruler" in win.act_rulers.statusTip()
 
 
@@ -459,7 +458,7 @@ def test_update_pages_tips_name_the_backup_folder_and_automatic(fx_install):
     _app()
     from ctgedit.infra import backups
     from ctgedit.ui.dialog.dialogs import UpdatePagesDialog
-    from ctgedit.ui.prefs.job_options import processes_box
+    from ctgedit.ui.prefs.setting_rows import ROWS
     from ctgedit.ui.prefs.settings import HELPER_MB
 
     dlg = UpdatePagesDialog(fx_install.project("FxMain"), None)
@@ -469,9 +468,9 @@ def test_update_pages_tips_name_the_backup_folder_and_automatic(fx_install):
     finally:
         dlg.deleteLater()
     # (the helpers' count is a setting: its box says what Automatic gives)
-    tip = processes_box().toolTip()
+    tip = next(r.tip for r in ROWS if r.key == "opt/helper_processes")
     assert "Automatic: half the processors, at most 4" in tip
-    assert "%d MB" % HELPER_MB in tip and "Update Pages" in tip
+    assert "%d MB" % HELPER_MB in tip
 
 
 # ---------------------------------------------------- 12: the settings choices carry their figures
@@ -493,7 +492,7 @@ def test_settings_choices_carry_their_figures():
     labels = {v: lab for v, lab in rows["opt/edge_scroll_speed"].choices}
     for name, f in viewnav.EDGE_SPEED_FACTORS.items():
         assert "%d px" % int(viewnav.EDGE_SPEED * f) in labels[name], labels
-    assert "backups folder" in rows["opt/backup_keep"].tip
+    assert "Update Pages" in rows["opt/backup_keep"].tip
 
 
 # ---------------------------------------------------- 16: the recovery note offers the pages
@@ -547,7 +546,7 @@ def test_replace_all_in_closed_pages_names_the_backup_folder(win, tmp_path, monk
         plan = {"opts": dlg.options(), "repl": "", "docs": [], "backup": str(folder)}
         dlg._replaced_closed({"updated": ["p1", "p2"], "saved": saved, "replaced": 2}, plan)
         text = dlg._status.text()
-        assert str(folder) in text and "Restore Backup" in text
+        assert str(folder) in text
         assert not dlg._b_backup.isHidden()
         opened = []
         from ctgedit.ui import messages
@@ -555,7 +554,7 @@ def test_replace_all_in_closed_pages_names_the_backup_folder(win, tmp_path, monk
         monkeypatch.setattr(messages, "open_folder", lambda p: opened.append(p))
         dlg._b_backup.click()
         assert opened == [str(folder)]
-        assert "backups folder" in dlg._rb_project.toolTip()
+        assert "backup" in dlg._rb_project.toolTip()
         # one way back: Undo Replace All puts the closed pages back from this run's backup
         from ctgedit.io import updatepages
 

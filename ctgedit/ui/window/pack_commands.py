@@ -9,8 +9,10 @@ from ..main_window_base import (
     contextlib,
     os,
 )
-from ..messages import warn
+from ..messages import inform, warn
 from .run_text import full_stop
+from ..names import plural
+from .texts import restore_hint
 
 
 class PackCommands:
@@ -52,6 +54,17 @@ class PackCommands:
         if dirs:
             self._pack_database(dirs)
 
+    def _update_pages_running(self) -> bool:
+        """Update Pages is running (its helpers read the libraries and the composition
+        caches): say so; Pack Libraries waits until it has finished."""
+        from ..jobs.update_run import UpdatePagesRun
+
+        text = UpdatePagesRun.busy_text("Pack the libraries")
+        if not text:
+            return False
+        inform(self, "Pack Libraries", text)
+        return True
+
     def _refuse_while_builder_runs(self, title: str, why: str, then: str) -> bool:
         """The Graphics Builder runs (Plant SCADA Studio starts one too): say why ``title``
         waits for it and return True."""
@@ -65,7 +78,7 @@ class PackCommands:
             warn(
                 self,
                 title,
-                "The Graphics Builder is running (Plant SCADA Studio starts one too): %s.\n\n"
+                "The Graphics Builder is running: %s.\n\n"
                 "Close Plant SCADA Studio and the Graphics Builder, then %s." % (why, then),
             )
         return running
@@ -146,8 +159,7 @@ class PackCommands:
 
         if self._refuse_while_builder_runs(
             "Pack Libraries",
-            "it keeps the library elements it has loaded in memory and writes them back into "
-            "the libraries, which would undo the pack or damage it",
+            "it would undo the pack",
             "run Pack Libraries again",
         ):
             return
@@ -182,11 +194,9 @@ class PackCommands:
             got = choose(
                 self,
                 "Pack Libraries",
-                "%d composite genie instance%s in the composition caches %s not used by "
-                "any page or library element of these projects (or of a project that "
-                "includes them):\n%s\n\nDelete them? This cannot be undone in the editor "
-                "(their files are kept in the pack backup; Tools > Restore Backup puts them "
-                "back)." % (n, "" if n == 1 else "s", "is" if n == 1 else "are", per),
+                "%s in the composition caches %s not used:\n%s\n\nDelete them? They are "
+                "kept in the pack backup."
+                % (plural(n, "composite genie instance"), "is" if n == 1 else "are", per),
                 ["Delete Unused", "Keep Them"],
                 "Keep Them",
             )
@@ -245,9 +255,7 @@ class PackCommands:
                 "Pack Libraries",
                 str(why),
                 next_steps=(
-                    "Libraries packed in the project folders before this one "
-                    "stay packed; their originals are in the backup %s "
-                    "(Tools > Restore Backup puts them back)." % folder,
+                    "The libraries packed before this stay packed; their originals are in %s." % folder,
                 )
                 if packed
                 else (),
@@ -284,9 +292,7 @@ class PackCommands:
                 "%s deleted from the composition caches." % plural(pruned, "unused composite genie instance")
             )
         if packed:
-            lines.append(
-                "Backup of the files rewritten: %s (Tools > Restore Backup puts them back)." % folder
-            )
+            lines.append("Backup of the files rewritten: %s (%s)." % (folder, restore_hint()))
         if failures:
             lines.append("")
             lines.append("These files were left as they were:")

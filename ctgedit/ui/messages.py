@@ -1,4 +1,13 @@
-"""Error boxes: what went wrong, what to do, and details for a bug report."""
+"""Questions and error boxes: what went wrong, what to do, and details for a bug report.
+
+Every question and notice of the UI goes through here (tests/test_ui_unified.py: no raw
+QMessageBox elsewhere): :func:`confirm` / :func:`confirm_destructive` (one action or
+Cancel), :func:`choose` (several named actions), :func:`ask_save` (Save / Discard / Cancel),
+:func:`ask_save_over` (Save As / Overwrite / Cancel), :func:`warn` / :func:`inform` (OK),
+:func:`notice_box` (a notice that does not block), :func:`error_box` (an error with details, Copy Details
+and Open Log), :func:`list_box`, :func:`ask_text`, :func:`ask_item`. Buttons are named for
+what they do, never Yes / No; Enter is the safe choice when one discards or overwrites.
+"""
 
 from __future__ import annotations
 
@@ -64,12 +73,13 @@ class ErrorBox(QtWidgets.QMessageBox):
         next_steps=(),
         actions=(),
         icon=QtWidgets.QMessageBox.Warning,
+        details: str = "",
     ):
         super().__init__(icon, title, text, QtWidgets.QMessageBox.NoButton, parent)
         steps = [s.strip() for s in next_steps or () if s and s.strip()]
         if steps:
             self.setInformativeText("\n".join(steps))
-        self.details = details_text(exc)
+        self.details = "\n\n".join(x for x in (str(details or "").strip(), details_text(exc)) if x)
         if self.details:
             self.setDetailedText(self.details)
         self.chosen: Optional[str] = None
@@ -132,13 +142,17 @@ def error_box(
     next_steps=(),
     actions=(),
     icon=QtWidgets.QMessageBox.Warning,
+    details: str = "",
 ) -> Optional[str]:
-    """Show an error (see the module notes); the label of the action chosen, else None."""
+    """Show an error: ``text`` says what went wrong, ``next_steps`` what to do, ``details``
+    (and ``exc``'s type, frames and the log's end) sit behind Show Details with Copy Details
+    and Open Log; ``actions`` = (label, fn) buttons. The label of the action chosen, else
+    None."""
     if exc is not None:
         from ..infra import logsetup
 
         logsetup.note_exception("messages.error_box", exc)
-    box = ErrorBox(parent, title, text, exc, next_steps, actions, icon)
+    box = ErrorBox(parent, title, text, exc, next_steps, actions, icon, details)
     return _exec(box)
 
 
@@ -229,11 +243,15 @@ def choose(
     default: Optional[str] = None,
     detail: str = "",
     warning: bool = False,
+    destructive: str = "",
+    details: str = "",
 ) -> Optional[str]:
     """A question answered by buttons named for what they do (``actions``: 'Replace All 3',
     'Only the Selected One'), never Yes / No, and Cancel. ``default``: the action Enter
-    picks (None: Cancel); ``detail``: a second paragraph; ``warning``: its icon is the
-    warning's. The action clicked, None for Cancel. A seam: tests replace it."""
+    picks (None: Cancel; never the ``destructive`` one); ``detail``: a second paragraph;
+    ``warning``: its icon is the warning's; ``destructive``: the action that deletes or
+    overwrites (its button's role says so); ``details``: a long list behind Show Details.
+    The action clicked, None for Cancel. A seam: tests replace it."""
     if _unanswered():
         # (the tests: a question they did not answer fails at once, never waits)
         raise RuntimeError("an unanswered question: %s: %s" % (title, text))
@@ -241,8 +259,13 @@ def choose(
     box = QtWidgets.QMessageBox(icon, title, text, QtWidgets.QMessageBox.NoButton, parent)
     if detail:
         box.setInformativeText(detail)
-    buttons = {box.addButton(a, QtWidgets.QMessageBox.AcceptRole): a for a in actions}
-    cancel = box.addButton(QtWidgets.QMessageBox.Cancel)
+    if details:
+        box.setDetailedText(details)
+    M = QtWidgets.QMessageBox
+    buttons = {box.addButton(a, M.DestructiveRole if a == destructive else M.AcceptRole): a for a in actions}
+    cancel = box.addButton(M.Cancel)
+    if default == destructive:
+        default = None
     box.setDefaultButton(next((b for b, a in buttons.items() if a == default), cancel))
     box.setEscapeButton(cancel)
     box.exec()
@@ -309,6 +332,80 @@ def confirm(
     return choose(parent, title, text, [action], None if safe_default else action, detail, warning) == action
 
 
+def confirm_destructive(parent, title: str, text: str, action: str, detail: str = "") -> bool:
+    """A question before an action that deletes, discards or overwrites (``action``:
+    'Delete Page', 'Discard Changes'): the warning icon, and Enter is Cancel. True when
+    ``action`` was clicked."""
+    return confirm(parent, title, text, action, safe_default=True, detail=detail, warning=True)
+
+
+#: the answers of :func:`ask_save` and :func:`ask_save_over`
+SAVE, DISCARD, SAVE_AS, OVERWRITE = "save", "discard", "save_as", "overwrite"
+
+
+def ask_save_over(
+    parent, title: str, text: str, overwrite: str, *, detail: str = "", save_as: str = "Save As…"
+) -> Optional[str]:
+    """Before a save that replaces something the user may want to keep (a page saved
+    meanwhile, a damaged original, a supplied library): ``save_as`` (a copy elsewhere; ''
+    when there is none), ``overwrite`` ('Replace', 'Overwrite', 'Save Here Anyway') or
+    Cancel. The warning icon; Enter is Cancel. :data:`SAVE_AS`, :data:`OVERWRITE` or None."""
+    actions = [a for a in (save_as, overwrite) if a]
+    got = choose(parent, title, text, actions, None, detail, warning=True, destructive=overwrite)
+    if got is None:
+        return None
+    return OVERWRITE if got == overwrite else SAVE_AS
+
+
+def notice_box(parent, title: str, text: str, warning: bool = False) -> QtWidgets.QMessageBox:
+    """A notice that does not block (a result the user reads while working on), with OK; the
+    caller adds its own buttons, then shows it. It deletes itself when closed."""
+    M = QtWidgets.QMessageBox
+    box = M(M.Warning if warning else M.Information, title, text, M.Ok, parent)
+    box.setModal(False)
+    box.setAttribute(QtCore.Qt.WA_DeleteOnClose)
+    return box
+
+
+def ask_save(
+    parent,
+    title: str,
+    text: str,
+    *,
+    save: str = "Save",
+    discard: str = "Discard",
+    detail: str = "",
+    default: str = SAVE,
+    exec_=None,
+) -> Optional[str]:
+    """Save / Discard / Cancel before something that would lose unsaved changes (closing an
+    editor, switching a file). ``save`` / ``discard``: the buttons' names ('Save All',
+    'Discard Changes'); ``default``: what Enter picks, :data:`SAVE` or 'cancel' (never
+    Discard). :data:`SAVE`, :data:`DISCARD`, or None for Cancel and Esc. ``exec_`` shows the
+    box (a seam: tests answer it; so does a test's stand-in for QMessageBox.question, given
+    the parent, title and text, answering Save, Discard or Cancel)."""
+    M = QtWidgets.QMessageBox
+    fn = _stand_in("question") if exec_ is None else None
+    if fn is not None:
+        got = fn(parent, title, text + ("\n\n" + detail if detail else ""))
+        return {M.Save: SAVE, M.Discard: DISCARD}.get(got)
+    box = M(M.Warning, title, text, M.NoButton, parent)
+    if detail:
+        box.setInformativeText(detail)
+    b_save = box.addButton(save, M.AcceptRole)
+    b_discard = box.addButton(discard, M.DestructiveRole)
+    b_cancel = box.addButton(M.Cancel)
+    box.setDefaultButton(b_save if default == SAVE else b_cancel)
+    box.setEscapeButton(b_cancel)
+    (exec_ or _exec_box)(box)
+    clicked = box.clickedButton()
+    if clicked is b_save:
+        return SAVE
+    if clicked is b_discard:
+        return DISCARD
+    return None
+
+
 def with_extension(parent, title: str, path: str, ext: str) -> Optional[str]:
     """``path`` from a save dialog with ``ext`` ('.png') added when it has none. The dialog
     asked about replacing the name it was given only, so a file that already has the name
@@ -371,6 +468,14 @@ def open_log_button(parent=None) -> QtWidgets.QToolButton:
 
     b.clicked.connect(run)
     return b
+
+
+def page_box(parent, title: str, text: str, icon=QtWidgets.QMessageBox.NoIcon) -> QtWidgets.QMessageBox:
+    """The message box a simulated page's Cicode shows (Message): the runtime's box, so its
+    buttons are the page's (OK, Yes / No, Abort / Retry / Ignore, or names it gives), not this
+    module's rules. Not shown: the caller adds the buttons, connects ``finished`` and opens it
+    (it never blocks the simulation)."""
+    return QtWidgets.QMessageBox(icon, title, text, QtWidgets.QMessageBox.NoButton, parent)
 
 
 def _unanswered() -> bool:

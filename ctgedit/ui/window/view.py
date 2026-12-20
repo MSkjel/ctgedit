@@ -15,6 +15,7 @@ from ..main_window_base import (
 )
 from ..main_window_base import PaintWatch
 from ..prefs import keymap as _keymap
+from ..notify import say
 
 
 class ViewState:
@@ -211,11 +212,12 @@ class ViewState:
         ap = self.doc.page.appearance
         # (a page size / colour change touches no record: the normal path rebuilds then)
         from ...render.scene import colorref_to_qcolor
+        from ..editor.draw_styles import DEFAULT_PAGE
 
         if (ap.width or 1024, ap.height or 768) != (
             self.scene._page_w,
             self.scene._page_h,
-        ) or colorref_to_qcolor(ap.background_colour, QtGui.QColor("#d4d0c8")) != self.scene._page_bg:
+        ) or colorref_to_qcolor(ap.background_colour, QtGui.QColor(DEFAULT_PAGE)) != self.scene._page_bg:
             return False
         moves = self.doc.pending_moves(shown[2])
         if not moves:
@@ -246,8 +248,7 @@ class ViewState:
             lbl.setText("⚠ Not in a project  ·  " + os.path.basename(proj_dir))
             set_note_role(lbl, "warn", "padding:0 6px;")
             lbl.setToolTip(
-                "%s is not a project folder: the page is not registered, and Plant "
-                "SCADA does not compile it. Save As into a project." % proj_dir
+                "%s is not a project folder, so the page is not compiled. Save As into a project." % proj_dir
             )
             return
         live = None
@@ -259,9 +260,7 @@ class ViewState:
             self._other_install = True
             lbl.setText("⚠ " + text + "  (not the active install)")
             set_note_role(lbl, "warn", "padding:0 6px;")
-            lbl.setToolTip(
-                "The Graphics Builder and the runtime use %s. They do not see edits to this copy." % live
-            )
+            lbl.setToolTip("The active install uses %s, not this copy." % live)
         else:
             lbl.setText(text)
             set_note_role(lbl, "text_dim", "padding:0 6px;")
@@ -335,16 +334,15 @@ class ViewState:
             lbl.setText("⚠ %d animation points" % n)
             set_note_role(lbl, "warn", "padding:0 6px;")
             lbl.setToolTip(
-                "This page has %d animation points (ANs). The Graphics Builder "
-                "help suggests keeping a page under %d objects.%s Split it into "
-                "several pages or use fewer objects." % (n, self.AN_ADVICE_LIMIT, own)
+                "This page has %d animation points, more than the advised %d.%s Split it "
+                "or use fewer objects." % (n, self.AN_ADVICE_LIMIT, own)
             )
         else:
             lbl.setText("%d animation points" % n)
             set_note_role(lbl, "text_dim", "padding:0 6px;")
             lbl.setToolTip(
-                "The page's animation points (ANs): every object has one. The "
-                "Graphics Builder help suggests fewer than %d a page.%s" % (self.AN_ADVICE_LIMIT, own)
+                "The page's animation points: fewer than %d a page is advised.%s"
+                % (self.AN_ADVICE_LIMIT, own)
             )
 
     def _update_sel_label(self) -> None:
@@ -655,10 +653,7 @@ class ViewState:
             tip = "Open Plant SCADA's Runtime Manager. A library element is not run on its own"
         else:
             text = "Run in Plant SCADA"
-            tip = (
-                "Save the page, compile the project and start Plant SCADA's runtime with it (or "
-                "show the page again in a runtime already running). Simulate Page needs none of that"
-            )
+            tip = "Save the page, compile the project and show the page in Plant SCADA's runtime"
         if act.text() != text:
             act.setText(text)
         # (the status bar's tip for Compile and Run with no page open starts from this one)
@@ -765,20 +760,14 @@ class ViewState:
         self.act_undo.setEnabled(bool(has_doc and self.doc.can_undo()))
         self.act_redo.setEnabled(bool(has_doc and self.doc.can_redo()))
         # Previous / Next View: the page shown has views to go back or forward to
-        self.act_prev_view.setEnabled(bool(has_doc and self.view.can_go_back()))
-        self.act_next_view.setEnabled(bool(has_doc and self.view.can_go_forward()))
+        self._enable_view_history_actions()
         self._sync_saved_views_menu()
         self.act_paste_appearance.setEnabled(bool(has_sel and getattr(self, "_appearance", None)))
         # View > Underlay (ui/editor/underlay.py): the page's underlay comes back the first time it
         # shows; the version command needs earlier versions, the others an underlay (Move
-        # with the Mouse one that shows: _underlay_update_actions)
-        self._underlay_update_actions()
-        ul = self.underlay() if has_doc else None
+        # with the Mouse one that shows: _enable_underlay_actions)
+        self._enable_underlay_update_actions()
         self.act_underlay_version.setEnabled(bool(has_doc and self._underlay_versions()))
-        self.act_underlay_show.setEnabled(ul is not None)
-        self.act_underlay_above.setEnabled(ul is not None)
-        self.act_underlay_remove.setEnabled(ul is not None)
-        self.act_underlay_move.setEnabled(bool(ul is not None and ul.shown and ul.ready()))
         # name the step (Undo Move / Redo Colour) and note a new step's objects (history_dock)
         self._history_update_actions()
         hd = getattr(self, "history_dock", None)
@@ -1030,7 +1019,7 @@ class ViewState:
         if self.act_show_tools.isChecked():
             self.act_show_tools.setChecked(False)
             self._toggle_toolbox()
-        self.statusBar().showMessage("UI layout reset.", 4000)
+        say(self, "Reset the window layout.", "success")
 
     # -------------------------------------- what changed since the save
     def changes_since_save(self):
@@ -1069,4 +1058,4 @@ class ViewState:
             return kind_code(self.doc.page.objects[root]) in kinds
 
         self.view.set_kind_filter(ok)
-        self.statusBar().showMessage("Only %s can be selected." % self.sel_filter.currentText().lower(), 4000)
+        say(self, "Only %s can be selected." % self.sel_filter.currentText().lower())

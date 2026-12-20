@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from ..dialog_buttons import dialog_buttons
+from ..number_field import NumberField
+from ..style.theme import fixed, sp
 
 from typing import List, Optional, Tuple
 
@@ -133,17 +135,18 @@ class _BitmapCanvas(QtWidgets.QWidget):
         if kind == "clear":
             if z >= 4:
                 pm = QtGui.QPixmap(z, z)
-                pm.fill(QtGui.QColor(255, 255, 255))
+                pm.fill(QtCore.Qt.white)
                 p = QtGui.QPainter(pm)
                 d = max(1, z // 5)
-                p.fillRect((z - d) // 2, (z - d) // 2, d, d, QtGui.QColor(0, 0, 0))
+                p.fillRect((z - d) // 2, (z - d) // 2, d, d, QtCore.Qt.black)
                 p.end()
             else:
                 pm = QtGui.QPixmap(8, 8)
-                pm.fill(QtGui.QColor(255, 255, 255))
+                pm.fill(QtCore.Qt.white)
                 p = QtGui.QPainter(pm)
-                p.fillRect(0, 0, 4, 4, QtGui.QColor(214, 214, 214))
-                p.fillRect(4, 4, 4, 4, QtGui.QColor(214, 214, 214))
+                check = fixed("well")
+                p.fillRect(0, 0, 4, 4, check)
+                p.fillRect(4, 4, 4, 4, check)
                 p.end()
             brush = QtGui.QBrush(pm)
         else:  # the on half: top-left triangle
@@ -151,7 +154,7 @@ class _BitmapCanvas(QtWidgets.QWidget):
             img.fill(0)
             p = QtGui.QPainter(img)
             p.setPen(QtCore.Qt.NoPen)
-            p.setBrush(QtGui.QColor(0, 0, 0))
+            p.setBrush(QtCore.Qt.black)
             p.drawPolygon(QtGui.QPolygon([QtCore.QPoint(0, 0), QtCore.QPoint(z, 0), QtCore.QPoint(0, z)]))
             p.end()
             brush = QtGui.QBrush(img)
@@ -183,7 +186,9 @@ class _BitmapCanvas(QtWidgets.QWidget):
         else:
             p.drawImage(dst, self.primary, src)
         if z >= 6:
-            p.setPen(QtGui.QPen(QtGui.QColor(0, 0, 0, 40), 0))
+            grid = QtGui.QColor(QtCore.Qt.black)
+            grid.setAlpha(40)
+            p.setPen(QtGui.QPen(grid, 0))
             lines = [QtCore.QLine(x * z, dst.top(), x * z, dst.bottom() + 1) for x in range(x0, x1 + 1)]
             lines += [QtCore.QLine(dst.left(), y * z, dst.right() + 1, y * z) for y in range(y0, y1 + 1)]
             p.drawLines(lines)
@@ -197,9 +202,9 @@ class _BitmapCanvas(QtWidgets.QWidget):
         s = self.selection
         r = QtCore.QRect(s.left() * z, s.top() * z, s.width() * z - 1, s.height() * z - 1)
         p.setBrush(QtCore.Qt.NoBrush)
-        p.setPen(QtGui.QPen(QtGui.QColor(255, 255, 255), 0))
+        p.setPen(QtGui.QPen(QtCore.Qt.white, 0))
         p.drawRect(r)
-        p.setPen(QtGui.QPen(QtGui.QColor(0, 0, 0), 0, QtCore.Qt.DashLine))
+        p.setPen(QtGui.QPen(QtCore.Qt.black, 0, QtCore.Qt.DashLine))
         p.drawRect(r)
 
     def _half(self, img: QtGui.QImage, src: QtCore.QRect, dst: QtCore.QRect, on: bool) -> QtGui.QImage:
@@ -409,14 +414,14 @@ class BitmapSizeDialog(QtWidgets.QDialog):
         form = QtWidgets.QFormLayout()
         self.sides = {}
         for key, label in (("left", "Left:"), ("top", "Top:"), ("right", "Right:"), ("bottom", "Bottom:")):
-            sp = QtWidgets.QSpinBox()
-            sp.setRange(0, 4096)
-            sp.setSuffix(" px")
+            sp = NumberField(lo=0, hi=4096, suffix=" px", value=0)
             sp.valueChanged.connect(self._update)
             form.addRow(label, sp)
             self.sides[key] = sp
         lay.addLayout(form)
-        self._new = QtWidgets.QLabel()
+        from ..style.theme import note_label
+
+        self._new = note_label("", "text_dim", self)
         lay.addWidget(self._new)
         self._bb = dialog_buttons(self, ok="Resize")
         lay.addWidget(self._bb)
@@ -511,7 +516,7 @@ class BitmapEditorDialog(QtWidgets.QDialog):
             self._tools.addButton(b)
             self._tool_buttons[key] = b
             bar.addWidget(b)
-        bar.addSpacing(8)
+        bar.addSpacing(sp(2))
         self.colour = ColourPairField("Drawing colour", flash=True, transparent=True)
         self.colour.set_pair(0x000000, 0x000000)
         self.colour.setToolTip("The drawing colour. A flashing colour draws flashing pixels.")
@@ -540,7 +545,7 @@ class BitmapEditorDialog(QtWidgets.QDialog):
         b_size.setToolTip("Add or remove pixels at the edges")
         for w in (self._b_undo, self._b_redo, b_out, b_in, b_size):
             bar2.addWidget(w)
-        bar2.addSpacing(8)
+        bar2.addSpacing(sp(2))
         self._b_crop = QtWidgets.QToolButton()
         self._b_crop.setText("Crop")
         self._b_crop.setToolTip("Keep only the selected area (Select tool)")
@@ -571,7 +576,7 @@ class BitmapEditorDialog(QtWidgets.QDialog):
         self._b_turn.setMenu(turn_menu)
         for w in (self._b_crop, b_trim, self._b_turn):
             bar2.addWidget(w)
-        bar2.addSpacing(12)
+        bar2.addSpacing(sp(3))
         bar2.addWidget(QtWidgets.QLabel("Show:"))
         self.view = QtWidgets.QComboBox()
         for key, label in VIEWS:
@@ -609,22 +614,14 @@ class BitmapEditorDialog(QtWidgets.QDialog):
         self._problem = theme.note_label("", "danger", self)
         self._problem.setVisible(False)
         lay.addWidget(self._problem)
-        buttons = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.Save | QtWidgets.QDialogButtonBox.Cancel
-        )
         # (it puts the picture on the page, one undo step; the page itself still needs saving,
         # so not 'Save')
-        apply_btn = buttons.button(QtWidgets.QDialogButtonBox.Save)
-        apply_btn.setText("Apply to Page")
-        apply_btn.setToolTip(
-            "Close the editor and put the changed picture on the page (one undo step). Save the "
-            "page to keep it on disk"
-        )
+        buttons = dialog_buttons(self, ok="Apply to Page", accept=self._save)
+        apply_btn = buttons.button(QtWidgets.QDialogButtonBox.Ok)
+        apply_btn.setToolTip("Put the changed picture on the page")
         buttons.button(QtWidgets.QDialogButtonBox.Cancel).setToolTip(
             "Close the editor and discard the changes"
         )
-        buttons.accepted.connect(self._save)
-        buttons.rejected.connect(self.reject)
         lay.addWidget(buttons)
 
     def _connect_signals(self, width: int, height: int) -> None:
@@ -905,9 +902,16 @@ class BitmapEditorDialog(QtWidgets.QDialog):
     # -- results --------------------------------------------------------------------
     def reject(self) -> None:
         if self.modified() and self.isVisible() and not getattr(self, "_ctg_dropped", False):
-            from ..messages import confirm
+            from ..messages import SAVE, ask_save
 
-            if not confirm(self, "Bitmap Editor", "Discard your changes to this bitmap?", "Discard"):
+            # (as the Genie Form's: Save puts the picture on the page, Discard drops it)
+            r = ask_save(
+                self, "Bitmap Editor", "Put your changes to this bitmap on the page?", save="Apply to Page"
+            )
+            if r is None:
+                return
+            if r == SAVE:
+                self._save()
                 return
         super().reject()
 

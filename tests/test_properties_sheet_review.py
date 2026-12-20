@@ -144,7 +144,7 @@ def test_a_search_hit_opens_the_sheet_at_its_field_and_focus_comes_back(win):
     w.props.search.flush()
     _pump()
     links = [
-        b for b in w.props._search_box.findChildren(QtWidgets.QToolButton) if b.objectName() == "linkButton"
+        b for b in w.props._search_box.findChildren(QtWidgets.QToolButton) if b.objectName() == "panelLink"
     ]
     link = next(b for b in links if b.text() == "Access > General")
     assert link.property("pageId") == "access" and link.property("fieldKey") == "COMMENT"

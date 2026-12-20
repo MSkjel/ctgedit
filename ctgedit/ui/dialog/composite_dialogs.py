@@ -12,7 +12,8 @@ from PySide6 import QtCore, QtWidgets
 
 from ...format import composites as C
 from ...infra.logsetup import note_exception as _note_exc
-from ..style.theme import TextMatch, set_note_role
+from ..number_field import NumberField
+from ..style.theme import TextMatch, px, set_note_role
 
 _SPIN_MIN, _SPIN_MAX = C.INT_MIN, C.INT_MAX
 
@@ -114,11 +115,9 @@ class TypedParamsForm(QtWidgets.QWidget):
             w.toggled.connect(lambda on, n=p.name: self._set(n, bool(on)))
             return w
         if p.type == "Int":
-            w = QtWidgets.QSpinBox()
             # the whole Int32 range: a value outside the template's limits is
             # shown and flagged, never clamped away
-            w.setRange(_SPIN_MIN, _SPIN_MAX)
-            w.setValue(int(v))
+            w = NumberField(lo=_SPIN_MIN, hi=_SPIN_MAX, value=int(v))
             w.setReadOnly(ro)
             if ro:
                 w.setButtonSymbols(QtWidgets.QAbstractSpinBox.NoButtons)
@@ -357,10 +356,13 @@ class TypedParamsForm(QtWidgets.QWidget):
 
 def describe(p, error: str = "") -> str:
     """The description pane's HTML for parameter ``p``."""
+    from ..style.theme import color, dim_colour
+
     esc = _html.escape
+    dim, bad = dim_colour().name(), color("danger").name()
     parts = [
-        "<b>%s</b> <span style='color:#9aa3ad'>(%s, %s)</span>"
-        % (esc(p.label), esc(p.name), esc({"Int": "Integer", "Bool": "Boolean"}.get(p.type, p.type)))
+        "<strong>%s</strong> <span style='color:%s'>(%s, %s)</span>"
+        % (esc(p.label), dim, esc(p.name), esc({"Int": "Integer", "Bool": "Boolean"}.get(p.type, p.type)))
     ]
     if p.description:
         parts.append(esc(p.description))
@@ -374,9 +376,9 @@ def describe(p, error: str = "") -> str:
     if p.has_default:
         limits.append("default: %s" % (p.default or "(empty)"))
     if limits:
-        parts.append("<span style='color:#9aa3ad'>%s</span>" % esc("; ".join(limits)))
+        parts.append("<span style='color:%s'>%s</span>" % (dim, esc("; ".join(limits))))
     if error:
-        parts.append("<span style='color:#e05252'>%s</span>" % esc(error))
+        parts.append("<span style='color:%s'>%s</span>" % (bad, esc(error)))
     return "<br>".join(parts)
 
 
@@ -411,7 +413,7 @@ class CompositeOptionsPanel(QtWidgets.QWidget):
         lay.addWidget(self._notes)
         self._problems = QtWidgets.QPlainTextEdit()
         self._problems.setReadOnly(True)
-        self._problems.setMaximumHeight(96)
+        self._problems.setMaximumHeight(px(96))
         self._problems.hide()
         lay.addWidget(self._problems)
         ids = QtWidgets.QFormLayout()
@@ -452,7 +454,7 @@ class CompositeOptionsPanel(QtWidgets.QWidget):
 
         self._scroll = PageScroll(QtWidgets.QWidget())
         self._scroll.setFrameShape(QtWidgets.QFrame.StyledPanel)
-        self._scroll.setMinimumSize(420, 260)
+        self._scroll.setMinimumSize(px(420), px(260))
         lay.addWidget(self._scroll, 1)
         self._empty = QtWidgets.QLabel()
         set_note_role(self._empty, "text_dim")
@@ -462,7 +464,7 @@ class CompositeOptionsPanel(QtWidgets.QWidget):
         self.description.setWordWrap(True)
         self.description.setTextFormat(QtCore.Qt.RichText)
         self.description.setFrameShape(QtWidgets.QFrame.StyledPanel)
-        self.description.setMinimumHeight(64)
+        self.description.setMinimumHeight(px(64))
         self.description.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
         self.description.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         lay.addWidget(self.description)
@@ -491,14 +493,11 @@ class CompositeOptionsPanel(QtWidgets.QWidget):
         self._notes.setVisible(bool(notes))
         probs = list(template.problems) if template is not None else []
         if probs:
+            from ..names import plural
+
             self._problems.setPlainText(
-                "The template file %s has %d problem%s. Fix them in the XML file:\n%s"
-                % (
-                    template.path,
-                    len(probs),
-                    "" if len(probs) == 1 else "s",
-                    "\n".join(str(p) for p in probs),
-                )
+                "The template file %s has %s. Fix them in the XML file:\n%s"
+                % (template.path, plural(len(probs), "problem"), "\n".join(str(p) for p in probs))
             )
         self._problems.setVisible(bool(probs))
         self.form = TypedParamsForm(
@@ -605,13 +604,9 @@ class PresentationOptionsDialog(QtWidgets.QDialog):
             template, current, read_only=read_only, instance=instance, cache_dir=cache_dir, notes=notes
         )
         lay.addWidget(self.panel, 1)
-        self._buttons = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.Close
-            if read_only
-            else QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
-        )
-        self._buttons.accepted.connect(self.accept)
-        self._buttons.rejected.connect(self.reject)
+        from ..dialog_buttons import close_buttons
+
+        self._buttons = close_buttons(self) if read_only else dialog_buttons(self)
         lay.addWidget(self._buttons)
         self.panel.changed.connect(self._update_ok)
         self._update_ok()

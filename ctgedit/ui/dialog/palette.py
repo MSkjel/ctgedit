@@ -804,19 +804,15 @@ class CommandPalette(QtWidgets.QFrame):
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(_sp(1), _sp(1), _sp(1), _sp(1))
         lay.setSpacing(_sp(1))
-        self._edit = QtWidgets.QLineEdit()
-        self._edit.setPlaceholderText("Search commands, pages, objects, settings and help")
+        from ..style.theme import SearchField, note_label
+
+        # (the standard search box: its '.*' toggle; the palette fills its list on each
+        # change itself)
+        self._edit = SearchField(
+            "Search commands, pages, objects, settings and help", delay_ms=0, regex_key="Search commands"
+        )
         self._edit.setAccessibleName("Command palette")
-        try:
-            from ..style.theme import icon
-
-            self._edit.addAction(icon("search"), QtWidgets.QLineEdit.LeadingPosition)
-        except Exception:  # noqa: BLE001  # swallow-ok: the search icon is decoration
-            pass
-        # the '.*' toggle every search box has (theme.RegexToggle)
-        from ..style.theme import RegexToggle, note_label
-
-        self._regex = RegexToggle(self._edit, "Search commands")
+        self._regex = self._edit.regex_toggle
         self._regex.toggled.connect(lambda _on: self._refill())
         lay.addWidget(self._edit)
         self._hints = QtWidgets.QLabel()
@@ -866,11 +862,12 @@ class CommandPalette(QtWidgets.QFrame):
     # -- the look -----------------------------------------------------------------------
     @staticmethod
     def _qss() -> str:
-        from ..style.theme import COLORS
+        from ..style.theme import COLORS, radius_qss
 
         return (
-            "#CommandPalette { background: %(popup)s; border: 1px solid %(border)s; "
-            "border-radius: 6px; }" % COLORS
+            "#CommandPalette { background: %(popup)s; border: 1px solid %(border)s; " % COLORS
+            + radius_qss("surface")
+            + " }"
         )
 
     def _apply_qss(self) -> None:
@@ -891,7 +888,7 @@ class CommandPalette(QtWidgets.QFrame):
         parts = []
         for prefix, what in PREFIX_HINTS:
             parts.append(
-                "<a href='%s' style='color:%s; text-decoration:none;'><b>%s</b></a>"
+                "<a href='%s' style='color:%s; text-decoration:none;'><strong>%s</strong></a>"
                 "&nbsp;%s" % (prefix, COLORS["accent"], prefix.replace(">", "&gt;"), what)
             )
         return "<span style='color:%s;'>%s</span>" % (COLORS["text_dim"], "&nbsp;&nbsp; ".join(parts))
@@ -1687,11 +1684,7 @@ class HeaderSearch(QtWidgets.QWidget):
     #: what the field, its magnifier and the button say they do (the key follows)
     # (each search says what it does next to the others: the Objects panel selects on this
     # page, Find and Replace lists every field across pages)
-    TIP = (
-        "Find a command, page, symbol, object, setting or help topic and go to it. To select "
-        "this page's objects by tag or text, use the Objects panel's search; to list or change "
-        "every matching field across pages, Edit > Find and Replace"
-    )
+    TIP = "Find a command, page, symbol, object, setting or help topic and go to it"
 
     def _key_text(self) -> str:
         """The command palette's first key ('' when Settings > Keyboard left it none)."""
@@ -1703,7 +1696,7 @@ class HeaderSearch(QtWidgets.QWidget):
 
     def _apply_look(self) -> None:
         from ..style import tips
-        from ..style.theme import COLORS, font, px, type_qss
+        from ..style.theme import COLORS, font, px, radius_qss, type_qss
 
         key = self._key_text()
         tip = "%s (%s)" % (self.TIP, key) if key else self.TIP
@@ -1719,16 +1712,19 @@ class HeaderSearch(QtWidgets.QWidget):
         self._chip.setVisible(bool(key))
         self._chip.setFont(font("caption"))
         self._chip.setStyleSheet(
-            "QLabel#HeaderSearchChip { color: %s; border: 1px solid %s; border-radius: 3px; "
+            "QLabel#HeaderSearchChip { color: %s; border: 1px solid %s; %s "
             "padding: 0px 4px; background: transparent; %s }"
-            % (COLORS["text_dim"], COLORS["border"], type_qss("caption"))
+            % (COLORS["text_dim"], COLORS["border"], radius_qss("control"), type_qss("caption"))
         )
         self._chip.adjustSize()
         self.field.setTextMargins(0, 0, self._chip.width() + px(6) if key else 0, 0)
         self.field.setStyleSheet(
-            "QLineEdit#HeaderSearchField { background: %(field)s; border: 1px solid "
-            "%(control_edge)s; border-radius: 4px; padding: 1px 2px; }"
-            'QLineEdit#HeaderSearchField[kbdFocus="true"] { border: 1px solid %(accent)s; }' % COLORS
+            (
+                "QLineEdit#HeaderSearchField { background: %(field)s; border: 1px solid "
+                "%(control_edge)s; %(radius)s padding: 1px 2px; }"
+                'QLineEdit#HeaderSearchField[kbdFocus="true"] { border: 1px solid %(accent)s; }'
+            )
+            % dict(COLORS, radius=radius_qss("control"))
         )
         self.button.setIconSize(QtCore.QSize(px(16), px(16)))
         self._place_chip()

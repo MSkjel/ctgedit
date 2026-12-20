@@ -247,3 +247,42 @@ def test_optional_spin_is_a_number_field():
     sp.setFocus()
     _type(sp, "+10")
     assert sp.key_value() == "60"
+
+
+def _decimal(**kw):
+    _settle()
+    from ctgedit.ui.number_field import DecimalField
+
+    f = DecimalField(**kw)
+    got = []
+    f.valueCommitted.connect(got.append)
+    f.show()
+    f.setFocus()
+    return f, got
+
+
+def test_decimal_field_takes_decimals_and_sums():
+    f, got = _decimal(lo=-100.0, hi=100.0, decimals=2, value=1.5)
+    assert f.text() == "1.5"  # (no trailing zeros)
+    _type(f, "2.25+1")
+    assert f.value() == pytest.approx(3.25) and got == [pytest.approx(3.25)]
+    _type(f, "/4")
+    assert f.value() == pytest.approx(0.81)  # (3.25 / 4, to two places)
+    _type(f, "-7.5")
+    assert f.value() == pytest.approx(-7.5)
+    _type(f, ".5")
+    assert f.value() == pytest.approx(0.5)
+
+
+def test_decimal_field_keeps_to_its_range():
+    from ctgedit.ui.style import theme
+
+    f, got = _decimal(lo=0.0, hi=1.0, decimals=2, value=0.5)
+    _type(f, "*10")
+    assert f.value() == pytest.approx(1.0)  # (clamped)
+    g, _g = _decimal(lo=0.0, hi=1.0, decimals=2, value=0.5, clamp=False)
+    _type(g, "+3")
+    assert g.value() == pytest.approx(0.5) and theme.is_invalid(g)
+    assert "from 0 to 1" in g.toolTip()
+    _type(g, "0.25")
+    assert g.value() == pytest.approx(0.25) and not theme.is_invalid(g)

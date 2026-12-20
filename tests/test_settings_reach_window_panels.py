@@ -173,15 +173,22 @@ def test_the_selection_toolbar_takes_overlay_opacity_the_theme_and_the_text_size
 
         assert hud.styleSheet() == surface_qss("SelectionHUD")
         assert surface(255) in hud.styleSheet()
-        assert "border: 1px solid %s; border-radius: 8px; }" % theme.COLORS["border"] in hud.styleSheet()
+        assert (
+            "border: 1px solid %s; %s }"
+            % (
+                theme.COLORS["border"],
+                theme.radius_qss("surface"),
+            )
+            in hud.styleSheet()
+        )
         assert hud._buttons[0].iconSize() == QtCore.QSize(14, 14)
         m = hud.layout().contentsMargins()
         assert (m.left(), m.top(), m.right(), m.bottom()) == (4, 2, 4, 2)
-        # Settings > Canvas > Overlay opacity, applied by the dialog's OK: the alpha only
+        # Settings > Mouse > Overlay opacity, applied by the dialog's OK: the alpha only
         app_settings().setValue("ui/overlay_opacity", 60)
         apply_canvas_nav(types.SimpleNamespace(hud=hud))
         assert surface(153) in hud.styleSheet()  # (255 x 60 %)
-        assert "border-radius: 8px" in hud.styleSheet()
+        assert theme.radius_qss("surface") in hud.styleSheet()
         assert placed == []  # (hidden: not placed)
         # the light theme at 150 %: its popup and border colours, larger icons
         theme.apply_theme(app, "light", 1.5)
@@ -327,21 +334,26 @@ def test_the_library_cards_follow_the_text_size(theme):
             p.end()
 
     try:
+        from ctgedit.ui import cards
+
         paint_once()
-        assert d.f_name.pixelSize() == 12 and d.f_sub.pixelSize() == 11
+        f = cards.card_fonts()
+        assert f.name.pixelSize() == 12 and f.sub.pixelSize() == 11
         tall = d.card_height(120)
+        lines = cards.text_height(2)
         opt = QtWidgets.QStyleOptionViewItem()
         head_h = d.sizeHint(opt, model.index(1, 0)).height()
         assert head_h == 28
         theme.apply_theme(app, "dark", 1.5)
         _pump()
         paint_once()
-        assert d.f_name.pixelSize() == theme.type_px("body") == 18
-        assert d.f_sub.pixelSize() == theme.type_px("caption")
-        assert d.f_head.pixelSize() == 18 and d.f_head.bold()
-        assert d.f_chip.pixelSize() == 14  # (9 px at 100 %)
-        # the name and library lines grow with it: 17 + 14 px at 100 %
-        assert d.card_height(120) == tall + (theme.px(17) - 17) + (theme.px(14) - 14)
+        f = cards.card_fonts()
+        assert f.name.pixelSize() == theme.type_px("body") == 18
+        assert f.sub.pixelSize() == theme.type_px("caption")
+        assert f.badge.pixelSize() == theme.type_px("caption_strong") and f.badge.bold()
+        # the name and library lines (ui/cards) grow with it
+        assert cards.text_height(2) > lines
+        assert d.card_height(120) == tall + cards.text_height(2) - lines
         assert d.sizeHint(opt, model.index(1, 0)).height() == 42
     finally:
         _drop(panel)

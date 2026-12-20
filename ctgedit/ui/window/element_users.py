@@ -13,7 +13,7 @@ from ...infra.logsetup import note_exception as _note_exc
 
 from ..prefs.settings import option
 
-from ..names import name_list
+from ..names import name_list, plural
 
 from ..main_window_base import editor_windows
 
@@ -35,6 +35,8 @@ from .open_tabs import (
     used_by_windows,
 )
 from .run_text import follow_words, page_label
+from ..notify import say
+from .texts import restore_hint
 
 
 class ElementUsers:
@@ -79,7 +81,7 @@ class ElementUsers:
             return t[0], t[2]
         path = self.doc.library_path(t[1], t[2], t[3])
         if path is None:
-            self.statusBar().showMessage("%s.%s is not on this project's include path." % (t[1], t[2]), 5000)
+            say(self, "%s.%s is not on this project's include path." % (t[1], t[2]), "warning")
             return None
         return path, t[2]
 
@@ -95,9 +97,8 @@ class ElementUsers:
                 "Update Users",
                 "%s has unsaved changes." % doc.display_name,
                 "Update Anyway",
-                "Its users are updated to the version saved "
-                "in its library, not to the changes in this tab. Save it first "
-                "to update them to those.",
+                "Its users get the saved version, not the changes in this tab. "
+                "Save it first to include them.",
             ):
                 return
         self._update_element_users(self._element_users(*t))
@@ -116,7 +117,7 @@ class ElementUsers:
             if self._raise_modeless(open_one):
                 return
         from .. import lifecycle
-        from ..dialog.library_dialogs import ElementUsersDialog
+        from ..dialog.library_dialogs import UsedByDialog
 
         usage = self._element_users(lib_path, element)
         note = ""
@@ -125,7 +126,7 @@ class ElementUsers:
 
             if element_kind(lib_path, element) == "supergenie":
                 note = lifecycle.SUPER_NOTE
-        dlg = ElementUsersDialog(
+        dlg = UsedByDialog(
             lib_path,
             element,
             usage,
@@ -186,9 +187,7 @@ class ElementUsers:
             run_state().users_reads = max(0, run_state().users_reads - 1)
             prog.close()
         if prog.cancelled or getattr(usage, "stopped", False):
-            self.statusBar().showMessage(
-                "Stopped before every page and library that could use %s was read." % name, 8000
-            )
+            say(self, "Stopped before every page and library that could use %s was read." % name)
             return None, "stopped"
         return usage, ""
 
@@ -298,21 +297,19 @@ class ElementUsers:
         if plan.elements:
             n = len(plan.elements)
             lines.append(
-                "First %d library element%s %s saved again, each after the "
-                "genies nested in it: %s."
-                % (n, "" if n == 1 else "s", "is" if n == 1 else "are", names(plan.elements))
+                "First %s %s saved again, each after the genies nested in it: %s."
+                % (plural(n, "library element"), "is" if n == 1 else "are", names(plan.elements))
             )
         if plan.pages:
             n = len(plan.pages)
             lines.append(
-                "Then %d page%s %s updated: %s."
-                % (n, "" if n == 1 else "s", "is" if n == 1 else "are", names(plan.pages))
+                "Then %s %s updated: %s." % (plural(n, "page"), "is" if n == 1 else "are", names(plan.pages))
             )
         if plan.skipped:
             lines.append(
                 "Left alone: %s." % "; ".join("%s (%s)" % (u.ref.label, why) for u, why in plan.skipped[:5])
             )
-        lines.append("The files are backed up first (Tools > Restore Backup puts them back).")
+        lines.append("The files are backed up first (%s)." % restore_hint(self))
         if not self._confirm(
             "Update Users",
             "Update what uses %s?" % usage.target.label,
@@ -492,7 +489,7 @@ class ElementUsers:
         lines = self._users_update_lines(plan, rep, tabs, saved, closed_meanwhile)
         if (pr is not None and pr.updated) or saved:
             lines.append("Compile the project to see the changes in the runtime.")
-            lines.append("Backup: %s (Tools > Restore Backup)" % backup)
+            lines.append("Backup: %s (%s)." % (backup, restore_hint(self)))
         if stats.total_text():
             lines.append(stats.total_text())
         logsetup.get("update-users").info(
@@ -571,10 +568,7 @@ class ElementUsers:
                 "Links to library elements no longer on the page removed: %s." % name_list(pr.links_dropped)
             )
         if pr.unchanged:
-            lines.append(
-                "Out of date, but nothing on them could be updated (the log says "
-                "why): %s." % name_list(pr.unchanged)
-            )
+            lines.append("Out of date, but nothing on them could be updated: %s." % name_list(pr.unchanged))
         # (two pages of one name in two projects told apart, as the closed ones are)
         lines += tabs.lines(page_label([u.ref.path for u in plan.pages] + tabs.paths() + tabs.left))
         if pr.open_in_builder:
@@ -590,15 +584,14 @@ class ElementUsers:
             )
         if closed_meanwhile:
             lines.append(
-                "Not updated, because they were open in an editor during the run "
-                "and closed before it ended. Run Update Users again: %s" % name_list(closed_meanwhile)
+                "Not updated because they were closed during the run. Run Update Users "
+                "again: %s" % name_list(closed_meanwhile)
             )
         lines += ["Failed: %s" % f for f in pr.failed[:10]]
         # (batch saves: a page can be left, or saved without its database rows)
         if pr.db_in_use:
             lines.append(
-                "Not updated because the project database is in use (is Plant "
-                "SCADA Studio open?): %s" % ", ".join(pr.db_in_use[:10])
+                "Not updated because the project database is in use: %s" % ", ".join(pr.db_in_use[:10])
             )
         if pr.changed_meanwhile:
             lines.append(
@@ -607,8 +600,8 @@ class ElementUsers:
             )
         if pr.rows_pending:
             lines.append(
-                "Saved, but the project database rows are not written yet. The "
-                "next Update Pages run writes them: %s" % ", ".join(pr.rows_pending[:10])
+                "Saved, but not registered in their project yet. Run Update Pages: %s"
+                % ", ".join(pr.rows_pending[:10])
             )
         if pr.rows_written:
             lines.append(
@@ -961,31 +954,20 @@ class ElementUsers:
     _SAVED_TEXT = {
         "genie": (
             "Genie Saved",
-            (
-                "Update them in the background? The library genies are saved again first, nested ones "
-                "first, then the pages. Only the parts that use the genie change, and each file is "
-                "backed up first. Open pages are updated in their tabs."
-            ),
-            "Update them in the background? Only the parts that use the genie change; "
-            "each page is backed up first. Open pages are updated in their tabs.",
+            ("Update the genies and pages that use it? Each file is backed up first."),
+            "Update the pages that use it? Each page is backed up first.",
         ),
         "symbol": (
             "Symbol Saved",
-            "Update them in the background? The genies that nest it are saved again "
-            "first, then the pages are updated. Each file is backed up first. Open "
-            "pages are updated in their tabs.",
-            "Update them in the background? The pages are updated. Each page is backed "
-            "up first. Open pages are updated in their tabs.",
+            "Update the genies and pages that use it? Each file is backed up first.",
+            "Update the pages that use it? Each page is backed up first.",
         ),
         # (the open pages took it at its save, with Settings 'Apply a changed template
         # again': _TEMPLATE_TABS_TEXT says so then)
         "template": (
             "Template Saved",
-            "Update them in the background? The templates built on it are saved "
-            "again first, then the pages are updated. Only the parts that come from "
-            "the template change; each file is backed up first.",
-            "Update them in the background? Only the parts that come from the "
-            "template change; each page is backed up first.",
+            "Update the templates and pages that use it? Each file is backed up first.",
+            "Update the pages that use it? Each page is backed up first.",
         ),
     }
     #: the template question's sentence about the open pages (they take it at its save)
@@ -1057,7 +1039,7 @@ class ElementUsers:
         )
         if again and choice in ("Update in Background", None):
             # (the choice is remembered; Show Users and Update Pages are no answer to the
-            # question: it stays asked. Settings > Pages and libraries changes it)
+            # question: it stays asked. Settings > Libraries changes it)
             put("always" if choice else "never")
         if choice == "Update in Background":
             self._update_closed_pages(doc)
@@ -1095,17 +1077,17 @@ class ElementUsers:
 
                 QtCore.QTimer.singleShot(1000, again)
                 if R.active is not None or R.chain_busy:
-                    self.statusBar().showMessage(
+                    say(
+                        self,
                         "Update Pages is running. What uses %s is updated when it has "
                         "finished." % R.users_queue[0][1][2],
-                        8000,
                     )
                 elif not R.users_busy:
-                    self.statusBar().showMessage(
+                    say(
+                        self,
                         R.following_tabs_message(
                             "What uses %s is updated after that." % R.users_queue[0][1][2]
                         ),
-                        8000,
                     )
             return
         while R.users_queue:
@@ -1180,7 +1162,7 @@ def warm_element_users(lib_path: str) -> None:
 
 def _shared_pages_step(pages, **kw):
     """Update Users' pages step: this window does its share and helper processes the rest,
-    as far as the budget of every job's helpers goes (Settings > Pages and libraries >
+    as far as the budget of every job's helpers goes (Settings > Jobs >
     Helper processes); with no room, or few pages, this window does them all."""
     from ...io import genieusage as GU
     from ...workers import genie_worker as GW

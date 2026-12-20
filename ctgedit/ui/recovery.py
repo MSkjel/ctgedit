@@ -13,6 +13,7 @@ from typing import List, Optional
 from PySide6 import QtCore, QtWidgets
 
 from .prefs.settings import app_settings
+from .style.theme import px
 from ..editing import ui_state
 
 TICK_MS = 5000  # how often the controller looks (at most: a shorter pause halves it)
@@ -222,7 +223,7 @@ class RecoveryDialog(QtWidgets.QDialog):
         lay = QtWidgets.QVBoxLayout(self)
         msg = QtWidgets.QLabel(
             "ctgedit did not close normally last time. These pages had unsaved changes. "
-            "Restore opens them as unsaved changes; nothing is written until you save."
+            "Restore opens them again."
         )
         msg.setWordWrap(True)
         lay.addWidget(msg)
@@ -239,25 +240,36 @@ class RecoveryDialog(QtWidgets.QDialog):
             it.setToolTip(s.path)
             self.list.addItem(it)
         lay.addWidget(self.list)
-        bb = QtWidgets.QDialogButtonBox()
-        self.btn_restore = bb.addButton("Restore Selected", QtWidgets.QDialogButtonBox.AcceptRole)
-        self.btn_discard = bb.addButton("Discard Selected", QtWidgets.QDialogButtonBox.DestructiveRole)
-        self.btn_later = bb.addButton("Decide Later", QtWidgets.QDialogButtonBox.RejectRole)
-        self.btn_restore.clicked.connect(lambda: self._done(self.RESTORE))
-        self.btn_discard.clicked.connect(lambda: self._done(self.DISCARD))
-        self.btn_later.clicked.connect(lambda: self._done(self.LATER))
+        from .dialog_buttons import dialog_buttons
+
+        # (Discard Selected is the window's own action, left; Restore and Decide Later right)
+        bb = dialog_buttons(
+            self,
+            ok="Restore Selected",
+            accept=lambda: self._done(self.RESTORE),
+            reject=lambda: self._done(self.LATER),
+            extra=(
+                ("Discard Selected", lambda: self._done(self.DISCARD), "Delete the ticked recovery copies"),
+            ),
+        )
+        B = QtWidgets.QDialogButtonBox
+        self.btn_restore, self.btn_later = bb.button(B.Ok), bb.button(B.Cancel)
+        self.btn_later.setText("Decide Later")
+        self.btn_later.setToolTip("Keep the recovery copies: ctgedit asks again at its next start")
+        self.btn_discard = bb.extra[0]
         lay.addWidget(bb)
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(px(560))
 
     def _done(self, choice: str) -> None:
         if choice == self.DISCARD and self.selected():
-            from .messages import confirm
+            from .messages import confirm_destructive
+            from .names import plural
 
-            if not confirm(
+            if not confirm_destructive(
                 self,
                 "Discard Recovered Changes",
-                "Delete the %d selected recovery cop%s? Those changes are then lost."
-                % (len(self.selected()), "y" if len(self.selected()) == 1 else "ies"),
+                "Delete the %s? Those changes are then lost."
+                % plural(len(self.selected()), "ticked recovery copy", "ticked recovery copies"),
                 "Discard",
             ):
                 return
@@ -283,28 +295,36 @@ class RestoreBackupDialog(QtWidgets.QDialog):
         )
         msg.setWordWrap(True)
         lay.addWidget(msg)
+        from .style.theme import empty_overlay, section_heading
+
         split = QtWidgets.QHBoxLayout()
         self.list = QtWidgets.QListWidget()
         for b in self.backups:
             it = QtWidgets.QListWidgetItem(b.title)
             it.setToolTip("%s\n%.1f MB" % (b.path, b.size / 1048576.0))
             self.list.addItem(it)
+        empty_overlay(self.list, "No backup was taken yet.")
         self.contents = QtWidgets.QListWidget()
-        split.addWidget(self.list, 1)
-        split.addWidget(self.contents, 1)
-        lay.addLayout(split)
+        for head, w in (("Backups", self.list), ("What it holds", self.contents)):
+            col = QtWidgets.QVBoxLayout()
+            col.addWidget(section_heading(head))
+            col.addWidget(w, 1)
+            split.addLayout(col, 1)
+        lay.addLayout(split, 1)
         self.list.currentRowChanged.connect(self._show)
-        bb = QtWidgets.QDialogButtonBox()
-        self.btn_restore = bb.addButton("Restore", QtWidgets.QDialogButtonBox.AcceptRole)
-        self.btn_folder = bb.addButton(
-            "Open Folder", QtWidgets.QDialogButtonBox.ResetRole
-        )  # (left of Restore and Close)
-        bb.addButton(QtWidgets.QDialogButtonBox.Close)
-        self.btn_restore.clicked.connect(self._restore)
-        self.btn_folder.clicked.connect(self._open_folder)
-        bb.rejected.connect(self.reject)
+        from .dialog_buttons import dialog_buttons
+
+        # (Open Folder left; Restore, which asks first, and Cancel right)
+        bb = dialog_buttons(
+            self,
+            ok="Restore",
+            accept=self._restore,
+            extra=(("Open Folder", self._open_folder, "Show the backup's files"),),
+        )
+        self.btn_restore = bb.button(QtWidgets.QDialogButtonBox.Ok)
+        self.btn_folder = bb.extra[0]
         lay.addWidget(bb)
-        self.setMinimumSize(640, 360)
+        self.setMinimumSize(px(640), px(360))
         if self.backups:
             self.list.setCurrentRow(0)
         self.btn_restore.setEnabled(bool(self.backups))
@@ -341,9 +361,9 @@ class RestoreBackupDialog(QtWidgets.QDialog):
         from ..infra.backups import KINDS
 
         what = b.noun
-        from .messages import confirm
+        from .messages import confirm_destructive
 
-        if confirm(
+        if confirm_destructive(
             self,
             "Restore Backup",
             "Put the %d %s of this backup back as %s before %s ran? Changes made "

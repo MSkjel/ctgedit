@@ -21,6 +21,9 @@ from ..main_window_base import (
     ui_state,
 )
 from ..messages import warn
+from ..notify import say
+from .texts import CHECK_AGAIN, NO_LONGER_ON_PAGE, OPEN_PAGE_FIRST
+from ..prefs.keymap import menu_path
 
 
 class WorkspaceTools:
@@ -36,7 +39,7 @@ class WorkspaceTools:
 
         if doc is None or isinstance(doc, ElementDocument):
             if show:
-                self.statusBar().showMessage("Open a page to check its workspace.", 4000)
+                say(self, OPEN_PAGE_FIRST, "warning")
             return None
         from ..panels.sa_checks import run_checks
 
@@ -78,7 +81,7 @@ class WorkspaceTools:
         doc = doc if doc is not None else self.doc
         if doc is None or isinstance(doc, ElementDocument):
             if show:
-                self.statusBar().showMessage("Open a page to check it.", 4000)
+                say(self, OPEN_PAGE_FIRST, "warning")
             return None
         from ...features import page_checks as PC
 
@@ -242,7 +245,7 @@ class WorkspaceTools:
 
         i = PC.resolve(self.doc, f)
         if i is None:
-            self.statusBar().showMessage("The object is no longer on the page. Use Check Again.", 6000)
+            say(self, "%s %s" % (NO_LONGER_ON_PAGE, CHECK_AGAIN), "warning")
             return
         self._goto_preview(i)
 
@@ -258,7 +261,7 @@ class WorkspaceTools:
 
         i = PC.resolve(self.doc, f)
         if i is None:
-            self.statusBar().showMessage("The object is no longer on the page. Use Check Again.", 6000)
+            say(self, "%s %s" % (NO_LONGER_ON_PAGE, CHECK_AGAIN), "warning")
             return
         if (f.field or "").upper() in ("CMD", "DOWN_CMD", "REPEAT_CMD", "DBLCLK_CMD", "KEY_SEQ"):
             self.edit_input(self._owner_of(i))
@@ -327,8 +330,11 @@ class WorkspaceTools:
             )
         else:
             self.sa_checks.clear(
-                "%s has not been checked yet: save it, or use Tools > Check "
-                "Workspace." % os.path.splitext(os.path.basename(self.doc.path))[0]
+                "%s has not been checked yet: save it, or use %s."
+                % (
+                    os.path.splitext(os.path.basename(self.doc.path))[0],
+                    menu_path(self.act_check_workspace, self),
+                )
                 if self.doc is not None
                 else ""
             )
@@ -343,13 +349,31 @@ class WorkspaceTools:
 
         p = SA.locate_pane(self.doc.page, f.pane)
         if p is None:
-            self.statusBar().showMessage(
-                "%s is no longer on the page. Use Check Again in the Workspace Checks "
-                "panel." % f.pane.label(),
-                6000,
+            say(
+                self,
+                "%s is no longer on the page. %s" % (f.pane.label(), CHECK_AGAIN),
+                "warning",
             )
             return
         self._goto_preview(p.root)
+
+    def _sa_finding_properties(self, f) -> None:
+        """Properties of a Workspace Checks row: its pane's sheet, or Page Properties on the
+        tab that edits a page finding's field."""
+        if self.doc is None or f is None:
+            return
+        if getattr(f, "pane", None) is None:
+            from ..panels.sa_checks import PAGE_TABS
+
+            self._page_properties_tab(PAGE_TABS.get(f.field, ""))
+            return
+        from ...features import sa_workspace as SA
+
+        p = SA.locate_pane(self.doc.page, f.pane)
+        if p is None:
+            self._goto_sa_finding(f)  # (says the pane is gone)
+            return
+        self._open_sheet_of(p.root)
 
     def _page_properties_tab(self, tab: str = "") -> None:
         """Open Page Properties on ``tab`` (a workspace-check row of the page)."""
@@ -528,9 +552,8 @@ class WorkspaceTools:
             "%s is also open in the Graphics Builder." % page,
             "Save Anyway",
             (
-                "The Graphics Builder has its own copy of this page and will not see this save. Saving "
-                "the page there would overwrite it. Close the page there without saving first, or save "
-                "anyway and reopen it there."
+                "Saving it there would overwrite this save. Close it there without saving first, "
+                "or save anyway and reopen it there."
             ),
         ):
             note = "Reopen %s in the Graphics Builder to see this version" % page
@@ -538,13 +561,10 @@ class WorkspaceTools:
                 errors.append(note + ".")
             else:  # Save / Save As: in their status message
                 self._builder_note = note
-            self.statusBar().showMessage(note + ".", 10000)
+            say(self, note + ".")
             return True
         if errors is not None:
-            errors.append(
-                "%s was not saved: it is open in the Graphics Builder, and you "
-                "chose not to save over it." % page
-            )
+            errors.append("%s was not saved: it is open in the Graphics Builder." % page)
         return False
 
     def _pop_builder_note(self) -> str:
@@ -561,31 +581,23 @@ class WorkspaceTools:
         if ui_state(doc).damage_ok:
             return "overwrite"
         name = os.path.basename(doc.path)
-        box = QtWidgets.QMessageBox(self)
-        box.setIcon(QtWidgets.QMessageBox.Warning)
-        box.setWindowTitle("Save over a Damaged Page")
-        box.setText("%s was damaged when it was opened (%s)." % (name, "; ".join(doc.damage)))
-        box.setInformativeText(
-            "Saving replaces the damaged file with what ctgedit could read of it; the "
-            "parts it could not read are gone for good. Save a copy under another name "
-            "instead to keep the damaged original?"
+        from ..messages import OVERWRITE, SAVE_AS, ask_save_over
+
+        got = ask_save_over(
+            self,
+            "Save over a Damaged Page",
+            "%s was damaged when it was opened (%s)." % (name, "; ".join(doc.damage)),
+            "Overwrite",
+            detail="Saving loses the parts ctgedit could not read. Save a copy instead to keep "
+            "the damaged original?",
         )
-        copy_btn = box.addButton("Save As…", QtWidgets.QMessageBox.AcceptRole)
-        over = box.addButton("Overwrite", QtWidgets.QMessageBox.DestructiveRole)
-        cancel = box.addButton(QtWidgets.QMessageBox.Cancel)
-        box.setDefaultButton(cancel)
-        box.exec()
-        clicked = box.clickedButton()
-        if clicked is over:
+        if got == OVERWRITE:
             doc.ui.damage_ok = True
             return "overwrite"
-        if clicked is copy_btn:
+        if got == SAVE_AS:
             return "saved" if self.save_as() else "cancel"
         if errors is not None:
-            errors.append(
-                "%s was not saved: it was damaged when it was opened, and you "
-                "chose not to overwrite it." % name
-            )
+            errors.append("%s was not saved: it was damaged when it was opened." % name)
         return "cancel"
 
     def save(self) -> bool:
@@ -667,11 +679,7 @@ class WorkspaceTools:
         except Exception:  # noqa: BLE001
             _note_exc("workspace._outside_note")
             outside = False
-        return (
-            "The page is not in a project folder: it is not registered, and Plant SCADA does not compile it"
-            if outside
-            else ""
-        )
+        return "The page is not in a project folder, so it is not compiled" if outside else ""
 
     def _open_elsewhere(self, path: str):
         """'another tab' / 'another window' when page ``path`` is open there (not this tab's
@@ -823,23 +831,22 @@ class WorkspaceTools:
         if not others:
             return True
         names = [getattr(d, "display_name", "") or os.path.basename(d.path) for d in others]
-        box = QtWidgets.QMessageBox(self)
-        box.setIcon(QtWidgets.QMessageBox.Question)
-        box.setWindowTitle("Compile")
-        box.setText(
-            "%d other open %s of this project %s unsaved changes. The compiler reads "
-            "the saved files."
-            % (len(others), "file" if len(others) == 1 else "files", "has" if len(others) == 1 else "have")
+        from ..messages import choose
+        from ..names import name_list, plural
+
+        save_all, saved = "Save All and Compile", "Compile Saved Files"
+        got = choose(
+            self,
+            "Compile",
+            "%s of this project %s unsaved changes. The compiler reads the saved files."
+            % (plural(len(others), "other open file"), "has" if len(others) == 1 else "have"),
+            [save_all, saved],
+            default=save_all,
+            detail=name_list(names, 12),
         )
-        box.setInformativeText("\n".join(names[:12]) + ("\n..." if len(names) > 12 else ""))
-        save_all = box.addButton("Save All and Compile", QtWidgets.QMessageBox.AcceptRole)
-        saved = box.addButton("Compile Saved Files", QtWidgets.QMessageBox.DestructiveRole)
-        box.addButton(QtWidgets.QMessageBox.Cancel)
-        box.setDefaultButton(save_all)
-        box.exec()
-        if box.clickedButton() is saved:
+        if got == saved:
             return True
-        if box.clickedButton() is not save_all:
+        if got != save_all:
             return False
         self.save_all()
         left = [d for d in others if getattr(d, "dirty", False)]
@@ -849,7 +856,7 @@ class WorkspaceTools:
 
             notify(
                 self,
-                "Not compiled: %s could not be saved." % plural(len(left), "file"),
+                "Could not compile: %s could not be saved." % plural(len(left), "file"),
                 "warning",
                 key="compile",
             )
@@ -886,7 +893,7 @@ class WorkspaceTools:
 
     def compile_project_command(self) -> None:
         """File > Compile (Alt+F10, its buttons and palette row): the results window opens
-        as Settings > Pages and libraries > Run 'After Compile, show the results' says (by
+        as Settings > Jobs > Compile and run 'After Compile, show the results' says (by
         default with errors only)."""
         from ..prefs.window_options import compile_results
 
@@ -907,8 +914,8 @@ class WorkspaceTools:
             # build (and Run would start) the OLD version of this page
             notify(
                 self,
-                "Not compiled: %s was not saved, and the compiler reads the version "
-                "on disk." % os.path.basename(self.doc.path),
+                "Could not compile: %s was not saved, and the compiler reads the version on disk."
+                % os.path.basename(self.doc.path),
                 "warning",
                 key="compile",
             )
@@ -1004,9 +1011,8 @@ class WorkspaceTools:
 
         notify(
             self,
-            "Not %s: %s is not a project of the active Plant SCADA install. Compile "
-            "and Run work on the projects in %s. Open the page from there."
-            % (verb, pdir, live_user_dir() or "the install's User folder"),
+            "Not %s: %s is not a project of the active Plant SCADA install. Open the page "
+            "from %s." % (verb, pdir, live_user_dir() or "the install's User folder"),
             "warning",
             key="compile",
         )

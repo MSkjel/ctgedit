@@ -59,47 +59,36 @@ def _status_ms(win):
 
 # ------------------------------------------------------------------ Messages stay
 def test_the_simulate_windows_messages_follow_messages_stay(sim):
-    from ctgedit.ui.notify import message_ms, reading_ms
+    """A Simulate window of its own says a message in its status bar for the message's
+    reading time (ui/notify), times Messages stay."""
+    from ctgedit.ui.notify import reading_ms
 
     win, _sp = sim
     win.tabs.clear()
     text = "There is no page to copy."
-    for choice in ("long", "short"):
+    for choice in ("long", "short", "normal"):
         _set("ui/message_time", choice)
         assert not win.copy_image()
         assert win.statusBar().currentMessage() == text
-        assert _status_ms(win) == message_ms(text, "info", 4000)
-    _set("ui/message_time", "long")
-    assert message_ms(text, "info", 4000) > 4000
-    _set("ui/message_time", "short")
-    assert message_ms(text, "info", 4000) < 4000
+        assert _status_ms(win) == reading_ms(text, "warning")
     # a line of a simulation's dialog in the status bar too (a warning at least 10 s)
-    _set("ui/message_time", "normal")
     said = "The question about user32.dll was not answered in time: denied."
     win.dialogs._say(said, level="warning")
     assert win.statusBar().currentMessage() == said
     assert _status_ms(win) == reading_ms(said, "warning") == 10000
 
 
-def test_at_normal_no_simulate_message_stays_shorter_than_before(sim):
-    """Each message keeps its fixed time as a floor, times the setting: 5 to 8 s for a short
-    text or one with a path, not reading_ms's 4 s."""
+def test_a_simulate_message_stays_as_long_as_the_editors(sim):
+    """No floor of its own: a message stays its reading time, as the editor window's."""
     from ctgedit.ui.notify import reading_ms
 
     win, _sp = sim
     _set("ui/message_time", "normal")
-    text = "The Cicode simulator does not run this page."
-    assert win._sim_tools() is None  # (a demo simulation)
-    assert win.statusBar().currentMessage() == text
-    assert reading_ms(text) == 4740 and _status_ms(win) == 5000  # (it stayed 5 s)
     win.dialogs._say("Allowed for this run.")
-    assert _status_ms(win) == 8000  # (a dialog's line stayed 8 s)
+    assert _status_ms(win) == reading_ms("Allowed for this run.") == 4000
     _set("ui/message_time", "long")
     win.dialogs._say("Allowed for this run.")
-    assert _status_ms(win) == 12800
-    _set("ui/message_time", "short")
-    assert win._sim_tools() is None
-    assert _status_ms(win) == 3500
+    assert _status_ms(win) == reading_ms("Allowed for this run.") == 6400
     _set("ui/message_time", "normal")
 
 
@@ -114,9 +103,9 @@ def test_the_ui_text_check_reads_the_simulate_windows_messages(tmp_path):
 
     py = tmp_path / "sample.py"
     py.write_text(
-        'self.status_message("Loaded 3 file(s).", at_least_ms=5000)\n'
+        'self.status_message("Loaded 3 file(s).", "success")\n'
         'self.status_message(text="No stop here")\n'
-        'self.status_message("Loaded %s." % path, at_least_ms=5000)\n',
+        'self.status_message("Loaded %s." % path, "success")\n',
         encoding="utf-8",
     )
     got = sorted((ln, what.split(":")[0]) for _r, ln, what in C.check_python(str(py)))
@@ -250,7 +239,9 @@ def test_the_notes_over_the_simulated_page_follow_overlay_opacity(sim):
     real, sp.sim = sp.sim, _paused_sim()
     sp._show_debug_pause()
     sp.sim = real
-    notes = (sp._reload_overlay, sp._missing, sp._pause_overlay)
+    # (the debugger's pause is a banner, opaque: ui/banner)
+    assert sp._pause_overlay.level() == "warning"
+    notes = (sp._reload_overlay, sp._missing)
     for w in notes:
         # (the alpha of the navigation bar's surface at 50 %)
         assert ", %d);" % round(50 * 2.55) in w.styleSheet(), w.objectName()

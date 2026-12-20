@@ -698,18 +698,20 @@ def test_the_panels_say_why_on_demo_values():
 
 def test_the_startup_setting_round_trip():
     _app()
+    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
     from ctgedit.ui.simulate import options
-    from ctgedit.ui.simulate.settings_dialog import SimSettingsDialog
 
-    d = SimSettingsDialog()
-    assert d.startup.isChecked() and options.get("run_startup") is True
-    d.startup.setChecked(False)
-    d.store()
+    d = SettingsDialog(None, page="Simulate")
+    assert d.row_value("sim/run_startup") is True and options.get("run_startup") is True
+    d._set_row_value("sim/run_startup", False)
+    d._apply(accept=False)
+    d.deleteLater()
     assert options.get("run_startup") is False
-    d2 = SimSettingsDialog()
-    assert not d2.startup.isChecked()
-    d2.defaults()
-    d2.store()
+    d2 = SettingsDialog(None, page="Simulate")
+    assert d2.row_value("sim/run_startup") is False
+    d2.restore_defaults()
+    d2._apply(accept=False)
+    d2.deleteLater()
     assert options.get("run_startup") is True
 
 

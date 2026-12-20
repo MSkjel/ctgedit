@@ -6,6 +6,7 @@ from typing import List, Tuple
 
 from PySide6 import QtWidgets
 
+from .conditions import property_table, resizable
 from .fields import Sub
 from ..style.theme import set_note_role
 from ...infra.logsetup import note_exception as _note_exc
@@ -14,10 +15,7 @@ METADATA = Sub("General", [], family=("METADATA_*",))
 SUBS = [METADATA]
 
 HELP_TOPIC = "properties#metadata"
-_HINT = (
-    "A name that matches an association of a super genie this object opens passes "
-    "its value to the super genie."
-)
+_HINT = "A name that matches a super genie association passes its value to it."
 
 
 class MetadataEditor:
@@ -42,18 +40,8 @@ class MetadataEditor:
         w = QtWidgets.QWidget()
         h = QtWidgets.QHBoxLayout(w)
         left = QtWidgets.QVBoxLayout()
-        self.table = QtWidgets.QTableWidget(0, 2)
-        self.table.setHorizontalHeaderLabels(["Name", "Value"])
-        from ..tables import make_resizable
-
-        make_resizable(self.table, "ObjectPropertiesDialog/metadata")
-        self.table.verticalHeader().setVisible(False)
-        self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
-        self.table.setEditTriggers(
-            QtWidgets.QAbstractItemView.DoubleClicked
-            | QtWidgets.QAbstractItemView.EditKeyPressed
-            | QtWidgets.QAbstractItemView.AnyKeyPressed
-        )
+        self.table = property_table(["Name", "Value"], editable=True, multi=True)
+        resizable(self.table, "metadata")
         self.table.itemChanged.connect(lambda _it: self._changed())
         self.table.itemSelectionChanged.connect(self._update_buttons)
         left.addWidget(self.table, 1)
@@ -194,8 +182,7 @@ class MetadataEditor:
             return False
         if not done and rows != s._doc.metadata(s._index):
             s._fail(
-                "The metadata could not be stored: a placed genie keeps no metadata of "
-                "its own. Add it in the genie definition.",
+                "A placed genie keeps no metadata. Add it in the genie definition.",
                 self.table,
             )
             return False

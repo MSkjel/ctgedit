@@ -20,6 +20,9 @@ from ..main_window_base import (
     QtGui,
     os,
 )
+from ..names import plural_word
+from ..notify import hint, say
+from .texts import OPEN_PAGE_FIRST
 
 
 class NewObjectColours:
@@ -128,14 +131,14 @@ class NewObjectColours:
         def chosen(which, colour):
             DS.set_colour(which, colour, page)
             self._update_colour_button()
-            self.statusBar().showMessage(
+            say(
+                self,
                 {
                     "fill": "New shapes are filled with #%06X.",
                     "line": "New lines and shape edges are #%06X.",
                     "text": "New text is #%06X.",
                 }[which]
                 % (colour & 0xFFFFFF),
-                4000,
             )
 
         def no_fill(on):
@@ -173,47 +176,46 @@ class NewObjectColours:
         DS.swap_fill_and_line(self._colour_page())
         self._update_colour_button()
         c = DS.colours(self._colour_page())
-        self.statusBar().showMessage("New shapes: fill #%06X, line #%06X." % (c["fill"], c["line"]), 4000)
+        say(self, "New shapes: fill #%06X, line #%06X." % (c["fill"], c["line"]))
 
     def _set_new_no_fill(self, on: bool) -> None:
         from ..editor import draw_styles as DS
 
         DS.set_no_fill(bool(on))
         self._update_colour_button()
-        self.statusBar().showMessage(
-            "New shapes are drawn hollow." if on else "New shapes are filled again.", 4000
-        )
+        say(self, "New shapes are drawn hollow." if on else "New shapes are filled again.")
 
     def _set_new_colours_auto(self, on: bool) -> None:
         from ..editor import draw_styles as DS
 
         DS.set_colour_mode("auto" if on else "fixed", self._colour_page())
         self._update_colour_button()
-        self.statusBar().showMessage(
+        say(
+            self,
             "The colours of new objects contrast with the page."
             if on
             else "New objects take the colours you picked.",
-            4000,
         )
 
     def _arm_symbol_placement(self, library: str, element: str, ext: str) -> None:
         if self.doc is None:
-            self.statusBar().showMessage("Open a page first to place %s.%s" % (library, element), 5000)
+            say(self, OPEN_PAGE_FIRST, "warning")
             return
         self._pending_symbol = (library, element, ext)
         self._pending_composite = None
         self._set_tool("symbol")
         what = "genie" if ext == "ctm" else "symbol"
-        self.statusBar().showMessage(
+        hint(
+            self,
             "Click on the page to place the %s %s.%s%s (Esc cancels)."
             % (what, library, element, "" if ext == "ctm" else ", or drag a box to size it"),
-            8000,
+            0,
         )
 
     def _paste_library_dialog(self, kind: str) -> None:
         """Edit > Paste Symbol / Genie / Super Genie."""
         if self.doc is None:
-            self.statusBar().showMessage("Open a page first.", 4000)
+            say(self, OPEN_PAGE_FIRST, "warning")
             return
         from ..browser import PageBrowserDialog
 
@@ -279,30 +281,29 @@ class NewObjectColours:
                 self._saved_page_elsewhere(r["path"])
         if made:
             projects = sorted({os.path.basename(os.path.dirname(r["path"])) for r in made})
-            self.statusBar().showMessage(
-                "Created the super genie page%s %s in project %s (compile to use %s)."
+            say(
+                self,
+                "Created the super genie %s %s in project %s (compile to use %s)."
                 % (
-                    "s" if len(made) > 1 else "",
+                    plural_word(len(made), "page"),
                     ", ".join(r["name"] for r in made),
                     ", ".join(projects),
                     "them" if len(made) > 1 else "it",
                 ),
-                10000,
+                "success",
             )
         if bad:
             # non-blocking: the placement itself succeeded
-            box = QtWidgets.QMessageBox(
-                QtWidgets.QMessageBox.Warning,
-                "Super Genie Page",
-                "The genie opens super genies whose page could not be created, or not "
-                "completely:\n\n%s\n\nThe genie was placed; its popup opens at runtime only "
-                "once the page exists and is registered in the project."
-                % "\n".join("• %s (%s): %s" % (r["name"], r["element"], r["detail"]) for r in bad),
-                QtWidgets.QMessageBox.Ok,
+            from ..messages import notice_box
+
+            box = notice_box(
                 self,
+                "Super Genie Page",
+                "The genie was placed, but these super genie pages could not be created:"
+                "\n\n%s\n\nIts popups do not open at runtime until they exist."
+                % "\n".join("• %s (%s): %s" % (r["name"], r["element"], r["detail"]) for r in bad),
+                warning=True,
             )
-            box.setModal(False)
-            box.setAttribute(QtCore.Qt.WA_DeleteOnClose)
             box.show()
             self._super_page_box = box
 
@@ -326,7 +327,7 @@ class NewObjectColours:
         idx = None
         try:
             if self.doc is None:
-                self.statusBar().showMessage("Open a page first.", 4000)
+                say(self, OPEN_PAGE_FIRST, "warning")
                 return None
             x, y = int(pos[0]), int(pos[1])
             if getattr(self, "_place_anchor", "top_left") == "centre":
@@ -395,8 +396,11 @@ class NewObjectColours:
             self._refresh()
             with contextlib.suppress(Exception):
                 self.library_dock.note_placed(library, element, ext)
-            self.statusBar().showMessage(
-                "Placed %s.%s%s" % (library, element, "" if linked else " (an unlinked copy)"), 4000
+            say(
+                self,
+                "Placed %s.%s%s." % (library, element, "" if linked else " (an unlinked copy)"),
+                "success",
+                undo=True,
             )
             self._report_super_pages(getattr(self.doc, "super_pages", None) or [])
             if idx is not None and ext == "ctm" and no_forms:

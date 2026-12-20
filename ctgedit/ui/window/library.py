@@ -14,6 +14,8 @@ from ..main_window_base import (
     ui_state,
 )
 from ..messages import inform, warn
+from ..notify import say
+from ..prefs.keymap import menu_path
 
 
 class LibraryCommands:
@@ -45,18 +47,19 @@ class LibraryCommands:
                 inform(self, "Cut Link", str(e))
                 return
             if new is None:
-                self.statusBar().showMessage(
-                    "Cut Link works on a placed library symbol (or, with nothing selected, "
-                    "on the page's template).",
-                    6000,
+                say(
+                    self,
+                    "Select a library symbol to cut its link.",
+                    "warning",
                 )
                 return
             self._sel = [new]
             self._refresh()
-            self.statusBar().showMessage(
-                "The symbol is now a group of its own objects: it no longer follows its "
-                "library (Undo restores the link).",
-                6000,
+            say(
+                self,
+                "Cut the library link: the symbol is now a group of its own objects.",
+                "success",
+                undo=True,
             )
             return
         self._cut_links(roots)
@@ -106,22 +109,19 @@ class LibraryCommands:
         self._update_actions()
         n = len(new)
         if n:
-            text = "%s %s now %s of %s own objects: %s no longer %s %s library (Undo restores the links)" % (
+            text = "Cut the library link of %s: %s now %s of %s own objects." % (
                 plural(n, "symbol"),
-                "is" if n == 1 else "are",
+                "it is" if n == 1 else "they are",
                 "a group" if n == 1 else "groups",
-                "its" if n == 1 else "their",
-                "it" if n == 1 else "they",
-                "follows" if n == 1 else "follow",
                 "its" if n == 1 else "their",
             )
         else:
-            text = "No link was cut"
+            text = "No link was cut."
         if stopped:
-            text += ". Stopped before the end"
+            text += " Stopped before the end."
         if skipped:
-            text += ". %s not a placed library symbol" % ("1 was" if skipped == 1 else "%d were" % skipped)
-        self.statusBar().showMessage(text, 8000)
+            text += " %s not a placed library symbol." % ("1 was" if skipped == 1 else "%d were" % skipped)
+        say(self, text, "success" if n else "info", undo=bool(n))
         if refused:
             inform(
                 self,
@@ -165,14 +165,14 @@ class LibraryCommands:
         set_paste_linked(bool(on))
         with contextlib.suppress(Exception):
             self.library_dock.sync_linked()
-        self.statusBar().showMessage(
+        say(
+            self,
             "Symbols are placed %s"
             % (
                 "linked to their library"
                 if on
                 else "as unlinked copies (they no longer follow their library)"
             ),
-            5000,
         )
 
     def _compose_nested_again(self) -> None:
@@ -255,9 +255,7 @@ class LibraryCommands:
         where the element's hot spot -- the point a paste lands on -- sits."""
         doc = self.doc
         if not isinstance(doc, ElementDocument) or not doc.can_set_hotspot:
-            self.statusBar().showMessage(
-                "The hot spot belongs to a symbol or genie: open one for editing first.", 5000
-            )
+            say(self, "The hot spot belongs to a symbol or genie: open one for editing first.", "warning")
             return
         from ..dialog.library_dialogs import HotSpotDialog
 
@@ -280,10 +278,10 @@ class LibraryCommands:
             return
         if not doc.can_set_hotspot:
             self._refresh(rebuild_tree=False)  # the marker goes back
-            self.statusBar().showMessage(
-                "A template or super genie has no hot spot to move: its reference point "
-                "is its page's top-left corner.",
-                6000,
+            say(
+                self,
+                "A template or super genie has no hot spot to move.",
+                "warning",
             )
             return
         try:
@@ -295,10 +293,12 @@ class LibraryCommands:
         self._refresh(rebuild_tree=False)
         self._update_title()
         if moved:
-            self.statusBar().showMessage(
-                "Hot spot at %d, %d. Save the element, then run Update Pages to move the "
-                "copies on pages." % (int(x), int(y)),
-                7000,
+            say(
+                self,
+                "Moved the hot spot to %d, %d. Save the element, then run %s to move the copies "
+                "on pages." % (int(x), int(y), menu_path(self.act_update_pages, self)),
+                "success",
+                undo=True,
             )
 
     # --------------------------------------------------------- variable tags

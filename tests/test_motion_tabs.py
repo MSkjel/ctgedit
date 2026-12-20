@@ -440,7 +440,7 @@ def test_panel_add_animation_and_axis_rows(MIXER, MOTION, tmp_path):
     tips = {e.toolTip() for e in box.findChildren(QtWidgets.QLineEdit)} | {
         e.toolTip() for e in box.findChildren(QtWidgets.QAbstractSpinBox)
     }
-    assert any("anticlockwise at the minimum" in t for t in tips)
+    assert any("Angle at minimum (anticlockwise)" in t for t in tips)
     centre = next(c for c in box.findChildren(QtWidgets.QComboBox) if c.findText("Bottom centre") >= 0)
     assert centre.currentText() == "Centre"
     panel._on_axis_choice(i, "rot", centre, centre.findText("Bottom centre"), (False, 0, 0), "move_rot")

@@ -642,7 +642,7 @@ def test_a_truncated_librarys_whole_genies_still_use_what_they_place(app, cut):
     file was cut. No plan saves x: Update Users
     leaves it with the reason, the chain leaves it out, and the window names the file."""
     from ctgedit.io import genieusage as GU
-    from ctgedit.ui.dialog.library_dialogs import ElementUsersDialog
+    from ctgedit.ui.dialog.library_dialogs import UsedByDialog
 
     proj, lib, cutlib = cut
     usage = GU.element_users(lib, "a")
@@ -657,11 +657,10 @@ def test_a_truncated_librarys_whole_genies_still_use_what_they_place(app, cut):
     assert not any(u.ref.library == "cutlib" for u in chain.elements)
     assert not any(u.ref.library == "cutlib" for u, _w in chain.skipped)
     assert (os.path.normcase(cutlib), "") in _norm(chain.unreadable)
-    dlg = ElementUsersDialog(lib, "a", usage)
+    dlg = UsedByDialog(lib, "a", usage)
     try:
         assert dlg.problems_text(usage) == (
-            "Some library files could not be read in full: Proj\\cutlib.ctm. "
-            "Their genies are listed as far as they could be read, and Update skips them."
+            "Some library files could not be read in full: Proj\\cutlib.ctm. Update skips them."
         )
         assert ("cutlib.x", "Out of date", "") in dlg.users()
     finally:

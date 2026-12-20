@@ -14,7 +14,7 @@ from PySide6 import QtCore, QtWidgets
 
 _LEVEL_ORDER = {"error": 0, "warning": 1, "info": 2}
 STOP_CHECK = "Stop checking: the findings so far stay"
-STOP_REPLACE = "Stop replacing after the page it is on: the pages saved so far stay changed"
+STOP_REPLACE = "Stop replacing after the current page; the pages saved so far stay changed"
 
 
 class CheckProjectDialog(QtWidgets.QDialog):
@@ -49,7 +49,7 @@ class CheckProjectDialog(QtWidgets.QDialog):
         #: the last replace's summary, shown before the next check's
         self._after_check = ""
         from ..pick_fields import ProjectScopeField
-        from ..style.theme import SearchField, note_label
+        from ..style.theme import SearchField, note_label, search_placeholder
 
         lay = QtWidgets.QVBoxLayout(self)
         top = QtWidgets.QFormLayout()
@@ -63,7 +63,9 @@ class CheckProjectDialog(QtWidgets.QDialog):
         if self.renames:
             self._scope.includes.setChecked(bool(includes))
         top.addRow("Project:", self._scope)
-        self._filter = SearchField("Filter findings", regex_key="Check Project filter", enter_filters=True)
+        self._filter = SearchField(
+            search_placeholder("findings"), regex_key="Check Project filter", enter_filters=True
+        )
         self._filter.setToolTip("Show only the findings whose page, object or text contains this")
         self._only_refs = QtWidgets.QCheckBox("Only references to renamed pages")
         self._only_refs.setVisible(bool(self.renames))
@@ -81,14 +83,10 @@ class CheckProjectDialog(QtWidgets.QDialog):
         self._list = QtWidgets.QTreeWidget()
         self._list.setColumnCount(3)
         self._list.setHeaderLabels(["Page", "Object", "Problem"])
-        self._list.setRootIsDecorated(False)
-        self._list.setUniformRowHeights(True)
-        self._list.setAlternatingRowColors(True)
         self._list.setMinimumHeight(self._list.fontMetrics().height() * 12)
-        from ..tables import enable_row_copy, make_resizable
+        from .lists import result_view
 
-        make_resizable(self._list, "CheckProjectDialog/findings")
-        enable_row_copy(self._list)
+        result_view(self._list, "CheckProjectDialog/findings")
         self._list.itemDoubleClicked.connect(lambda *_a: self.go_to())
         self._list.currentItemChanged.connect(lambda *_a: self._sync_buttons())
         from ..style.theme import empty_state
@@ -115,38 +113,29 @@ class CheckProjectDialog(QtWidgets.QDialog):
         srow.addWidget(self._helper.log_button)
         lay.addLayout(srow)
 
-        # (Go To works on the selected row, on the left; Check and Replace References on
-        # the right beside Close, as the other project tools put their action)
-        btns = QtWidgets.QHBoxLayout()
         self._b_check = QtWidgets.QPushButton("Check")
-        self._b_check.setDefault(True)
-        self._b_check.setToolTip(
-            "Check every page of the project, as saved, and the Cicode of its page properties, "
-            "menu configuration, keyboard commands and Cicode files"
-        )
+        self._b_check.setToolTip("Check the project's saved pages, tables and Cicode files")
         self._b_check.clicked.connect(self.check)
         self._b_goto = QtWidgets.QPushButton("Go To")
         self._b_goto.setToolTip("Open the page of the selected row and select its object")
         self._b_goto.clicked.connect(self.go_to)
         self._b_replace = QtWidgets.QPushButton("Replace References")
-        self._b_replace.setToolTip(
-            "Give every reference shown to a renamed page the page's new name. The closed "
-            "pages and the Cicode files are saved, each backed up first (Tools > Restore Backup); "
-            "the project's tables are changed in place"
-        )
+
+        self._b_replace.setToolTip("Give each reference shown the page's new name. Files are backed up first")
         self._b_replace.clicked.connect(self.replace_references)
-        self._b_replace.setVisible(bool(self.renames))
+        from ..dialog_buttons import close_buttons
+
+        # (Go To and Replace References left; Check, the window's run, right beside Close, as
+        # Rename Pages has Rename)
+        box = close_buttons(self, extra=(self._b_goto, self._b_replace))
+        box.addButton(self._b_check, QtWidgets.QDialogButtonBox.AcceptRole)
+        self._b_replace.setVisible(bool(self.renames))  # (after the box showed its buttons)
+        box.button(QtWidgets.QDialogButtonBox.Close).setDefault(False)
+        box.button(QtWidgets.QDialogButtonBox.Close).setAutoDefault(False)
         self._b_goto.setAutoDefault(False)
         self._b_replace.setAutoDefault(False)
-        btns.addWidget(self._b_goto)
-        btns.addStretch(1)
-        btns.addWidget(self._b_check)
-        btns.addWidget(self._b_replace)
-        box = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
-        box.button(QtWidgets.QDialogButtonBox.Close).setAutoDefault(False)
-        box.rejected.connect(self.reject)
-        btns.addWidget(box)
-        lay.addLayout(btns)
+        self._b_check.setDefault(True)
+        lay.addWidget(box)
 
         self._filter.searchChanged.connect(lambda _t: self._fill())
         self._filter.regex_toggle.toggled.connect(lambda _on: self._fill())
@@ -239,7 +228,7 @@ class CheckProjectDialog(QtWidgets.QDialog):
         if self._checked == "failed":
             return "The pages could not be checked. The line below says why."
         if self._checked not in ("checked", "stopped"):
-            return "Not checked yet. Click Check to check the pages, tables and Cicode files of the project."
+            return "Not checked yet. Click Check to check the project."
         if not self._rows:
             if self._checked == "stopped":
                 return "Stopped. No problems found in the pages checked so far."
@@ -307,7 +296,7 @@ class CheckProjectDialog(QtWidgets.QDialog):
             "off": sorted(off),
         }
         # (several helpers, each on every n-th page, as far as the budget of every job's
-        # helpers goes: Settings > Pages and libraries > Helper processes)
+        # helpers goes: Settings > Jobs > Helper processes)
         from ..jobs import helper_budget
         from ..jobs.helper_job import HelperJobs
 
@@ -537,10 +526,7 @@ class CheckProjectDialog(QtWidgets.QDialog):
             % (replaced, "" if replaced == 1 else "s", "" if replaced == 1 else "s")
         ]
         if read_only:
-            parts.append(
-                "%d cannot be changed here (a genie's definition or parameter holds the name: "
-                "change it there)." % read_only
-            )
+            parts.append("%d cannot be changed here: change them in their genie." % read_only)
         if res.get("updated"):
             parts.append(
                 "Saved %d closed page%s, each backed up first."

@@ -9,6 +9,7 @@ from ..main_window_base import (
     os,
     TransformError,
 )
+from ..notify import say
 
 
 class CanvasSelection:
@@ -70,7 +71,7 @@ class CanvasSelection:
         roots = self._select_pool()
         self._set_selection(roots)
         n = len(roots)
-        self.statusBar().showMessage("Selected %s%s." % (plural(n, "object"), self._filter_note()), 4000)
+        say(self, "Selected %s%s." % (plural(n, "object"), self._filter_note()))
 
     def deselect_all(self) -> None:
         """Edit > Select > Deselect All."""
@@ -87,10 +88,7 @@ class CanvasSelection:
         have = {self.doc.root_of(i) for i in self._sel if 0 <= i < n}
         roots = [r for r in self._select_pool() if r not in have]
         self._set_selection(roots)
-        self.statusBar().showMessage(
-            "Selected %s%s." % (plural(len(roots), "object"), self._filter_note()),
-            4000,
-        )
+        say(self, "Selected %s%s." % (plural(len(roots), "object"), self._filter_note()))
 
     #: Select Same: (mode, menu text, what the status bar says the key object lacks)
     SAME_MODES = (
@@ -202,14 +200,12 @@ class CanvasSelection:
         if key is None and self._sel and 0 <= self._sel[-1] < n:
             key = self.doc.root_of(self._sel[-1])
         if key is None or not 0 <= key < n:
-            self.statusBar().showMessage(
-                "Select an object first: Select Same selects the objects like it.", 5000
-            )
+            say(self, "Select an object first: Select Same selects the objects like it.", "warning")
             return
         want = self._same_key(key, mode)
         lacks = dict((m, why) for m, _t, why in self.SAME_MODES).get(mode, "")
         if want is None:
-            self.statusBar().showMessage("%s has %s." % (self._unit_label(key), lacks), 5000)
+            say(self, "%s has %s." % (self._unit_label(key), lacks))
             return
         roots = []
         for r in self._select_pool():
@@ -221,34 +217,12 @@ class CanvasSelection:
         if key not in roots and key in self._select_pool():
             roots.append(key)
         self._set_selection(sorted(roots), reveal=False)
-        self.statusBar().showMessage(
-            "Selected %d object%s like %s%s."
-            % (len(roots), "" if len(roots) == 1 else "s", self._unit_label(key), self._filter_note()),
-            6000,
+        like = (
+            "placing %s" % self._element_key(self.doc.page.objects[key], keep_case=True)
+            if mode == "element"
+            else "like %s" % self._unit_label(key)
         )
-
-    def instances_of(self, root: int) -> list:
-        """The selectable units that place the same library element as ``root``."""
-        want = self._element_key(self.doc.page.objects[root]) if self.doc is not None else ""
-        if not want:
-            return []
-        return [r for r in self._select_pool() if self._element_key(self.doc.page.objects[r]) == want]
-
-    def select_instances(self, root: int) -> None:
-        """Right-click > Select All Instances of <element>."""
-        roots = self.instances_of(root)
-        if roots:
-            self._set_selection(roots, reveal=False)
-            self.statusBar().showMessage(
-                "Selected %d object%s placing %s%s."
-                % (
-                    len(roots),
-                    "" if len(roots) == 1 else "s",
-                    self._element_key(self.doc.page.objects[root], keep_case=True),
-                    self._filter_note(),
-                ),
-                6000,
-            )
+        say(self, "Selected %s %s%s." % (plural(len(roots), "object"), like, self._filter_note()))
 
     def select_using_tag(self, tag: str | None = None) -> None:
         """Edit > Select > Select Objects Using Tag…: every unit with an expression, a
@@ -285,13 +259,9 @@ class CanvasSelection:
         roots = [r for r in self._select_pool() if r in found]
         self._set_selection(roots, reveal=True)
         if roots:
-            self.statusBar().showMessage(
-                "Selected %d object%s that use %s%s."
-                % (len(roots), "" if len(roots) == 1 else "s", tag, self._filter_note()),
-                6000,
-            )
+            say(self, "Selected %s that use %s%s." % (plural(len(roots), "object"), tag, self._filter_note()))
         else:
-            self.statusBar().showMessage("No object you can select uses %s." % tag, 6000)
+            say(self, "No object you can select uses %s." % tag)
 
     #: Edit > Select > Select Previous goes back this many selections
     SEL_HISTORY_MAX = 10
@@ -341,11 +311,9 @@ class CanvasSelection:
             finally:
                 self._sel_restoring = False
             ui.sel_now = tuple(objs[i] for i in idx)
-            self.statusBar().showMessage(
-                "Selected the %s selected before." % (plural(len(idx), "object")), 4000
-            )
+            say(self, "Selected the %s selected before." % (plural(len(idx), "object")))
             return
-        self.statusBar().showMessage("No earlier selection on this page.", 4000)
+        say(self, "No earlier selection on this page.")
 
     # ------------------------------------------------------------- edit intents
     def _on_objects_moved(self, indices: list, dx: int, dy: int) -> None:
@@ -360,7 +328,7 @@ class CanvasSelection:
         try:
             self.doc.move_objects(indices, dx, dy)
         except TransformError as e:
-            self.statusBar().showMessage(str(e), 8000)
+            say(self, str(e), "warning")
             self._refresh(units=dragged)  # snap items back to the model
             return
         # move = geometry-only; tree unchanged

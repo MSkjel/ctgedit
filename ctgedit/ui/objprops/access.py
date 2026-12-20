@@ -6,7 +6,7 @@ import os
 
 from PySide6 import QtGui, QtWidgets
 
-from ..style.theme import set_note_role
+from ..style.theme import px, set_note_role
 from .fields import (
     GREY_STYLES,
     L_AX_CLASS,
@@ -103,8 +103,9 @@ class AccessEditor:
     # -- layout ------------------------------------------------------------------------
     def _menu_button(self, tip: str, fill) -> QtWidgets.QToolButton:
         b = QtWidgets.QToolButton()
-        b.setText("▾")
+        # (no text: the theme draws the menu arrow, centred in the button)
         b.setToolTip(tip)
+        b.setAccessibleName(tip)
         b.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         m = QtWidgets.QMenu(b)
         m.aboutToShow.connect(lambda m=m: fill(m))
@@ -123,7 +124,7 @@ class AccessEditor:
         self.an.setToolTip("The object's animation number (AN)")
         self._an_initial = self._current_an()
         self.an.setText(self._an_initial)
-        self.an.setMaximumWidth(90)
+        self.an.setMaximumWidth(px(90))
         # Settings > Modify AN field (CtDraw's ModifyAN): the field is editable
         # (CtDraw enables it; the apply renumbers)
         self._an_editable = False
@@ -142,16 +143,14 @@ class AccessEditor:
                 doc = s._doc
                 self.an.setValidator(QtGui.QIntValidator(doc.AN_MIN, doc.AN_MAX, self.an))
                 self.an.setToolTip(
-                    "The object's animation number (AN), %d to %d. Cicode that uses the "
-                    "old AN is not changed." % (doc.AN_MIN, doc.AN_MAX)
+                    "Animation number, %d to %d. Cicode that uses the old AN is not updated."
+                    % (doc.AN_MIN, doc.AN_MAX)
                 )
         g.addWidget(QtWidgets.QLabel("Object AN:"), 0, 0)
         g.addWidget(self.an, 0, 1)
         g.addWidget(QtWidgets.QLabel("Name:"), 0, 2)
         g.addWidget(self.name, 0, 3)
-        self.name.setToolTip(
-            "Letters, numbers and '_', starting with a letter. Unique on the page, or in its group or genie."
-        )
+        self.name.setToolTip("Letters, digits and '_', starting with a letter; unique on the page")
         g.addWidget(QtWidgets.QLabel("Description:"), 1, 0)
         g.addWidget(self.desc, 1, 1, 1, 3)
         g.addWidget(QtWidgets.QLabel("Tool tip:"), 2, 0)
@@ -357,10 +356,7 @@ class AccessEditor:
             if rows and r is None:
                 msg = "No device named '%s' was found." % name
             elif r is not None and not device_logs_messages(r):
-                msg = (
-                    "The format of device '%s' has no {MsgLog} field, so command "
-                    "messages are not written to it." % name
-                )
+                msg = "Device '%s' has no {MsgLog} field, so messages are not logged." % name
         self.device_hint.setText(msg)
         self.device_hint.setVisible(bool(msg))
 

@@ -1,4 +1,15 @@
-"""The message centre of an editor window."""
+"""The message centre of an editor window.
+
+Which call tells the user what:
+
+- :func:`say` (or :func:`notify`): the result of a command, a refusal or a failure. It has
+  a level (info, success, warning, error), stays for its reading time, is kept in the bell's
+  list, and can offer Undo and other buttons.
+- :func:`hint`: a transient status line while the pointer moves or a drag runs. Never kept.
+- ui/messages: a question the user must answer, or an error box with details.
+- ``statusBar().showMessage`` is for this module and the status bar only
+  (tests/test_ui_unified.py).
+"""
 
 from __future__ import annotations
 
@@ -199,7 +210,7 @@ def editor_window(obj=None):
             return o
         try:
             o = o.parent() if not isinstance(o, QtWidgets.QWidget) else o.parentWidget()
-        except RuntimeError:  # swallow-ok: a widget being destroyed
+        except RuntimeError, AttributeError:  # swallow-ok: a widget being destroyed, or no parent
             o = None
         seen += 1
     try:
@@ -263,6 +274,55 @@ def notify(
 
         show_toast(win, msg.text, level, msg.actions, ms)
     return msg
+
+
+def say(
+    where,
+    text: str,
+    level: str = "info",
+    *,
+    undo=None,
+    actions=(),
+    key: Optional[str] = None,
+    detail: str = "",
+    toast: bool = False,
+) -> Message:
+    """THE call to tell the user what a command did or why it could not: ``level`` 'info',
+    'success', 'warning' or 'error' (its icon, colour and the bell's badge); it stays for its
+    reading time (:func:`reading_ms`) and is kept in the bell's list. ``where`` = a window, a
+    dialog or a widget in one (its editor window shows it). ``undo``: True (the step just
+    made on the window's page) or a document: an Undo button while that step is the newest.
+    ``actions``: more buttons, (label, fn[, enabled]); ``key``: a message with the same key
+    replaces the last; ``toast``: also over the page (a big change). A transient pointer or
+    drag hint is :func:`hint`; a question is ui/messages."""
+    acts = list(actions or ())
+    if undo is not None and undo is not False:
+        win = editor_window(where)
+        if win is not None:
+            acts.insert(0, undo_action(win, None if undo is True else undo))
+    return notify(where, text, level, acts, key=key, toast=toast, detail=detail)
+
+
+#: how long a :func:`hint` stays by default (ms, before Settings > Appearance > Messages stay)
+HINT_MS = 3000
+
+
+def hint(where, text: str, ms: int = HINT_MS) -> None:
+    """A transient hint in the status bar, never kept in the bell: what the pointer is over,
+    the keys of a drag under way, a count while typing. Not for results or failures
+    (:func:`say`). ``ms`` = 0: until the next message."""
+    win = editor_window(where) if not hasattr(where, "statusBar") else where
+    if win is None:
+        return
+    try:
+        sb = win.statusBar()
+        show = getattr(sb, "show_hint", None)
+        if callable(show):
+            show(str(text or ""), int(ms))
+        else:
+            sb.showMessage(str(text or ""), int(ms))
+    except RuntimeError:  # swallow-ok: the window is being destroyed
+        return
 
 
 def undo_action(window, doc=None, label: str = "Undo") -> Action:
@@ -366,35 +426,6 @@ def level_icon(level: str, size: int = 16) -> QtGui.QIcon:
 
 
 # --------------------------------------------------------------------------- popovers
-def popover_qss(name: str) -> str:
-    """The frame of a status bar popover (the messages, the background tasks), in the theme
-    (written in the dark design colours: the stylesheet hook maps them)."""
-    from .style.theme import DARK, type_qss
-
-    return (
-        "QFrame#%(n)s { background: %(bg)s; border: 1px solid %(edge)s; "
-        "border-radius: 6px; }"
-        "QFrame#%(n)s QLabel#PopoverTitle { %(title)s }"
-        "QFrame#%(n)s QToolButton { border: 1px solid transparent; border-radius: 3px; "
-        "padding: 2px 6px; color: %(accent)s; }"
-        "QFrame#%(n)s QToolButton:hover { background: %(hover)s; border-color: %(edge)s; }"
-        "QFrame#%(n)s QToolButton:disabled { color: %(dim)s; }"
-        'QFrame#%(n)s QToolButton[kbdFocus="true"] { border: 2px solid %(accent)s; '
-        "padding: 1px 5px; }"
-        "QFrame#%(n)s QScrollArea { background: transparent; border: none; }"
-        "QFrame#%(n)s QWidget#PopoverRows { background: transparent; }"
-        % {
-            "n": name,
-            "bg": DARK["popup"],
-            "edge": DARK["border"],
-            "accent": DARK["accent"],
-            "hover": DARK["hover"],
-            "dim": DARK["text_dim"],
-            "title": type_qss("body_strong"),
-        }
-    )
-
-
 class StatusPopover(QtWidgets.QFrame):
     """A popup list over the status bar, anchored to its button (Esc or a click elsewhere
     closes it)."""
@@ -404,10 +435,10 @@ class StatusPopover(QtWidgets.QFrame):
 
     def __init__(self, parent, name: str, title: str):
         super().__init__(parent, QtCore.Qt.Popup)
-        from .style.theme import px, sp
+        from .style.theme import px, sp, surface_qss
 
         self.setObjectName(name)
-        self.setStyleSheet(popover_qss(name))
+        self.setStyleSheet(surface_qss(name))
         self.setAccessibleName(title)
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(sp(3), sp(2), sp(3), sp(3))
@@ -642,8 +673,7 @@ class BellButton(QtWidgets.QToolButton):
         fill = theme.color(role)
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.Antialiasing, True)
-        f = theme.font("caption")
-        f.setBold(True)
+        f = theme.font("caption_strong")
         p.setFont(f)
         label = str(n) if n < 100 else "99+"
         fm = QtGui.QFontMetrics(f)

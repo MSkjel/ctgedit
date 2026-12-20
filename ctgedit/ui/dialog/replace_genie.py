@@ -5,6 +5,8 @@ from __future__ import annotations
 from ...infra.paths import path_key
 
 from ..names import name_list, plural
+from ..notify import hint, say
+from .menu_text import command
 
 import contextlib
 import os
@@ -83,9 +85,10 @@ class ReplaceGenieDialog(QtWidgets.QDialog):
         self.rb_every = QtWidgets.QRadioButton()
         self.rb_project = QtWidgets.QRadioButton("All pages of the project:")
         self.rb_project.setToolTip(
-            "Every page and library genie of the project, open or not. "
-            "What is not open is changed in the background and saved, "
-            "backed up first (Tools > Restore Backup puts it back)"
+            (
+                "Every page and library genie of the project, open or not. Closed ones are saved, with a "
+                "backup first"
+            )
         )
         self.scope = ProjectScopeField(
             doc.path or "",
@@ -104,16 +107,13 @@ class ReplaceGenieDialog(QtWidgets.QDialog):
         form.addRow("With:", self.new_field)
         lay.addLayout(form)
 
-        lay.addWidget(QtWidgets.QLabel("Parameters of the new genie:"))
+        lay.addWidget(theme.section_heading("Parameters of the new genie"))
         self.table = QtWidgets.QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["Parameter", "Value", "Comes from"])
-        self.table.verticalHeader().setVisible(False)
-        self.table.setSelectionMode(QtWidgets.QAbstractItemView.NoSelection)
-        self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         lay.addWidget(self.table, 1)
-        from ..tables import make_resizable
+        from .lists import result_view
 
-        make_resizable(self.table, "ReplaceGenieDialog/parameters", stretch=1)
+        result_view(self.table, "ReplaceGenieDialog/parameters", stretch=1)
         self.hint = theme.note_label(
             "Type %Name% to use the value the old genie had for Name. A blank value takes the default."
         )
@@ -127,14 +127,9 @@ class ReplaceGenieDialog(QtWidgets.QDialog):
         line = QtWidgets.QHBoxLayout()
         line.addWidget(QtWidgets.QLabel("Line up by:"))
         self.rb_hotspot = QtWidgets.QRadioButton("Hot spot")
-        self.rb_hotspot.setToolTip(
-            "The new genie's hot spot (the cross in the genie's "
-            "window) goes where the old genie's hot spot was"
-        )
+        self.rb_hotspot.setToolTip("Put the new genie's hot spot where the old one's was")
         self.rb_topleft = QtWidgets.QRadioButton("Top-left corner")
-        self.rb_topleft.setToolTip(
-            "The new genie's top-left corner goes where the old genie's top-left corner was"
-        )
+        self.rb_topleft.setToolTip("Put the new genie's top-left corner where the old one's was")
         from ..prefs.settings import app_settings
 
         (
@@ -152,16 +147,13 @@ class ReplaceGenieDialog(QtWidgets.QDialog):
         line.addWidget(self.rb_topleft)
         line.addStretch(1)
         lay.addLayout(line)
-        self.status = theme.note_label("", "danger")
-        self.status.setWordWrap(True)
+        self.status = theme.note_label("", "text_dim")
         lay.addWidget(self.status)
-        self.buttons = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
-        )
+        from ..dialog_buttons import dialog_buttons
+
+        # (Enter is Cancel: Replace rewrites the genies, on every page of a project too)
+        self.buttons = dialog_buttons(self, ok="Replace", safe_default=True)
         self.ok = self.buttons.button(QtWidgets.QDialogButtonBox.Ok)
-        self.ok.setText("Replace")
-        self.buttons.accepted.connect(self.accept)
-        self.buttons.rejected.connect(self.reject)
         outer.addWidget(self.buttons)
 
         self.checklist.changed.connect(self._old_changed)
@@ -427,12 +419,12 @@ class ProjectReplaceRun(QtCore.QObject):
             self._tell(self.result_text, error=True)
             return False
         self.job = job
-        self.win.statusBar().showMessage(label + "…", 4000)
+        hint(self.win, label + "…")
         return True
 
     def start(self) -> bool:
         if ProjectReplaceRun.active is not None:
-            self.win.statusBar().showMessage("Replace Genie is already running.", 5000)
+            say(self.win, "Replace Genie is already running.", "warning")
             return False
         # (one run that writes libraries or pages at a time: Update Pages, its chain, the
         # chain after a genie save and their open tabs' step)
@@ -440,7 +432,7 @@ class ProjectReplaceRun(QtCore.QObject):
 
         why = UpdatePagesRun.busy_text("Run Replace Genie")
         if why:
-            self.win.statusBar().showMessage(why, 8000)
+            say(self.win, why, "warning")
             return False
         ProjectReplaceRun.active = self
         ok = self._run(
@@ -461,18 +453,17 @@ class ProjectReplaceRun(QtCore.QObject):
                 os.remove(self._editor_file)
             self._editor_file = ""
 
+    #: the lines of what is replaced the question shows (the rest: 'And n more.')
+    ASK_LINES = 12
+
     def _ask(self, text: str, details: str) -> bool:
-        box = QtWidgets.QMessageBox(
-            QtWidgets.QMessageBox.Question,
-            "Replace Genie",
-            text,
-            QtWidgets.QMessageBox.Ok | QtWidgets.QMessageBox.Cancel,
-            self.win,
-        )
-        box.button(QtWidgets.QMessageBox.Ok).setText("Replace")
-        box.setDefaultButton(QtWidgets.QMessageBox.Ok)
-        box.setDetailedText(details)
-        return box.exec() == QtWidgets.QMessageBox.Ok
+        """Replace or Cancel; Enter is Cancel (it rewrites pages and libraries)."""
+        from ..messages import confirm_destructive
+
+        lines = details.splitlines()
+        if len(lines) > self.ASK_LINES:
+            lines = lines[: self.ASK_LINES] + ["And %d more." % (len(lines) - self.ASK_LINES)]
+        return confirm_destructive(self.win, "Replace Genie", text, "Replace", detail="\n".join(lines))
 
     def _tell(self, text: str, error: bool = False, actions=()) -> None:
         if getattr(self.win, "_replace_genie_quiet", False):
@@ -521,7 +512,7 @@ class ProjectReplaceRun(QtCore.QObject):
                     " What is supplied with Plant SCADA places it, and is "
                     "never changed: %s." % name_list(res["shipped"], 8)
                 )
-            self.win.statusBar().showMessage(self.result_text, 8000)
+            say(self.win, self.result_text)
             return
         where = []
         if n_pages:
@@ -545,7 +536,9 @@ class ProjectReplaceRun(QtCore.QObject):
                 "its" if one else "their",
                 "" if one else "s",
             )
-        text += " Everything else is backed up first, then saved (Tools > Restore Backup puts it back)."
+        text += " Everything else is backed up first, then saved (%s puts it back)." % command(
+            self.win, "act_restore_backup", "Restore Backup"
+        )
         if res.get("shipped"):
             text += " Left (supplied with Plant SCADA): %s." % name_list(res["shipped"], 8)
         if res.get("failed"):
@@ -711,9 +704,7 @@ class ProjectReplaceRun(QtCore.QObject):
         if opened:
             text += " Left (open in the editor): %s." % name_list(opened, 8)
         if res.get("chain_unregistered"):
-            text += " Left (not registered in their project, as Update Pages leaves them): %s." % name_list(
-                res["chain_unregistered"], 8
-            )
+            text += " Left (not registered in their project): %s." % name_list(res["chain_unregistered"], 8)
         if res.get("open_in_builder"):
             text += " Left (open in the Graphics Builder): %s." % name_list(res["open_in_builder"], 8)
         if res.get("stopped"):
@@ -748,7 +739,7 @@ def replace_genie(win) -> None:
     doc = getattr(win, "doc", None)
     window = getattr(doc, "_swap_window", None)
     if doc is None or window is None or not window():
-        win.statusBar().showMessage("Open a page or a library genie to replace its genies.", 4000)
+        say(win, "Open a page or a library genie to replace its genies.", "warning")
         return
     # (a page with no genie of its own still opens it: the genies of its project's libraries
     # are listed, and replaced on the project's pages)
@@ -782,7 +773,7 @@ def replace_genie(win) -> None:
         return
     win._sel = list(getattr(doc, "replaced_roots", []) or [])
     win._refresh()
-    text = "Replaced %d %s with %s. Undo puts them back." % (n, "genie" if n == 1 else "genies", _name(new))
+    text = "Replaced %s with %s." % (plural(n, "genie"), _name(new))
     if getattr(doc, "element_name", ""):
         text += " Save to bring what uses this genie up to date."
-    win.statusBar().showMessage(text, 6000)
+    say(win, text, "success", undo=doc)

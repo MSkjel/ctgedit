@@ -18,6 +18,7 @@ from ..main_window_base import (
     os,
 )
 from ..messages import inform, warn
+from ..notify import hint, say
 
 _Ev = QtCore.QEvent
 _Key = QtCore.Qt.Key
@@ -116,7 +117,7 @@ class CanvasEdits:
         try:
             if target.get("kind") == "place":
                 if not text.strip():
-                    self.statusBar().showMessage("No text was typed, so nothing was placed.", 4000)
+                    say(self, "No text was typed, so nothing was placed.")
                     return None
                 x, y = target.get("pos", (0, 0))
                 from ..editor import draw_styles as DS
@@ -135,14 +136,14 @@ class CanvasEdits:
             if not (0 <= i < len(objs) and objs[i] is po):
                 i = next((k for k, o in enumerate(objs) if o is po), None)
             if i is None:
-                self.statusBar().showMessage(
-                    "The text you were editing no longer exists; the typed text was not stored.", 6000
+                say(
+                    self,
+                    "The text you were editing no longer exists; the typed text was not stored.",
+                    "warning",
                 )
                 return None
             if not doc.set_text(i, text):
-                self.statusBar().showMessage(
-                    "This object cannot take a caption; the text was not stored.", 6000
-                )
+                say(self, "This object cannot take a caption; the text was not stored.", "warning")
                 return None
             return i
         except UnencodableTextError as exc:
@@ -283,7 +284,7 @@ class CanvasEdits:
 
         def apply(d):
             if d.changed:
-                self.statusBar().showMessage("Updated object properties.", 4000)
+                say(self, "Updated object properties.", "success", undo=True)
 
         def cancelled():
             # Apply, or an OK that kept the sheet open because a field could
@@ -325,7 +326,7 @@ class CanvasEdits:
 
         def applied():
             self._refresh()
-            self.statusBar().showMessage("Updated the symbol set.", 4000)
+            say(self, "Updated the symbol set.", "success", undo=True)
 
         return self._show_modeless(dlg, ("symset", index), scope="object", on_applied=applied)
 
@@ -363,7 +364,7 @@ class CanvasEdits:
                 ok = self.doc.set_template_inputs(values)
             if ok:
                 self._refresh()
-                self.statusBar().showMessage("Updated the template's inputs.", 4000)
+                say(self, "Updated the template's inputs.", "success", undo=True)
 
         self._show_modeless(
             dlg, ("tplinputs", root), apply, scope="object", reload=self._reload_template_inputs
@@ -444,8 +445,10 @@ class CanvasEdits:
             # loaded; on the genie where it is NOW (the window follows it)
             r = self._modeless_target_index(d, root)
             if r is None:
-                self.statusBar().showMessage(
-                    "The page changed while the parameters were open, so nothing was applied.", 8000
+                say(
+                    self,
+                    "The page changed while the parameters were open, so nothing was applied.",
+                    "warning",
                 )
                 return
             values = d.changed_values(getattr(d, "_ctg_loaded", display))
@@ -457,7 +460,7 @@ class CanvasEdits:
                 link = self.doc.genie_link(r)
                 name = "%s.%s" % link[:2] if link is not None else "the genie"
                 self._genie_job_runner().submit_bindings(self.doc, r, values, name)
-                self.statusBar().showMessage("Applying the parameters of %s (you can go on working)…" % name)
+                hint(self, "Applying the parameters of %s (you can go on working)…" % name)
                 return
             from ..busy import wait_cursor
 
@@ -465,7 +468,7 @@ class CanvasEdits:
                 ok = self.doc.set_genie_bindings(r, values, dialog=True)
             if ok:
                 self._refresh()
-                self.statusBar().showMessage("Updated genie parameters.", 4000)
+                say(self, "Updated the parameters of %s." % self._unit_label(r), "success", undo=True)
 
         self._show_modeless(dlg, ("genie", root), apply, scope="object", reload=self._reload_genie_dialog)
 
@@ -604,8 +607,7 @@ class CanvasEdits:
             if status in ("stale", "missing"):
                 notes.insert(
                     0,
-                    "The template or a genie it uses changed since this composite "
-                    "genie was made. OK makes it again with the current template.",
+                    "The template changed since this composite genie was made. OK makes it again.",
                 )
         from ..dialog.composite_dialogs import PresentationOptionsDialog
 
@@ -651,15 +653,11 @@ class CanvasEdits:
         they can)."""
         if info.template_source != "project":
             return (
-                "The template of this composite genie is not in the Composite Genies "
-                "folder of this project or the projects it includes, so its options "
-                "cannot be changed."
+                "The template of this composite genie is not in this project's include "
+                "path, so its options cannot be changed."
             )
         if getattr(info.template, "problems", None):
-            return (
-                "The template file %s has problems, so the options cannot be changed. "
-                "Fix the XML file first. The problems are listed below." % info.template.path
-            )
+            return "The template file %s has the problems below. Fix it first." % info.template.path
         if not self.doc.composites_allowed:
             from ...editing import COMPOSITE_NOT_HERE
 
@@ -683,9 +681,7 @@ class CanvasEdits:
         objs = self.doc.parsed.page.objects if self.doc is not None else []
         target = getattr(dlg, "_ctg_target", None)
         if self.doc is None or (target is not None and (root >= len(objs) or objs[root] is not target)):
-            self.statusBar().showMessage(
-                "The page changed while the options were open, so nothing was applied.", 8000
-            )
+            say(self, "The page changed while the options were open, so nothing was applied.", "warning")
             return
         # (the composition runs here: the busy note says so once it takes a moment)
         try:
@@ -697,20 +693,10 @@ class CanvasEdits:
         self._after_composite_write()
         self._sel = [root]
         self._refresh()
-        from ..notify import notify, undo_action
-
         if changed:
-            # (the relink is told over the page too, with Undo)
-            notify(
-                self,
-                "Composite genie composed with the new options.",
-                "success",
-                actions=[undo_action(self)],
-                toast=True,
-                key="edit:composite",
-            )
+            say(self, "Composed the composite genie with the new options.", "success", undo=True)
         else:
-            notify(self, "The composite genie already had these options.", key="edit:composite")
+            say(self, "The composite genie already had these options.")
 
     def _after_composite_write(self) -> None:
         """A composition cache was written: other documents re-resolve it."""
@@ -741,12 +727,10 @@ class CanvasEdits:
             return
         self._after_composite_write()
         self._refresh()
-        self.statusBar().showMessage(
-            "Composite genie updated with the newest template."
-            if changed
-            else "The composite genie is up to date.",
-            7000,
-        )
+        if changed:
+            say(self, "Updated the composite genie with the newest template.", "success", undo=True)
+        else:
+            say(self, "The composite genie is up to date.")
 
     def _on_dock_selection(self, indices: list, reveal: bool = True) -> None:
         # the tree is the precise selector: select exactly the clicked node(s)
@@ -778,7 +762,7 @@ class CanvasEdits:
 
     # -- editing settings ---------------------------------------------------------------
     def apply_editing_options(self) -> None:
-        """Settings > Editing, Canvas > Copy and paste, Pages and libraries: read here, when
+        """Settings > Editing, Mouse > Moving and copying, Pages: read here, when
         the window is made and after each change in Settings, and kept on the window (a key
         press, a paste or a drop never reads the settings)."""
         from ..prefs import settings as S
@@ -888,19 +872,8 @@ class CanvasEdits:
             # the Objects tree and the Properties panel would work on each of them)
             self._sel = self._unit_roots(new)
             self._refresh()
-            self._props_after_copy(self._sel)
-            if len(self._sel) >= 10:
-                # (a large paste is told over the page too, with Undo)
-                from ..notify import notify, undo_action
-
-                notify(
-                    self,
-                    "Pasted %s." % plural(len(self._sel), "object"),
-                    "success",
-                    actions=[undo_action(self)],
-                    toast=True,
-                    key="edit:paste",
-                )
+            more = self._props_after_copy(self._sel)
+            say(self, "Pasted %s.%s" % (plural(len(self._sel), "object"), more), "success", undo=True)
 
     def _unit_roots(self, indices) -> list:
         """The records of ``indices`` whose container is not among them: the
@@ -976,10 +949,12 @@ class CanvasEdits:
         sel = self._filter_template(self._sel, "group") if self.doc else []
         if self.doc is None or len(sel) < 2:
             return
+        n = len({self.doc.root_of(i) for i in sel})
         idx = self.doc.group_objects(sel)
         if idx is not None:
             self._sel = [idx]
             self._refresh()
+            say(self, "Grouped %s." % plural(n, "object"), "success", undo=True)
 
     def _ungroup_selection(self) -> None:
         self.commit_nudge()
@@ -994,17 +969,15 @@ class CanvasEdits:
         try:
             members = self.doc.ungroup_objects(sel) if sel else []
         except SymbolSetError as e:
-            self.statusBar().showMessage(str(e), 8000)
+            say(self, str(e), "warning")
             return
         if members:
             # the group's former direct children are selected (the top-level units now),
             # not each of its records
             self._sel = self._unit_roots(members)
             self._refresh()
+            text = "Ungrouped %s." % plural(len(roots), "group")
             if commands:
                 # the group's own touch / keyboard commands go with the group
-                self.statusBar().showMessage(
-                    "Ungrouped. The group's own touch / keyboard commands (%d) were "
-                    "removed with it; Undo restores them." % commands,
-                    8000,
-                )
+                text += " Its touch and keyboard commands (%d) went with it." % commands
+            say(self, text, "success", undo=True)

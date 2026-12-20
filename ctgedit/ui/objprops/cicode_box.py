@@ -27,10 +27,7 @@ def comment_problem(text: str) -> str:
         if t.kind != L.COMMENT or text.startswith("/*", t.start):
             continue
         if any(u.kind != L.COMMENT or not text.startswith("/*", u.start) for u in tokens[k + 1 :]):
-            return (
-                "A comment that starts with ! or // runs to the end of the line, and the "
-                "lines after it would join it. Use /* */ for this comment."
-            )
+            return "This comment would swallow the lines after it. Use /* */."
     return ""
 
 

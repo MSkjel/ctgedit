@@ -192,7 +192,7 @@ class RibbonContext:
         self.hud.show_for_rect(QtCore.QRectF(l, t, r - l, b - t), skip)
 
     def _toggle_selection_hud(self, on: bool) -> None:
-        """View > Selection Toolbar."""
+        """View > Show Selection Toolbar."""
         if on:
             self._schedule_hud()
         elif getattr(self, "hud", None) is not None:

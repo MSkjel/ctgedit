@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtWidgets
 
-from .colour_field import ColourPairField, qcolor
+from ..number_field import NumberField
+
+from .conditions import property_table
+from .colour_field import SWATCH, ColourPairField, swatch_icon
 from .expression import ExpressionField, wizard_button
-from ..style.theme import color, set_note_role
+from ..style.theme import set_note_role
 from ...infra.logsetup import note_exception as _note_exc
 
 HELP_TOPIC = "properties#trend"
@@ -61,31 +64,6 @@ def _register_advice():
 _register_advice()
 
 
-def _swatch_icon(pair) -> QtGui.QIcon:
-    pm = QtGui.QPixmap(28, 14)
-    pm.fill(QtCore.Qt.transparent)
-    p = QtGui.QPainter(pm)
-    try:
-        on, off = pair if pair is not None else (0xFF000000, 0xFF000000)
-        for k, c in enumerate((on, off)):
-            q = qcolor(c)
-            r = QtCore.QRect(1 + 13 * k, 1, 12, 12)
-            if q is None:
-                p.setPen(QtGui.QPen(color("text_dim"), 1))
-                p.drawRect(r.adjusted(0, 0, -1, -1))
-                p.drawLine(r.bottomLeft(), r.topRight())
-            else:
-                p.fillRect(r, q)
-                # a frame, so a white / pale pen shows on the white list
-                p.setPen(QtGui.QPen(color("text_dim"), 1))
-                p.drawRect(r.adjusted(0, 0, -1, -1))
-            if on == off:
-                break
-    finally:
-        p.end()
-    return QtGui.QIcon(pm)
-
-
 class TrendEditor:
     """The Trend page's widgets; Apply = EditableDocument.set_trend_properties."""
 
@@ -122,10 +100,7 @@ class TrendEditor:
         # field: it keeps this size in a larger window)
         self.cluster.setMinimumContentsLength(18)
         self.cluster.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.cluster.setToolTip(
-            "The cluster that runs the pens' trends. Leave it blank "
-            "when the client connects to one cluster only"
-        )
+        self.cluster.setToolTip("The cluster of the pens' trends; blank for a single cluster")
         self.cluster.addItem("")
         try:
             from ...io.project import clusters
@@ -140,21 +115,17 @@ class TrendEditor:
 
         box = QtWidgets.QGroupBox("Pens")
         bl = QtWidgets.QVBoxLayout(box)
-        self.table = QtWidgets.QTableWidget(PEN_COUNT, 3)
-        self.table.setHorizontalHeaderLabels(["Pen", "Trend tag", "Colour"])
-        self.table.verticalHeader().setVisible(False)
+        self.table = property_table(["Pen", "Trend tag", "Colour"], icon_size=SWATCH)
+        self.table.setRowCount(PEN_COUNT)
         from ..tables import make_resizable
 
         make_resizable(self.table, "ObjectPropertiesDialog/trend_pens", stretch=1)
-        self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
-        self.table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
-        self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
-        # all 8 pens in view (the theme's header padding would make rows ~30 px)
+        # all 8 pens in view
         vh = self.table.verticalHeader()
-        vh.setMinimumSectionSize(18)
         vh.setSectionResizeMode(QtWidgets.QHeaderView.Fixed)
-        vh.setDefaultSectionSize(22)
-        self.table.setMinimumHeight(PEN_COUNT * 22 + 30)
+        self.table.setMinimumHeight(
+            PEN_COUNT * vh.defaultSectionSize() + self.table.horizontalHeader().sizeHint().height() + 4
+        )
         for r in range(PEN_COUNT):
             it = QtWidgets.QTableWidgetItem(str(r + 1))
             it.setFlags(QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsSelectable)
@@ -197,12 +168,12 @@ class TrendEditor:
         sf = QtWidgets.QFormLayout(sbox)
         from ...format import legacy
 
-        self.samples = QtWidgets.QSpinBox()
+        self.samples = NumberField()
         self.samples.setRange(1, legacy.MAX_SAMPLES)
         self.samples.setToolTip("How many samples the trend shows without scrolling")
         self.samples.valueChanged.connect(lambda _v: self._changed())
         sf.addRow("Number of samples:", self.samples)
-        self.spacing = QtWidgets.QSpinBox()
+        self.spacing = NumberField()
         self.spacing.setRange(1, legacy.MAX_SPACING)
         self.spacing.setToolTip("The width of each sample in pixels")
         self.spacing.valueChanged.connect(lambda _v: self._changed())
@@ -239,7 +210,7 @@ class TrendEditor:
         tag, colour = self._pens[r]
         self.table.item(r, 1).setText(tag)
         it = self.table.item(r, 2)
-        it.setIcon(_swatch_icon(colour))
+        it.setIcon(swatch_icon(colour))
         it.setText(
             ""
             if colour is None
@@ -374,9 +345,7 @@ class TrendEditor:
         for wdg in (self.samples, self.spacing, self.pen_colour):
             wdg.setEnabled(free and not self._ro)
         if not free:
-            self.note.setText(
-                "This trend comes from a library. Its pen colours and size are set in the library element."
-            )
+            self.note.setText("Its pen colours and size are set in its library element.")
             self.note.show()
         if self.table.currentRow() < 0:
             self.table.setCurrentCell(0, 1)

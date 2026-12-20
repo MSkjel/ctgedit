@@ -17,6 +17,7 @@ from ... import __version__
 from ...infra import updates
 from ...infra.logsetup import note_exception
 from ..messages import warn
+from ..style.theme import px
 
 #: the check when ctgedit starts: at most once in this many seconds, this long after the start
 STARTUP_INTERVAL_S = 20 * 3600
@@ -120,23 +121,29 @@ class UpdateDialog(QtWidgets.QDialog):
         self._bar = QtWidgets.QProgressBar()
         lay.addWidget(self._bar)
 
-        self._buttons = QtWidgets.QDialogButtonBox()
-        self._install = self._buttons.addButton("Install", QtWidgets.QDialogButtonBox.AcceptRole)
-        self._skip = self._buttons.addButton("Skip This Version", QtWidgets.QDialogButtonBox.ActionRole)
-        self._skip.setToolTip("Do not mention this version when ctgedit starts")
-        self._retry = self._buttons.addButton("Try Again", QtWidgets.QDialogButtonBox.ActionRole)
-        self._stop = self._buttons.addButton("Cancel", QtWidgets.QDialogButtonBox.RejectRole)
-        self._close = self._buttons.addButton(QtWidgets.QDialogButtonBox.Close)
+        from ..dialog_buttons import close_buttons
+
+        # (the window's own Skip This Version and Stop Download left; Install or Try Again
+        # beside Close, which also stops a download)
+        B = QtWidgets.QDialogButtonBox
+        self._buttons = close_buttons(
+            self,
+            extra=(
+                ("Skip This Version", self._skip_clicked, "Do not mention this version when ctgedit starts"),
+                ("Stop Download", self._stop_download, "Stop the download; the window stays open"),
+            ),
+        )
+        self._skip, self._stop = self._buttons.extra
+        self._install = self._buttons.addButton("Install", B.AcceptRole)
+        self._retry = self._buttons.addButton("Try Again", B.AcceptRole)
+        self._close = self._buttons.button(B.Close)
         for b in (self._install, self._skip, self._retry, self._stop, self._close):
             b.setAutoDefault(False)
-        # (the box's accepted / rejected signals are not used: each button has its own slot)
+        # (each button has its own slot: the box's accepted signal is not used)
         self._install.clicked.connect(self._install_clicked)
-        self._skip.clicked.connect(self._skip_clicked)
         self._retry.clicked.connect(self.check)
-        self._stop.clicked.connect(self._stop_download)
-        self._close.clicked.connect(self.reject)
         lay.addWidget(self._buttons)
-        self.setMinimumWidth(480)
+        self.setMinimumWidth(px(480))
 
         if release is not None:
             self._show_release(release)
@@ -152,7 +159,8 @@ class UpdateDialog(QtWidgets.QDialog):
         self._bar.setVisible(bar)
         for b in (self._install, self._skip, self._retry, self._stop):
             b.setVisible(b in buttons)
-        self._close.setVisible(self._stop not in buttons)
+        for b in (self._install, self._skip, self._retry, self._stop, self._close):
+            b.setDefault(False)
         (buttons[0] if buttons else self._close).setDefault(True)
         self.adjustSize()
 
@@ -268,7 +276,9 @@ def install_and_quit(installer: str, window=None) -> bool:
 
     for w in list(MainWindow.editor_windows()):
         if not w.close():
-            w.statusBar().showMessage("The update was not installed: this window stayed open.", 12000)
+            from ..notify import say
+
+            say(w, "The update was not installed: this window stayed open.", "warning")
             return False
     from ... import app
 

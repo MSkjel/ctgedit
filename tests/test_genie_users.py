@@ -209,12 +209,12 @@ def test_a_dirty_open_element_is_skipped(proj):
 def test_used_by_window_lists_direct_and_indirect_users(proj):
     _app()
     from ctgedit.io import genieusage as GU
-    from ctgedit.ui.dialog.library_dialogs import ElementUsersDialog
+    from ctgedit.ui.dialog.library_dialogs import UsedByDialog
 
     lib = str(proj / "fxnest.ctm")
     usage = GU.element_users(lib, B)
     ran = []
-    dlg = ElementUsersDialog(lib, B, usage, on_update=ran.append, on_open=lambda r: None)
+    dlg = UsedByDialog(lib, B, usage, on_update=ran.append, on_open=lambda r: None)
     dlg.show()
     rows = dlg.users()
     assert ("fxnest.n4", "Out of date", "") in rows

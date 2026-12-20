@@ -224,7 +224,7 @@ def test_page_rows_edit_the_page_record(shapes, fx_page, fx_project):
     assert Project(fx_project("FxMain")).page_record(RECORD_PAGE)["TITLE"] == RECORD_TITLE
     # a value the field cannot store is refused with a message, nothing staged
     msgs = []
-    panel.statusMessage.connect(msgs.append)
+    panel._say = lambda t, *_a, **_k: msgs.append(t)
     panel._on_page_record("TITLE", "x" * 200)
     assert msgs and doc.page_record()["TITLE"] == "Mixing edited"
 

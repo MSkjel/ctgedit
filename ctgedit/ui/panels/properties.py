@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 from ...format.cnum import c_atoi, is_digits
+from ..style.theme import font as _type_font
 from ..style.theme import sp as _sp  # (the spacing scale)
 
 import contextlib
@@ -47,7 +48,7 @@ from .properties_parts import (
     MULTI_APPLY_KEY,
     PRIVATE_KEYS_KEY,
     PanelSection,
-    QSS,
+    panel_qss,
     REFERENCES,
     REFERENCE_KEY,
     REF_BY_NAME,
@@ -111,7 +112,6 @@ def _common_value(vals):
 
 class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QScrollArea):
     changed = QtCore.Signal()
-    statusMessage = QtCore.Signal(str)
     editGenie = QtCore.Signal(int)  # open the genie dialog for object index
     editInput = QtCore.Signal(int)  # open the object sheet on its Input tab
     editPage = QtCore.Signal(int, str)  # open the object sheet on a page (registry id)
@@ -125,12 +125,20 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
     #: the width the dock opens with on a first run (a saved window layout wins)
     PREFERRED_WIDTH = 300
 
+    def _say(self, text: str, level: str = "warning") -> None:
+        """Why an edit was refused or failed (ui/notify.say: the status bar and the bell)."""
+        from .. import notify
+
+        notify.say(self, text, level)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWidgetResizable(True)
         # the panel fits its dock's width (fields shrink, long texts elide): no sideways scroll
         self.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
-        self.setStyleSheet(QSS)
+        self.setStyleSheet(panel_qss())
+        # (the body text of the type scale: the rows are laid out for it)
+        self.setFont(_type_font("body"))
         self._doc = None
         self._indices: list[int] = []
         self._building = False
@@ -178,13 +186,12 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         # again): in the scroll area's top margin
         from ..style import theme
 
-        self.search = theme.SearchField("Search properties", self)
-        self.search.setObjectName("propSearch")
-        self.search.setToolTip(
-            "Find a property by its name, its key or its value. Also "
-            "lists the Object Properties pages that have it. Ctrl+F in "
-            "the panel, Esc clears"
+        self.search = theme.search_field(
+            theme.search_placeholder("properties"),
+            self,
+            tip="Search property names and values",
         )
+        self.search.setObjectName("propSearch")
         self.search.setProperty("propKey", "@panelSearch")
         from ..help import set_help
 
@@ -760,7 +767,9 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         self._form_parent = root
         try:
             if doc is None or doc.page is None:
-                lay.addWidget(self._dim_label("No page open", centre=True))
+                from ..style.theme import empty_state
+
+                lay.addWidget(empty_state("properties", "Open a page to see its properties."), 1)
             elif len(idx) == 1:
                 reason = self._object_read_only(idx[0])
                 if reason:
@@ -849,26 +858,10 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         return bool(self._ro_reason)
 
     def _read_only_banner(self, index: int, reason: str) -> QtWidgets.QWidget:
-        box = QtWidgets.QFrame()
-        box.setObjectName("roBanner")
-        from ..style.theme import DARK
+        """The read-only note (ui/banner.Banner, level 'readonly') with Edit Definition and
+        Object Properties."""
+        from ..banner import Banner
 
-        # (the theme's warning colour: the stylesheet hook maps it to Light / high contrast)
-        box.setStyleSheet("QFrame#roBanner { border: 1px solid %s; border-radius: 4px; }" % DARK["warn"])
-        v = QtWidgets.QVBoxLayout(box)
-        v.setContentsMargins(_sp(2), _sp(1), _sp(2), _sp(1))
-        v.setSpacing(_sp(1))
-        lab = QtWidgets.QLabel("⚠ " + reason)
-        lab.setWordWrap(True)
-        lab.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
-        from ..style.theme import set_note_role
-
-        set_note_role(lab, "warn")
-        v.addWidget(lab)
-        # the buttons one under the other with short texts: side by side, a long 'Edit
-        # Definition (...)' overflows a narrow dock
-        row = QtWidgets.QVBoxLayout()
-        row.setSpacing(_sp(1))
         label = ""
         try:
             if self.definition_label is not None:
@@ -876,16 +869,38 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         except Exception:  # noqa: BLE001
             _note_exc("properties._read_only_banner")
             label = ""
+        from ..flow_layout import FlowLayout
+        from .panel_kit import panel_button
+
+        box = QtWidgets.QWidget()
+        box.setObjectName("roBanner")
+        v = QtWidgets.QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(_sp(1))
+        note = Banner(reason, "readonly", parent=box)
+        note.label.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
+        v.addWidget(note)
+        # (the buttons under the note, wrapping: beside it they overflow a narrow dock)
+        row = QtWidgets.QWidget(box)
+        flow = FlowLayout(row, spacing=_sp(1))
         if label:
-            b = QtWidgets.QPushButton("Edit Definition")
-            b.setToolTip("Open %s and edit it there; the pages that place it take the change" % label)
-            b.clicked.connect(lambda _=False, i=index: self.editDefinition.emit(i))
-            row.addWidget(b)
-        p = QtWidgets.QPushButton("Object Properties…")
-        p.setToolTip("Open Object Properties (read-only)")
-        p.clicked.connect(lambda _=False, i=index: self.showSheet.emit(i))
-        row.addWidget(p)
-        v.addLayout(row)
+            flow.addWidget(
+                panel_button(
+                    "Edit Definition",
+                    lambda i=index: self.editDefinition.emit(i),
+                    tip="Open %s and edit it there; the pages that place it take the change" % label,
+                    parent=row,
+                )
+            )
+        flow.addWidget(
+            panel_button(
+                "Object Properties…",
+                lambda i=index: self.showSheet.emit(i),
+                tip="Open Object Properties (read-only)",
+                parent=row,
+            )
+        )
+        v.addWidget(row)
         return box
 
     @staticmethod
@@ -980,12 +995,9 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
     def _link(self, text: str, index: int, page_id: str, slot=None) -> QtWidgets.QToolButton:
         """A flat link button that opens Object Properties on ``page_id`` (or runs
         ``slot``)."""
-        b = QtWidgets.QToolButton()
-        b.setObjectName("linkButton")
-        b.setText(text)
-        b.setCursor(QtCore.Qt.PointingHandCursor)
-        b.setAutoRaise(True)
-        b.setToolTip("Open Object Properties on this page")
+        from .panel_kit import link_button
+
+        b = link_button(text, tip="Open Object Properties on this page")
         b.setProperty("pageId", page_id)
         if slot is None:
             slot = lambda i=index, pid=page_id: self.editPage.emit(i, pid)  # noqa: E731
@@ -998,28 +1010,27 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         try:
             props = dict(doc.object_properties(index))
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             props = {}
 
         from ..names import kind_name
-        from ..style.theme import COLORS
+        from ..style.theme import font, note_label
 
         identity = not self._ro_reason and self._class_has(index, "access")
-        head = QtWidgets.QLabel(
-            "<b>%s%s</b>%s"
-            % (
-                kind_name(obj),
-                (" · " + obj.cls) if obj.cls else "",
-                ""
-                if identity
-                else "&nbsp;&nbsp;<span style='color:%s'>AN %d</span>"
-                % (COLORS.get("text_dim", "#969ca5"), obj.an),
-            )
-        )
-        head.setTextFormat(QtCore.Qt.RichText)
-        head.setToolTip("Position %d in the page's stacking order" % index)
-        head.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
-        lay.addWidget(head)
+        head = QtWidgets.QHBoxLayout()
+        head.setContentsMargins(0, 0, 0, 0)
+        head.setSpacing(_sp(2))
+        title = QtWidgets.QLabel("%s%s" % (kind_name(obj), (" · " + obj.cls) if obj.cls else ""))
+        title.setObjectName("objectHead")
+        title.setFont(font("body_strong"))
+        title.setToolTip("Position %d in the page's stacking order" % index)
+        title.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
+        head.addWidget(title, 1)
+        if not identity:
+            an = note_label("AN %d" % obj.an)
+            an.setWordWrap(False)
+            head.addWidget(an)
+        lay.addLayout(head)
         if identity:
             lay.addLayout(self._identity_rows(index, obj, props))
 
@@ -1048,8 +1059,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                 kind, name = library_link_label(ref, pdir)
                 # the reference wraps at its dots ('switches.' / 'KnobSwitch'), whole in the
                 # tool tip
-                lab = QtWidgets.QLabel(str(name).replace(".", ".\u200b"))
-                lab.setObjectName("dim")
+                lab = note_label(str(name).replace(".", ".\u200b"))
                 lab.setWordWrap(True)
                 lab.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
                 lab.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
@@ -1259,9 +1269,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                     cur = (st.style_flags[0] & 0x0F) if st.style_flags else 0
                     eff.setCurrentIndex(max(0, eff.findData(cur)))
                     eff.setProperty("propKey", "text_effect")
-                    eff.setToolTip(
-                        "A 3D look for the text (Appearance > 3D Effects has its colours and depth)"
-                    )
+                    eff.setToolTip("A 3D look for the text")
                     eff.activated.connect(
                         lambda _p, c=eff: self._on_text_effect(target.index, c.currentData())
                     )
@@ -1321,9 +1329,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         # Add animation… (its entries are worked out and listed when it is first used, not
         # with every selection)
         combo = AddAnimationCombo(lambda i=index, p=props: self._addable(i, p))
-        combo.setToolTip(
-            "Add an animation to this object; its section opens with the focus in its first field"
-        )
+        combo.setToolTip("Add an animation to this object")
         combo.activated.connect(lambda pos, c=combo, i=index: self._on_add_animation(i, c, pos))
         lay.addWidget(combo)
 
@@ -1361,7 +1367,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         ned = self._line(name)
         ned.setMaxLength(max(int(limits.get("__AN_NAME__") or 32), len(name)))
         ned.setPlaceholderText("No name")
-        ned.setToolTip("The object's name (Access > General); Cicode finds the object by it")
+        ned.setToolTip("The object's name; Cicode finds the object by it")
         ned.setProperty("propKey", "__AN_NAME__")
         self._note_later(ned, form)
         ned.textEdited.connect(lambda _t, e=ned, i=index: self._check_name(i, e))
@@ -1468,7 +1474,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             ed.setProperty("orig", ed.text())
             self.changed.emit()
         else:
-            self.statusMessage.emit(self._not_stored(index, "__AN_NAME__"))
+            self._say(self._not_stored(index, "__AN_NAME__"))
 
     def _check_an(self, index: int, ed) -> str:
         text = ed.lineEdit().text().strip()
@@ -1546,14 +1552,14 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             else:
                 ok = False
         except Exception as exc:  # noqa: BLE001  # swallow-ok: reported
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if ok:
             ed.setProperty("orig", text)
             self._show_problem(ed, "")
             self.changed.emit()
         else:
-            self.statusMessage.emit(self._not_stored(index, "COMMENT"))
+            self._say(self._not_stored(index, "COMMENT"))
 
     # -- geometry -------------------------------------------------------------------------------
     def _grid_pitch(self, axis: int) -> int:
@@ -1702,7 +1708,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                 return
             self._doc.set_object_rect(index, (x, y, x + w, y + h))
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         self.changed.emit()
 
@@ -1849,10 +1855,10 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             after = dataclasses.replace(before, expression=ed.text())
             ok = doc.apply_text_display(index, before, after)
         except Exception as exc:  # noqa: BLE001  # swallow-ok: reported
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if ok is False:
-            self.statusMessage.emit(self._not_stored(index, "TXT_STR"))
+            self._say(self._not_stored(index, "TXT_STR"))
             return
         ed.setProperty("orig", ed.text())
         if ok:
@@ -1886,12 +1892,12 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             else:
                 ok = doc.ensure_property(index, "FILMODE", str(pos))
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if ok:
             self.changed.emit()
         else:
-            self.statusMessage.emit(self._not_stored(index, "the fill direction"))
+            self._say(self._not_stored(index, "the fill direction"))
 
     def _on_fill_background(self, index: int, btn) -> None:
         if self._building or self._doc is None:
@@ -1908,13 +1914,13 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         try:
             ok = self._doc.set_property(index, "FILCOL", FC.fmt_pair(got))
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if ok:
             self._set_swatch(btn, got[0], got[1])
             self.changed.emit()
         else:
-            self.statusMessage.emit(self._not_stored(index, "the background colour"))
+            self._say(self._not_stored(index, "the background colour"))
 
     def _add_disable_style(self, form, index: int, props: dict) -> None:
         """Disable style (GREY_STYLE): Embossed / Grayed / Hidden / Unchanged
@@ -2006,10 +2012,10 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                     else:
                         ok = doc.ensure_property(index, key, value) and ok
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if not ok:
-            self.statusMessage.emit(self._not_stored(index, "the %s" % label))
+            self._say(self._not_stored(index, "the %s" % label))
         self.changed.emit()
         QtCore.QTimer.singleShot(0, self, self.refresh)
 
@@ -2080,7 +2086,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         try:
             info = doc.input_commands(index)
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         touch = info["touch"] or {}
         shown = bool(touch) or (id(doc), index) in self._show_touch
@@ -2151,9 +2157,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         bh.addStretch(1)
         form.addRow(brow)
         more = self._link("Edit Input…", index, "touch", slot=lambda i=index: self.editInput.emit(i))
-        more.setToolTip(
-            "Open Object Properties on the Input tab (log messages, security, multi-line commands)"
-        )
+        more.setToolTip("Open the Input tab of Object Properties")
         form.addRow(more)
         lay.addWidget(box)
 
@@ -2190,10 +2194,10 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         try:
             ok = fn()
         except ValueError as exc:
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return False
         except Exception as exc:  # noqa: BLE001  # swallow-ok: reported
-            self.statusMessage.emit("%s: %s" % (err, exc))
+            self._say("%s: %s" % (err, exc))
             return False
         if ok:
             self.changed.emit()
@@ -2208,7 +2212,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             return
         text = ed.text().strip() if key == "RPT_RATE" else ed.text()
         if key == "RPT_RATE" and text and not is_digits(text):
-            self.statusMessage.emit("The repeat rate is a number of milliseconds.")
+            self._say("The repeat rate is a number of milliseconds.")
             ed.setText(str(ed.property("orig")))
             return
         cur = dict(self._doc.input_commands(index)["touch"] or {})
@@ -2264,10 +2268,11 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             # ON colour; a gradient's at-maximum) -- the same colour twice =
             # steady. The OFF colour is the object's own fill colour (above).
             pair = parse_colour_pair(props["COL_MAXON"])
+            from ..flow_layout import FlowLayout
+
             row = QtWidgets.QWidget()
-            h = QtWidgets.QHBoxLayout(row)
-            h.setContentsMargins(0, 0, 0, 0)
-            h.setSpacing(_sp(1))
+            # (the two wrap under each other in a narrow dock)
+            h = FlowLayout(row, spacing=_sp(1))
             for part, name in ((0, "Colour"), (1, "Flash to")):
                 btn = self._swatch_button(
                     pair[part], text=name, title="ON Colour" if part == 0 else "Flash To"
@@ -2279,7 +2284,6 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                 )
                 btn.clicked.connect(lambda _=False, i=index, p=part, b=btn: self._on_colour_pair(i, p, b))
                 h.addWidget(btn)
-            h.addStretch(1)
             form.addRow("At maximum" if mode == FC.GRADIENT else "ON colour", row)
         for k in ("COL_A", "COL_B", "COL_C", "COL_D", "COL_E"):
             # an On / Off colour's condition shows even before it is typed (Add animation >
@@ -2376,15 +2380,13 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                         for k in keys:
                             ok = doc.remove_property(index, k) and ok
         except Exception as exc:  # noqa: BLE001  # swallow-ok: reported
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if ok:
             self.changed.emit()
             QtCore.QTimer.singleShot(0, self, self._refresh_if_stale)
         elif ok is False:
-            self.statusMessage.emit(
-                "Could not remove the %s. Nothing was changed." % titles.get(which, which)
-            )
+            self._say("Could not remove the %s. Nothing was changed." % titles.get(which, which))
 
     # -- All properties -----------------------------------------------------------------------
     def _all_properties(self, index: int, props: dict) -> PanelSection:
@@ -2405,13 +2407,13 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             form = box.form()
             from ..style import theme
 
-            search = theme.SearchField("Search properties")
+            search = theme.search_field(theme.search_placeholder("these properties"))
             search.setProperty("propKey", "@search")
             form.addRow(search)
             labels = sheet_labels()
             private = show_private_keys()
             rows = []
-            dim = theme.COLORS.get("text_dim", "#969ca5")
+            dim = theme.dim_colour().name()
             hidden = 0
             for key, val in props.items():
                 if key.startswith("!*") and not private:
@@ -2545,13 +2547,13 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             else:
                 ok = self._doc.set_colour(index, packed, line=obj.kind in (ObjectKind.LINE, ObjectKind.PIPE))
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if ok:
             self._set_swatch(btn, on, off)
             self.changed.emit()
         else:
-            self.statusMessage.emit(
+            self._say(
                 ("This object takes its colours from its library element. Edit the element to change them.")
             )
 
@@ -2624,13 +2626,13 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         try:
             ok = self._doc.set_colour_slot(index, G.SLOT_LINE, pair[0], pair[1], label="line colour")
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if ok:
             self._set_swatch(btn, pair[0], pair[1])
             self.changed.emit()
         else:
-            self.statusMessage.emit(
+            self._say(
                 "This object takes its colours from its library element: edit the element to change them."
             )
 
@@ -2683,7 +2685,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             combo.setProperty("ctgRefused", text)
             combo.setEditText(stored)
             theme.mark_invalid(combo, msg)
-            self.statusMessage.emit(msg)
+            self._say(msg)
             return None
         theme.mark_invalid(combo, "")
         if combo.currentText() != fam:
@@ -2762,7 +2764,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         cur = fl[0] & 0x0F
         eff.setCurrentIndex(max(0, eff.findData(cur)))
         eff.setProperty("propKey", "effect")
-        eff.setToolTip("A 3D edge or a shadow (Appearance > 3D Effects has its colours)")
+        eff.setToolTip("A 3D edge or a shadow")
         eff.activated.connect(lambda _p, c=eff: self._on_effect(target.index, c.currentData()))
         form.addRow("3D effect", eff)
         if cur:
@@ -2801,12 +2803,12 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         try:
             ok = fn()
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if ok:
             self.changed.emit()
         else:
-            self.statusMessage.emit(err)
+            self._say(err)
 
     def _on_text(self, index: int, ed) -> None:
         if self._building or self._doc is None:
@@ -2820,14 +2822,14 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
             # the field keeps the rejected text, framed, with the reason as its tool tip
             mark_invalid(ed, "%s." % str(exc).rstrip("."))
-            self.statusMessage.emit("%s." % str(exc).rstrip("."))
+            self._say("%s." % str(exc).rstrip("."), "error")
             return
         if ok:
             ed.setProperty("orig", ed.text())
             mark_invalid(ed, "")
             self.changed.emit()
         else:
-            self.statusMessage.emit("This object cannot take a caption.")
+            self._say("This object cannot take a caption.")
 
     def _not_stored(self, index: int, key: str) -> str:
         """The status text for a property the document could not store."""
@@ -2857,13 +2859,13 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                 # a row shown before its key is stored (an On / Off colour's condition)
                 ok = doc.ensure_property(index, key, ed.text())
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if ok:
             ed.setProperty("orig", ed.text())
             self.changed.emit()
         else:
-            self.statusMessage.emit(self._not_stored(index, key))
+            self._say(self._not_stored(index, key))
 
     def _number_row(self, index: int, key: str, value, tip: str = "") -> QtWidgets.QWidget:
         """A number row of an animation (offsets, angles, sizes, fill percentages): a
@@ -2895,14 +2897,12 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             if whole:
                 mark_invalid(
                     ed,
-                    "The stored value %d is outside %d to %d. Type a number "
-                    "in that range to replace it." % (int(text), lo, hi),
+                    "The stored value %d is outside %d to %d." % (int(text), lo, hi),
                 )
             else:
                 mark_invalid(
                     ed,
-                    "The stored value '%s' is not a number. Type a number "
-                    "from %d to %d to replace it." % (text, lo, hi),
+                    "The stored value '%s' is not a number from %d to %d." % (text, lo, hi),
                 )
         ed.editingFinished.connect(lambda e=ed, i=index, k=key, r=(lo, hi): self._on_number_text(i, k, e, r))
         return ed
@@ -2931,7 +2931,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             v = evaluate(text)
             if v is None or not rng[0] <= round_half_away(v) <= rng[1]:
                 mark_invalid(ed, "Type a number from %d to %d." % rng)
-                self.statusMessage.emit("Type a number from %d to %d. Nothing was changed." % rng)
+                self._say("Type a number from %d to %d. Nothing was changed." % rng)
                 return
             value = str(round_half_away(v))
         mark_invalid(ed, "")
@@ -2944,7 +2944,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         try:
             value = self._doc.object_properties(index).get("COL_MAXON", "")
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         pair = parse_colour_pair(value)
         title = "ON colour" if part == 0 else "Flash to (the second phase of the ON colour)"
@@ -2971,13 +2971,13 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         try:
             ok = self._doc.set_property(index, "COL_MAXON", "0x%08x,0x%08x" % (pair[0], pair[1]))
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if ok:
             self._set_swatch(btn, pair[part])
             self.changed.emit()
         else:
-            self.statusMessage.emit(self._not_stored(index, "COL_MAXON"))
+            self._say(self._not_stored(index, "COL_MAXON"))
 
     def _on_add_animation(self, index: int, combo: QtWidgets.QComboBox, pos: int) -> None:
         if self._building or self._doc is None or pos <= 0:
@@ -3012,10 +3012,10 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                         for ck, cv in companion_defaults(key, doc.object_properties(index)):
                             doc.ensure_property(index, ck, cv)
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if not ok:
-            self.statusMessage.emit(
+            self._say(
                 self._not_stored(index, key if key in KEY_LABELS else "the %s" % combo.itemText(pos).lower())
             )
             return
@@ -3058,7 +3058,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         ok, reason = self._doc.input_owner_status(index)
         if not ok:
             self._pending_focus = None
-            self.statusMessage.emit(reason)
+            self._say(reason)
             return
         if which == INPUT_TOUCH:
             self._show_touch.add((id(self._doc), index))
@@ -3073,7 +3073,8 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         doc = self._doc
         chosen = list(idx)  # (the selection the X / Y / W / H rows apply to)
         roots = sorted({doc.root_of(i) for i in idx})
-        head = QtWidgets.QLabel("<b>%d objects selected</b>" % len(roots))
+        head = QtWidgets.QLabel("%d objects selected" % len(roots))
+        head.setFont(_type_font("body_strong"))
         head.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
         lay.addWidget(head)
         arrange = self._arrange_row()
@@ -3085,10 +3086,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
 
         members = genie_member_edits(doc, idx)
         if members:
-            note = self._dim_label(
-                "%d of them are part of a genie and are not changed "
-                "here: edit the genie's definition instead." % len(members)
-            )
+            note = self._dim_label("%d of them are part of a genie and are not changed here." % len(members))
             note.setWordWrap(True)
             note.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
             lay.addWidget(note)
@@ -3282,29 +3280,20 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         gbox = self._section("Selection")
         gform = gbox.form()
         each = multi_apply() == "each"
-        sw = QtWidgets.QWidget()
-        from ..flow_layout import FlowLayout
+        from ..segmented import SegmentedControl
 
-        sh = FlowLayout(sw, spacing=0)
-        grp = QtWidgets.QButtonGroup(sw)
+        sw = SegmentedControl(accessible_name="X, Y, W and H apply to")
         for value, text, tip in (
-            ("selection", "Whole selection", "X, Y, W and H are the selection's box"),
+            ("selection", "Selection", "X, Y, W and H are the whole selection's box"),
             (
                 "each",
-                "Each object",
-                "X, Y, W and H are each object's: a value lines them all up or sizes them all",
+                "Each",
+                "X, Y, W and H apply to each object",
             ),
         ):
-            b = QtWidgets.QToolButton()
-            b.setObjectName("segment")
-            b.setText(text)
-            b.setToolTip(tip)
-            b.setCheckable(True)
-            b.setChecked((value == "each") == each)
-            b.setProperty("propKey", "multi_apply_" + value)
-            grp.addButton(b)
-            b.clicked.connect(lambda _=False, v=value: self._set_multi_apply(v))
-            sh.addWidget(b)
+            sw.add_segment(value, text, tip=tip).setProperty("propKey", "multi_apply_" + value)
+        sw.set_current("each" if each else "selection", emit=False)
+        sw.changed.connect(self._set_multi_apply)
         gform.addRow(sw)
         fields: dict = {}
         verb = "each object" if each else "the whole selection"
@@ -3412,7 +3401,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                         continue
                     changed |= bool(doc.adjust_position_and_size([r], x, y, sx, sy))
         except Exception as exc:  # noqa: BLE001  # swallow-ok: reported
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if changed:
             self.changed.emit()
@@ -3494,7 +3483,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         faces = {self._doc.page.objects[i].style.font or "" for i in texts}
         stored = next(iter(faces)) if len(faces) == 1 else ""
         if not (text or "").strip() and len(faces) > 1:
-            return  # '(different values)' left alone
+            return  # ('Mixed' left alone)
         if self._font_unchanged(combo, text, stored):
             return
         fam = self._resolve_font(combo, text, stored)
@@ -3559,7 +3548,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             ed = self._expr_line("") if expr else QtWidgets.QLineEdit()
             ed.setText(next(iter(vals)) if same else "")
             if not same:
-                ed.setPlaceholderText("(different values)")
+                ed.setPlaceholderText("Mixed")
             ed.setMaxLength(max(self._MULTI_LIMITS.get(key, 254), len(ed.text())))
             ed.setProperty("orig", ed.text())
             ed.setToolTip(
@@ -3583,13 +3572,13 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         if text == (ed.property("orig") or "") and not ed.placeholderText():
             return
         if text == "" and ed.placeholderText() and not ed.isModified():
-            return  # '(different values)' left alone
+            return  # ('Mixed' left alone)
         from ...editing import UnencodableTextError, guard_text
 
         try:
             guard_text(text)
         except UnencodableTextError as exc:
-            self.statusMessage.emit("%s. Nothing was changed." % exc)
+            self._say("%s. Nothing was changed." % exc, "error")
             return
         doc = self._doc
 
@@ -3639,7 +3628,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                 for i in indices:
                     changed |= bool(fn(i))
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if changed:
             self.changed.emit()
@@ -3656,16 +3645,13 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         members = genie_member_edits(doc, chosen)
         sel = [i for i in chosen if i not in members]
         if not sel:
-            self.statusMessage.emit(
-                "The selected objects are part of a genie and were "
-                "not moved: edit the genie's definition instead."
-            )
+            self._say("The selected objects are part of a genie and were not moved.")
             return
         idx = doc.expand_to_subtrees(sel)
         try:
             doc.move_objects(idx, delta if axis == "x" else 0, delta if axis == "y" else 0)
         except ValueError as e:  # (TransformError: a position the page cannot store)
-            self.statusMessage.emit(str(e))
+            self._say(str(e), "error")
             self.changed.emit()  # (the fields show the positions as they are)
             return
         self.changed.emit()
@@ -3702,7 +3688,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         try:
             ok = doc.adjust_position_and_size(sel, x, y, W / w0, H / h0)
         except Exception as exc:  # noqa: BLE001  # swallow-ok: reported
-            self.statusMessage.emit(str(exc))
+            self._say(str(exc), "error")
             return
         if ok:
             self.changed.emit()
@@ -3794,7 +3780,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             return
         problem = ed.range_problem()
         if problem:
-            self.statusMessage.emit(problem)
+            self._say(problem)
             return
         self._on_object_prop(index, key, ed)
         rf = ed.range_field
@@ -3832,14 +3818,18 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
     def _ro_label(self, text: str) -> QtWidgets.QLabel:
         from ..names import ElidedLabel
 
+        from ..style.theme import set_note_role
+
         lab = ElidedLabel(str(text))
-        lab.setObjectName("dim")
+        set_note_role(lab)
         lab.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         return lab
 
     def _dim_label(self, text: str, centre: bool = False) -> QtWidgets.QLabel:
+        from ..style.theme import set_note_role
+
         lab = QtWidgets.QLabel(text)
-        lab.setObjectName("dim")
+        set_note_role(lab)
         if centre:
             lab.setAlignment(QtCore.Qt.AlignCenter)
         return lab

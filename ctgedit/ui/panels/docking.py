@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtWidgets
+
+from ..style.theme import icon
 
 #: the drop area is shown while dragging, panels can sit side by side or as tabs
 DOCK_OPTIONS = (
@@ -12,44 +14,25 @@ DOCK_OPTIONS = (
 )
 #: Settings > Appearance > Panels > Panel tabs
 TAB_POSITIONS = (("top", "Above the panels"), ("bottom", "Below the panels"))
-#: the title bar's margins (left, top, right, bottom) and its buttons' icon size (px) when
-#: compact (the default) and when not
+#: the title bar's margins (left, top, right, bottom) and its buttons' icon size (px at 100 %,
+#: scaled with the text size) when compact (the default) and when not
 TITLE_COMPACT = ((8, 2, 2, 2), 16)
 TITLE_ROOMY = ((10, 6, 6, 6), 20)
+#: the theme icons of the title bar's buttons (ui/style/glyphs_cmd)
+ICONS = {
+    "dock": "panel_dock",
+    "float": "panel_float",
+    "max": "panel_maximize",
+    "restore": "panel_restore",
+    "close": "close",
+}
 
 
-def glyph(kind: str, colour: QtGui.QColor, size: int = 16, dpr: float = 1.0) -> QtGui.QPixmap:
-    """A small line drawing: 'dock' (a window with a panel at its bottom), 'float' (two
-    windows), 'max' (a window), 'restore' (a window behind another) or 'close' (a cross)."""
-    pm = QtGui.QPixmap(int(size * dpr), int(size * dpr))
-    pm.setDevicePixelRatio(dpr)
-    pm.fill(QtCore.Qt.transparent)
-    p = QtGui.QPainter(pm)
-    p.setRenderHint(QtGui.QPainter.Antialiasing, kind == "close")
-    pen = QtGui.QPen(colour, 1.2 if kind == "close" else 1.0)
-    p.setPen(pen)
-    if kind == "close":
-        p.drawLine(QtCore.QPointF(4.5, 4.5), QtCore.QPointF(11.5, 11.5))
-        p.drawLine(QtCore.QPointF(11.5, 4.5), QtCore.QPointF(4.5, 11.5))
-    elif kind == "max":
-        p.drawRect(QtCore.QRectF(3.5, 3.5, 9, 9))
-        p.drawLine(QtCore.QPointF(3.5, 4.5), QtCore.QPointF(12.5, 4.5))
-    elif kind == "restore":
-        p.drawLine(QtCore.QPointF(5.5, 3.5), QtCore.QPointF(12.5, 3.5))
-        p.drawLine(QtCore.QPointF(12.5, 3.5), QtCore.QPointF(12.5, 10.5))
-        p.drawRect(QtCore.QRectF(3.5, 5.5, 7, 7))
-    elif kind == "float":
-        p.drawRect(QtCore.QRectF(5.5, 3.5, 7, 6))
-        p.fillRect(QtCore.QRectF(3, 6, 8, 7), QtCore.Qt.transparent)
-        p.setCompositionMode(QtGui.QPainter.CompositionMode_Clear)
-        p.fillRect(QtCore.QRectF(3, 6, 8, 7), QtCore.Qt.transparent)
-        p.setCompositionMode(QtGui.QPainter.CompositionMode_SourceOver)
-        p.drawRect(QtCore.QRectF(3.5, 6.5, 7, 6))
-    else:  # dock
-        p.drawRect(QtCore.QRectF(3.5, 3.5, 9, 9))
-        p.fillRect(QtCore.QRectF(4, 9, 8, 3), colour)
-    p.end()
-    return pm
+def _scaled(spec):
+    from ..style.theme import px
+
+    (l, t, r, b), icon = spec
+    return (px(l), px(t), px(r), px(b)), px(icon)
 
 
 class DockTitleBar(QtWidgets.QWidget):
@@ -63,8 +46,8 @@ class DockTitleBar(QtWidgets.QWidget):
         self._dock = dock
         self.compact = True
         lay = QtWidgets.QHBoxLayout(self)
-        lay.setContentsMargins(*TITLE_COMPACT[0])
-        lay.setSpacing(1)
+        lay.setContentsMargins(*_scaled(TITLE_COMPACT)[0])
+        lay.setSpacing(0)
         self.label = QtWidgets.QLabel(dock.windowTitle())
         self.label.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
         self.label.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents, True)
@@ -97,7 +80,8 @@ class DockTitleBar(QtWidgets.QWidget):
         b.setAutoRaise(True)
         b.setAccessibleName(name)
         b.setFocusPolicy(QtCore.Qt.NoFocus)
-        b.setIconSize(QtCore.QSize(16, 16))
+        n = _scaled(TITLE_COMPACT if self.compact else TITLE_ROOMY)[1]
+        b.setIconSize(QtCore.QSize(n, n))
         return b
 
     def set_compact(self, compact: bool) -> None:
@@ -107,7 +91,7 @@ class DockTitleBar(QtWidgets.QWidget):
         if compact == self.compact:
             return
         self.compact = compact
-        margins, icon = TITLE_COMPACT if compact else TITLE_ROOMY
+        margins, icon = _scaled(TITLE_COMPACT if compact else TITLE_ROOMY)
         self.layout().setContentsMargins(*margins)
         for b in (self.float_btn, self.max_btn, self.close_btn):
             b.setIconSize(QtCore.QSize(icon, icon))
@@ -169,9 +153,7 @@ class DockTitleBar(QtWidgets.QWidget):
         d = self._dock
         self.max_btn.setVisible(d.isFloating())
         on = self.is_maximized()
-        colour = self.palette().color(QtGui.QPalette.WindowText)
-        dpr = self.devicePixelRatioF() or 1.0
-        self.max_btn.setIcon(QtGui.QIcon(glyph("restore" if on else "max", colour, dpr=dpr)))
+        self.max_btn.setIcon(icon(ICONS["restore" if on else "max"]))
         self.max_btn.setToolTip("Give the panel its size again" if on else "Make the panel fill the screen")
         self.max_btn.setAccessibleName("Restore" if on else "Maximize")
 
@@ -180,10 +162,8 @@ class DockTitleBar(QtWidgets.QWidget):
         d = self._dock
         f = d.features()
         floating = d.isFloating()
-        colour = self.palette().color(QtGui.QPalette.WindowText)
-        dpr = self.devicePixelRatioF() or 1.0
         self.float_btn.setVisible(bool(f & QtWidgets.QDockWidget.DockWidgetFloatable))
-        self.float_btn.setIcon(QtGui.QIcon(glyph("dock" if floating else "float", colour, dpr=dpr)))
+        self.float_btn.setIcon(icon(ICONS["dock" if floating else "float"]))
         self.float_btn.setToolTip(
             "Dock the panel again (or double-click its title)"
             if floating
@@ -191,7 +171,7 @@ class DockTitleBar(QtWidgets.QWidget):
         )
         self.float_btn.setAccessibleName("Dock" if floating else "Float")
         self.close_btn.setVisible(bool(f & QtWidgets.QDockWidget.DockWidgetClosable))
-        self.close_btn.setIcon(QtGui.QIcon(glyph("close", colour, dpr=dpr)))
+        self.close_btn.setIcon(icon(ICONS["close"]))
         self.close_btn.setToolTip("Close the panel")
         self._sync_max()
         self._sync_label()

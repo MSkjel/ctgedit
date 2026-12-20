@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from ..dialog_buttons import dialog_buttons
 
+from .. import notify
 from ..names import plural
+from ..style import theme
 from ..style.theme import sp as _sp  # (the spacing scale)
 
 import json
@@ -296,7 +298,7 @@ def paint_tile(
         size = rect.height() * 0.62
     f = QtGui.QFont(str(a.get("font") or "Arial"))
     f.setPixelSize(max(6, int(size)))
-    f.setBold(bool(a.get("bold")))
+    f.setWeight(QtGui.QFont.Bold if a.get("bold") else QtGui.QFont.Normal)  # (the style's own font)
     f.setItalic(bool(a.get("italic")))
     f.setUnderline(bool(a.get("underline")))
     f.setStrikeOut(bool(a.get("strikeout")))
@@ -416,14 +418,23 @@ class StyleTile(QtWidgets.QToolButton):
         super().leaveEvent(e)
 
 
-_TILE_QSS = """
-QToolButton#styleTile { border: 1px solid transparent; border-radius: 3px; padding: 1px; }
-QToolButton#styleTile:hover { border-color: #4da3ff; background: #2c3036; }
-QToolButton#styleTile[kbdFocus="true"] { border: 2px solid #4da3ff; padding: 0px; }
-QToolButton#styleMore { border: 1px solid #3a3f46; border-radius: 3px; padding: 0px; }
-QToolButton#styleMore:hover { border-color: #4da3ff; }
-QToolButton#styleMore[kbdFocus="true"] { border: 2px solid #4da3ff; }
-"""
+def _tile_qss() -> str:
+    """The tiles and the More button, in the design colours (the stylesheet hook maps them)."""
+    from ..style.theme import DARK, radius_qss
+
+    return """
+QToolButton#styleTile { border: 1px solid transparent; %(rc)s padding: 1px; }
+QToolButton#styleTile:hover { border-color: %(accent)s; background: %(hover)s; }
+QToolButton#styleTile[kbdFocus="true"] { border: 2px solid %(accent)s; padding: 0px; }
+QToolButton#styleMore { border: 1px solid %(border)s; %(rc)s padding: 0px; }
+QToolButton#styleMore:hover { border-color: %(accent)s; }
+QToolButton#styleMore[kbdFocus="true"] { border: 2px solid %(accent)s; }
+""" % {
+        "rc": radius_qss("control"),
+        "accent": DARK["accent"],
+        "hover": DARK["hover"],
+        "border": DARK["border"],
+    }
 
 
 class StylesGallery(QtWidgets.QWidget):
@@ -451,7 +462,7 @@ class StylesGallery(QtWidgets.QWidget):
         self._menu_fn = menu_fn
         self._empty_action = empty_action
         self._page_colour_fn = page_colour_fn or (lambda: DS.DEFAULT_PAGE)
-        self.setStyleSheet(_TILE_QSS)
+        self.setStyleSheet(_tile_qss())
         self.tiles: List[StyleTile] = []
         self._more = None
         if mode == "strip":
@@ -510,7 +521,10 @@ class StylesGallery(QtWidgets.QWidget):
                     from ..style.theme import px, set_note_role
 
                     set_note_role(
-                        b, "text_dim", "border: 1px dashed #6e7681; border-radius: 3px; padding: 2px 4px;"
+                        b,
+                        "text_dim",
+                        "border: 1px dashed %s; %s padding: 2px 4px;"
+                        % (theme.DARK["control_edge"], theme.radius_qss("control")),
                     )
                     b.setFixedSize(px(TILE_W) + 8, px(TILE_H) + 4)
                     b.setToolTip("Select an object and choose Save Appearance as Style to keep its look here")
@@ -574,9 +588,7 @@ class StylesGallery(QtWidgets.QWidget):
         """Every style in a pop-up (the ribbon shows the first ones)."""
         pop = QtWidgets.QFrame(self, QtCore.Qt.Popup)
         pop.setObjectName("stylesPopup")
-        pop.setStyleSheet(
-            "QFrame#stylesPopup { background: #23262b; border: 1px solid #3a3f46; border-radius: 6px; }"
-        )
+        pop.setStyleSheet(theme.surface_qss("stylesPopup"))
         lay = QtWidgets.QVBoxLayout(pop)
         lay.setContentsMargins(_sp(1), _sp(1), _sp(1), _sp(1))
         g = StylesGallery(
@@ -621,9 +633,7 @@ class ManageStylesDialog(QtWidgets.QDialog):
         self._page = page_colour
         self._styles = store().user_styles()
         lay = QtWidgets.QVBoxLayout(self)
-        intro = QtWidgets.QLabel(
-            "Click a style on the ribbon or in Edit > Styles to apply it to the selection."
-        )
+        intro = QtWidgets.QLabel("Click a style on the ribbon to apply it to the selection.")
         intro.setWordWrap(True)
         lay.addWidget(intro)
         self.list = QtWidgets.QListWidget()
@@ -833,11 +843,7 @@ class SaveStyleDialog(QtWidgets.QDialog):
 
         self.note = theme.note_label("", parent=self)
         lay.addWidget(self.note)
-        self.buttons = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.Save | QtWidgets.QDialogButtonBox.Cancel
-        )
-        self.buttons.accepted.connect(self.accept)
-        self.buttons.rejected.connect(self.reject)
+        self.buttons = dialog_buttons(self, ok="Save")
         lay.addWidget(self.buttons)
         self.name.textChanged.connect(self._sync)
         self._sync()
@@ -846,45 +852,9 @@ class SaveStyleDialog(QtWidgets.QDialog):
         name = self.name.text().strip()
         taken = any(s.name.lower() == name.lower() for s in store().user_styles())
         self.note.setText("This replaces the style '%s'." % name if name and taken else "")
-        self.buttons.button(QtWidgets.QDialogButtonBox.Save).setEnabled(bool(name))
+        self.buttons.button(QtWidgets.QDialogButtonBox.Ok).setEnabled(bool(name))
 
 
-class SharedStylesRow(QtWidgets.QWidget):
-    """Settings > Pages and libraries 'Shared styles file:': the path and Browse…."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        lay = QtWidgets.QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        self.edit = QtWidgets.QLineEdit(store().shared_path())
-        self.edit.setPlaceholderText("None")
-        self.edit.setMinimumWidth(140)
-        self.edit.setToolTip(
-            "A styles file your team shares, for example on a network "
-            "folder. Its styles are listed in Edit > Styles, read-only"
-        )
-        browse = QtWidgets.QPushButton("Browse…")
-        browse.setAutoDefault(False)
-        browse.clicked.connect(self._browse)
-        lay.addWidget(self.edit, 1)
-        lay.addWidget(browse)
-
-    def value(self) -> str:
-        return self.edit.text().strip()
-
-    def set_value(self, path: str) -> None:
-        if self.edit.text() != path:
-            self.edit.setText(path)
-
-    def _browse(self) -> None:
-        path, _f = QtWidgets.QFileDialog.getOpenFileName(
-            self, "Shared Styles File", self.value(), FILE_FILTER
-        )
-        if path:
-            self.edit.setText(path)
-
-
-# --------------------------------------------------------------------------- the preview
 def paint_preview(view, painter: QtGui.QPainter, _exposed) -> None:
     """The canvas overlay of a style being pointed at: each selected object as the style
     would make it (its fill, line colour and width; a text tinted in the text colour).
@@ -989,20 +959,20 @@ class StyleCommands:
         styles.append(Style(name, app, kind or ""))
         store().put_user_styles(sorted(styles, key=lambda s: s.name.lower()))
         self._rebuild_styles_menu()
-        self.statusBar().showMessage("Saved the style %s (Edit > Styles applies it)." % name, 5000)
+        notify.say(self, "Saved the style %s." % name, "success")
 
     def apply_style(self, name: str, shared: bool = False) -> None:
         """Give the selection the look of style ``name`` (one undo step)."""
         self.preview_style("")
         if self.doc is None or not self._sel:
-            self.statusBar().showMessage("Select the objects to give the style %s." % name, 4000)
+            notify.say(self, "Select the objects to give the style %s." % name, "warning")
             return
         s = store().find(name, shared) or store().find(name)
         if s is None:
             return
         n = self.doc.apply_appearance(list(self._sel), s.appearance or {}, label="style %s" % name)
         self._refresh()
-        self.statusBar().showMessage("Applied the style %s to %s." % (name, plural(n, "object")), 5000)
+        notify.say(self, "Applied the style %s to %s." % (name, plural(n, "object")), "success", undo=True)
 
     def update_style(self, name: str) -> None:
         """Update Style from Selection: style ``name`` takes the selected object's look."""
@@ -1016,9 +986,7 @@ class StyleCommands:
                 s.kind = kind or s.kind
                 store().put_user_styles(styles)
                 self._rebuild_styles_menu()
-                self.statusBar().showMessage(
-                    "The style %s now has the look of the selected object." % name, 5000
-                )
+                notify.say(self, "The style %s now has the look of the selected object." % name, "success")
                 return
 
     def rename_style(self, name: str, new_name: Optional[str] = None) -> bool:
@@ -1037,7 +1005,7 @@ class StyleCommands:
         if not new_name or new_name == name:
             return False
         if any(x.name.lower() == new_name.lower() for x in styles if x is not s):
-            self.statusBar().showMessage("There is a style called %s already." % new_name, 5000)
+            notify.say(self, "There is a style called %s already." % new_name, "warning")
             return False
         s.name = new_name
         store().put_user_styles(styles)
@@ -1069,11 +1037,11 @@ class StyleCommands:
             # (as Select All selects: the panel and the tree follow)
             self._on_canvas_selection(hits)
             self.view.set_selection(hits)
-        self.statusBar().showMessage(
+        notify.say(
+            self,
             "%s with the style %s." % (plural(len(hits), "object"), name)
             if hits
             else "No object on the page has the style %s." % name,
-            5000,
         )
         return len(hits)
 
@@ -1086,20 +1054,22 @@ class StyleCommands:
         for k in kinds:
             DS.set_kind_style(k, s.appearance)
         self._after_tool_style_change()
-        self.statusBar().showMessage(
-            "New %s take the style %s." % (", ".join(DS.label(k, True).lower() for k in kinds), name), 5000
+        notify.say(
+            self,
+            "New %s take the style %s." % (", ".join(DS.label(k, True).lower() for k in kinds), name),
+            "success",
         )
 
     def style_selection_as_default(self) -> None:
         """Edit > Styles > Use Selection as Default for New <Kind>."""
         i, kind = self._first_selected()
         if i is None or kind is None:
-            self.statusBar().showMessage("Select a line, shape, text or button first.", 4000)
+            notify.say(self, "Select a line, shape, text or button first.", "warning")
             return
         DS.set_kind_style(kind, self.doc.appearance_of(i))
         self._after_tool_style_change()
-        self.statusBar().showMessage(
-            "New %s take the look of the selected one." % (DS.label(kind, True).lower()), 5000
+        notify.say(
+            self, "New %s take the look of the selected one." % (DS.label(kind, True).lower()), "success"
         )
 
     def _after_tool_style_change(self) -> None:

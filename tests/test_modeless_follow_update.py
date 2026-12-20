@@ -270,9 +270,10 @@ def test_a_window_closed_with_typed_text_says_it_was_not_applied(fx_install, win
     assert pending == [(dlg, dlg.windowTitle() or "Properties")]
     win._delete_indices([a])
     text = "The object was removed, so its Properties closed. What you typed there was not applied."
-    assert win.statusBar().currentMessage() == text
-    newest = centre(win).newest_first()[0]
-    assert newest.text == text and newest.level == "warning"
+    note = next(m for m in centre(win).newest_first() if m.text == text)
+    assert note.level == "warning"
+    QtCore.QCoreApplication.processEvents()  # (the note joins the delete's own message)
+    assert win.statusBar().currentMessage() == "Deleted 1 object. " + text
     assert win._apply_pending_windows(pending) is True
     assert "typed" not in str(win.doc.object_properties(a).get("COMMENT", ""))
 

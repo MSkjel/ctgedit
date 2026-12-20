@@ -32,6 +32,7 @@ from ..messages import inform
 
 from .open_tabs import element_tab, page_mtimes, page_tab, run_state
 from .run_text import page_label, write_text
+from .texts import restore_hint
 
 
 class UsersChain:
@@ -590,7 +591,7 @@ class UsersChain:
             with contextlib.suppress(RuntimeError):
                 w._chain_templates_in_tabs(saved)
         # (then the placed symbols, as a page's open meets them before its genies; every
-        # window's tabs: Settings > Pages and libraries, Update changed symbols)
+        # window's tabs: Settings > Pages, Update changed symbols)
         with contextlib.suppress(Exception):
             self._follow_symbols_in_tabs()
         if option("auto_update_genies"):
@@ -950,11 +951,9 @@ class UsersChain:
             ("rows_pending", "Saved, their project database rows not written yet"),
             (
                 "closed_meanwhile",
-                "Not updated (open in an editor during the "
-                "update and closed before it ended; run "
-                "Update Users again)",
+                "Not updated (closed during the update; run Update Users again)",
             ),
-            ("unregistered", "Left (not registered in their project, as Update Pages leaves them)"),
+            ("unregistered", "Left (not registered in their project)"),
             ("problems", "Not checked (could not be read)"),
         ):
             if res.get(key):
@@ -975,7 +974,7 @@ class UsersChain:
         if res.get("stopped"):
             lines.append("Stopped before the end.")
         if res.get("backup"):
-            lines.append("Backup: %s (Tools > Restore Backup puts the files back)." % res["backup"])
+            lines.append("Backup: %s (%s)." % (res["backup"], restore_hint()))
         return "\n\n".join(lines) or "Nothing to update."
 
 
@@ -1052,7 +1051,7 @@ class _ChainRun:
                 "backup": updatepages.backup_dir(),
                 "elements": True,
                 # (the closed pages shared between helpers as far as the budget of every job's
-                # helpers goes: Settings > Pages and libraries > Helper processes)
+                # helpers goes: Settings > Jobs > Helper processes)
                 "parts": self.parts,
                 "pages_per_helper": pages_per_helper(),
                 **files,
@@ -1093,9 +1092,7 @@ class _ChainRun:
         self.lay.addWidget(self.label)
         self.btn = QtWidgets.QToolButton()
         self.btn.setText("Stop")
-        self.btn.setToolTip(
-            "Stop after the genie or page being updated now. The pages done so far stay updated"
-        )
+        self.btn.setToolTip("Stop after the genie or page being updated now")
         self.lay.addWidget(self.btn)
         win.statusBar().addPermanentWidget(job)
         win._users_job = job  # (tests read its label)
@@ -1326,7 +1323,7 @@ class _ChainRun:
 
         label, lay, btn = self.label, self.lay, self.btn
         backup = str(res.get("backup") or "")
-        backup_text = ("Backup: %s (Tools > Restore Backup puts the files back)." % backup) if backup else ""
+        backup_text = ("Backup: %s (%s)." % (backup, restore_hint(self.label))) if backup else ""
         label.setMinimumWidth(0)  # (the run's room: the result fits itself)
         label.setText(text)
         label.setToolTip("\n".join(x for x in (self.took, backup_text) if x))

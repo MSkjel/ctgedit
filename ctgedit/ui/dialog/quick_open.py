@@ -5,6 +5,7 @@ from __future__ import annotations
 from ...infra.paths import path_key
 
 from ..names import plural
+from ..notify import hint, say
 from ...format.cnum import is_digits
 from ..style.theme import sp as _sp
 
@@ -603,7 +604,7 @@ def run_hit(window, h, mode: str = "default", listed=()) -> None:
                     frame(int(h.data))
     except Exception:  # noqa: BLE001 -- a failed open is reported, the editor goes on
         logsetup.note_exception("quick_open.run_hit")
-        w.statusBar().showMessage("Could not open %s" % h.name, 6000)
+        say(w, "Could not open %s." % h.name, "error")
 
 
 def select_objects(window, indices) -> None:
@@ -619,12 +620,12 @@ def select_objects(window, indices) -> None:
     if box is not None:
         l, t, r, b = box
         window.view.frame_rect(QtCore.QRectF(l, t, max(1, r - l), max(1, b - t)))
-    window.statusBar().showMessage("%s selected." % (plural(len(idx), "object")), 4000)
+    hint(window, "%s selected." % plural(len(idx), "object"))
 
 
 def make_page_from_template(window, style: str, element: str) -> None:
     """A new page of the current project from template ``style.element`` (named 'NewPage'
-    or as Settings > Pages and libraries 'Name new pages:' says, or the first free
+    or as Settings > Pages 'Name new pages:' says, or the first free
     'NewPage_2' ...), linked as File > New links it."""
     from ..browser.naming import unique_page_name
     from ..prefs.settings import app_settings
@@ -653,17 +654,17 @@ def show_tag(window, name: str) -> None:
         panel._filter.setText(name)
         panel._filter.flush()
         panel.focus_search()
-    window.statusBar().showMessage("%s is in the Tags panel." % name, 5000)
+    hint(window, "%s is in the Tags panel." % name)
 
 
 def open_cicode_file(window, path: str) -> None:
     """The .ci file in the program Windows opens it with (Plant SCADA Studio when it is
     set up for .ci files)."""
     if not path or not os.path.isfile(path):
-        window.statusBar().showMessage("The Cicode file was not found.", 6000)
+        say(window, "The Cicode file was not found.", "warning")
         return
     QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(path))
-    window.statusBar().showMessage("Opened %s" % os.path.basename(path), 4000)
+    hint(window, "Opened %s." % os.path.basename(path))
 
 
 def open_tab_hits(window) -> list:
@@ -715,10 +716,10 @@ class QuickOpen(QtWidgets.QFrame):
         self._edit = SearchField(
             "Open a page, symbol, genie, tag or function",
             delay_ms=0,
-            tip="Opens the result. p: pages, s: symbols, g: genies, tpl: templates, sg: super "
-            "genies, t: tags, f: functions, @ objects of the page, : an AN, > commands. To "
-            "select many objects use the Objects panel's search; Edit > Find and Replace lists "
-            "each matching field",
+            tip=(
+                "Opens the result. p: pages, s: symbols, g: genies, tpl: templates, sg: super genies, t: "  # text-ok
+                "tags, f: functions, @ objects of the page, : an AN, > commands"
+            ),
             regex_key="Quick Open",
         )
         self._edit.setAccessibleName("Quick Open")
@@ -781,18 +782,14 @@ class QuickOpen(QtWidgets.QFrame):
     # -- the look -----------------------------------------------------------------------
     @staticmethod
     def _qss() -> str:
-        from ..style.theme import COLORS
+        from ..style.theme import COLORS, chip_qss, radius_qss
 
-        return (
-            "#QuickOpen { background: %(popup)s; border: 1px solid %(border)s; "
-            "border-radius: 6px; }"
-            "#QuickOpenPreview { background: %(panel)s; border: 1px solid %(border)s; "
-            "border-radius: 4px; }"
-            "QToolButton#QuickOpenScope { color: %(text_dim)s; border: 1px solid "
-            "%(control_edge)s; border-radius: 9px; padding: 1px 8px; }"
-            "QToolButton#QuickOpenScope:hover { background: %(hover)s; }"
-            'QToolButton#QuickOpenScope[kbdFocus="true"] { border: 1px solid %(accent)s; }' % COLORS
-        )
+        # (the scope buttons are chips, as every filter shown as words)
+        return chip_qss("QToolButton#QuickOpenScope") + (
+            "#QuickOpen { background: %(popup)s; border: 1px solid %(border)s; %(r_surface)s }"
+            "#QuickOpenPreview { background: %(panel)s; border: 1px solid %(border)s; %(r_control)s }"
+            'QToolButton#QuickOpenScope[kbdFocus="true"] { border: 1px solid %(accent)s; }'
+        ) % dict(COLORS, r_surface=radius_qss("surface"), r_control=radius_qss("control"))
 
     def _apply_qss(self) -> None:
         self.setStyleSheet(self._qss())

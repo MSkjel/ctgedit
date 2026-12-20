@@ -601,12 +601,12 @@ def test_surround_setting_persists_and_follows_theme(win, monkeypatch):
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
     dlg = SettingsDialog(win)
-    assert dlg._surround.currentData() == "page"
-    dlg._surround.setCurrentIndex(dlg._surround.findData("workspace"))
+    assert dlg._row_value("view/surround") == "page"
+    dlg._set_row_value("view/surround", "workspace")
     dlg._apply(accept=False)
     assert win.scene.surround() == "workspace" and surround_mode() == "workspace"
     dlg.restore_defaults()
-    assert dlg._surround.currentData() == "desk"
+    assert dlg._row_value("view/surround") == "desk"
     dlg.close()
 
 

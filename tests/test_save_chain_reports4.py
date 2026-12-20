@@ -167,18 +167,18 @@ def test_the_used_by_window_follows_a_library_another_program_saved(fx_install, 
 def test_used_by_update_reads_the_users_again_first(app_like=None):
     _app()
     from ctgedit.io import genieusage as GU
-    from ctgedit.ui.dialog.library_dialogs import ElementUsersDialog
+    from ctgedit.ui.dialog.library_dialogs import UsedByDialog
 
     target = GU.Ref("element", "C:\\P\\lib.ctm", "e1", "P")
     page = GU.Ref("page", "C:\\P\\a.ctg", "", "P")
     old = GU.Usage(target, [GU.User(page, [], (), True, GU.OUT_OF_DATE)])
     new = GU.Usage(target, [GU.User(page, [], (), True, GU.UP_TO_DATE)])
     got = []
-    dlg = ElementUsersDialog("C:\\P\\lib.ctm", "e1", old, on_update=got.append, on_refresh=lambda: new)
+    dlg = UsedByDialog("C:\\P\\lib.ctm", "e1", old, on_update=got.append, on_refresh=lambda: new)
     dlg._update()
     assert got == [new] and dlg.usage is new
     got.clear()
-    dlg = ElementUsersDialog("C:\\P\\lib.ctm", "e1", old, on_update=got.append, on_refresh=lambda: None)
+    dlg = UsedByDialog("C:\\P\\lib.ctm", "e1", old, on_update=got.append, on_refresh=lambda: None)
     dlg._update()  # (the read cancelled: no update)
     assert got == []
 
@@ -186,12 +186,12 @@ def test_used_by_update_reads_the_users_again_first(app_like=None):
 def test_update_is_off_when_only_a_page_not_registered_is_out_of_date():
     _app()
     from ctgedit.io import genieusage as GU
-    from ctgedit.ui.dialog.library_dialogs import ElementUsersDialog
+    from ctgedit.ui.dialog.library_dialogs import UsedByDialog
 
     target = GU.Ref("element", "C:\\P\\lib.ctm", "e1", "P")
     page = GU.Ref("page", "C:\\P\\a.ctg", "", "P")
     lone = GU.Usage(target, [GU.User(page, [], (), True, GU.OUT_OF_DATE, registered=False)])
-    dlg = ElementUsersDialog("C:\\P\\lib.ctm", "e1", lone, on_update=lambda u: None)
+    dlg = UsedByDialog("C:\\P\\lib.ctm", "e1", lone, on_update=lambda u: None)
     assert not dlg._btn_update.isEnabled()
     dlg.set_usage(GU.Usage(target, [GU.User(page, [], (), True, GU.OUT_OF_DATE, registered=True)]))
     assert dlg._btn_update.isEnabled()
@@ -289,15 +289,13 @@ def test_the_result_lines_of_pages_left_out_of_date_make_a_warning(win, monkeypa
 
     monkeypatch.setattr(run_results.RunResultsDialog, "exec", lambda self: 0)
     for line in (
-        "Not updated because the project database is in use (is Plant SCADA Studio open?): FxBig.",
+        "Not updated because the project database is in use: FxBig.",
         "Skipped because they are open in the Graphics Builder: FxBig",
         "Changed by another save while being updated. Run Update Users again: FxBig",
-        "Out of date, but nothing on them could be updated (the log says why): FxBig.",
-        "Not updated, because they were open in an editor during the run and closed "
-        "before it ended. Run Update Pages again: FxBig.",
+        "Out of date, but nothing on them could be updated: FxBig.",
+        "Not updated because they were closed during the run. Run Update Pages again: FxBig.",
         "Open in a tab, not updated because the run was stopped: FxBig.",
-        "Saved, but not registered in their project yet (the project database could "
-        "not be written). The next Update Pages run registers them: FxBig.",
+        "Saved, but not registered in their project yet. Run Update Pages again: FxBig.",
         "1 composite genie left as it was: its template is not in the project or the projects it includes.",
         "\nFailed:\nFxBig: denied.",
     ):
@@ -317,7 +315,7 @@ def test_the_result_lines_of_pages_left_out_of_date_make_a_warning(win, monkeypa
         "Update Users",
         [
             "6 pages checked, 6 out of date, 0 updated.",
-            "Not updated because the project database is in use (is Plant SCADA Studio open?): FxBig.",
+            "Not updated because the project database is in use: FxBig.",
         ],
     )
     assert c.entries[-1].level == "warning"
@@ -752,9 +750,9 @@ def test_restore_defaults_puts_the_template_setting_back(win, monkeypatch):
     set_template_save_pages("always")
     dlg = SettingsDialog(win)
     try:
-        assert dlg._template_pages.currentData() == "always"
+        assert dlg._row_value("opt/template_save_pages") == "always"
         dlg.restore_defaults()
-        assert dlg._template_pages.currentData() == "ask"
+        assert dlg._row_value("opt/template_save_pages") == "ask"
         dlg._apply()
         assert template_save_pages() == "ask"
     finally:

@@ -15,6 +15,8 @@ from ..main_window_base import (
     os,
 )
 from ..messages import inform
+from ..names import plural
+from ..notify import hint, say
 
 
 class OpenCommands:
@@ -35,9 +37,7 @@ class OpenCommands:
         docs = [e["doc"] for w in editor_windows() for e in getattr(w, "_docs", [])]
         text = logsetup.diagnostics_text(docs)
         QtWidgets.QApplication.clipboard().setText(text)
-        self.statusBar().showMessage(
-            "Diagnostics copied to the clipboard. Paste them into your problem report.", 6000
-        )
+        say(self, "Copied the diagnostics to the clipboard. Paste them into your problem report.", "success")
         return text
 
     def bring_to_front(self) -> None:
@@ -99,14 +99,14 @@ class OpenCommands:
             self._open_element(r.path, r.element)
 
     #: ms a step on the GUI thread runs before its busy note shows over the canvas
-    #: (Settings > Pages and libraries > Long jobs, ui/prefs/job_options)
+    #: (Settings > Jobs > Long jobs, ui/prefs/job_options)
     BUSY_NOTE_MS = 400
 
     @contextlib.contextmanager
     def _busy(self, message: str = ""):
         """Show a wait cursor while a slow step runs on the GUI thread."""
         if message:
-            self.statusBar().showMessage(message)
+            hint(self, message, 0)
         QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
         QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ExcludeUserInputEvents)
         watch = None
@@ -170,7 +170,7 @@ class OpenCommands:
                     win.showNormal()
                 win.raise_()
                 win.activateWindow()
-                win.statusBar().showMessage("%s is open in this window." % name, 6000)
+                say(win, "%s is open in this window." % name)
             win.show_tab(k)
             return
         try:
@@ -183,7 +183,7 @@ class OpenCommands:
 
             error_box(
                 self,
-                "Open Failed",
+                "Open",
                 "%s could not be opened: %s" % (name, self._error_text(e)),
                 exc=e,
                 next_steps=("Check that its library opens in the Library panel, then try again.",),
@@ -198,7 +198,7 @@ class OpenCommands:
             doc.display_name,
             os.path.basename(lib_path),
         )
-        self.statusBar().showMessage(editing, 6000)
+        say(self, editing)
         # before editing: which pages place it (CtDraw's library view 'Used
         # By'); a library supplied with Plant SCADA is included by every
         # project -- its save warns instead
@@ -224,11 +224,10 @@ class OpenCommands:
         if not usage or self.doc is not doc or bar.currentMessage() != after:
             return
         names = ", ".join(e.name for e in usage[:4]) + (" …" if len(usage) > 4 else "")
-        bar.showMessage(
-            "%s is placed directly on %d page%s (%s). Saving it updates the open pages and "
-            "asks about the others; Edit > Library > Used By lists every user, also through "
-            "other genies." % (doc.display_name, len(usage), "" if len(usage) == 1 else "s", names),
-            10000,
+        say(
+            self,
+            "%s is placed on %s (%s). Saving it asks to update them."
+            % (doc.display_name, plural(len(usage), "page"), names),
         )
 
     @staticmethod
@@ -250,7 +249,7 @@ class OpenCommands:
         if errors is not None:
             errors.append(text)
         else:
-            self.statusBar().showMessage(text, 10000)
+            say(self, text, "warning")
         return True
 
     def _is_element_tab(self, e: dict, lib_path: str, element: str) -> bool:

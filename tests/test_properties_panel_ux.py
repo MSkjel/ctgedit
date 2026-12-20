@@ -185,7 +185,7 @@ def test_a_font_that_does_not_exist_is_not_written(tmp_path, fx_page):
     t = _text(doc)
     panel = _panel()
     msgs = []
-    panel.statusMessage.connect(msgs.append)
+    panel._say = lambda t, *_a, **_k: msgs.append(t)
     _show(panel, doc, [t])
     face = doc.page.objects[t].style.font
     fc = _field(panel, "font", QtWidgets.QFontComboBox)
@@ -590,7 +590,7 @@ def test_remove_and_the_section_menu(tmp_path, fx_page):
     assert "VISIBLE" not in doc.object_properties(r) and len(doc._undo) == n + 1
     panel.refresh()
     sec = panel.section("Movement / Scaling")
-    link = next(b for b in sec.findChildren(QtWidgets.QToolButton) if b.objectName() == "linkButton")
+    link = next(b for b in sec.findChildren(QtWidgets.QToolButton) if b.objectName() == "panelLink")
     link.click()
     assert opened[-1] == (r, "move_h")
     panel._remove_family(r, "motion")
@@ -838,7 +838,7 @@ def test_an_untouched_font_that_is_not_installed_gives_no_error(tmp_path, fx_pag
     doc.set_font(t, face="NoSuchFontXyz")
     panel = _panel()
     msgs = []
-    panel.statusMessage.connect(msgs.append)
+    panel._say = lambda t, *_a, **_k: msgs.append(t)
     _show(panel, doc, [t])
     fc = _field(panel, "font", QtWidgets.QFontComboBox)
     assert fc.currentText() == "NoSuchFontXyz"
@@ -1141,7 +1141,7 @@ def test_remove_on_an_empty_touch_section(tmp_path, fx_page):
     _add(panel, r, "Touch command")
     assert panel.section("Input") is not None
     msgs = []
-    panel.statusMessage.connect(msgs.append)
+    panel._say = lambda t, *_a, **_k: msgs.append(t)
     n = len(doc._undo)
     panel._remove_family(r, "input")
     for _ in range(3):

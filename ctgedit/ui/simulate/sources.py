@@ -222,23 +222,35 @@ def severity_of(e) -> str:
     return "info"
 
 
-def tag_matches(t: TagInfo, needle) -> bool:
-    """Does a tag match the Inputs panel's search?"""
-    if getattr(needle, "regex", False):
-        equip = t.equipment or ""
-        return needle(t.name, t.comment, equip, "%s.%s" % (equip, t.item or "") if equip else "")
-    needle = (getattr(needle, "text", needle) or "").strip().lower()
-    if not needle:
-        return True
-    name = t.name.lower()
-    if "*" in needle or "?" in needle:
-        import fnmatch
+#: the tip of a tag search box (the editor's Tags panel and the Simulate Inputs panel)
+TAG_SEARCH_TIP = "Searches the tag names, types, equipment, projects and comments"
 
-        return fnmatch.fnmatchcase(name, needle.replace("[", "[[]"))
-    if needle in name or needle in (t.comment or "").lower():
-        return True
-    equip = (t.equipment or "").lower()
-    return bool(equip) and (needle in equip or needle in "%s.%s" % (equip, (t.item or "").lower()))
+
+def tag_matches(t: TagInfo, m) -> bool:
+    """Does a tag match a search box's TextMatch ``m`` (:data:`TAG_SEARCH_TIP`)?"""
+    equip = t.equipment or ""
+    return m(
+        t.name,
+        t.type or "",
+        equip,
+        "%s.%s" % (equip, t.item or "") if equip else "",
+        t.project or "",
+        t.comment or "",
+    )
+
+
+def engine_filter(text: str, regex: bool):
+    """(filter, regex) for the simulator's tag, alarm and equipment searches, so they match
+    as the search boxes do (TextMatch): the simulator reads '*' and '?' in a plain filter as
+    wildcards, so a plain text with one goes as a regular expression of that text."""
+    text = (text or "").strip()
+    if not text:
+        return None, False
+    if not regex and ("*" in text or "?" in text):
+        import re
+
+        return re.escape(text), True
+    return text, bool(regex)
 
 
 class StateSource(Protocol):

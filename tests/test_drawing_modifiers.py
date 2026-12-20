@@ -574,15 +574,15 @@ def test_settings_round_trip_shift_arrow_and_double_click(win):
     from ctgedit.ui.prefs.settings import app_settings
 
     d = SettingsDialog(win)
-    assert d._shift_arrow.currentData() == "resize"  # CtDraw default
-    d._shift_arrow.setCurrentIndex(d._shift_arrow.findData("nudge10"))
-    assert d._flags["dblclick_edits_text"].isChecked()  # (on by default)
-    d._flags["dblclick_edits_text"].setChecked(False)
+    assert d._row_value("opt/shift_arrow") == "resize"  # CtDraw default
+    d._set_row_value("opt/shift_arrow", "nudge10")
+    assert d._row_widgets["opt/dblclick_edits_text"].isChecked()  # (on by default)
+    d._row_widgets["opt/dblclick_edits_text"].setChecked(False)
     d._apply()
     st = app_settings()
     assert st.value("opt/shift_arrow") == "nudge10"
     assert not st.value("opt/dblclick_edits_text", True, type=bool)
-    assert SettingsDialog(win)._shift_arrow.currentData() == "nudge10"
+    assert SettingsDialog(win)._row_value("opt/shift_arrow") == "nudge10"
 
 
 def test_slow_speeds_are_remembered(win):

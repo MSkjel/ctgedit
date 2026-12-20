@@ -27,11 +27,24 @@ ENDINGS = (".", "?", "!", "…")
 #: a text that ends with a value put in: not checked ('... %s', '... {name}')
 TRAILING_VALUE = re.compile(r"(%[-#0 +]*\d*(?:\.\d+)?[sdirfxXeEgGc]|\{[^{}]*\})$")
 #: call -> the index of its message argument
-MESSAGE_ARG = {"showMessage": 0, "notify": 1, "error_box": 2, "setInformativeText": 0, "status_message": 0}
+MESSAGE_ARG = {
+    "showMessage": 0,
+    "notify": 1,
+    "say": 1,
+    "error_box": 2,
+    "setInformativeText": 0,
+    "status_message": 0,
+}
 #: QMessageBox's static boxes (their text is the third argument)
 BOX_STATICS = ("warning", "information", "critical", "question")
 
 Problem = Tuple[str, int, str]  # (path relative to ROOT, line, what)
+
+#: a tooltip or a setting's tip says what the control does in one short sentence
+#: (docs/UI_GUIDE.md, "Text"); syntax help may run longer behind the exempt mark
+TIP_WORDS = 20
+TIP_CALLS = ("setToolTip", "setStatusTip")
+TIP_KEYWORDS = ("tip", "tooltip")
 
 
 def _rel(path: str) -> str:
@@ -100,6 +113,7 @@ def _message_arg(call: ast.Call) -> Optional[ast.AST]:
     want = {
         "showMessage": "text",
         "notify": "text",
+        "say": "text",
         "error_box": "text",
         "setInformativeText": "text",
         "status_message": "text",
@@ -207,6 +221,26 @@ def check_python(path: str) -> List[Problem]:
         out.append((rel, hit, "' -- ' in a string"))
     for line, rule, text in _message_problems(rel, tree, lines):
         out.append((rel, line, "%s: %r" % (rule, " ".join(text.split())[:60])))
+    for line, text in _long_tips(tree, lines):
+        out.append((rel, line, "a tip of more than %d words: %r" % (TIP_WORDS, " ".join(text.split())[:60])))
+    return out
+
+
+def _long_tips(tree: ast.AST, lines: List[str]) -> List[Tuple[int, str]]:
+    """(line, text) of the tooltips and tips longer than TIP_WORDS words."""
+    out = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        args = list(node.args[:1]) if _func_name(node) in TIP_CALLS else []
+        args += [k.value for k in node.keywords if k.arg in TIP_KEYWORDS]
+        for arg in args:
+            line = getattr(arg, "lineno", 0) or getattr(node, "lineno", 0) or 0
+            if _exempt(lines, line) or _exempt(lines, getattr(node, "lineno", 0) or 0):
+                continue
+            for text, _end in _texts(arg):
+                if len(text.split()) > TIP_WORDS:
+                    out.append((line, text))
     return out
 
 

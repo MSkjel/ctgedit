@@ -137,7 +137,9 @@ def test_the_bar_has_the_view_buttons_with_their_keys(win):
         assert a in acts, a.text()
     assert acts[0] is win.tool_actions["pan"]  # the Hand first
     b = next(b for b in nav.findChildren(NavButton) if b.defaultAction() is win.act_zoom_in)
-    assert b.tip() == "Zoom In (Ctrl+=)"
+    from ctgedit.ui.style import tips
+
+    assert b.tip() == tips.tip_for(b) and "Zoom In" in b.tip() and "Ctrl+=" in b.tip()  # (the ribbon's)
     grid = next(b for b in nav.findChildren(NavButton) if b.defaultAction() is win.act_grid)
     # (the major lines of the 8 px grid still show at 25 %: the adaptive grid; at 5 %
     # they are 3 px apart too)
@@ -248,12 +250,12 @@ def test_it_fades_near_the_pointer_and_during_a_drag(win):
 def test_the_surface_follows_the_theme_and_the_opacity_setting():
     from ctgedit.ui.editor.navbar import surface_qss
     from ctgedit.ui.prefs.settings import app_settings
-    from ctgedit.ui.style.theme import COLORS
+    from ctgedit.ui.style.theme import COLORS, radius_qss
 
     c = QtGui.QColor(COLORS["popup"])
     qss = surface_qss("NavBar")
     assert "rgba(%d, %d, %d, 255)" % (c.red(), c.green(), c.blue()) in qss
-    assert "border-radius: 8px" in qss and COLORS["border"] in qss
+    assert radius_qss("surface") in qss and COLORS["border"] in qss
     app_settings().setValue("ui/overlay_opacity", 60)
     assert ", 153)" in surface_qss("NavBar")
 
@@ -307,15 +309,17 @@ def test_settings_canvas_navigation_round_trip(win):
 
     dlg = SettingsDialog(win)
     try:
-        nav = dlg._nav
-        nav.wheel_step.setValue(25)
-        nav.touchpad.setChecked(True)  # (off by default)
-        nav.zoom_steps.setCurrentIndex(nav.zoom_steps.findData("factor"))
-        nav.middle.setCurrentIndex(nav.middle.findData("fit_page"))
-        nav.scrollbars.setCurrentIndex(nav.scrollbars.findData("always"))
-        nav.navbar_pos.setCurrentIndex(nav.navbar_pos.findData("top_centre"))
-        nav.cross_style.setCurrentIndex(nav.cross_style.findData("short"))
-        nav.autoscroll.setChecked(False)
+        for key, value in (
+            ("opt/wheel_zoom_step", 25),
+            ("opt/touchpad_pans", True),  # (off by default)
+            ("opt/zoom_steps", "factor"),
+            ("opt/middle_double_click", "fit_page"),
+            ("view/canvas_scrollbars", "always"),
+            ("view/navbar_pos", "top_centre"),
+            ("opt/crosshair_style", "short"),
+            ("opt/drag_autoscroll", False),
+        ):
+            dlg._set_row_value(key, value)
         dlg._apply(accept=False)
         st = app_settings()
         assert int(st.value("opt/wheel_zoom_step")) == 25 and option("touchpad_pans")
@@ -326,8 +330,8 @@ def test_settings_canvas_navigation_round_trip(win):
         assert v.overlay_bars.mode == "always"
         assert win.navbar.position() == "top_centre"
         dlg.restore_defaults()
-        assert nav.wheel_step.value() == 15 and not nav.touchpad.isChecked()
-        assert nav.scrollbars.currentData() == "auto"
+        assert dlg._row_value("opt/wheel_zoom_step") == 15 and not dlg._row_value("opt/touchpad_pans")
+        assert dlg._row_value("view/canvas_scrollbars") == "auto"
         dlg._apply(accept=False)
         assert v.WHEEL_ZOOM_STEP == 15 and v.overlay_bars.mode == "auto"
         assert not v.TOUCHPAD_PANS and not option("touchpad_pans")

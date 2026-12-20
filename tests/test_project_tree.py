@@ -340,12 +340,12 @@ def test_browser_on_the_made_up_install(cat, user):
     dlg = PageBrowserDialog(PageBrowserDialog.OPEN, catalog=cat, start_path=start, kinds=("page",))
     try:
         assert dlg.current_scope().anchor.name == "Q"
-        assert dlg.tree.view() == "tree" and dlg.btn_tree.isChecked()
+        assert dlg.tree.view() == "tree" and dlg.view_seg.current() == "tree"
         assert dlg.tree.select_scope_id(dlg.tree.install_scope_id())
         assert dlg.model.total == sum(n for _i, n in _LAYOUT.values()) + 1
         assert {e.project for e in dlg.model.all_entries()} >= {"R", "P", "Q", "Loose"}
-        dlg.btn_flat.click()
-        assert dlg.tree.view() == "flat" and dlg.btn_flat.isChecked()
+        dlg.view_seg.button("flat").click()
+        assert dlg.tree.view() == "flat" and dlg.view_seg.current() == "flat"
         assert str(app_settings().value("pagebrowser/project_view")) == "flat"
         assert dlg.current_scope().kind == "install"  # the selection is kept
     finally:

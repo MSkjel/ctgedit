@@ -165,13 +165,16 @@ def test_every_dialog_has_a_help_topic():
 
 #: the Settings dialog's tabs (ui/prefs/settings_dialog.SettingsDialog)
 SETTINGS_TABS = (
-    "Editing",
-    "Canvas",
-    "Drawing",
     "Appearance",
+    "Canvas",
+    "Mouse",
     "Keyboard",
+    "Editing",
+    "Drawing",
+    "Pages",
+    "Libraries",
+    "Jobs",
     "Ribbon",
-    "Pages and libraries",
     "Simulate",
     "Advanced",
 )
@@ -429,7 +432,7 @@ def test_help_actions_never_run_in_a_closed_window(win):
         hw.statusBar().clearMessage()
         hw.actionRequested.emit("help")
         assert not ran
-        assert "no editor window is open" in hw.statusBar().currentMessage()
+        assert "No editor window is open" in hw.statusBar().currentMessage()
     finally:
         MainWindow.instances[:] = saved
     HelpWindow.instance().close()

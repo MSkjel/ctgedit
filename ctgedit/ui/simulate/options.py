@@ -144,7 +144,7 @@ def speed_label(v: float) -> str:
 
 def open_zoom(value: Any = None) -> str:
     """``open_zoom`` (or ``value``, a stored text) as 'fit' or 'actual' (anything else is
-    'fit'). The Settings window shows what this gives (SimSettingsControls._fill)."""
+    'fit'). Settings > Simulate shows what this gives."""
     v = str(get("open_zoom") if value is None else value).strip().lower()
     return v if v in dict(OPEN_ZOOMS) else "fit"
 

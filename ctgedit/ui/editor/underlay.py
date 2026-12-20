@@ -19,6 +19,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from ...infra import caches as _caches
 from . import canvas_hooks
 from ..prefs.settings import app_settings, option
+from ..notify import hint, say
 
 HELP_TOPIC = "underlay"
 
@@ -223,8 +224,8 @@ def tint_image(img: QtGui.QImage, tint: str) -> QtGui.QImage:
 def memory_note(size) -> str:
     """The error of a picture there is no memory for."""
     return (
-        "there is not enough memory for its picture (%d × %d px). Settings > Canvas > "
-        "Underlay > Draw page underlays at 1x takes less" % (size[0], size[1])
+        "there is not enough memory for its picture (%d × %d px). Turn on Settings > Canvas > "
+        "Underlay > Draw page underlays at 1x" % (size[0], size[1])
     )
 
 
@@ -823,10 +824,7 @@ def read_picture(path: str) -> Tuple[Optional[QtGui.QImage], float, str]:
             return (
                 None,
                 1.0,
-                (
-                    "the picture is too large to read (%d × %d px). ctgedit reads pictures of "
-                    "up to %d million pixels" % (w, h, READ_LIMIT_MB * 1048576 // 4 // 1000000)
-                ),
+                ("the picture is too large to read (%d × %d px)" % (w, h)),
             )
     limit = QtGui.QImageReader.allocationLimit()
     raise_it = bool(limit) and need_mb > limit
@@ -1416,10 +1414,7 @@ class UnderlayField(QtWidgets.QToolButton):
             return
         if ul.moving:
             text, role = "Moving the underlay", "accent"
-            tip = (
-                "Drag on the page to move the underlay. Click here or press Enter when it "
-                "is in place. Esc puts it back."
-            )
+            tip = "Drag on the page to move the underlay. Enter ends, Esc puts it back."
         elif ul.status == "error":
             text, role = "Underlay failed", "danger"
             tip = "%s It could not be drawn: %s. Click for the Underlay window." % (
@@ -1595,16 +1590,17 @@ class UnderlayCommands:
         """The underlay of ``doc`` (default: the page shown)."""
         return peek(self.doc if doc is None else doc)
 
-    def _sync_underlay_actions(self, ul: Optional[Underlay]) -> None:
+    def _enable_underlay_actions(self, ul: Optional[Underlay]) -> None:
         """The checkable commands show the state of the page shown's underlay."""
         self.act_underlay_show.setChecked(bool(ul is not None and ul.shown))
         self.act_underlay_above.setChecked(bool(ul is not None and ul.above))
         self.act_underlay_move.setChecked(bool(ul is not None and ul.moving))
-        for name in ("act_underlay_show", "act_underlay_above", "act_underlay_remove"):
-            getattr(self, name).setEnabled(ul is not None)
+        self.act_underlay_show.setEnabled(ul is not None)
+        self.act_underlay_above.setEnabled(ul is not None)
+        self.act_underlay_remove.setEnabled(ul is not None)
         self.act_underlay_move.setEnabled(bool(ul is not None and ul.shown and ul.ready()))
 
-    def _underlay_update_actions(self) -> None:
+    def _enable_underlay_update_actions(self) -> None:
         """_update_actions: the commands follow the page shown (and its underlay comes back
         the first time the page shows, Settings > Canvas)."""
         doc = self.doc
@@ -1625,7 +1621,7 @@ class UnderlayCommands:
             if dlg is not None and doc is not None:
                 with contextlib.suppress(RuntimeError):
                     dlg.set_document(doc)
-        self._sync_underlay_actions(ul)
+        self._enable_underlay_actions(ul)
         if ul is not None and ul.status in ("ready", "error") and not render_queue().busy_with(ul):
             stamp = file_stamp(ul.path)
             again = (
@@ -1789,7 +1785,7 @@ class UnderlayCommands:
             return
         with contextlib.suppress(RuntimeError):
             self.view.request_overlay_update(background=True)
-        self._sync_underlay_actions(ul)
+        self._enable_underlay_actions(ul)
         f = getattr(self, "status_underlay", None)
         if f is not None:
             with contextlib.suppress(RuntimeError):
@@ -1811,7 +1807,7 @@ class UnderlayCommands:
         ul.announce = True
         self.set_underlay(ul)
         if ul.status == "loading":
-            self.statusBar().showMessage(DRAWING_NOTE % ul.name(), 8000)
+            say(self, DRAWING_NOTE % ul.name())
 
     def underlay_page(self) -> None:
         """View > Underlay > Underlay a Page…"""
@@ -1837,10 +1833,9 @@ class UnderlayCommands:
         if doc is None:
             return
         if not versions:
-            self.statusBar().showMessage(
-                "%s has no earlier versions yet. Each save keeps one (Settings > Editing > "
-                "Safety)." % os.path.splitext(os.path.basename(doc.path))[0],
-                6000,
+            say(
+                self,
+                "%s has no earlier versions yet." % os.path.splitext(os.path.basename(doc.path))[0],
             )
             return
         v = ask_version(self, doc, versions)
@@ -1865,7 +1860,7 @@ class UnderlayCommands:
             self.stop_underlay_moving(ul)
         ul.touch()
         self.underlay_changed()
-        self.statusBar().showMessage("Underlay shown." if ul.shown else "Underlay hidden.", 2500)
+        say(self, "Underlay shown." if ul.shown else "Underlay hidden.")
 
     def underlay_above(self, on=None) -> None:
         """View > Underlay > Underlay Above Objects (checkable)."""
@@ -1923,7 +1918,7 @@ class UnderlayCommands:
         remember(doc, None)
         if doc is self.doc:
             self.underlay_changed(remember_it=False)
-            self.statusBar().showMessage("Removed the underlay %s." % ul.name(), 4000)
+            say(self, "Removed the underlay %s." % ul.name(), "success")
 
     # -- placing it -------------------------------------------------------------------------
     def move_underlay_to(self, x: float, y: float, remember_it: bool = True) -> None:
@@ -1943,7 +1938,7 @@ class UnderlayCommands:
         ends, Esc puts it back)."""
         ul = peek(self.doc)
         if ul is None:
-            self._sync_underlay_actions(None)
+            self._enable_underlay_actions(None)
             return
         on = bool(on) and ul.shown and ul.ready()
         if on == ul.moving:
@@ -1958,10 +1953,10 @@ class UnderlayCommands:
             vp.setCursor(QtCore.Qt.OpenHandCursor)
             self.activateWindow()
             self.view.setFocus(QtCore.Qt.OtherFocusReason)
-            self.statusBar().showMessage(
-                "Drag on the page to move the underlay. The arrow keys move it 1 px (Shift: "
-                "10 px). Enter ends, Esc puts it back.",
-                8000,
+            hint(
+                self,
+                "Drag on the page or use the arrow keys to move the underlay. Enter ends, Esc puts it back.",
+                0,
             )
         else:
             vp.unsetCursor()
@@ -1978,7 +1973,7 @@ class UnderlayCommands:
             return
         self.set_underlay_moving(False)
         self.underlay_changed()
-        self.statusBar().showMessage("The underlay stays where it is.", 3000)
+        say(self, "The underlay stays where it is.")
 
     def stop_underlay_moving(self, ul: Underlay) -> None:
         """``ul`` stops moving with the mouse (the canvas's own pointer and drags again)."""
@@ -2004,7 +1999,7 @@ class UnderlayCommands:
         self.set_underlay_moving(False)
         self.underlay_changed()
         if put_back:
-            self.statusBar().showMessage("The underlay is back where it was.", 3000)
+            say(self, "The underlay is back where it was.")
 
     def fit_underlay(self, fit: bool = True) -> None:
         """Fit Page (the underlay fits the page, centred) or Actual Size (100 % at 0, 0)."""

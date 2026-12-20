@@ -19,10 +19,7 @@ _CALLS = ("setPixelSize", "setPointSize", "setPointSizeF")
 #: dialogs of other packages): may only shrink
 OFFENDERS = {
     "dialog/help_window.py": 5,
-    "panels/objects_dock.py": 1,
-    "panels/properties_parts.py": 1,
     "ribbon.py": 1,
-    "panels/start_page.py": 4,
 }
 
 
@@ -76,6 +73,7 @@ def test_the_scale_and_its_helpers():
 
     assert T.TYPE == {
         "caption": (11, 400),
+        "caption_strong": (11, 600),
         "body": (12, 400),
         "body_strong": (12, 600),
         "subtitle": (14, 600),

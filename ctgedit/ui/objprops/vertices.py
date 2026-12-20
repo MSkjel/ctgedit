@@ -6,10 +6,13 @@ from typing import List, Tuple
 
 from PySide6 import QtCore, QtWidgets
 
+from ..number_field import NumberField
+
 from ...format import geometry as G
 from ...format import vertexanim as VA
+from .conditions import property_table, resizable
 from .fields import Field, Sub
-from ..style.theme import set_note_role
+from ..style.theme import px, set_note_role
 from ...infra.logsetup import note_exception as _note_exc
 
 #: the vertex keys (the sheet's key contract, objprops.sheet_keys); the page
@@ -20,18 +23,15 @@ FIELDS = [Field("", "%s%s*" % (VA.PREFIX, n)) for n in VA.NAMES]
 
 HELP_TOPIC = "properties#vertices"
 
-_NOTE = (
-    "A vertex with an expression moves in a straight line from its From offset (at "
-    "the minimum) to its To offset (at the maximum)."
-)
-_NO_NODES = "This polygon has no vertex list of its own. Its shape comes from its genie or library element."
+_NOTE = "A vertex moves from its From offset at the minimum to its To offset at the maximum."
+_NO_NODES = "This polygon's shape comes from its genie or library element."
 
 
 class _CoordDelegate(QtWidgets.QStyledItemDelegate):
     """X / Y cells edit as whole page pixels (-32768 .. 32767)."""
 
     def createEditor(self, parent, option, index):  # noqa: N802 -- Qt naming
-        sp = QtWidgets.QSpinBox(parent)
+        sp = NumberField(parent)
         sp.setRange(G.COORD_MIN, G.COORD_MAX)
         sp.setFrame(False)
         return sp
@@ -47,8 +47,8 @@ class _CoordDelegate(QtWidgets.QStyledItemDelegate):
         model.setData(index, str(editor.value()))
 
 
-def _offset_spin(tip: str) -> QtWidgets.QSpinBox:
-    sp = QtWidgets.QSpinBox()
+def _offset_spin(tip: str) -> NumberField:
+    sp = NumberField()
     sp.setRange(VA.OFFSET_MIN, VA.OFFSET_MAX)
     sp.setSuffix(" px")
     sp.setToolTip(tip)
@@ -92,25 +92,12 @@ class VerticesEditor:
         self._no_nodes.setWordWrap(True)
         v.addWidget(self._no_nodes)
         row = QtWidgets.QHBoxLayout()
-        self.table = QtWidgets.QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Vertex", "X", "Y", "Expression"])
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.verticalHeader().setVisible(False)
-        self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
-        self.table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
-        self.table.setEditTriggers(
-            QtWidgets.QAbstractItemView.DoubleClicked
-            | QtWidgets.QAbstractItemView.EditKeyPressed
-            | QtWidgets.QAbstractItemView.AnyKeyPressed
-        )
+        self.table = property_table(["Vertex", "X", "Y", "Expression"], editable=True)
         self.table.setItemDelegateForColumn(1, _CoordDelegate(self.table))
         self.table.setItemDelegateForColumn(2, _CoordDelegate(self.table))
-        self.table.setColumnWidth(0, 56)
-        self.table.setColumnWidth(1, 70)
-        self.table.setColumnWidth(2, 70)
-        from ..tables import make_resizable
-
-        make_resizable(self.table, "ObjectPropertiesDialog/vertices")
+        for c, w in ((0, 56), (1, 70), (2, 70)):
+            self.table.setColumnWidth(c, px(w))
+        resizable(self.table, "vertices")
         self.table.setToolTip("The vertices in drawing order. Double-click X or Y to move a vertex.")
         self.table.currentCellChanged.connect(lambda r, _c, _pr, _pc: self._select(r))
         self.table.itemChanged.connect(self._on_item_changed)
@@ -239,9 +226,8 @@ class VerticesEditor:
                     sp.setValue(0)
                     sp.setEnabled(False)
                     sp.setToolTip(
-                        "The stored value '%s' is not a whole number this field "
-                        "can show. It is kept unchanged (Clear Property removes "
-                        "it)." % a.offsets.get(name)
+                        "The stored value '%s' is not a whole number. It is kept unchanged."
+                        % a.offsets.get(name)
                     )
                     sp.setProperty("_ctg_locked", True)
                 else:
@@ -340,10 +326,7 @@ class VerticesEditor:
                 # nodes added / deleted on the canvas since this page loaded:
                 # its node list and vertex numbers no longer match the object
                 return (
-                    "The polygon's vertices were changed on the canvas after this "
-                    "dialog opened: it now has %d vertices, this page shows %d. "
-                    "Close the dialog and open it again to edit the vertices."
-                    % (len(now), len(self._nodes0)),
+                    "The vertices changed on the canvas since this dialog opened. Close it and open it again.",
                     self.table,
                 )
         for r, a in enumerate(self._anim):
@@ -378,7 +361,7 @@ class VerticesEditor:
             return False
         if not ok:
             s._fail(
-                "The vertices could not be moved: this polygon has no vertex list ctgedit can change.",
+                "This polygon's vertices cannot be changed here.",
                 self.table,
             )
         return bool(ok)

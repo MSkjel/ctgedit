@@ -386,8 +386,8 @@ def test_autosave_can_be_turned_off_in_settings(win, pages, monkeypatch):
     from ctgedit.ui.prefs.settings import app_settings
 
     dlg = SettingsDialog(win)
-    assert dlg._autosave.value() == recovery.DEFAULT_MINUTES
-    dlg._autosave.setValue(0)
+    assert dlg._row_widgets["opt/autosave_minutes"].value() == recovery.DEFAULT_MINUTES
+    dlg._row_widgets["opt/autosave_minutes"].setValue(0)
     dlg._apply()
     assert app_settings().value("opt/autosave_minutes", type=int) == 0
     page = pages("Off.ctg")
@@ -845,7 +845,7 @@ class _Click:
 
 
 def _ask_with_a_box():
-    """Settings > Pages and libraries > Tell me about a changed page: With a question box
+    """Settings > Pages > Tell me about a changed page: With a question box
     (the default is the page's notice bar: tests/test_page_notices.py)."""
     from ctgedit.ui.prefs.settings import app_settings
 
@@ -904,7 +904,7 @@ def _quiet(win):
 
 
 def test_reload_automatically_reloads_an_unmodified_page_without_asking(win, pages, monkeypatch):
-    """Settings > Pages and libraries: 'Reload it' reloads an unmodified page at once (also
+    """Settings > Pages: 'Reload it' reloads an unmodified page at once (also
     while the user is in the other program); a page with unsaved changes is still asked
     about; 'Do nothing' leaves both."""
     from ctgedit.ui.prefs.settings import app_settings, set_disk_reload
@@ -936,7 +936,7 @@ def test_reload_automatically_reloads_an_unmodified_page_without_asking(win, pag
 
 def test_dont_ask_again_remembers_the_answer(win, pages, monkeypatch):
     """The Changed on Disk question of an unmodified page has Don't ask again: Reload stores
-    'Reload it', Not Now 'Do nothing' (Settings > Pages and libraries changes it back)."""
+    'Reload it', Not Now 'Do nothing' (Settings > Pages changes it back)."""
     from ctgedit.ui.prefs.settings import app_settings, disk_reload
 
     _ask_with_a_box()

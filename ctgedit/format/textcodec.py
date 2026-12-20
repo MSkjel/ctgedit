@@ -252,7 +252,7 @@ def describe(chars) -> str:
 
 def replacing() -> bool:
     """Text the code page cannot store becomes '?', as the Graphics Builder and the Project
-    Editor store it (``CTG_TEXT_REPLACE=1``, Settings > Pages and libraries), instead of being
+    Editor store it (``CTG_TEXT_REPLACE=1``, Settings > Pages), instead of being
     refused."""
     return os.environ.get("CTG_TEXT_REPLACE") == "1"
 

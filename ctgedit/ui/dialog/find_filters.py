@@ -16,15 +16,14 @@ FILTER_KINDS = [
     (
         "fields",
         "Fields",
-        "The field's key or its name in the Field column: CMD, Command, TXT_ON, or a genie "
-        "parameter's name such as Tag",
+        "A field key or name, such as CMD or Tag",
     ),
     (
         "genies",
         "Genies and symbols",
-        "The library and element of the genie or symbol an object belongs to, such as pumps.pump_1",
+        "The genie or symbol's library and element, such as pumps.pump_1",
     ),
-    ("objects", "Objects", "The object's name or AN (AN12), or the name of a group or genie it is in"),
+    ("objects", "Objects", "An object name or AN, or the name of its group or genie"),
 ]
 _LABEL = {k: label for k, label, _t in FILTER_KINDS}
 #: the RegexToggle key of the rows' text boxes
@@ -56,9 +55,7 @@ class FilterRow(QtWidgets.QWidget):
         self.edit = QtWidgets.QLineEdit(text)
         self.edit.setAccessibleName("Filter text")
         self.edit.setPlaceholderText("Part of the name (not case-sensitive)")
-        self.edit.setToolTip(
-            "Found anywhere in the name. With .* on, a regular expression: ^ and $ anchor it"
-        )
+        self.edit.setToolTip("Matches anywhere in the name; with .* on, a regular expression")
         self.regex = RegexToggle(self.edit, _REGEX_KEY)
         self.regex.set_on(regex)
         self.remove = QtWidgets.QToolButton()
@@ -153,9 +150,7 @@ class ConditionRow(QtWidgets.QWidget):
         self.field.setAccessibleName("Genie input name")
         self.field.lineEdit().setPlaceholderText("Input name")
         self.field.setEditText(condition.field)
-        self.field.setToolTip(
-            "Choose or type an input name of the outermost placed Genie. Case does not matter."
-        )
+        self.field.setToolTip("An input name of the outermost Genie, in any case")
         self.operator = QtWidgets.QComboBox()
         self.operator.setAccessibleName("Input comparison")
         for key, label in FR.CONDITION_OPERATORS.items():
@@ -242,9 +237,7 @@ class FilterList(QtWidgets.QWidget):
         self.add_button = QtWidgets.QPushButton("Add Filter")
         self.add_button.setAutoDefault(False)
         self.add_button.setSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed)
-        self.add_button.setToolTip(
-            "Search only some pages, fields, genies or objects, or leave some out, by their names"
-        )
+        self.add_button.setToolTip("Include or leave out pages, fields, genies or objects by name")
         self.add_button.clicked.connect(lambda: self.add().edit.setFocus())
         self.add_condition_button = QtWidgets.QPushButton("Add Genie Condition")
         self.add_condition_button.setAutoDefault(False)

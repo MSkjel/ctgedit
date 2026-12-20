@@ -8,8 +8,18 @@
 - UK spelling: colour, centre, organise.
 - No em or en dashes. Use a colon, a comma or two sentences.
 - Commands and menu items in title case (Save As, Update Pages); messages in sentence case.
-- A command that opens a dialog ends in an ellipsis (Page Properties…).
+- A command that opens a dialog ends in an ellipsis (Page Properties…); one that only asks
+  now and then (Save, Run, Compile Project) does not.
+- A command that shows or hides a part of the window reads "Show X" (Show Rulers, Show
+  Navigator); a mode keeps its own name (Snap to Grid, Focus Mode).
+- A ribbon group takes the name of the menu its commands sit in, where there is one (Tools,
+  Library, Pictures). Command icons come from style/glyphs_cmd.ACTION_ICONS, one glyph per
+  meaning.
 - Tooltips say what a control acts on and its scope (this page, the open pages, the project).
+- Say only what the user needs to act: one short sentence for a tooltip or a setting's tip
+  (about 12 words), at most two for a message. Leave out how it works inside, edge cases,
+  history, what CtDraw does, other places to find the same thing, and parentheses that add
+  detail. A tooltip that only repeats the label is left out. A warning about lost work stays.
 - Error messages say what went wrong and what to do next, without codes the user cannot act on.
 - Name a button by its action (Replace, Save All, Discard), not OK, when the action is
   destructive or not obvious.
@@ -30,20 +40,70 @@
   loaded from it, not remembered.
 - A helper-process run in a dialog goes through `jobs/helper_job.DialogJob` (progress, Stop,
   Open Log); a run of the window's, through `JobProgress`.
-- Questions and notices go through `ui/messages` (`confirm`, `choose`, `warn`, `inform`,
-  `ask_text`, `ask_item`); `CTG_NO_MODAL_QUESTIONS=1` makes one the test did not answer raise
-  instead of waiting.
-- Buttons: the dialog's own actions left (QDialogButtonBox ResetRole), OK / Cancel / Apply /
-  Close and Help together right; Enter is a default button; no two controls share an Alt
-  letter.
+- Questions and notices go through `ui/messages` (`confirm`, `confirm_destructive`, `choose`,
+  `ask_save`, `warn`, `inform`, `error_box`, `ask_text`, `ask_item`), never a raw QMessageBox;
+  `CTG_NO_MODAL_QUESTIONS=1` makes one the test did not answer raise instead of waiting.
+- Buttons come from `ui/dialog_buttons`: `dialog_buttons` (OK named for its action, Cancel,
+  Apply) or `close_buttons` (Close only: a dialog that shows something or applies as you
+  go). The dialog's own actions (`extra=`) sit left (ResetRole); OK / Cancel / Apply / Close
+  and Help together right. `safe_default=True` makes Cancel the Enter default when OK
+  deletes, discards or overwrites. No two controls share an Alt letter.
+- OK / Cancel when the dialog's changes apply on OK; Close when they apply as made, or the
+  dialog only shows. Never both models for the same kind of window.
 - A widget class never hides one of Qt's getters (`style()`, `rect()`, `font()` ...) with a
   method or attribute of its own (tests/test_widget_getters.py).
+
+## Sections
+
+- A section of a dialog or a panel is a heading (`theme.section_heading`) above its rows, no
+  frame. A framed QGroupBox is kept only where CtDraw's own sheet frames a group the user
+  must tell apart at a glance (the object sheet's tabs), and for a checkable group.
+- Headings are never made by hand (`setBold`, `font-weight`, `<b>`); a bold font is a type
+  role (`theme.font("body_strong")`, `"caption_strong"`).
+- Labels end in a colon in dialogs and in Properties alike.
+
+## Shared pieces
+
+Use these; tests/test_ui_unified.py lists the files that still go around them.
+
+- Colours: `theme.color(role)`, `theme.dim_colour()`, `theme.fixed(name)` (page art). No hex
+  or rgb literal in ui/ outside the theme and the glyphs.
+- Shapes and tints: `theme.radius(kind)` / `radius_qss(kind)` ('control' 3 px, 'surface'
+  6 px); `theme.accent_colour(level)` / `accent_rgba(level)` ('wash', 'tint', 'strong').
+- Surfaces: `theme.surface_qss` (every popup), `ui/banner.Banner` (info, warning, error,
+  read-only), `theme.chip_qss`, `theme.toggle_qss` (a toggle is a tint with an accent edge,
+  never a solid fill), `ui/segmented.SegmentedControl` (two to five views of one content).
+- Empty lists: `theme.empty_state` in a panel or dialog, `theme.empty_overlay(view, text)`
+  over a list, tree or table. Never a label above or below the list.
+- Search: `theme.SearchField` with `theme.search_placeholder("things")` ('Search tags': no
+  count, no key, no 'Filter'); it matches by `TextMatch` (`field.matcher()`, `MatchProxy`).
+- Rows and cards: `ui/rows.NoteRowDelegate` (a name, a dim note, a count), `ui/cards`
+  (the card frame, well, badges and text of every thumbnail grid); row heights from
+  `theme.row_height()` (it follows Density).
+- Numbers: `number_field.NumberField`, never a plain spin box.
+- Keys and menu paths in texts: `keymap.key_text`, `keymap.menu_path`,
+  `keymap.command_text`; never write 'Ctrl+L' or 'Edit > Lock' into a message.
+
+## Feedback
+
+- `notify.say(where, text, level)`: the result of a command, a refusal or a failure. It has a
+  level (info, success, warning, error), stays for its reading time and is kept in the bell.
+  `undo=True` adds Undo for the step just made; every edit that says something offers it.
+- `notify.hint(where, text)`: a transient line while the pointer moves or a drag runs; never
+  kept.
+- A question is `ui/messages`; a lasting state over a page or form is a Banner.
+- `statusBar().showMessage` is for ui/notify and the status bar only.
 
 ## State
 
 - A document's UI state (fold state, scroll, chosen tab) lives in `doc.ui`
   (`DocumentUiState`), not on the window.
 - Settings keys are declared once in `ui/prefs/settings.py`, with their defaults.
+- A row of the Settings window is declared once, in `ui/prefs/setting_rows.ROWS`: page,
+  section, label, kind, tool tip and what applies it. The window builds every field from it
+  and applies each change as you edit (Close keeps it; no OK / Cancel / Apply). A field of its
+  own (`kind="widget"`) has `value()`, `set_value()` and a `changed` signal. Every row has a
+  tool tip and a named section; units are written px, ms, s, min.
 
 ## Help
 

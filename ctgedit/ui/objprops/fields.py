@@ -178,11 +178,7 @@ class OptionalSpin(NumberField):
         )
         self.locked = not ok
         self.setEnabled(ok)
-        self.setToolTip(
-            ""
-            if ok
-            else "The stored value '%s' is not a number this field can show. It is kept unchanged." % text
-        )
+        self.setToolTip("" if ok else "The stored value '%s' is not a number. It is kept unchanged." % text)
         self.load(int(text) if ok and text is not None else self._unset)
 
 

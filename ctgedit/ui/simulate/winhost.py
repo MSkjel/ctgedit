@@ -126,10 +126,7 @@ class PopupFrame(QtWidgets.QFrame):
         self.grip.resize(12, 12)
         self.grip.installEventFilter(self)
         self._gripping = False
-        self.caption.setToolTip(
-            "Drag to move. Double-click to follow the page's zoom again. "
-            "The mouse wheel over the window scales it."
-        )
+        self.caption.setToolTip("Drag to move, wheel to scale, double-click to follow the page's zoom")
         self.caption.installEventFilter(self)
         self.title.installEventFilter(self)
         self._drag: Optional[QtCore.QPoint] = None
@@ -142,11 +139,9 @@ class PopupFrame(QtWidgets.QFrame):
 
     def _close_glyph(self) -> None:
         """Close as a panel's title bar draws it, in the theme's text colour."""
-        from ..panels.docking import glyph
+        from ..style.theme import icon
 
-        colour = self.palette().color(QtGui.QPalette.WindowText)
-        dpr = self.devicePixelRatioF() or 1.0
-        self.close_button.setIcon(QtGui.QIcon(glyph("close", colour, dpr=dpr)))
+        self.close_button.setIcon(icon("close"))
 
     def changeEvent(self, ev):  # noqa: N802 -- Qt naming
         if (

@@ -460,27 +460,33 @@ def test_new_tab_per_page_opens_the_page_changed_to_in_its_own_tab(servers, hub,
         srv.stop()
 
 
-def test_simulate_settings_dialog_round_trip():
+def test_simulate_settings_round_trip():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6 import QtWidgets
 
     QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
     from ctgedit.ui.simulate import options
-    from ctgedit.ui.simulate.settings_dialog import SimSettingsDialog
 
-    d = SimSettingsDialog()
-    assert not d.new_tab.isChecked() and d.autorun.isChecked() and d.errors.isChecked()
-    d.new_tab.setChecked(True)
-    d.autorun.setChecked(False)
-    d.log_lines.setValue(20000)
-    d.user.setCurrentIndex(d.user.findData("none"))
-    d.store()
+    d = SettingsDialog(None, page="Simulate")
+    v = d.row_value
+    assert not v("sim/new_tab_per_page") and v("sim/autorun") and v("sim/show_errors")
+    for key, value in (
+        ("sim/new_tab_per_page", True),
+        ("sim/autorun", False),
+        ("sim/log_lines", 20000),
+        ("sim/user", "none"),
+    ):
+        d._set_row_value(key, value)
+    d._apply(accept=False)
+    d.deleteLater()
     assert options.get("new_tab_per_page") and not options.get("autorun")
     assert options.get("log_lines") == 20000 and options.get("user") == "none"
-    d2 = SimSettingsDialog()
-    assert d2.new_tab.isChecked() and d2.log_lines.value() == 20000
-    d2.defaults()
-    d2.store()
+    d2 = SettingsDialog(None, page="Simulate")
+    assert d2.row_value("sim/new_tab_per_page") and d2.row_value("sim/log_lines") == 20000
+    d2.restore_defaults()
+    d2._apply(accept=False)
+    d2.deleteLater()
     assert not options.get("new_tab_per_page") and options.get("autorun")
     assert options.get("user") == "full"
 

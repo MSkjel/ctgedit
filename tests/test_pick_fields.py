@@ -5,7 +5,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
-from PySide6 import QtWidgets  # noqa: E402
+from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
 from qtkit import app as _app
 
 #: the style with no title bar forms only, the one with title bar forms only (with stored
@@ -39,6 +39,20 @@ def test_template_picker_lists_the_include_chains_styles_and_preselects(fx_insta
     from ctgedit.ui.browser.thumbs import CARD_SIZE
 
     assert p.list.iconSize() == CARD_SIZE
+    # ... drawn as the cards of every thumbnail grid (ui/cards), in File > Open's cells
+    from ctgedit.ui.browser.delegates import cell_size
+    from ctgedit.ui.pick_fields import TemplateCardDelegate
+
+    assert isinstance(p.list.itemDelegate(), TemplateCardDelegate)
+    assert p.list.gridSize() == cell_size(CARD_SIZE.width())
+    img = QtGui.QImage(p.list.gridSize(), QtGui.QImage.Format_ARGB32)
+    img.fill(0)
+    painter = QtGui.QPainter(img)
+    opt = QtWidgets.QStyleOptionViewItem()
+    opt.rect = QtCore.QRect(QtCore.QPoint(0, 0), p.list.gridSize())
+    p.list.itemDelegate().paint(painter, opt, p.list.model().index(0, 0))
+    painter.end()
+    assert img.pixel(img.width() // 2, img.height() // 2) != 0
     # another template in the grid: value and changed follow
     seen = []
     p.changed.connect(lambda: seen.append(p.value()))

@@ -19,79 +19,51 @@ if TYPE_CHECKING:
 NO_COLOUR = 0xFF000000
 panel_INPUT_TCS = IN.INPUT_TCS  # Touch / Keyboard child records
 LINE_STYLES = ["Solid", "Dash", "Dot", "Dash Dot", "Dash Dot Dot"]
-QSS = """
-QScrollArea { background: #1f2226; border: none; }
-#propRoot { background: #1f2226; }
-QWidget { font: 12px 'Segoe UI'; }
-QLabel { color: #d6d9de; }
-QLabel#dim { color: #969ca5; }
-QGroupBox {
-    background: #26292e; border: 1px solid #3a3f46; border-radius: 4px;
-    margin-top: 10px; padding-top: 8px; color: #969ca5;
-}
-QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 3px; }
+
+
+def panel_qss() -> str:
+    """The Properties panel's own widgets only (the application stylesheet draws the fields,
+    menus, group boxes and buttons, at the Density setting): the backdrop, the sections'
+    rule, the chevron and menu buttons, the chain, the swatch's value and a search hit. In
+    the design colours (the stylesheet hook maps them to the active scheme)."""
+    from ..style.theme import DARK, accent_rgba, radius_qss
+
+    return """
+QScrollArea { background: %(field)s; border: none; }
+#propRoot { background: %(field)s; }
 QGroupBox#panelSection {
-    background: transparent; border: none; border-top: 1px solid #3a3f46;
-    border-radius: 0px; margin-top: 0px; padding-top: 0px;
+    background: transparent; border: none; border-top: 1px solid %(border)s;
+    margin-top: 0px; padding-top: 0px;
 }
-/* (check boxes: the application style draws them, ui/style/theme.AppStyle) */
-QLineEdit, QPlainTextEdit, QSpinBox, QComboBox {
-    background: #1f2226; color: #d6d9de; border: 1px solid #6e7681;
-    border-radius: 3px; padding: 2px 4px; selection-background-color: #2b4a6f;
-}
-QLineEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QComboBox:focus {
-    border: 1px solid #4da3ff;
-}
-QLineEdit:disabled, QPlainTextEdit:disabled, QSpinBox:disabled, QComboBox:disabled {
-    background: #26292e; color: #969ca5; border: 1px solid #3a3f46;
-}
-QComboBox QAbstractItemView {
-    background: #26292e; color: #d6d9de; border: 1px solid #3a3f46;
-    selection-background-color: #2b4a6f;
-}
-QCheckBox { color: #d6d9de; }
-QPushButton#swatch { border-radius: 3px; }
-QToolButton {
-    background: #1f2226; color: #d6d9de; border: 1px solid #3a3f46;
-    border-radius: 3px; min-width: 20px; min-height: 18px; font-weight: 600;
-}
-QToolButton:hover { border-color: #4da3ff; }
-QToolButton:checked { background: #2b4a6f; border-color: #4da3ff; }
 QToolButton#sectionMenu {
-    background: transparent; border: none; min-width: 16px; max-width: 18px;
-    min-height: 16px; padding: 0px; font-weight: normal;
-}
-QToolButton#sectionChevron {
-    background: transparent; border: none; min-width: 16px; min-height: 16px;
-    padding: 0px 2px 0px 0px; color: #f0f2f5; font-weight: 600;
-}
-QToolButton#sectionChevron:hover, QToolButton#sectionMenu:hover { background: #2c3036; }
+    background: transparent; border: none; padding: 0px; }
 QToolButton#sectionMenu::menu-indicator { image: none; width: 0px; }
-QToolButton#linkButton {
-    background: transparent; border: none; color: #4da3ff; font-weight: normal;
-    min-width: 0px; padding: 0px;
-}
-QToolButton#linkButton:hover { text-decoration: underline; }
-QToolButton#chain {
-    min-width: 18px; max-width: 18px; padding: 0px; border: none; background: transparent;
-}
-QToolButton#chain:hover { background: #2c3036; }
-QToolButton#chain:checked { background: rgba(77, 163, 255, 56); }
+QToolButton#sectionChevron {
+    background: transparent; border: none; padding: 0px 2px 0px 0px; color: %(head)s; }
+QToolButton#sectionChevron:hover, QToolButton#sectionMenu:hover, QToolButton#chain:hover {
+    background: %(hover)s; }
+QToolButton#chain { padding: 0px; border: none; background: transparent; }
+QToolButton#chain:checked { background: %(tint)s; }
 QToolButton#swatchValue {
-    background: transparent; border: none; color: #969ca5; font-weight: normal;
-    min-width: 0px; padding: 0px 2px; text-align: left;
-}
-QToolButton#swatchValue:hover { color: #d6d9de; text-decoration: underline; }
-QToolButton#arrangeButton { min-width: 22px; max-width: 26px; padding: 1px; }
-QToolButton#segment { font-weight: normal; padding: 1px 6px; border-radius: 0px; }
-QToolButton#segment:checked { background: #2b4a6f; border-color: #4da3ff; }
-QToolButton[kbdFocus="true"], QToolButton#sectionChevron[kbdFocus="true"],
-QToolButton#sectionMenu[kbdFocus="true"], QToolButton#linkButton[kbdFocus="true"],
-QToolButton#chain[kbdFocus="true"], QToolButton#swatchValue[kbdFocus="true"],
-QToolButton#arrangeButton[kbdFocus="true"], QToolButton#segment[kbdFocus="true"] {
-    border: 2px solid #4da3ff; padding: 1px; }
-*[searchHit="true"] { border: 1px solid #4da3ff; border-radius: 3px; }
-"""
+    background: transparent; border: none; color: %(dim)s; padding: 0px 2px; text-align: left; }
+QToolButton#swatchValue:hover { color: %(text)s; text-decoration: underline; }
+QToolButton#sectionChevron[kbdFocus="true"], QToolButton#sectionMenu[kbdFocus="true"],
+QToolButton#chain[kbdFocus="true"], QToolButton#swatchValue[kbdFocus="true"] {
+    border: 2px solid %(accent)s; padding: 1px; }
+*[searchHit="true"] { border: 1px solid %(accent)s; %(rc)s }
+""" % {
+        "field": DARK["bg"],
+        "border": DARK["border"],
+        "head": DARK["head"],
+        "hover": DARK["hover"],
+        "tint": accent_rgba("tint"),
+        "dim": DARK["text_dim"],
+        "text": DARK["text"],
+        "accent": DARK["accent"],
+        "rc": radius_qss("control"),
+    }
+
+
 #: the dock width under which 'props/label_layout' Automatic puts the labels above the
 #: fields (px)
 LABELS_ABOVE_UNDER = 300
@@ -204,16 +176,16 @@ FAMILY_SCALE = [
 # are the 'centre' / 'anchor' rows of their group: _add_axis_rows)
 #: what each movement / scaling row means (the rows' tool tips: the long labels)
 ROW_TIPS = {
-    "MVXMINPT": "Offset at minimum (left). How far the object moves left at the minimum (negative = right)",
-    "MVXMAXPT": "Offset at maximum (right). How far the object moves right at the maximum (negative = left)",
-    "MVYMINPT": "Offset at minimum (down). How far the object moves down at the minimum (negative = up)",
-    "MVYMAXPT": "Offset at maximum (up). How far the object moves up at the maximum (negative = down)",
-    "ROTMINPC": "Angle at minimum (anticlockwise). How far the object turns anticlockwise at the minimum",
-    "ROTMAXPC": "Angle at maximum (clockwise). How far the object turns clockwise at the maximum",
-    "SZXMINPC": "Width at minimum. The width at the minimum, in % of the drawn width",
-    "SZXMAXPC": "Width at maximum. The width at the maximum, in % of the drawn width",
-    "SZYMINPC": "Height at minimum. The height at the minimum, in % of the drawn height",
-    "SZYMAXPC": "Height at maximum. The height at the maximum, in % of the drawn height",
+    "MVXMINPT": "Offset at minimum (left); negative moves right",
+    "MVXMAXPT": "Offset at maximum (right); negative moves left",
+    "MVYMINPT": "Offset at minimum (down); negative moves up",
+    "MVYMAXPT": "Offset at maximum (up); negative moves down",
+    "ROTMINPC": "Angle at minimum (anticlockwise)",
+    "ROTMAXPC": "Angle at maximum (clockwise)",
+    "SZXMINPC": "Width at minimum, in % of the drawn width",
+    "SZXMAXPC": "Width at maximum, in % of the drawn width",
+    "SZYMINPC": "Height at minimum, in % of the drawn height",
+    "SZYMAXPC": "Height at maximum, in % of the drawn height",
     "FILMINPC": "How full (0 to 100 %) the object is at the expression's minimum",
     "FILMAXPC": "How full (0 to 100 %) the object is at the expression's maximum",
 }
@@ -532,9 +504,9 @@ def cached_icon(name: str, colours: tuple, paint) -> QtGui.QIcon:
 
 
 def dots_icon() -> QtGui.QIcon:
-    from ..style.theme import COLORS
+    from ..style.theme import dim_colour
 
-    name = COLORS.get("text_dim", "#969ca5")
+    name = dim_colour().name()
     return cached_icon("dots", (name,), lambda: paint_dots(name))
 
 
@@ -551,9 +523,9 @@ def paint_dots(colour: str) -> QtGui.QIcon:
 
 
 def chain_icon() -> QtGui.QIcon:
-    from ..style.theme import COLORS
+    from ..style.theme import color, dim_colour
 
-    names = (COLORS.get("text_dim", "#969ca5"), COLORS.get("accent", "#4da3ff"))
+    names = (dim_colour().name(), color("accent").name())
     return cached_icon("chain", names, lambda: paint_chain(*names))
 
 
@@ -592,7 +564,7 @@ def hatched_pixmap(w: int = 40, h: int = 14) -> QtGui.QPixmap:
     p.setPen(QtGui.QPen(color("text_dim"), 1))
     for x in range(-h, w, 5):
         p.drawLine(QtCore.QPointF(x, h), QtCore.QPointF(x + h, 0))
-    p.setPen(QtGui.QPen(QtGui.QColor("#555555"), 1))
+    p.setPen(QtGui.QPen(color("text_dim"), 1))
     p.setBrush(QtCore.Qt.NoBrush)
     p.drawRect(QtCore.QRect(0, 0, w - 1, h - 1))
     p.end()
@@ -803,8 +775,11 @@ class PanelSection(QtWidgets.QGroupBox):
     def flash(self, ms: int = 600) -> None:
         """Highlight the header in the accent colour for a moment (a section just added)."""
         hdr = self.header.chevron
+        from ..style.theme import accent_rgba, radius_qss
+
         hdr.setStyleSheet(
-            "QToolButton#sectionChevron { background: rgba(77, 163, 255, 90); border-radius: 3px; }"
+            "QToolButton#sectionChevron { background: %s; %s }"
+            % (accent_rgba("strong"), radius_qss("control"))
         )
 
         def clear():
@@ -894,10 +869,7 @@ class RefGrid(QtWidgets.QWidget):
     def _sync_name(self) -> None:
         label = REF_BY_NAME[self._current][1].lower()
         self.setAccessibleName("Reference point: %s" % label)
-        self.setToolTip(
-            "X and Y show the %s point. It stays where it is when W or H "
-            "change. Click a square or use the arrow keys" % label
-        )
+        self.setToolTip("X and Y are the %s point; it stays put when W or H change" % label)
 
     def _square(self, fx: int, fy: int) -> QtCore.QRect:
         step = self.BOX + self.GAP
@@ -910,11 +882,11 @@ class RefGrid(QtWidgets.QWidget):
         return next(r[0] for r in REFERENCES if (r[2], r[3]) == (fx, fy))
 
     def paintEvent(self, _e) -> None:  # noqa: N802 -- Qt API
-        from ..style.theme import COLORS
+        from ..style.theme import color, dim_colour
 
         p = QtGui.QPainter(self)
-        dim = QtGui.QColor(COLORS.get("text_dim", "#969ca5"))
-        accent = QtGui.QColor(COLORS.get("accent", "#4da3ff"))
+        dim = dim_colour()
+        accent = color("accent")
         for name, _label, fx, fy in REFERENCES:
             r = self._square(fx, fy).adjusted(0, 0, -1, -1)
             on = name == self._current
@@ -973,8 +945,7 @@ class RefGrid(QtWidgets.QWidget):
             name = self._at(e.pos())
             QtWidgets.QToolTip.showText(
                 e.globalPos(),
-                "X and Y show the %s point. It stays where it is when W or "
-                "H change" % REF_BY_NAME[name][1].lower(),
+                "X and Y are the %s point; it stays put when W or H change" % REF_BY_NAME[name][1].lower(),
                 self,
             )
             return True

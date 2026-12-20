@@ -5,6 +5,7 @@ from __future__ import annotations
 from ..infra.logsetup import note_exception as _note_exc
 
 from ..infra.paths import lib_path_dirs
+from .style.theme import dim_colour
 from .style.theme import sp as _sp
 
 import os
@@ -229,6 +230,59 @@ def element_thumbnail(
 
 
 # ------------------------------------------------------------------ TemplatePicker
+#: an item's data: the template's (name, resolution) key, or TemplatePicker._MISSING
+_MISSING_KEY = "__missing__"
+
+
+class TemplateCardDelegate(QtWidgets.QStyledItemDelegate):
+    """A template of the picker as a card (ui/cards, as File > Open draws them): its
+    thumbnail in the well, its name and resolution below it (the item's text, one per line);
+    a template that was not found has a warning edge. ``width()`` = the well's width."""
+
+    def __init__(self, parent, width: Callable[[], int]):
+        super().__init__(parent)
+        self._width = width
+
+    def sizeHint(self, option, index) -> QtCore.QSize:  # noqa: N802 (Qt API)
+        from .browser.delegates import cell_size
+
+        return cell_size(self._width())
+
+    def paint(self, p: QtGui.QPainter, opt, index) -> None:
+        from . import cards
+        from .browser.delegates import card_size
+        from .style import theme
+
+        r = cards.card_rect(opt.rect)
+        p.save()
+        p.setRenderHint(QtGui.QPainter.Antialiasing, True)
+        sel, hov = cards.card_state(opt)
+        missing = index.data(QtCore.Qt.UserRole) == _MISSING_KEY
+        cards.paint_card_frame(p, r, sel, hov, edge_role="warn" if missing else "")
+        pad = theme.px(cards.WELL_PAD)
+        well = QtCore.QRect(
+            r.left() + pad, r.top() + pad, r.width() - 2 * pad, card_size(self._width()).height()
+        )
+        pm = None
+        ic = index.data(QtCore.Qt.DecorationRole)
+        if isinstance(ic, QtGui.QIcon) and not ic.isNull():
+            sizes = ic.availableSizes()
+            src = ic.pixmap(sizes[0]) if sizes else ic.pixmap(well.size())
+            if not src.isNull():
+                pm = src.scaled(
+                    well.size() - QtCore.QSize(2, 2),
+                    QtCore.Qt.KeepAspectRatio,
+                    QtCore.Qt.SmoothTransformation,
+                )
+        cards.paint_well(p, well, pm, empty_text="No preview")
+        name, _nl, sub = str(index.data(QtCore.Qt.DisplayRole) or "").partition("\n")
+        tr = QtCore.QRect(
+            r.left() + 2 * pad, well.bottom() + pad, r.width() - 4 * pad, r.bottom() - well.bottom() - pad
+        )
+        cards.paint_card_text(p, tr, name, sub, sel)
+        p.restore()
+
+
 class TemplatePicker(QtWidgets.QWidget):
     """Choose a page template: Style, Resolution, the style's templates as
     thumbnails, 'Designed for showing title bar' and a preview.
@@ -239,7 +293,7 @@ class TemplatePicker(QtWidgets.QWidget):
     activated = QtCore.Signal()
 
     ALL = "All resolutions"
-    _MISSING = "__missing__"
+    _MISSING = _MISSING_KEY
 
     def card_width(self) -> int:
         return self._card_w
@@ -248,7 +302,7 @@ class TemplatePicker(QtWidgets.QWidget):
         """The cards ``px`` wide (None or garbled: the thumbnail size), the icon and grid
         sizes with it, within the page browser's card span (browser/delegates.card_size: the
         one span of every card grid); ``remember`` keeps it for the next picker."""
-        from .browser.delegates import card_size
+        from .browser.delegates import card_size, cell_size
 
         base = _card_size()
         try:
@@ -259,7 +313,7 @@ class TemplatePicker(QtWidgets.QWidget):
         h = max(1, int(round(w * base.height() / max(1, base.width()))))
         self._card_w = w
         self.list.setIconSize(QtCore.QSize(w, h))
-        self.list.setGridSize(QtCore.QSize(w + 16, h + 40))
+        self.list.setGridSize(cell_size(w))
         if remember:
             from .prefs.settings import app_settings
 
@@ -312,12 +366,19 @@ class TemplatePicker(QtWidgets.QWidget):
 
         mid = QtWidgets.QHBoxLayout()
         card = _card_size()
+        from .browser.delegates import cell_size
+
+        # the templates as cards (ui/cards: the look of every thumbnail grid)
         self.list = QtWidgets.QListWidget()
         self.list.setViewMode(QtWidgets.QListView.IconMode)
         self.list.setResizeMode(QtWidgets.QListView.Adjust)
         self.list.setMovement(QtWidgets.QListView.Static)
-        self.list.setWordWrap(True)
-        self.list.setMinimumWidth(card.width() * 2 + 48)
+        self.list.setUniformItemSizes(True)
+        self.list.setSpacing(0)
+        self.list.setMouseTracking(True)
+        self.list.setVerticalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
+        self.list.setItemDelegate(TemplateCardDelegate(self.list, self.card_width))
+        self.list.setMinimumWidth(cell_size(card.width()).width() * 2 + theme.px(24))
         self.list.setAccessibleName("Templates")
         # the card size: Ctrl + the wheel over the cards, as in the Library panel and Open,
         # remembered
@@ -363,8 +424,7 @@ class TemplatePicker(QtWidgets.QWidget):
         self._style_changed()
         if not self._catalog.styles():
             self._show_note(
-                "No page templates are on this project's include path. "
-                "Include a style project (for example SxW_Style_Include) first."
+                "No page templates are on this project's include path. Include a style project first."
             )
 
     # -- the catalog ----------------------------------------------------------------
@@ -429,7 +489,7 @@ class TemplatePicker(QtWidgets.QWidget):
         self.list.blockSignals(True)
         self.list.clear()
         self._variants = self._pairs()
-        card = _card_size()
+        card = self.list.iconSize()  # (the cards' size: the delegate fits it to a later one)
         first = prefer = chosen = None
         tb_now = self.chk_titlebar.isChecked()
         for (name, r), var in sorted(
@@ -457,7 +517,7 @@ class TemplatePicker(QtWidgets.QWidget):
             )
             it.setData(QtCore.Qt.UserRole, self._MISSING)
             it.setToolTip("This template is not on this project's include path")
-            it.setForeground(QtGui.QBrush(QtGui.QColor(_dim())))
+            it.setForeground(QtGui.QBrush(dim_colour()))
             self.list.insertItem(0, it)
             if select == self._MISSING:
                 chosen = it
@@ -619,12 +679,6 @@ class TemplatePicker(QtWidgets.QWidget):
         self._fill(select=self._MISSING if self._missing else (name, res))
 
 
-def _dim() -> str:
-    from .style import theme
-
-    return theme.COLORS.get("text_dim", theme.DARK["text_dim"])
-
-
 # ------------------------------------------------------------------ PageField
 def _page_names(project_dir: Optional[str]) -> List[Tuple[str, str]]:
     """(page name, project) of the pages ``project_dir`` can reach."""
@@ -754,10 +808,7 @@ class ProjectScopeField(QtWidgets.QWidget):
                 self.here = "%s (%s)" % (self.here, folder)
             self.combo.insertItem(0, self.here, folder)
         self.includes = QtWidgets.QCheckBox(self.INCLUDES_TEXT)
-        self.includes.setToolTip(
-            "Also %s of the projects it includes (not AVEVA's own Include and System projects)"
-            % includes_what
-        )
+        self.includes.setToolTip("Also %s of the projects it includes" % includes_what)
         self._key = "scope/%s/" % remember if remember else ""
         st = app_settings()
         kept = str(st.value(self._key + "project", "") or "") if self._key else ""
@@ -1170,13 +1221,12 @@ class LibraryElementField(QtWidgets.QWidget):
         self._thumb = size
         lay.addWidget(self.picture, 0, QtCore.Qt.AlignTop)
         right = QtWidgets.QVBoxLayout()
+        from .style import theme
+
         self.name = QtWidgets.QLabel()
         self.name.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
-        f = self.name.font()
-        f.setBold(True)
-        self.name.setFont(f)
+        self.name.setFont(theme.font("body_strong"))
         right.addWidget(self.name)
-        from .style import theme
 
         self.detail = theme.note_label("")
         self.detail.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)

@@ -18,6 +18,7 @@ from ..main_window_base import (
 from ..main_window_base import PendingPage
 from ...infra import caches as _caches
 from ...infra import logsetup
+from ..notify import say
 
 #: the library files the windows acted on: normcase path -> (mtime_ns, size) then (two
 #: windows watch the same folders: the second one's notice of a change is nothing new)
@@ -217,7 +218,7 @@ def libraries_changed_on_disk(paths, first=None, during: str = "") -> list:
         logsetup.get("open").info("library watch: %s", text)
         for w in wins:
             with contextlib.suppress(RuntimeError):
-                w.statusBar().showMessage(text, 6000)
+                say(w, text)
             break
     return done
 
@@ -263,7 +264,7 @@ class LibraryWatch:
         return bool(option("library_watch"))
 
     def _apply_library_watch(self) -> None:
-        """Settings > Pages and libraries > Files and folders changed (the apply hook): the
+        """Settings > Libraries > Library folders changed (the apply hook): the
         watch starts, stops or waits as long as set."""
         timer = getattr(self, "_lib_timer", None)
         if timer is None:

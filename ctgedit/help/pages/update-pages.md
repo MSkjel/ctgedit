@@ -8,44 +8,34 @@ them all at once, across a project and the projects it includes.
 
 1. Choose Tools > Update Pages… (or [open it from here](action:update_pages)). Nothing needs to
    be open.
-2. Under **Projects**, pick the **Root project**. It starts at the open page's project, or the
-   root you used last time, or Plant SCADA's active project. Any project can be the root, even
-   one with no pages of its own. **Browse…** picks a project folder that isn't listed.
-3. Under **Projects to update**, tick the projects whose pages you want updated. The **Pages**
-   column shows how many registered pages each has. See [The include tree](#the-include-tree).
+2. Under **Projects**, pick the **Root project**. Any project can be the root, even one with no
+   pages of its own. **Browse…** picks a project folder that isn't listed.
+3. Under **Projects to update**, tick the projects whose pages you want updated. See
+   [The include tree](#the-include-tree).
 4. Under **Update**, choose what to bring up to date:
-   - **Page templates**: pages whose template changed get the new template objects. This
-     includes pages linked to a template built on another template that changed (see
-     [Templates](templates.md#a-template-built-on-another-template)). "Also apply the
-     template's page size, page colour and page properties" copies those too.
-   - **Genies and super genies**: placed genies are composed again from the changed genie,
-     keeping their parameter values. Super genie pages and composite genies are recreated.
+   - **Page templates**: pages whose template changed get the new template objects, also when
+     [a template it is built on](templates.md#a-template-built-on-another-template) changed. "Also apply
+     the template's page size, page colour and page properties" copies those too.
+   - **Genies and super genies**: placed genies are composed again, keeping their parameter
+     values.
    - **Symbols**: placed symbols take the new size and shape, keeping their position.
-   - **Save the library genies and templates in the chain first**: also updates the genies and
-     templates in the libraries before the pages. See [The chain](#the-chain).
-   - **Update every page, also the ones that are up to date**: skips the change check and
-     rewrites every page. Use it when a page doesn't match its library but Update Pages says
-     it's up to date. It's much slower.
-5. At the bottom, the count says how many pages in how many projects will be checked. Leave
-   **Back up each page before it is changed** ticked.
+   - **Save the library genies and templates in the chain first**: see [The chain](#the-chain).
+   - **Update every page, also the ones that are up to date**: rewrites every page. Use it when
+     a page doesn't match its library but Update Pages says it's up to date. It's much slower.
+5. Leave **Back up each page before it is changed** ticked.
 6. Click **Update Pages**.
 
 A progress window shows how far it has got (see [Progress figures](#progress-figures)).
-**Stop After This Page** stops the run; the pages already done stay updated (the summary lists
-them). **Cancel** in the dialog, before the run starts, changes nothing.
+**Stop After This Page** stops the run; the pages already done stay updated.
 
-Only pages that use a changed element are rewritten. Each is saved normally: the page, its
-fast-display file and its project database rows. Compile the project afterwards to see the
+Only pages that use a changed element are rewritten. Compile the project afterwards to see the
 changes in the runtime.
 
-- **Pages open in ctgedit** are updated in their tabs. A page with no changes of yours on it
-  (only the update made when it opened) is saved there too. One with your changes stays
+- **Pages open in ctgedit** are updated in their tabs. One with unsaved changes of yours stays
   unsaved: save it to keep the update.
 - **Pages open in the Graphics Builder** are skipped, since it would overwrite them. Close them
   there and run Update Pages again.
 - Page files that aren't registered in their project are left alone.
-- A page that still links a genie or symbol it no longer places is saved without the link when
-  that element changes, as the Graphics Builder would.
 
 ## The summary
 
@@ -56,94 +46,71 @@ When the run ends, the summary opens in its own window:
 - **Open Backup Folder** shows the backup, if one was made. Tools > Restore Backup puts it back.
 - **Compile Project** compiles the project so the runtime shows the changes.
 
-The first line also goes to the window's messages, as a warning if anything was left undone.
-Update Users, Pack Libraries and Restore Backup use the same window.
-
 ## The include tree
 
 - Each project appears once, where it's first included.
-- Projects with no pages are shown greyed out.
+- Projects with no pages are greyed out.
 - AVEVA's Include and System projects aren't listed and are never changed.
-- Every project with pages starts ticked. ctgedit remembers the ones you clear, per root project.
-- The line under the tree says how many pages will be checked.
+- ctgedit remembers the projects you clear, per root project.
 
 ## The chain
 
-A genie that places another genie keeps its own copy of it, and so does a template. Update
-Pages on its own only updates pages, so if genie B places a changed genie A, the pages get the
-new A but B in its library keeps the old one.
+A genie that places another genie keeps its own copy of it, and so does a template. If genie B
+places a changed genie A, Update Pages on its own gives the pages the new A, but B in its
+library keeps the old one.
 
-"Save the library genies and templates in the chain first" fixes that. Before updating pages,
-it saves every genie, super genie, template and symbol in the ticked projects' libraries that
-places a changed element, deepest first, as Edit > Library > Update Users does (see
-[Update users](library-elements.md#update-users)). Projects with no pages are always included,
-since they often hold the genie libraries.
+"Save the library genies and templates in the chain first" fixes that: it saves every genie,
+super genie, template and symbol in the ticked projects' libraries that places a changed
+element, as Edit > Library > Update Users does (see
+[Update users](library-elements.md#update-users)).
 
 "Also compose their nested genies again where they differ from their libraries" catches genies
-that claim to be up to date but hold an old nested copy. Each genie is composed and compared,
-and any that differ are saved with their nested genies composed again. This is slow on large
-libraries.
+that claim to be up to date but hold an old nested copy. This is slow on large libraries.
 
-The chain leaves alone:
-
-- Libraries of projects you didn't tick.
-- Libraries that ship with Plant SCADA.
-- Library files that can't be read. The summary names them.
-- Genies open in a tab with unsaved changes. Save them and run again.
-
-Library files go into the same backup as the pages. If the Graphics Builder is running,
-ctgedit reminds you to restart it afterwards, since it caches library elements.
+The chain leaves alone libraries of projects you didn't tick, libraries that ship with Plant
+SCADA, and genies open in a tab with unsaved changes. Restart the Graphics Builder afterwards,
+since it keeps the old library elements in memory.
 
 ## Progress figures
 
-The progress window shows what it's doing ("Checking the pages: 5 of 120 done"), the time so
-far with an estimate of what's left, and what has happened to the pages so far (updated,
-unchanged, skipped, failed). Settings > Pages and libraries > Progress figures turns these off
-or tunes the estimate.
+The progress window shows what it's doing, the time left, and how many pages were updated,
+unchanged, skipped or failed. Settings > Jobs > Progress figures turns these off or tunes the
+estimate.
 
 ## Helper processes
 
-Pages are updated in helper processes so the editor stays usable. How many depends on
-Settings > Pages and libraries > Helper processes (see
-[Helper processes](settings.md#helper-processes)). Pages with composite genies are done by one
-helper at the end.
+Pages are updated in helper processes so the editor stays usable. Settings > Jobs > Helper
+processes sets how many (see [Helper processes](settings.md#helper-processes)).
 
 ## When a page cannot be updated
 
-- **The project database is in use** (Plant SCADA Studio has it open): ctgedit asks whether to
-  update the other projects. Close Studio and run again.
-- **Changed by another save**: the page is checked again. If it keeps changing, run again later.
-- **Rows not written yet**: a page was saved but its database rows weren't. The next run writes
-  them first.
+- **The project database is in use** (Plant SCADA Studio has it open): close Studio and run
+  again.
+- **Changed by another save**: if the page keeps changing, run again later.
+- **Rows not written yet**: the next run writes the page's database rows first.
 - **Not checked**: pages left after Stop After This Page. Run again to check them.
 
 You can keep editing while Update Pages runs. Your own saves wait for it.
 
 ## How ctgedit knows a page is out of date
 
-Each page records the version of every library element it uses. It's out of date when a
-library has a newer version, or when a genie it places nests a genie that changed since. Pages
-that are up to date aren't touched.
+A page is out of date when a library element it uses has a newer version, or when a genie it
+places nests a genie that changed. A page can stay out of date when only a nested genie changed
+and its parent genie hasn't been saved again (see [The chain](#the-chain)).
 
-A page can stay out of date when there's nothing on it to update, for example when only a
-nested genie changed and its parent genie hasn't been saved again yet (see
-[The chain](#the-chain)).
-
-When the Graphics Builder saves a page while a genie library is missing, it leaves placeholders
-(see [A genie, symbol or template is missing](troubleshooting.md#a-genie-symbol-or-template-is-missing-or-empty)).
-Once the library is back, Update Pages places the genies again. The same applies to genies and
-templates that hold placeholders.
+Placeholders the Graphics Builder left for a missing library (see
+[A genie, symbol or template is missing](troubleshooting.md#a-genie-symbol-or-template-is-missing-or-empty))
+are placed again once the library is back.
 
 ## Undo an Update Pages run
 
-With the backup option on, every page, its database rows and any library files the chain saves
-are copied first. Tools > Restore Backup… lists the runs and puts them back. See
-[Restore a backup](troubleshooting.md#restore-a-backup).
+With the backup option on, Tools > Restore Backup… puts the pages, their database rows and any
+library files back. See [Restore a backup](troubleshooting.md#restore-a-backup).
 
 ## Other ways a page catches up
 
 - Opening a page updates its changed template, symbols and genies. You can undo it, and turn it
-  off in Settings > Pages and libraries. See
+  off in Settings > Libraries. See
   [When you save a genie](library-elements.md#when-you-save-a-genie).
 - Saving a template, symbol or super genie offers to run Update Pages.
 - Tools > Update Template on This Page reapplies the current page's template.

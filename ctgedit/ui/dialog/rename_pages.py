@@ -12,7 +12,6 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from ..style.theme import sp as _sp
 from .rename_dialog import NamingPanel
 
 #: the fields a page pattern can use
@@ -167,13 +166,16 @@ class RenamePagesDialog(QtWidgets.QDialog):
 
         self._build_options(lay, nm)
 
+        # (Rename beside Close: the pages renamed stay renamed, the window stays open for more;
+        # Rename Objects has the same button beside Cancel)
+        from ..dialog_buttons import close_buttons
+
         B = QtWidgets.QDialogButtonBox
-        self._buttons = B(self)
+        self._buttons = close_buttons(self)
         self._ok = self._buttons.addButton("Rename", B.AcceptRole)
+        self._buttons.button(B.Close).setDefault(False)
         self._ok.setDefault(True)
-        self._buttons.addButton(B.Close)
         self._buttons.accepted.connect(self.rename)
-        self._buttons.rejected.connect(self.reject)
         lay.addWidget(self._buttons)
 
         self._connect_signals(nm)
@@ -184,7 +186,7 @@ class RenamePagesDialog(QtWidgets.QDialog):
     def _build_scope_rows(self, lay: QtWidgets.QVBoxLayout, project_dir: str, fixed: bool) -> None:
         """The project and the filter of the pages shown."""
         from ..pick_fields import ProjectScopeField
-        from ..style.theme import SearchField
+        from ..style.theme import SearchField, search_placeholder
 
         top = QtWidgets.QFormLayout()
         self._scope = ProjectScopeField(
@@ -195,13 +197,12 @@ class RenamePagesDialog(QtWidgets.QDialog):
             fixed=fixed,
         )
         top.addRow("Project:", self._scope)
-        self._filter = SearchField("Filter pages", regex_key="Rename Pages filter", enter_filters=True)
+        self._filter = SearchField(
+            search_placeholder("pages"), regex_key="Rename Pages filter", enter_filters=True
+        )
         self._filter.setToolTip("Show only the pages whose name, title or project contains this")
         self._only_ticked = QtWidgets.QCheckBox("Only ticked")
-        self._only_ticked.setToolTip(
-            "Show only the pages ticked for renaming. A page unticked here stays shown until "
-            "the filter changes, so a slip can be ticked again"
-        )
+        self._only_ticked.setToolTip("Show only the pages ticked for renaming")
         show = QtWidgets.QHBoxLayout()
         show.addWidget(self._filter, 1)
         show.addWidget(self._only_ticked)
@@ -214,16 +215,9 @@ class RenamePagesDialog(QtWidgets.QDialog):
         self._table = QtWidgets.QTableWidget(0, 4, self)
         self._table.setObjectName("renamePagesPreview")
         self._table.setHorizontalHeaderLabels(["Page", "Project", "Title", "New name"])
-        self._table.verticalHeader().hide()
-        self._table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
-        self._table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
-        from .. import tables
+        from .lists import result_view
 
-        tables.make_resizable(self._table, "RenamePagesDialog/preview", stretch=3)
-        # one text line per row
-        self._table.verticalHeader().setDefaultSectionSize(self.fontMetrics().height() + _sp(2))
-        self._table.setShowGrid(False)
-        self._table.setAlternatingRowColors(True)
+        result_view(self._table, "RenamePagesDialog/preview", stretch=3)
         lay.addWidget(self._table, 1)
         row = QtWidgets.QHBoxLayout()
         self._b_check = QtWidgets.QPushButton("Tick Shown")
@@ -242,30 +236,23 @@ class RenamePagesDialog(QtWidgets.QDialog):
         from ..style.theme import note_label
 
         self._links = QtWidgets.QCheckBox("Update the pages that link to them")
-        self._links.setToolTip(
-            "The Previous, Next and Parent page (Page Properties) of the other pages of the project, "
-            "and of the projects it includes, take the new names"
-        )
+        self._links.setToolTip("Their Previous, Next and Parent page links, also in included projects")
         self._links.setChecked(bool(nm.remembered.get("links", True)))
         lay.addWidget(self._links)
         self._names = QtWidgets.QCheckBox("Update the project's tables that name them")
         self._names.setToolTip(
-            "Equipment pages, menu items, alarm help pages and the startup, home and splash page "
-            "(Parameters) of the project, and of the projects it includes, take the new names"
+            "Equipment, menus, alarm help and the startup, home and splash pages, also in included projects"
         )
         self._names.setChecked(bool(nm.remembered.get("names", True)))
         lay.addWidget(self._names)
-        self._status = note_label("", "danger", self)
+        self._status = note_label("", "text_dim", self)
         self._status.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         lay.addWidget(self._status)
         after = QtWidgets.QHBoxLayout()
         self._b_refs = QtWidgets.QToolButton()
         self._b_refs.setText("Check References")
         self._b_refs.setAutoRaise(True)
-        self._b_refs.setToolTip(
-            "Check the project for Cicode that still opens a page by its old name, such as "
-            'PageDisplay("Name"), and give it the new name'
-        )
+        self._b_refs.setToolTip("Find Cicode that opens a page by its old name and update it")
         self._b_undo = QtWidgets.QToolButton()
         self._b_undo.setText("Undo Rename")
         self._b_undo.setAutoRaise(True)

@@ -318,9 +318,9 @@ def _builders() -> Dict[str, Callable]:
 
     @add("Simulate Settings")
     def _(c):
-        from ctgedit.ui.simulate.settings_dialog import SimSettingsDialog
+        from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
-        return SimSettingsDialog(c.w)
+        return SettingsDialog(c.w, page="Simulate")
 
     @add("Navigation Buttons")
     def _(c):
@@ -388,10 +388,10 @@ def _builders() -> Dict[str, Callable]:
     @add("Element Users")
     def _(c):
         from ctgedit.io import genieusage as GU
-        from ctgedit.ui.dialog.library_dialogs import ElementUsersDialog
+        from ctgedit.ui.dialog.library_dialogs import UsedByDialog
 
         lib = c.file("FxLib", "fxgenie.ctm")
-        return ElementUsersDialog(lib, "fx_pump", GU.element_users(lib, "fx_pump"), c.w)
+        return UsedByDialog(lib, "fx_pump", GU.element_users(lib, "fx_pump"), c.w)
 
     @add("Duplicate Pictures")
     def _(c):
@@ -541,7 +541,11 @@ def keyboard_problems(dlg: QtWidgets.QWidget) -> List[str]:
         ok_off = any(
             not b.isEnabled() for box in boxes for b in box.buttons() if box.buttonRole(b) == B.AcceptRole
         )
-        if role in (B.HelpRole, B.RejectRole) and len(pushes) > 2 and not ok_off:
+        # (Close of a dialog with nothing to accept loses nothing: it may hold the focus)
+        close_only = any(f is box.button(B.Close) for box in boxes) and not any(
+            box.buttonRole(b) == B.AcceptRole for box in boxes for b in box.buttons()
+        )
+        if role in (B.HelpRole, B.RejectRole) and len(pushes) > 2 and not ok_off and not close_only:
             out.append("focus starts on %r" % f.text())
     letters: dict = {}
     for w in dlg.findChildren(QtWidgets.QWidget):

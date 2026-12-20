@@ -14,6 +14,8 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from ...format import genieform as GF
 from ...format.genieform import DraftItem, FormField
 from ..messages import warn
+from ..number_field import NumberField
+from ..style import theme
 
 #: a field's least width in columns ('{', its number, '}')
 MIN_FIELD = 3
@@ -307,7 +309,7 @@ class GenieFormEditor(QtWidgets.QDialog):
         self.params = OrderedDict(params or {})
         self._list_values = list_values
         self.path = GF.form_file_for(lib_path)
-        self.setWindowTitle("Genie Form: %s.%s" % (library, element))
+        self.setWindowTitle("Genie Form - %s.%s" % (library, element))
         self.setModal(False)
         self._undo: List[tuple] = []
         self._redo: List[tuple] = []
@@ -364,53 +366,53 @@ class GenieFormEditor(QtWidgets.QDialog):
         self.props.addWidget(self._build_prompt())
         self.props.addWidget(self._build_field())
         self.props.addWidget(self._build_rule())
-        box = Q.QGroupBox("Selected")
-        bl = Q.QVBoxLayout(box)
-        bl.addWidget(self.props)
-        sl.addWidget(box)
-        pbox = Q.QGroupBox("The genie's parameters")
-        pl = Q.QVBoxLayout(pbox)
+        sl.addWidget(theme.section_heading("Selected"))
+        sl.addWidget(self.props)
+        sl.addWidget(theme.section_heading("The genie's parameters"))
+        pl = sl
         self.param_list = Q.QListWidget()
         self.param_list.setToolTip("Double-click one to add it to the form with its prompt")
         self.param_list.itemDoubleClicked.connect(lambda i: self.add_parameter(i.data(QtCore.Qt.UserRole)))
-        pl.addWidget(self.param_list)
+        pl.addWidget(self.param_list, 1)
         self.btn_add_param = Q.QPushButton("Add to the Form")
         self.btn_add_param.setAutoDefault(False)
         self.btn_add_param.clicked.connect(self._add_chosen_parameter)
         pl.addWidget(self.btn_add_param)
-        sl.addWidget(pbox, 1)
         split.addWidget(side)
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 1)
 
         vsplit = Q.QSplitter(QtCore.Qt.Vertical)
         vsplit.addWidget(split)
-        prev = Q.QGroupBox("Preview")
+        prev = Q.QWidget()
         pvl = Q.QVBoxLayout(prev)
+        pvl.setContentsMargins(0, 0, 0, 0)
+        pvl.addWidget(theme.section_heading("Preview"))
         self.preview_holder = Q.QWidget()
         self.preview_layout = Q.QVBoxLayout(self.preview_holder)
         self.preview_layout.setContentsMargins(0, 0, 0, 0)
-        pvl.addWidget(self.preview_holder)
+        pvl.addWidget(self.preview_holder, 1)
         vsplit.addWidget(prev)
         vsplit.setStretchFactor(0, 3)
         vsplit.setStretchFactor(1, 2)
         vsplit.setSizes([440, 300])
         lay.addWidget(vsplit, 1)
 
-        self.problem = Q.QLabel()
-        self.problem.setWordWrap(True)
+        self.problem = theme.note_label("", "text_dim", self)
         lay.addWidget(self.problem)
-        box = Q.QDialogButtonBox()
-        self.btn_revert = box.addButton("Revert", Q.QDialogButtonBox.ResetRole)
-        self.btn_revert.setAutoDefault(False)
-        self.btn_revert.setToolTip("Go back to the form as it is saved")
-        self.btn_revert.clicked.connect(self.revert)
+        from ..dialog_buttons import close_buttons
+
+        # (Revert left; Save beside Close: the form is saved by Save, and stays open)
+        box = close_buttons(
+            self, close=self.close, extra=(("Revert", self.revert, "Go back to the form as it is saved"),)
+        )
+        self.btn_revert = box.extra[0]
         self.btn_save = box.addButton("Save", Q.QDialogButtonBox.ApplyRole)
-        self.btn_save.setDefault(True)
         self.btn_save.clicked.connect(self.save)
-        self.btn_close = box.addButton(Q.QDialogButtonBox.Close)
+        self.btn_close = box.button(Q.QDialogButtonBox.Close)
         self.btn_close.setAutoDefault(False)
-        self.btn_close.clicked.connect(self.close)
+        self.btn_close.setDefault(False)
+        self.btn_save.setDefault(True)
         lay.addWidget(box)
         sc = QtGui.QShortcut(QtGui.QKeySequence.Save, self)
         sc.activated.connect(self.save)
@@ -421,9 +423,10 @@ class GenieFormEditor(QtWidgets.QDialog):
 
     def _build_none(self) -> QtWidgets.QWidget:
         w = QtWidgets.QLabel(
-            "Select a prompt, field or rule to set it.\n\nDrag an item to "
-            "move it, its right edge to size a field or rule. Arrow keys "
-            "move the selection."
+            (
+                "Select a prompt, field or rule to set it.\n\nDrag an item to move it, or its right edge to "
+                "size it."
+            )
         )
         w.setWordWrap(True)
         w.setAlignment(QtCore.Qt.AlignTop)
@@ -452,24 +455,19 @@ class GenieFormEditor(QtWidgets.QDialog):
         self.f_param.lineEdit().editingFinished.connect(self._commit_edit)
         self.f_param.activated.connect(lambda _k: self._commit_edit())
         fl.addRow("Parameter:", self.f_param)
-        self.f_size = Q.QSpinBox()
-        self.f_size.setRange(1, 4096)
+        self.f_size = NumberField(lo=1, hi=4096)
         self.f_size.setToolTip("The most characters the value may have")
         self.f_size.valueChanged.connect(self._field_edited)
         self.f_size.editingFinished.connect(self._commit_edit)
         fl.addRow("Length:", self.f_size)
-        self.f_width = Q.QSpinBox()
-        self.f_width.setRange(MIN_FIELD, GF.MAX_COLUMN)
-        self.f_width.setSuffix(" columns")
+        self.f_width = NumberField(lo=MIN_FIELD, hi=GF.MAX_COLUMN, suffix=" columns")
         self.f_width.setToolTip("How wide the field is on the form")
         self.f_width.valueChanged.connect(self._field_edited)
         self.f_width.editingFinished.connect(self._commit_edit)
         fl.addRow("Width:", self.f_width)
         self.f_list_form = Q.QLineEdit()
         self.f_list_form.setPlaceholderText("None")
-        self.f_list_form.setToolTip(
-            "A drop-down from a project table, for example Variable Tags, or a help list such as SCADAHELP"
-        )
+        self.f_list_form.setToolTip("A project table or help list to pick from, such as SCADAHELP")
         self.f_list_field = Q.QLineEdit()
         self.f_list_field.setToolTip("The table's field the drop-down lists, for example NAME")
         self.f_list_filter = Q.QLineEdit()
@@ -485,9 +483,7 @@ class GenieFormEditor(QtWidgets.QDialog):
     def _build_rule(self) -> QtWidgets.QWidget:
         w = QtWidgets.QWidget()
         fl = QtWidgets.QFormLayout(w)
-        self.r_width = QtWidgets.QSpinBox()
-        self.r_width.setRange(1, GF.MAX_COLUMN)
-        self.r_width.setSuffix(" columns")
+        self.r_width = NumberField(lo=1, hi=GF.MAX_COLUMN, suffix=" columns")
         self.r_width.valueChanged.connect(self._rule_edited)
         self.r_width.editingFinished.connect(self._commit_edit)
         fl.addRow("Length:", self.r_width)
@@ -583,10 +579,7 @@ class GenieFormEditor(QtWidgets.QDialog):
         except Exception:  # noqa: BLE001  # swallow-ok: the note only
             used = None
         if used is not None and used.source and path_key(used.source) != path_key(self.path):
-            s += (
-                "\nThe Graphics Builder uses the form in %s for this project: it is found "
-                "first." % used.source
-            )
+            s += "\nThis project uses the form in %s instead." % used.source
         if self._load_note:
             s += "\n" + self._load_note
         self.file_note.setText(s)
@@ -878,8 +871,8 @@ class GenieFormEditor(QtWidgets.QDialog):
         if len(blocks) > 1 and not confirm(
             self,
             "Genie Form",
-            "%s has %d forms for %s. The Graphics Builder uses the last one it can read. "
-            "Replace them all with this one?" % (os.path.basename(self.path), len(blocks), self.element),
+            "%s has %d forms for %s. Replace them all with this one?"
+            % (os.path.basename(self.path), len(blocks), self.element),
             "Replace All Forms",
         ):
             return False
@@ -918,13 +911,10 @@ class GenieFormEditor(QtWidgets.QDialog):
 
     def closeEvent(self, ev: QtGui.QCloseEvent) -> None:  # noqa: N802
         if self.dirty() and not self.problem_text():
-            r = QtWidgets.QMessageBox.question(
-                self,
-                "Genie Form",
-                "Save the changes to the form of %s?" % self.element,
-                QtWidgets.QMessageBox.Save | QtWidgets.QMessageBox.Discard | QtWidgets.QMessageBox.Cancel,
-            )
-            if r == QtWidgets.QMessageBox.Cancel or (r == QtWidgets.QMessageBox.Save and not self.save()):
+            from ..messages import SAVE, ask_save
+
+            r = ask_save(self, "Genie Form", "Save the changes to the form of %s?" % self.element)
+            if r is None or (r == SAVE and not self.save()):
                 ev.ignore()
                 return
         super().closeEvent(ev)

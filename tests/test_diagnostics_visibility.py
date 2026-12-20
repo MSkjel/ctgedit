@@ -455,6 +455,6 @@ def test_display_check_setting_is_on_the_advanced_tab(win):
     dlg = SettingsDialog(win)
     tabs = [dlg._tabs.tabText(i) for i in range(dlg._tabs.count())]
     adv = dlg._tabs.widget(tabs.index("Advanced"))
-    assert adv.isAncestorOf(dlg._flags["display_check"])
-    assert not dlg._flags["display_check"].isChecked()
+    assert adv.isAncestorOf(dlg._row_widgets["opt/display_check"])
+    assert not dlg._row_widgets["opt/display_check"].isChecked()
     dlg.close()
