@@ -16,6 +16,10 @@
   Library, Pictures). Command icons come from style/glyphs_cmd.ACTION_ICONS, one glyph per
   meaning.
 - Tooltips say what a control acts on and its scope (this page, the open pages, the project).
+- Say only what the user needs to act: one short sentence for a tooltip or a setting's tip
+  (about 12 words), at most two for a message. Leave out how it works inside, edge cases,
+  history, what CtDraw does, other places to find the same thing, and parentheses that add
+  detail. A tooltip that only repeats the label is left out. A warning about lost work stays.
 - Error messages say what went wrong and what to do next, without codes the user cannot act on.
 - Name a button by its action (Replace, Save All, Discard), not OK, when the action is
   destructive or not obvious.
