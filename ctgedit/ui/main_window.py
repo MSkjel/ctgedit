@@ -421,23 +421,22 @@ class MainWindow(
 
         # Situational Awareness: the workspace checks of the open page (shown
         # when a save of a page with panes finds something)
-        from .panels.sa_checks import WorkspaceChecksPanel
+        from .panels.page_checks import PAGE_CHECKS, ChecksPanel
+        from .panels.sa_checks import WORKSPACE_CHECKS
 
-        self.sa_checks = WorkspaceChecksPanel(self)
+        self.sa_checks = ChecksPanel(WORKSPACE_CHECKS, self)
         d5 = QtWidgets.QDockWidget("Workspace Checks", self)
         d5.setObjectName("dock_sa_checks")
         d5.setWidget(self.sa_checks)
         self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, d5)
         d5.hide()
         self.dock_sa_checks = d5
-        self.sa_checks.paneActivated.connect(self._goto_sa_finding)
-        self.sa_checks.pagePropertiesRequested.connect(self._page_properties_tab)
+        self.sa_checks.findingActivated.connect(self._goto_sa_finding)
+        self.sa_checks.propertiesRequested.connect(self._sa_finding_properties)
         self.sa_checks.recheckRequested.connect(lambda: self._check_workspace(show=True))
 
         # Tools > Check Page: the page checks of the open page
-        from .panels.page_checks import PageChecksPanel
-
-        self.page_checks = PageChecksPanel(self)
+        self.page_checks = ChecksPanel(PAGE_CHECKS, self)
         d7 = QtWidgets.QDockWidget("Page Checks", self)
         d7.setObjectName("dock_page_checks")
         d7.setWidget(self.page_checks)
@@ -505,7 +504,6 @@ class MainWindow(
         self.view.hotspotMoved.connect(self._on_hotspot_moved)
         self.view.hotspotDialogRequested.connect(self._hotspot_dialog)
         self.props.changed.connect(self._after_edit)
-        self.props.statusMessage.connect(lambda m: self.statusBar().showMessage(m, 5000))
         self.props.editGenie.connect(self._edit_genie_at)
         self.props.editInput.connect(self.edit_input)
         self.props.editPage.connect(self.edit_object_page)

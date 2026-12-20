@@ -13,7 +13,9 @@ reads them from the page's project, its includes and its includers to offer list
 When you save a page with SA panes, ctgedit checks the workspace the way the runtime reads it and
 opens the **Workspace Checks** panel if it finds problems. It only reports; saves are never
 blocked. Tools > Check Workspace (or **Check Again**) checks without saving; **Check when saving**
-turns the automatic check off.
+turns the automatic check off. The panel works like Page Checks: **Filter** by level, **Show on
+Page** selects the pane, **Properties…** opens its properties (or Page Properties on the tab that
+fixes a page finding).
 
 It checks for:
 

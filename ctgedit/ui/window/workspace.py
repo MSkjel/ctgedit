@@ -351,6 +351,24 @@ class WorkspaceTools:
             return
         self._goto_preview(p.root)
 
+    def _sa_finding_properties(self, f) -> None:
+        """Properties of a Workspace Checks row: its pane's sheet, or Page Properties on the
+        tab that edits a page finding's field."""
+        if self.doc is None or f is None:
+            return
+        if getattr(f, "pane", None) is None:
+            from ..panels.sa_checks import PAGE_TABS
+
+            self._page_properties_tab(PAGE_TABS.get(f.field, ""))
+            return
+        from ...features import sa_workspace as SA
+
+        p = SA.locate_pane(self.doc.page, f.pane)
+        if p is None:
+            self._goto_sa_finding(f)  # (says the pane is gone)
+            return
+        self._open_sheet_of(p.root)
+
     def _page_properties_tab(self, tab: str = "") -> None:
         """Open Page Properties on ``tab`` (a workspace-check row of the page)."""
         self.page_properties()

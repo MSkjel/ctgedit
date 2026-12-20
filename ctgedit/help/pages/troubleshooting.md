@@ -86,11 +86,12 @@ would, running nothing:
   time it saves the page. Update Pages with **Update every page** ticked repairs both;
 - on Situational Awareness pages, the [workspace checks](situational-awareness.md#workspace-checks).
 
-Double-click a row to go to the object; **Properties…** opens where the field is set. **Check
-Again** reruns the checks. Checks never change the page.
+Double-click a row (or **Show on Page**) to go to the object; **Properties…** opens where the
+field is set (a finding about the page opens Page Properties). Both are on the right-click menu
+too. **Check Again** reruns the checks. Checks never change the page.
 
-**Filter** chooses what the list shows: tick or clear a level (errors, warnings, notes) or a
-kind of finding, such as *Objects off the page* or *Duplicate key sequences*. **Show Everything**
+**Filter** chooses what the list shows: tick or clear a level (errors, warnings, information) or
+a kind of finding, such as *Objects off the page* or *Duplicate key sequences*. **Clear Filters**
 clears the filter. The choice is kept, and Check Page and Check Project share it. The summary
 says how many findings the filter hides.
 
@@ -112,8 +113,9 @@ The page draws each object for the values set, with the runtime's rules: Hidden 
 Disable when greys it in its disabled style, the colours, texts and symbol sets show their
 state. A condition you have not set leaves its part of the object as the page stores it. Expand
 a row to see the fields it is set in; double-click one to select its object, or right-click a
-row for **Draw as Stored** and **Select Objects**. **Selected objects** lists only the conditions
-of the selection; **Reset** draws the whole page as stored again. The values are kept for each
+row for **Draw as Stored** and **Select Objects**. The search box finds conditions by their text
+or objects; **Filter** > **Selected objects only** lists only the conditions of the selection;
+**Draw All as Stored** draws the whole page as stored again. The values are kept for each
 open page while you edit it. Closing the panel ends the preview.
 
 ## Click map

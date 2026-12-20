@@ -41,7 +41,7 @@ KINDS: Tuple[Kind, ...] = (
 )
 
 #: the levels, as the filter menu names them
-LEVELS: Tuple[Tuple[str, str], ...] = (("error", "Errors"), ("warning", "Warnings"), ("info", "Notes"))
+LEVELS: Tuple[Tuple[str, str], ...] = (("error", "Errors"), ("warning", "Warnings"), ("info", "Information"))
 
 #: the kinds the engine reports (Cicode compiled in the simulator)
 ENGINE_CODES = frozenset(("compile", "tag", "page"))
