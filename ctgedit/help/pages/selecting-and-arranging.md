@@ -17,8 +17,10 @@ With the Select tool ([[V]]):
 - Edit > Select All ([[Ctrl+A]]) selects everything editable; [[Esc]] deselects.
 - The ribbon's **Filter** list limits clicks to one kind of object.
 
-To select inside a group or genie, use the [Objects panel](objects-panel.md), or
-[[Ctrl]]+double-click to open the inner object's own properties.
+To work inside a group, double-click it: the object under the pointer is selected, and clicks pick
+the group's objects until you click outside it. [[Esc]] selects the whole group again. Inside a
+genie, use the [Objects panel](objects-panel.md), or [[Ctrl]]+double-click to open the inner
+object's own properties.
 
 ### Select Same, Invert Selection, Select Previous
 
@@ -38,7 +40,7 @@ These skip locked, template and hidden objects.
 - [[Tab]] and [[Shift+Tab]] step through objects in reading order (Settings > Canvas can use
   drawing order). [[Ctrl+F6]] goes to the panels.
 - [[Ctrl+Alt]] + an arrow selects the nearest object in that direction.
-- [[Enter]] does what a double-click does. [[Shift+Enter]] selects the parent group or genie,
+- [[Enter]] opens the properties (a genie's parameters). [[Shift+Enter]] selects the parent group or genie,
   [[Ctrl+Enter]] the first object inside it.
 - [[Shift+F10]] or the Menu key opens the context menu.
 

@@ -124,15 +124,43 @@ def _genie_member(w, i):
 
 
 # ------------------------------------------------------------------ double-click
-def test_double_click_group_opens_its_sheet(win):
-    """Group 0 (FxPair, a plain group, AN 3): a double-click opens the GROUP sheet
+def _key(view, key):
+    view.keyPressEvent(QtGui.QKeyEvent(QtCore.QEvent.KeyPress, key, NOMOD))
+    QtWidgets.QApplication.processEvents()
+
+
+def test_double_click_enters_a_group_and_esc_leaves(win):
+    """Group 0 (FxPair): a double-click enters it, selecting the member under the pointer;
+    a click inside picks members, a second double-click opens the member's sheet, Esc
+    selects the group whole again."""
+    v = win.view
+    sp, hit = _spot(win, lambda i: win.doc.root_of(i) == 0 and i != 0)
+    assert hit is not None
+    member = v._child_of(0, hit)
+    _dblclick(v, sp)
+    assert v.entered_group() == 0 and v.selection_roots() == [member] and win._sel == [member]
+    assert not win._dialogs  # (no sheet: the group was entered)
+    assert v._topmost_unit(v.mapFromScene(QtCore.QPointF(*sp))) == list(v._resolve_subtree(member))
+    v.viewport().grab()  # (its frame paints)
+    _dblclick(v, sp)
+    assert win._dialogs.get(("objprops", member)) is not None
+    for d in list(win._dialogs.values()):
+        d.reject()
+    _key(v, QtCore.Qt.Key_Escape)
+    assert v.entered_group() is None and v.selection_roots() == [0]
+    _key(v, QtCore.Qt.Key_Escape)
+    assert v.selection_roots() == []
+
+
+def test_enter_opens_a_group_s_sheet(win):
+    """Group 0 (FxPair, a plain group, AN 3): Enter opens the GROUP sheet
     -- the group pages only, no Appearance > General (line / fill)."""
     pg = win.doc.page
     assert _named(win.doc, "FxPair") == 0
     assert pg.objects[0].kind.value == "group" and len(pg.objects[0].members) == 2
-    sp, hit = _spot(win, lambda i: win.doc.root_of(i) == 0)
-    assert hit is not None
-    _dblclick(win.view, sp)
+    win._set_selection([0])
+    win.view.setFocus()
+    _key(win.view, QtCore.Qt.Key_Return)
     dlg = win._dialogs.get(("objprops", 0))
     assert dlg is not None, "the group's sheet did not open"
     assert dlg.windowTitle() == "Group Properties (AN %d)" % PAIR_AN

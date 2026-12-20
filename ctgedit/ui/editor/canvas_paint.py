@@ -291,6 +291,7 @@ class CanvasPainting:
         ellipses / lines, the bbox for groups), the sizing handles, the nodes."""
         from ..style.theme import canvas_colour, fixed
 
+        self._paint_entered_group(painter)
         painter.save()
         self._draw_selection_outlines(painter, rect, z, accent)
         painter.restore()
@@ -353,6 +354,27 @@ class CanvasPainting:
             painter.setBrush(QtGui.QBrush(wash(mc)))
             painter.setRenderHint(QtGui.QPainter.Antialiasing, False)
             painter.drawRect(self._marquee)
+
+    def _paint_entered_group(self, painter) -> None:
+        """The box of the group a double-click entered: a dotted frame in the dim text
+        colour (its members are what a click picks)."""
+        g = self.entered_group()
+        if g is None:
+            return
+        outline = self._unit_outline(self._resolve_subtree(g))
+        if outline is None:
+            return
+        from ..style.theme import color
+
+        painter.save()
+        pen = QtGui.QPen(color("text_dim"))
+        pen.setCosmetic(True)
+        pen.setWidthF(1.0)
+        pen.setStyle(QtCore.Qt.DotLine)
+        painter.setPen(pen)
+        painter.setBrush(QtCore.Qt.NoBrush)
+        painter.drawRect(outline.boundingRect())
+        painter.restore()
 
     def _paint_handles(self, painter, box: QtCore.QRectF, z: float) -> None:
         """The sizing handles: white squares with a 1 px edge in the selection colour, the

@@ -494,6 +494,9 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._align_preview = {}
         self._selection: list[int] = []  # flat union of all units (for move)
         self._resolve_unit = lambda i: [i]  # canvas click -> top-level unit
+        #: the group a double-click entered (its index): a click inside it picks its
+        #: members; a selection outside it, or Esc, leaves it
+        self._entered: int | None = None
         #: what the units a click can select depend on outside the scene (the window's
         #: locks, Break Lock Mode, the derive): set_units_key; None = never cached
         self._units_key = lambda: None
@@ -2210,6 +2213,10 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             flat.extend(u)
         self._sel_set = set(flat)
         self._selection = sorted(self._sel_set)
+        if self._entered is not None and (
+            not clean or any(self._child_of(self._entered, min(u)) is None for u in clean)
+        ):
+            self._entered = None  # (a selection outside the group leaves it)
         if self._node_owner is not None and self._single_object_unit() != self._node_owner:
             # another selection: its nodes are not the old object's
             self._node_sel = set()
@@ -2857,12 +2864,78 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
     def _topmost_unit(self, viewpos: QtCore.QPoint) -> list[int]:
         """The topmost SELECTABLE unit under the pointer ([] = none): what a
-        plain click there selects."""
+        plain click there selects (inside an entered group, the member hit)."""
         for h in self._hits_under(viewpos):
             u = self._resolve_unit(h)
             if u:
-                return u
+                return self._in_entered(h, u)
         return []
+
+    # -- a group entered with a double-click ------------------------------------------------
+    def _page_objects(self) -> list:
+        page = getattr(self.scene(), "_page", None)
+        return getattr(page, "objects", None) or []
+
+    def _plain_group(self, i) -> bool:
+        objs = self._page_objects()
+        if i is None or not 0 <= i < len(objs):
+            return False
+        o = objs[i]
+        return getattr(o.kind, "value", o.kind) == "group" and not getattr(o, "is_genie", False)
+
+    def entered_group(self):
+        """The index of the group a double-click entered, or None."""
+        g = self._entered
+        if g is not None and not self._plain_group(g):
+            self._entered = None
+            return None
+        return g
+
+    def _child_of(self, group: int, h: int):
+        """The direct member of ``group`` that holds record ``h`` (None: not inside it)."""
+        objs = self._page_objects()
+        c = h
+        while 0 <= c < len(objs):
+            par = objs[c].parent
+            if par == group:
+                return c
+            if par is None:
+                return None
+            c = par
+        return None
+
+    def _in_entered(self, h: int, unit: list) -> list:
+        """``unit`` (what a click on record ``h`` selects), or inside the entered group the
+        member of it that holds ``h``."""
+        g = self.entered_group()
+        if g is None or h == g:
+            return unit
+        c = self._child_of(g, h)
+        return unit if c is None else list(self._resolve_subtree(c))
+
+    def enter_group(self, group: int, h: int) -> bool:
+        """Enter ``group`` (a double-click on it): the member under the pointer (record
+        ``h``) is selected, and clicks pick members until a selection leaves it."""
+        if not self._plain_group(group):
+            return False
+        c = self._child_of(group, h)
+        if c is None:
+            return False
+        self._entered = group
+        self.select_units([self._resolve_subtree(c)], reveal=False)
+        self.statusMessage.emit("Inside %s. Esc leaves the group." % self.unit_label(group))
+        self.viewport().update()
+        return True
+
+    def leave_group(self) -> bool:
+        """Esc inside an entered group: the group is selected whole. False when none is
+        entered."""
+        g = self.entered_group()
+        if g is None:
+            return False
+        self._entered = None
+        self.select_units([self._resolve_subtree(g)], reveal=False)
+        return True
 
     def _guide_grab(self, viewpos: QtCore.QPoint, mods):
         """The guideline a left press grabs, or None."""
@@ -3159,6 +3232,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 self.toolResetRequested.emit()
             elif self._node_sel:
                 self.clear_node_selection()
+            elif self.leave_group():
+                pass
             else:
                 self._set_units([])
             return
@@ -4388,11 +4463,22 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             # activate the topmost SELECTABLE object, skipping locked/template
             # hits (the page template's full-page anchor must not swallow the
             # double-click and open the template's own parameters); the window
-            # resolves it to its top-level unit.
+            # resolves it to its top-level unit. A plain group is entered instead: its
+            # member under the pointer is selected (Esc leaves); inside an entered group
+            # a member opens its own properties, or is entered when it is a group too.
             for h in self._hits_under(e.position().toPoint()):
-                if self._resolve_unit(h):
-                    self.objectActivated.emit(h)
+                unit = self._resolve_unit(h)
+                if not unit:
+                    continue
+                g = self.entered_group()
+                at = min(unit) if g is None else self._child_of(g, h)
+                if at is not None and at != h and self._plain_group(at) and self.enter_group(at, h):
                     break
+                if g is not None and at is not None:
+                    self.memberActivated.emit(at)
+                else:
+                    self.objectActivated.emit(h)
+                break
             else:
                 # no object here: Settings > Canvas > "Double-click on the empty page"
                 if self.EMPTY_DOUBLE_CLICK == "page_props" and not e.modifiers() & _ALT:
