@@ -23,52 +23,41 @@ its key over the canvas:
 | Symbol Set | | a symbol that changes with a tag value |
 | Measure | [[M]] | nothing; shows a distance (see [Measure](#measure)) |
 
-The tool stays chosen after each object, so you can draw several in a row. [[Esc]] or the Select
-tool goes back to selecting. Settings > Editing can make the tool return to Select after each
-object instead. Trends, Cicode objects, Web Content and ActiveX controls are under
-**More** on the ribbon (see [Trends, Cicode objects, web content and ActiveX](special-objects.md)).
-
-New objects take the look in [The look of new objects](#the-look-of-new-objects), and their
-properties open once drawn (Settings > Editing can turn that off).
+The tool stays chosen, so you can draw several in a row; [[Esc]] goes back to selecting.
+Settings > Editing can return to Select after each object, and turns off opening the properties
+of a new object. Trends, Cicode objects, Web Content and ActiveX controls are under **More** on
+the ribbon (see [Trends, Cicode objects, web content and ActiveX](special-objects.md)).
 
 Modifier keys while drawing:
 
 - [[Ctrl]] keeps lines and segments horizontal or vertical, and makes rectangles square and
   ellipses circular.
 - [[Shift]] draws rectangles and ellipses from the centre.
-- With the design-tool modifier scheme (Settings > Mouse), [[Shift]] constrains and [[Alt]]
-  draws from the centre (see [Resize](selecting-and-arranging.md#resize)).
-- With Snap to Grid on, [[Alt]] turns snapping off while you drag.
+- With the design-tool keys (Settings > Mouse), [[Shift]] constrains and [[Alt]] draws from the
+  centre.
+- [[Alt]] turns snapping off while you drag.
 
 ## The look of new objects
 
-**Colours.** The **Colours** button in the Create group shows the fill, line and text colours for
-new objects. Click a part to change it. The curved arrow (or [[Shift+X]]) swaps fill and line;
-the red-stroked square toggles **No fill**.
-
-Until you pick colours, new objects **contrast with the page**: near black lines and text with
-light grey fills on a light page, and the opposite on a dark page.
+**Colours.** The **Colours** button in the Create group sets the fill, line and text colours for
+new objects. [[Shift+X]] swaps fill and line. Until you pick colours, new objects contrast with
+the page.
 
 **Style per tool.** With a drawing tool armed and nothing selected, the Properties panel shows
-**New Rectangle**, **New Text** and so on. Set line, fill, gradient, corners, font and other
-details there; each tool keeps its own. **Reset to the factory look** restores it.
+**New Rectangle**, **New Text** and so on: set each tool's look there. **Style for new objects**
+chooses **This tool's own** or **Last used**.
 
-- **Size of a click** (New Button): the size a click makes (110 x 36 px by default).
-- **Style for new objects**: **This tool's own** or **Last used**.
-- Edit > Styles > Use Selection as Default makes the selected object's look the default for its
-  kind. Edit > Styles > Set as Default for New Objects does the same with a named style (see
-  [Named styles](colours.md#named-styles)).
-
-None of this is stored in the page.
+Edit > Styles > Use Selection as Default makes the selected object's look the default for its
+kind (see [Named styles](colours.md#named-styles)).
 
 ## Lines
 
-Press at the start and release at the end. Drag an end node later to move it (see
-[Reshape](selecting-and-arranging.md#reshape-lines-polygons-and-pipes)).
+Drag from the start to the end. To move an end later, see
+[Reshape](selecting-and-arranging.md#reshape-lines-polygons-and-pipes).
 
 ## Free hand lines
 
-Press and drag; the line follows the pointer. The result is an open polygon.
+Drag; the line follows the pointer.
 
 ## Rectangles
 
@@ -87,14 +76,13 @@ the last corner, [[Esc]] cancels. A polygon is closed and filled; Appearance > G
 
 ## Pipes
 
-Click the start, then each bend, and finish like a polygon. Pipes are shaded across their width.
-For a T piece, start a second pipe on the first.
+Click the start, then each bend, and finish like a polygon. For a T piece, start a second pipe
+on the first.
 
 ## Text
 
 Click (or drag a box) and type. [[Enter]] starts a new line; [[Ctrl+Enter]], [[Tab]] or clicking
-elsewhere finishes; [[Esc]] cancels. You can also type first and then click where the text
-goes. See [Text, numbers and fonts](text-and-numbers.md).
+elsewhere finishes; [[Esc]] cancels. See [Text, numbers and fonts](text-and-numbers.md).
 
 ## Numbers
 
@@ -108,9 +96,8 @@ properties (Appearance > General and Input > Touch).
 
 ## Symbols and genies
 
-With the Symbol tool, click the page, pick a symbol in **Select Symbol**, and it's placed with its
-top left at the click. Drag a box to give it another size. Genies are always placed at their own
-size, after asking for their parameters.
+With the Symbol tool, click the page and pick a symbol. Drag a box to size it. Genies are placed
+at their own size.
 
 Quicker: drag from the [Library panel](library-panel.md), or use Edit > Paste Symbol… ([[F6]]),
 Paste Genie… ([[F11]]) or Paste Super Genie… ([[Ctrl+F11]]). See [Genies](genies.md).
@@ -122,22 +109,19 @@ The Symbol Set tool places a set and opens its properties to choose a symbol per
 
 ## Measure
 
-Tools > Measure ([[M]]) draws nothing. Drag to see the width, height, distance and angle. The
-measurement stays until the next drag, [[Esc]] or another tool. It snaps like a line.
+Tools > Measure ([[M]]): drag to see the width, height, distance and angle.
 
 ## Grid and snap
 
 View > Grid:
 
-- **Show Grid**. Every 8th line is a major line. Minor lines fade in as you zoom.
+- **Show Grid**.
 - **Show Pixel Grid** shows every pixel from 800 %.
 - **Snap to Grid** ([[F8]]) snaps drawn points, handles and moved objects' top-left corners.
-- **1 px** … **20 px** set both pitches.
-- **Grid Setup…** sets separate horizontal and vertical pitches, the origin, major lines and
-  lines or dots.
+- **1 px** … **20 px** set the pitch.
+- **Grid Setup…** sets separate pitches, the origin, major lines and lines or dots.
 
-The grid is drawn on the page only, unless Settings > Canvas says otherwise. It's never saved,
-printed or put in thumbnails.
+The grid is never saved or printed.
 
 ## Guidelines
 
@@ -147,35 +131,28 @@ Guidelines are lines across the page that objects snap to.
 - Or drag from a ruler onto the page (see [The rulers](the-window.md#the-rulers)).
 - Drag a guideline to move it; hold [[Ctrl]] on release to copy it. Drop it on the page edge to
   delete it.
-- Double-click a guideline for Guidelines Setup; right-click it for **Guideline Position…** and
-  **Delete Guideline**.
+- Right-click a guideline for **Guideline Position…** and **Delete Guideline**.
 - View > Guidelines > Clear All Guidelines.
-- **Show Guidelines** shows or hides them; **Snap to Guidelines** ([[F7]]) snaps edges and
-  centres within 8 pixels.
+- **Snap to Guidelines** ([[F7]]) snaps edges and centres within 8 pixels.
 
-Guidelines are kept per page by ctgedit, never saved into the page file.
+Guidelines are kept per page by ctgedit, not in the page file.
 
 ## Smart guides
 
 With View > Smart Guides on, a dragged object snaps its edges or centre to other objects and the
-page, with a dashed line and outline showing what it lined up with. Smart guides beat Snap to
-Grid within reach. Hold [[Alt]] to drag freely. Settings > Canvas sets the snap radius (8 to 12
-pixels works best).
-
-A label shows the position, size, or a line's length and angle while you drag.
+page, with a dashed line showing what it lined up with. Hold [[Alt]] to drag freely. Settings >
+Canvas sets the snap radius.
 
 ## Cross hairs and slow speeds
 
-- View > Cross Hair Cursor draws lines through where a click will land, with the position next to
-  the pointer.
+- View > Cross Hair Cursor draws lines through the pointer.
 - View > Text Without Smoothing draws text as the runtime does.
 - Tools > Advanced > Mouse Slow Speed slows drags for fine placement.
-- Tools > Advanced > Cursor Keys Slow Speed makes arrow keys move 1 pixel, instead of the step
-  in Settings > Keyboard > "Arrow key move step".
+- Tools > Advanced > Cursor Keys Slow Speed makes arrow keys move 1 pixel instead of Settings >
+  Keyboard > "Arrow key move step".
 
-> **Coming from the Graphics Builder:** the tools, modifiers and type-then-click text work the
-> same way, as do Snap to Grid, Snap to Guidelines, Grid Setup and Guidelines Setup. ctgedit also
-> allows a 1-pixel grid.
+> **Coming from the Graphics Builder:** the tools, modifiers, type-then-click text, grid and
+> guidelines work the same way.
 >
 > The Graphics Builder keeps one set of guidelines for its whole session; ctgedit keeps them per
 > page. When a guideline and a grid point are equally near, ctgedit snaps to the guideline, the
