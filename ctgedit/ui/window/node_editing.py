@@ -618,10 +618,10 @@ class NodeEditing:
             self._remember_duplicate(new, offset, smart=True)
         self._sel = new
         self._refresh()
+        more = self._props_after_copy(self._sel)
         if new:
             n = len({doc.root_of(i) for i in new if 0 <= i < len(doc.page.objects)})
-            say(self, "Duplicated %s%s." % (plural(n, "object"), note), "success", undo=True)
-        self._props_after_copy(self._sel)
+            say(self, "Duplicated %s%s.%s" % (plural(n, "object"), note, more), "success", undo=True)
 
     def _unit_boxes(self, roots) -> list:
         objs = self.doc.page.objects
@@ -702,13 +702,14 @@ class NodeEditing:
         self._sel = new
         self._remember_duplicate(new, (dx, dy), smart=True)
         self._refresh(units=dragged)
+        more = self._props_after_copy(self._sel)
         say(
             self,
-            "Duplicated %s by dragging (%s, %s)." % (plural(len(new), "object"), _signed(dx), _signed(dy)),
+            "Duplicated %s by dragging (%s, %s).%s"
+            % (plural(len(new), "object"), _signed(dx), _signed(dy), more),
             "success",
             undo=True,
         )
-        self._props_after_copy(self._sel)
 
     #: Display properties on copy opens at most this many windows for one
     #: paste / duplicate (the rest are named on the status bar): the default of Settings >
@@ -716,10 +717,11 @@ class NodeEditing:
     #: apply_editing_options keeps it in _copy_sheets_max)
     COPY_SHEETS_MAX = 7
 
-    def _props_after_copy(self, indices) -> None:
-        """Settings > Display properties on copy."""
+    def _props_after_copy(self, indices) -> str:
+        """Settings > Display properties on copy; the note for the copy's message ('' or
+        ' Opened the properties of the first 7 of the 9 objects copied.')."""
         if self.doc is None or not indices or not option("props_on_copy"):
-            return
+            return ""
         from ...format import inputs
 
         objs = self.doc.page.objects
@@ -743,10 +745,11 @@ class NodeEditing:
 
         QtCore.QTimer.singleShot(0, open_all)
         if len(roots) > len(shown):
-            say(
-                self,
-                "Opened the properties of the first %d of the %d objects copied." % (len(shown), len(roots)),
+            return " Opened the properties of the first %d of the %d objects copied." % (
+                len(shown),
+                len(roots),
             )
+        return ""
 
     def delete_selected(self) -> None:
         self._delete_indices(self._sel)

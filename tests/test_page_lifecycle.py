@@ -782,7 +782,7 @@ def test_new_page_outside_a_project_does_not_claim_registration(win, EX, tmp_pat
     _fake_use_template(monkeypatch, win, new, EX)
     win._new_page()
     assert win.doc is not None and win.doc.dirty and not os.path.exists(new)
-    assert "New page Loose" in win.statusBar().currentMessage()
+    assert "the new page Loose" in win.statusBar().currentMessage()
     assert "registered" not in win.statusBar().currentMessage()
 
 

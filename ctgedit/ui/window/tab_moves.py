@@ -26,6 +26,7 @@ from .tabs import (
     PageNotShown,
 )
 from ..notify import say
+from ..prefs.keymap import menu_path
 
 
 class TabMoves:
@@ -40,7 +41,9 @@ class TabMoves:
             a.triggered.connect(lambda _=False, win=w: self.move_tab_to_window(win))
         if not others:
             a = menu.addAction("No other window")
-            a.setStatusTip("Open another editor window (Window > New Window) to move the page to it.")
+            a.setStatusTip(
+                "Open another editor window (%s) to move the page to it." % menu_path(self.act_new_window)
+            )
             a.setEnabled(False)
 
     def move_tab_to_new_window(self):

@@ -877,8 +877,8 @@ class CanvasEdits:
             # the Objects tree and the Properties panel would work on each of them)
             self._sel = self._unit_roots(new)
             self._refresh()
-            self._props_after_copy(self._sel)
-            say(self, "Pasted %s." % plural(len(self._sel), "object"), "success", undo=True)
+            more = self._props_after_copy(self._sel)
+            say(self, "Pasted %s.%s" % (plural(len(self._sel), "object"), more), "success", undo=True)
 
     def _unit_roots(self, indices) -> list:
         """The records of ``indices`` whose container is not among them: the

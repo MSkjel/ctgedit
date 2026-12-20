@@ -89,7 +89,7 @@ def test_isolate_selection_hides_the_rest_and_toggles_back(win):
     assert win.act_isolate.isEnabled()
     win.isolate_selection()
     assert win._hidden_roots == set(roots) - {roots[1]}
-    assert "hidden" in win.statusBar().currentMessage()
+    assert win.statusBar().currentMessage().startswith("Hid ")
     assert win._hidden_chip.isVisible()
     # again: everything back
     win.isolate_selection()
@@ -129,7 +129,7 @@ def test_the_history_panel_lists_the_steps_and_goes_to_one(win):
     win.go_to_history(0)
     assert not doc._undo and len(doc._redo) == 2
     assert doc.page.objects[roots[0]].geometry.x == x0
-    assert "undone" in win.statusBar().currentMessage()
+    assert win.statusBar().currentMessage() == "Undid 2 steps."
 
 
 def test_a_failed_export_leaves_the_file_there_as_it_was(win, tmp_path, monkeypatch):

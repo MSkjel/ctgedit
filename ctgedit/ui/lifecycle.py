@@ -229,8 +229,9 @@ def ask_move_page(parent, path: str, targets: List[tuple]) -> Optional[str]:
     dlg.setLabelText(
         "Move page '%s' from project '%s' to:\n\n"
         "It is saved in the chosen project, then removed from '%s'. A backup is made first: "
-        "Tools > Restore Backup puts it back. Pages that open it by name find it only where "
-        "the new project is included. Compile both projects afterwards." % (name, proj, proj)
+        "%s puts it back. Pages that open it by name find it only where "
+        "the new project is included. Compile both projects afterwards."
+        % (name, proj, proj, command_path(parent, "act_restore_backup", "Restore Backup"))
     )
     dlg.setComboBoxItems([t[0] for t in targets])
     dlg.setComboBoxEditable(False)
