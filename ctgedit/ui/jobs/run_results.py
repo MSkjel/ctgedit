@@ -68,15 +68,14 @@ class RunResultsDialog(QtWidgets.QDialog):
         more = len(attention) - len(shown)
         rest = len(lines) - 1 - len(shown)
         if more > 0:
-            note = "%d more that need%s you in the details." % (more, "s" if more == 1 else "")
+            note = "%d more that %s you in the details." % (more, "needs" if more == 1 else "need")
         elif not attention and rest > 0:
             note = "Nothing needs your attention."
         else:
             note = ""
-        self.note = QtWidgets.QLabel(note, self)
-        from ..style.theme import set_note_role
+        from ..style.theme import note_label, px
 
-        set_note_role(self.note, "text_dim")
+        self.note = note_label(note, "text_dim", self)
         self.note.setVisible(bool(note))
         lay.addWidget(self.note)
         # every line, on demand
@@ -84,40 +83,49 @@ class RunResultsDialog(QtWidgets.QDialog):
         self._box.setReadOnly(True)
         self._box.setPlainText(self._text)
         self._box.setAccessibleName("Result")
-        self._box.setMinimumHeight(160)
+        self._box.setMinimumHeight(px(160))
         lay.addWidget(self._box, 1)
         self._spacer = QtWidgets.QWidget(self)
         self._spacer.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Expanding)
         lay.addWidget(self._spacer, 1)
-        bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close, self)
         self.details = QtWidgets.QPushButton("Show Details", self)
         self.details.setCheckable(True)
-        self.details.setAutoDefault(False)
         self.details.setToolTip("Every line of the result")
         self.details.toggled.connect(self._show_details)
-        bb.addButton(self.details, QtWidgets.QDialogButtonBox.ResetRole)
-        # (after it is in the row: adding a button shows it)
-        self.details.setVisible(len(lines) > 1)
-        self._copy = bb.addButton("Copy", QtWidgets.QDialogButtonBox.ActionRole)
+        self._copy = QtWidgets.QPushButton("Copy", self)
         self._copy.setToolTip("Copy the result to the clipboard")
         self._copy.clicked.connect(self.copy)
-        self._log = bb.addButton("Open Log", QtWidgets.QDialogButtonBox.ActionRole)
+        self._log = QtWidgets.QPushButton("Open Log", self)
         self._log.setToolTip("Open the activity log (it says what was done to each file)")
         self._log.clicked.connect(self.open_log)
+        own = [self.details, self._copy, self._log]
         self._folder: Optional[QtWidgets.QPushButton] = None
         if self.backup:
-            self._folder = bb.addButton("Open Backup Folder", QtWidgets.QDialogButtonBox.ActionRole)
-            self._folder.setToolTip("Show the backup's files (Tools > Restore Backup puts them back)")
+            from ..dialog.menu_text import command
+
+            self._folder = QtWidgets.QPushButton("Open Backup Folder", self)
+            self._folder.setToolTip(
+                "Show the backup's files (%s puts them back)"
+                % command(parent, "act_restore_backup", "Restore Backup")
+            )
             self._folder.clicked.connect(self.open_backup_folder)
+            own.append(self._folder)
+        for b in own:
+            b.setAutoDefault(False)
+        from ..dialog_buttons import close_buttons
+
+        # (the window's own buttons left; Compile Project, which closes it, beside Close)
+        bb = close_buttons(self, extra=own)
+        # (after it is in the row: adding a button shows it)
+        self.details.setVisible(len(lines) > 1)
         self._compile: Optional[QtWidgets.QPushButton] = None
         if compile_offer:
-            self._compile = bb.addButton("Compile Project", QtWidgets.QDialogButtonBox.ActionRole)
+            self._compile = bb.addButton("Compile Project", QtWidgets.QDialogButtonBox.AcceptRole)
+            self._compile.setAutoDefault(False)
             self._compile.setToolTip(
                 "Close this window and compile the project, so the runtime shows the changes"
             )
             self._compile.clicked.connect(lambda: self.done(self.COMPILE))
-        bb.rejected.connect(self.reject)
-        bb.button(QtWidgets.QDialogButtonBox.Close).setDefault(True)
         lay.addWidget(bb)
         # (the details as the user left them last time; one line only: nothing more to show)
         on = False
@@ -141,6 +149,8 @@ class RunResultsDialog(QtWidgets.QDialog):
         return cut + " \u2026"
 
     def _show_details(self, on: bool, store: bool = True) -> None:
+        from ..style.theme import px
+
         self._box.setVisible(on)
         self._spacer.setVisible(not on)
         self.details.setText("Hide Details" if on else "Show Details")
@@ -152,7 +162,7 @@ class RunResultsDialog(QtWidgets.QDialog):
             except Exception:  # noqa: BLE001  # swallow-ok: a remembered state is a convenience
                 pass
         self.adjustSize()
-        self.resize(max(self.width(), 520), max(self.height(), 380) if on else self.height())
+        self.resize(max(self.width(), px(520)), max(self.height(), px(380)) if on else self.height())
 
     def details_shown(self) -> bool:
         return not self._box.isHidden()
