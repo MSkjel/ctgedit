@@ -35,4 +35,4 @@
 | Tag | A variable tag or local variable of the page's project, its included projects or the projects that include it. |
 | Template | A library element (`.ctt`) that gives pages their frame, size and background. |
 | Transparent | No colour: what is behind shows through. |
-| Update Pages | Tools > Update Pages: brings pages up to date with the templates, genies and symbols that changed in their libraries. |
+| Update Pages | Project > Update Pages: brings pages up to date with the templates, genies and symbols that changed in their libraries. |

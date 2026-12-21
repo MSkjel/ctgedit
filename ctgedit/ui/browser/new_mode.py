@@ -53,6 +53,58 @@ class NewTarget:
     linked: bool = True
 
 
+def has_templates(project_dir: str) -> bool:
+    """Whether a new page of the project has page templates to choose from (its folder and
+    its include chain)."""
+    from ..pick_fields import TemplateCatalog
+
+    try:
+        return bool(TemplateCatalog.for_project(project_dir).styles())
+    except Exception:  # noqa: BLE001
+        from ...infra.logsetup import note_exception as _note_exc
+
+        _note_exc("new_mode.has_templates")
+        return False
+
+
+def style_projects(catalog) -> List[ProjectInfo]:
+    """The projects whose own folder holds page templates (the style projects a project
+    includes to get them), in natural order."""
+    from ...io.catalog import natural_key
+    from ..pick_fields import TemplateCatalog, _template_libraries
+
+    out = []
+    for info in sorted(catalog.projects(), key=lambda p: natural_key(p.name)):
+        if info.is_folder or not info.exists:
+            continue
+        libs = _template_libraries([info.dir])
+        if libs and TemplateCatalog(info.dir, libs).styles():
+            out.append(info)
+    return out
+
+
+def new_start_dir(catalog=None) -> str:
+    """The project File > New starts in with no page open: the one the Open window used
+    last, else the project of the newest recent page, else the first project of the install
+    with page templates. Never a plain folder (and so never the home folder); '' for none."""
+    from ...io.catalog import ProjectCatalog, natural_key
+    from ..panels.start_page import recent_pages
+    from ..remember import FOLDER_PREFIX
+
+    cat = catalog or ProjectCatalog()
+    last = str(app_settings().value(FOLDER_PREFIX + "open", "") or "")
+    for d in [last] + [os.path.dirname(p) for p in recent_pages(limit=8)]:
+        if not d or not os.path.isdir(d):
+            continue
+        info = cat.project_for_dir(d)
+        if info is not None and not info.is_folder:
+            return info.dir
+    for info in sorted(cat.projects(), key=lambda p: natural_key(p.name)):
+        if not info.is_folder and info.exists and has_templates(info.dir):
+            return info.dir
+    return ""
+
+
 def unique_element_name(base: str, existing, limit: int = 31) -> str:
     """``base`` with the first free ``_2``, ``_3`` ... suffix (case-insensitive), within
     ``limit`` characters (a library element name: 31)."""
@@ -94,6 +146,20 @@ class NewMode:
         lay.setSpacing(_sp(1))
         self.tpl_where = note_label("")
         lay.addWidget(self.tpl_where)
+        # no templates: why, and the way out (a project that has them)
+        self.tpl_none = QtWidgets.QWidget()
+        row = QtWidgets.QHBoxLayout(self.tpl_none)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.tpl_none_note = note_label("", "warn")
+        self.tpl_none_note.setWordWrap(True)
+        row.addWidget(self.tpl_none_note, 1)
+        self.btn_use_project = QtWidgets.QPushButton()
+        self.btn_use_project.setAutoDefault(False)
+        self.btn_use_project.clicked.connect(self._new_use_suggested)
+        row.addWidget(self.btn_use_project, 0, QtCore.Qt.AlignTop)
+        self.tpl_none.hide()
+        lay.addWidget(self.tpl_none)
+        self._suggested: Optional[ProjectInfo] = None
         self.tpl_host = QtWidgets.QVBoxLayout()
         self.tpl_host.setContentsMargins(0, 0, 0, 0)
         lay.addLayout(self.tpl_host, 1)
@@ -208,8 +274,8 @@ class NewMode:
         self._new_validate()
 
     def _new_default_name(self) -> None:
-        """The name a kind starts with: a free 'NewPage' for a page (Settings > Pages and
-        libraries 'Name new pages:'), '!' for a super genie (help 1172237), nothing else."""
+        """The name a kind starts with: a free 'NewPage' for a page (Settings > Pages >
+        'Name new pages:'), '!' for a super genie (help 1172237), nothing else."""
         info = self._target_project()
         if self._new_page_kind():
             existing = set(self.catalog.page_names(info)) if info is not None else set()
@@ -264,6 +330,12 @@ class NewMode:
         info = self._target_project()
         pdir = info.dir if info is not None else None
         if pdir is None:
+            self._new_show_no_templates(None)
+            if getattr(self, "_no_install", False):
+                # (no install: no project to create in, and where to set one)
+                self.tpl_none_note.setText(self.empty_reason(0, 0)[0])
+                self.btn_use_project.hide()
+                self.tpl_none.show()
             return
         key = path_key(pdir)
         if self.tpl_picker is not None and self._tpl_project == key:
@@ -304,6 +376,46 @@ class NewMode:
         self.tpl_picker = picker
         self._tpl_project = key
         self.tpl_where.setText("Templates of project %s and the projects it includes." % info.name)
+        self._new_show_no_templates(info if not picker.catalog.styles() else None)
+
+    def _new_show_no_templates(self, info: Optional[ProjectInfo]) -> None:
+        """With no templates for ``info`` (None: it has some): say why and offer a project
+        that has them; a folder is not a project, a project needs a style project."""
+        self._suggested = None
+        if info is None:
+            self.tpl_none.hide()
+            return
+        if self.tpl_picker is not None:
+            self.tpl_picker.note.hide()  # (this note says it, with the way out)
+        styles = [p for p in style_projects(self.catalog) if p.key != info.key]
+        if info.is_folder:
+            text = "%s is a folder, not a project. Choose a project." % info.name
+        elif styles:
+            text = (
+                "%s has no page templates. Include a style project such as %s in it in Plant SCADA Studio."
+                % (
+                    info.name,
+                    styles[0].name,
+                )
+            )
+        else:
+            text = "%s has no page templates, and no project of this install has any." % info.name
+        self.tpl_none_note.setText(text)
+        cands = [p for p in self.catalog.projects() if not p.is_folder and p.exists and p.key != info.key]
+        start = new_start_dir(self.catalog)
+        cands.sort(key=lambda p: (path_key(p.dir) != path_key(start), p.name.lower()))
+        self._suggested = next((p for p in cands if has_templates(p.dir)), None)
+        self.btn_use_project.setVisible(self._suggested is not None)
+        if self._suggested is not None:
+            self.btn_use_project.setText("Use %s" % self._suggested.name)
+            self.btn_use_project.setToolTip(
+                "Create the page in %s, which has page templates" % self._suggested.name
+            )
+        self.tpl_none.show()
+
+    def _new_use_suggested(self) -> None:
+        if self._suggested is not None:
+            self.set_target_project(self._suggested)
 
     # -- the libraries (an element) ---------------------------------------------------------
     def _new_library_kind(self) -> str:
@@ -415,7 +527,8 @@ class NewMode:
             lines = []
             ok = True
             if self.tpl_picker is None or self.tpl_picker.value() is None:
-                lines.append(("Choose a template.", "text_dim"))
+                if self._suggested is None and not self.tpl_none.isVisible():
+                    lines.append(("Choose a template.", "text_dim"))
                 ok = False
             self.btn_edit_template.setEnabled(
                 self.tpl_picker is not None and self.tpl_picker.value() is not None

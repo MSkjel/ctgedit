@@ -147,13 +147,13 @@ In the page browser, select the page and click **Delete…**:
 - **Delete Page and Files** removes the files and the database rows.
 - **Remove from Project Only** removes the rows and compiled page but keeps the `.ctg`.
 
-The page is backed up first; **Tools > Restore Backup** puts it back. Compile the project
+The page is backed up first; **Project > Restore Backup** puts it back. Compile the project
 afterwards. Deleting a library element first lists the pages that use it.
 
 ## Move a page to another project
 
 In the page browser, select the page and click **Move…**, then choose the project. A backup is
-made first; **Tools > Restore Backup** puts it back. If the project already has a page of that
+made first; **Project > Restore Backup** puts it back. If the project already has a page of that
 name, rename one of them first.
 
 Pages that open the moved page by name find it only where the new project is included. Compile

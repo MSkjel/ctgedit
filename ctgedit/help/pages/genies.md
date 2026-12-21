@@ -98,7 +98,7 @@ Form…** in the Library panel, opens the form designer.
 ## Editing a genie's definition
 
 Right-click a placed genie > **Edit Definition (library.element)** opens the genie itself. Save
-it and the open pages that use it update at once; Tools > Update Pages updates the rest. See
+it and the open pages that use it update at once; Project > Update Pages updates the rest. See
 [Editing symbols, genies and templates](library-elements.md).
 
 To make a new genie, choose File > New… > Genie, draw it, and use `%name%` (or `%name=default%`)

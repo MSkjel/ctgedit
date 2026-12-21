@@ -33,6 +33,8 @@ The preview at the top shows your choices before they apply.
 - **Objects panel**: what rows show, rename on second click, double-click action, and following
   the page selection. See [Reading a row](objects-panel.md#reading-a-row) and
   [The Objects panel](objects-panel.md).
+- **Table columns**: how columns fit their content. See [Panels](the-window.md#panels).
+- **Tags panel columns**: starting column widths for the [Tags panel](tags-panel.md#the-columns).
 
 ## Canvas
 
@@ -203,8 +205,6 @@ databases if you allow it here (see [DLLs and databases](simulate.md#dlls-and-da
 
 - **Diagnostics**: developer tools, and checking each opened page's display (see
   [Check the page display](troubleshooting.md#check-the-page-display)).
-- **Tables**: how columns fit their content. See [Panels](the-window.md#panels).
-- **Tags panel**: starting column widths for the [Tags panel](tags-panel.md#the-columns).
 - **Updates**: look for a new version on start (see [Updates](getting-started.md#updates)).
 - **Settings window**: the pause before a change applies.
 

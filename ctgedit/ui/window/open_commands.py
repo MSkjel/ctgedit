@@ -71,6 +71,11 @@ class OpenCommands:
             recent = self.recent_pages()
             if recent:
                 pdir = os.path.dirname(recent[0])
+            else:
+                # (no recent page: the project New would start in, so a search still finds)
+                from ..browser.new_mode import new_start_dir
+
+                pdir = new_start_dir()
         if getattr(self, "quick_open_popup", None) is None:
             from ..dialog.quick_open import QuickOpen
 
@@ -309,11 +314,14 @@ class OpenCommands:
         and name; browser/new_mode.py). ``kind`` = the tab to start on (default: the last)."""
         from ..browser import PageBrowserDialog
 
-        start = (
-            os.path.abspath(self.doc.path)
-            if self.doc is not None
-            else os.path.join(self._dialog_dir("open"), "NewPage.ctg")
-        )
+        if self.doc is not None:
+            start = os.path.abspath(self.doc.path)
+        else:
+            # (a project the user works in, never a plain folder: browser/new_mode)
+            from ..browser.new_mode import new_start_dir
+
+            d = new_start_dir()
+            start = os.path.join(d, "NewPage.ctg") if d else None
         target = PageBrowserDialog.get_new(self, start_path=start, kind=kind or None)
         if target is None:
             return

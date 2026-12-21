@@ -40,10 +40,10 @@ When a template, or a genie it uses, changes:
 
 - right-click the composite > **Update Composite Genie** composes it again with the newest
   template, keeping its options;
-- Tools > Update Pages with "Genies and super genies" does it for every page
+- Project > Update Pages with "Genies and super genies" does it for every page
   ([Update Pages](update-pages.md)).
 
-Tools > Pack Libraries offers to delete compositions that nothing uses any more.
+Project > Pack Libraries offers to delete compositions that nothing uses any more.
 
 ## Rules
 

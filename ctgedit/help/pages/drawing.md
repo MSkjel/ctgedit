@@ -2,7 +2,7 @@
 
 ## Drawing tools
 
-Pick a tool from the ribbon's Design tab, Tools > Draw, the floating toolbox ([[F3]]), or press
+Pick a tool from the ribbon's Design tab, the Objects menu, the floating toolbox ([[F3]]), or press
 its key over the canvas:
 
 | Tool | Key | Draws |

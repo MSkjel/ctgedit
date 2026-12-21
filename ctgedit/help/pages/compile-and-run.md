@@ -22,9 +22,9 @@ names. A Cicode file opens in the program Windows uses for it.
 
 The editor stays usable while the project compiles.
 
-By default it opens only when the compile has errors or didn't finish. Settings > Pages and
-libraries can show it for warnings too, or always. See [Compile Messages](aveva:1096199) in the
-AVEVA help for the codes.
+By default it opens only when the compile has errors or didn't finish. Settings > Jobs >
+"After Compile, show the results" can show it for warnings too, or always. See
+[Compile Messages](aveva:1096199) in the AVEVA help for the codes.
 
 ## Run
 

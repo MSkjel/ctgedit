@@ -19,6 +19,19 @@ def check_on_save() -> bool:
         return True
 
 
+def has_panes(doc) -> bool:
+    """Whether the page has Situational Awareness panes (the workspace checks apply)."""
+    try:
+        from ...features import sa_workspace as SA
+
+        return bool(SA.model_panes(doc.page))
+    except Exception:  # noqa: BLE001
+        from ...infra.logsetup import note_exception as _note_exc
+
+        _note_exc("sa_checks.has_panes")
+        return True
+
+
 def _summary(report, new) -> str:
     if not report.panes:
         return "%s has no Situational Awareness panes." % report.page

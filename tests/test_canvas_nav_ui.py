@@ -272,21 +272,18 @@ def test_the_surface_follows_the_theme_and_the_opacity_setting():
 def test_the_view_menu_has_the_navigation_commands(win):
     view_menu = next(m for m in win.menuBar().findChildren(QtWidgets.QMenu) if m.title() == "&View")
     acts = view_menu.actions()
-    for a in (
-        win.act_prev_view,
-        win.act_next_view,
-        win.act_rulers,
-        win.act_navigator,
-        win.tool_actions["zoom"],
-        win.tool_actions["pan"],
-    ):
+    zoom = next(m for m in view_menu.findChildren(QtWidgets.QMenu) if m.title() == "Zoom")
+    for a in (win.act_rulers, win.act_navigator):
         assert a in acts, a.text()
+    for a in (win.act_prev_view, win.act_next_view, win.tool_actions["zoom"], win.tool_actions["pan"]):
+        assert a in zoom.actions(), a.text()
     assert win.saved_views_menu.menuAction() in acts
     assert win.act_rulers.shortcut().toString() == "Ctrl+R"
     assert win.act_navigator.shortcut().toString() == "Ctrl+Shift+N"
     assert win.tool_actions["zoom"].shortcut().toString() == "Z"
     assert win.tool_actions["pan"].shortcut().toString() == "H"
-    draw = next(m for m in win.menuBar().findChildren(QtWidgets.QMenu) if m.title() == "Draw")
+    draw = next(m for m in win.menuBar().findChildren(QtWidgets.QMenu) if m.title() == "&Objects")
+    assert win.tool_actions["line"] in draw.actions()
     assert win.tool_actions["zoom"] not in draw.actions()
     panels = next(m for m in view_menu.findChildren(QtWidgets.QMenu) if m.title() == "Panels")
     assert win.dock_navigator.toggleViewAction() in panels.actions()

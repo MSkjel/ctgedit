@@ -418,7 +418,7 @@ def test_every_table_setting_has_a_row_a_declaration_and_a_span():
         assert key in SETTINGS_KEYS, key
         assert WHOLE_SPANS[key] == span, key
         row = rows[key]
-        assert row.page == "Advanced" and row.kind == "int" and row.span == span, key
+        assert row.page == "Appearance" and row.kind == "int" and row.span == span, key
         assert span[0] <= SETTINGS_KEYS[key] <= span[1], key
 
 
