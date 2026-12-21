@@ -1028,14 +1028,17 @@ def test_a_members_own_lock_bit_locks_nothing(about):
 
 def test_the_padlock_pointer_is_off_by_default(about):
     """Settings > Canvas > Selecting: off, a locked object shows no padlock pointer and no
-    status note; Ctrl+L still unlocks the one under the pointer."""
+    status note, only its padlock badge; Ctrl+L still unlocks the one under the pointer."""
     w, v = about, about.view
     assert not v.LOCKED_POINTER
     i = _new_rect(w, (300, 300, 400, 380))
     w._set_selection([i])
     w._lock_toggle()
+    w._set_selection([])
     _show(v, 350, OY + 340, 1.0)
     at = _at(v, 350, 340)
+    msgs = []
+    v.statusMessage.connect(msgs.append)
     v.mouseMoveEvent(_me(v, QtCore.QEvent.MouseMove, at))
-    assert v._locked_hover is None
+    assert v._lock_badge_roots() == [i] and not msgs  # (the badge only)
     assert v.viewport().cursor().shape() != QtCore.Qt.BitmapCursor
