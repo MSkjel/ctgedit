@@ -166,12 +166,18 @@ def function_rows(project_dir: str, result: dict) -> List[dict]:
     return rows
 
 
+def _folder(d: str) -> str:
+    return os.path.normcase(os.path.abspath(d))
+
+
 def check(req: dict, progress=None, skip_now=None) -> dict:
     """The findings of every page of ``req['projects']``: Check Page's checks, then the engine's
     check of each expression and command, of the projects' table Cicode and of their Cicode
     files (``req['engine']``: the simulator, '' = bundled). With ``req['part']`` [k, n] it
-    checks every n-th page from the k-th, and part 0 the tables and functions (:func:`merge`
-    puts the parts together); each row has its page's place in '_i'."""
+    checks the k-th of n runs of pages in a row, and part 0 the tables and functions
+    (:func:`merge` puts the parts together); each row has its page's place in '_i'. The pages
+    come project by project, so a helper runs one simulator at a time: it stops a project's
+    when it moves to the next."""
     from ..editing import EditableDocument
     from ..features import page_checks as PC
     from ..format import geometry as G
@@ -184,21 +190,39 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
     off = CK.normalise(req.get("off"))
     pages = pages_of(req["projects"])
     k, n = req.get("part") or (0, 1)
-    mine = list(range(int(k), len(pages), max(1, int(n))))
+    k, n = int(k), max(1, int(n))
+    mine = list(range(len(pages) * k // n, len(pages) * (k + 1) // n))
     ans: dict = {"format": FORMAT, "rows": [], "pages": len(pages), "checked": 0, "failed": [], "engine": {}}
+    # (the one engine running: {folder: session}; None = it could not start or failed, said once)
     sessions: dict = {}
+    dead: set = set()
+
+    def close_others(d: str) -> None:
+        for other in [o for o in sessions if o != d]:
+            s = sessions.pop(other)
+            if s is not None:
+                try:
+                    s.close()
+                except Exception:  # noqa: BLE001  # swallow-ok: a session that is gone already
+                    pass
 
     def session(d: str):
-        """The engine of project folder ``d`` (None: it could not start; said once)."""
-        if d in sessions:
-            return sessions[d]
+        """The engine of project folder ``d``, the only one running (None: it could not
+        start or failed; said once)."""
+        key = _folder(d)
+        close_others(key)
+        if key in dead:
+            return None
+        if key in sessions:
+            return sessions[key]
         try:
             # (its own server: one another helper started is stopped when that helper ends)
             s = C.open_session(d, engine_path=req.get("engine") or None, viewer=False, attach=False)
         except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it, the other checks go on
             ans["engine"][os.path.basename(d)] = str(e).strip() or type(e).__name__
             s = None
-        sessions[d] = s
+            dead.add(key)
+        sessions[key] = s
         return s
 
     try:
@@ -221,7 +245,7 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
                     result = check_field(s, f.text, f.kind)
                 except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it
                     ans["engine"][os.path.basename(d)] = str(e).strip() or type(e).__name__
-                    sessions[d] = None
+                    dead.add(_folder(d))
                     break
                 findings.extend(CK.keep(PC.engine_findings(doc, f, result), off))
             ans["checked"] += 1
@@ -233,7 +257,9 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
                 ans["rows"].append(
                     dict(_row(path, page_ans, f), _i=i) if req.get("part") else _row(path, page_ans, f)
                 )
-        for d in req["projects"] if not CK.ENGINE_CODES <= off and int(k) == 0 else ():
+        # (the project whose engine runs first: it is not started again)
+        tables = sorted(req["projects"], key=lambda d: _folder(d) not in sessions)
+        for d in tables if not CK.ENGINE_CODES <= off and k == 0 else ():
             s = session(d)
             if s is None or (progress is not None and progress(len(mine), len(mine), "tables") is False):
                 continue
@@ -249,7 +275,7 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
                 if len(ans["rows"]) >= MAX_ROWS:
                     ans["more"] = True
                     return ans
-            if sessions.get(d) is None:
+            if _folder(d) in dead:
                 continue
             try:
                 result = s.request(
@@ -264,12 +290,7 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
                 r for r in function_rows(d, result or {}) if CK.shown(r["code"], r["level"], off)
             )
     finally:
-        for s in sessions.values():
-            if s is not None:
-                try:
-                    s.close()
-                except Exception:  # noqa: BLE001  # swallow-ok: a session that is gone already
-                    pass
+        close_others("")
     return ans
 
 

@@ -297,7 +297,7 @@ class CheckProjectDialog(QtWidgets.QDialog):
             # (the kinds and levels the filter hides: not looked for)
             "off": sorted(off),
         }
-        # (several helpers, each on every n-th page, as far as the budget of every job's
+        # (several helpers, each on a run of pages, as far as the budget of every job's
         # helpers goes: Settings > Jobs > Helper processes)
         from ..jobs import helper_budget
         from ..jobs.helper_job import HelperJobs

@@ -400,7 +400,7 @@ def test_check_sits_on_the_right_beside_close_and_go_to_on_the_left(fx_install):
 
 
 def test_a_check_in_parts_gives_what_one_helper_gives(fx_install, monkeypatch):
-    """Check Project's pages shared between helpers (helper_budget): each part every n-th page,
+    """Check Project's pages shared between helpers (helper_budget): each part a run of pages,
     the first one the tables too; the merged rows are those of one helper, in page order."""
     from ctgedit.sim import client as C
     from ctgedit.workers import check_worker as CW
@@ -417,3 +417,31 @@ def test_a_check_in_parts_gives_what_one_helper_gives(fx_install, monkeypatch):
     merged = CW.merge(parts)
     assert merged["rows"] == one["rows"] and merged["checked"] == one["checked"]
     assert not any(r.get("table") for p in parts[1:] for r in p["rows"])  # (the first part's)
+
+
+def test_a_check_helper_runs_one_simulator_at_a_time(fx_install, monkeypatch):
+    """A helper of Check Project over several projects never holds more than one simulator:
+    its pages come project by project and it stops a project's engine before the next starts."""
+    from ctgedit.sim import client as C
+    from ctgedit.workers import check_worker as CW
+
+    projects = [fx_install.project(p) for p in ("FxMain", "FxDemo", "FxSa", "FxOther")]
+    live, most, started = [], [0], []
+
+    def open_session(d, **_k):
+        e = _Engine()
+        close = e.close
+        e.close = lambda: (live.remove(e), close())
+        live.append(e)
+        started.append(d)
+        most[0] = max(most[0], len(live))
+        return e
+
+    monkeypatch.setattr(C, "open_session", open_session)
+    req = {"format": CW.FORMAT, "projects": projects, "engine": ""}
+    for k in range(2):
+        started.clear()
+        CW.check(dict(req, part=[k, 2]))
+        assert most[0] == 1 and not live
+        # (a project's engine started once in a part: its pages and tables come together)
+        assert len(started) == len(set(started))
