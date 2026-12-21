@@ -214,7 +214,7 @@ class TabMenu:
 
     def _change_note(self, doc, pending) -> str:
         """What a page's unsaved changes are, for the Save Changes list."""
-        undo = getattr(doc, "_undo", None) or []
+        undo = [c for c in getattr(doc, "_undo", None) or [] if not getattr(c, "view_only", False)]
         if not pending and self._only_auto_changes(doc):
             text = "updated automatically"
         elif len(undo) > 1:

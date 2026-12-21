@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ...editing_base import add_label
 from ..messages import inform, warn
 
 from ..main_window_base import (
@@ -113,10 +114,11 @@ class NewObjectColours:
         if colour is not None:
             colour = DS.creation_colour(style_tool, page)
         style = DS.style_for(kind, style_tool, page)
-        with doc.batch("add object"):
+        label = add_label(tool)
+        with doc.batch(label):
             idx = doc.create_object(tool, rect, nodes, colour=colour, **kw)
             if style:
-                doc.apply_appearance([idx], style, label="add object")
+                doc.apply_appearance([idx], style, label=label)
         return idx
 
     def _install_new_colours(self) -> None:
@@ -390,8 +392,10 @@ class NewObjectColours:
         self._place_library(library, element, ext, (int(pos.x()), int(pos.y())))
 
     def _place_library(self, library: str, element: str, ext: str, pos):
-        """Paste a library genie or symbol at ``pos``."""
+        """Paste a library genie or symbol at ``pos``. The Symbol tool stays after it, or after
+        a cancelled form (Settings 'Keep the tool after drawing or placing an object')."""
         idx = None
+        cancelled = False
         try:
             if self.doc is None:
                 say(self, OPEN_PAGE_FIRST, "warning")
@@ -443,6 +447,7 @@ class NewObjectColours:
                         uses=self.doc.genie_uses_for(library, element, decl),
                     )
                     if dlg.exec() != QtWidgets.QDialog.Accepted:
+                        cancelled = True
                         return None
                     params = dlg.values()
             # a symbol is pasted linked or as an unlinked copy (the Linked
@@ -480,6 +485,6 @@ class NewObjectColours:
             elif idx is not None and ext == "ctl" and option("props_on_new"):
                 QtCore.QTimer.singleShot(0, self, lambda i=idx: self._props_after_new(i))
         finally:
-            if not (idx is not None and getattr(self, "_keep_tool", False)):
+            if not ((idx is not None or cancelled) and getattr(self, "_keep_tool", False)):
                 self._set_tool("select")
         return idx

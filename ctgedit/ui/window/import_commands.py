@@ -18,6 +18,8 @@ from ..messages import warn
 from ..notify import say
 from .texts import OPEN_PAGE_FIRST
 
+NOTHING_TO_PASTE = "Nothing on the clipboard can be pasted."
+
 
 class ImportCommands:
     """File > Import, pictures dropped or pasted, and the other import commands."""
@@ -289,14 +291,51 @@ class ImportCommands:
         say(self, "Pasted %s flashing with %s." % (first[1], second[1]), "success", undo=True)
 
     def _clipboard_has_objects(self, mime) -> bool:
-        return mime is not None and (
-            mime.hasFormat(CLIPBOARD_MIME) or (mime.hasText() and "ctgedit_objects" in mime.text())
-        )
+        return mime is not None and mime.hasFormat(CLIPBOARD_MIME)
+
+    @staticmethod
+    def _clipboard_lines(mime) -> list:
+        """The lines of text another program copied: no empty ones, and the cells of a
+        spreadsheet's row with a space between them."""
+        if mime is None or not mime.hasFormat("text/plain"):
+            return []
+        lines = (" ".join(line.split("\t")).strip() for line in mime.text().splitlines())
+        return [line for line in lines if line]
+
+    #: a paste of more lines of text than this asks first (each is an object)
+    PASTE_LINES_ASK = 100
+
+    def _paste_text(self, lines: list, at=None) -> None:
+        """One text object a line, below each other, as one undo step."""
+        from ...editing import UnencodableTextError
+        from ..editor import draw_styles as DS
+        from ..messages import confirm
+
+        if len(lines) > self.PASTE_LINES_ASK and not confirm(
+            self, "Paste", "Paste %d lines as %d text objects?" % (len(lines), len(lines)), "Paste"
+        ):
+            return
+        w, h = DS.click_size("text")
+        x, y = self._place_point(at, w, h * len(lines))
+        new = []
+        try:
+            with self.doc.batch("add %s" % plural(len(lines), "text object")):
+                for k, line in enumerate(lines):
+                    box = (x, y + k * h, x + w, y + (k + 1) * h)
+                    new.append(self._create_styled("text", box, None, colour=self._draw_colour, text=line))
+        except UnencodableTextError as exc:
+            warn(self, "Paste", "%s. Replace those characters and copy the text again." % exc)
+            return
+        except ValueError as exc:  # (more lines than the page's coordinates take)
+            warn(self, "Paste", str(exc))
+            return
+        self._sel = new
+        self._refresh()
+        say(self, "Pasted %s." % plural(len(new), "text object"), "success", undo=True)
 
     def _paste_command(self) -> None:
-        """Edit > Paste (Ctrl+V): the objects ctgedit copied; else a picture
-        another program copied (CtDraw: 'Edit | Paste' of a bitmap) or copied
-        picture files."""
+        """Edit > Paste (Ctrl+V): the objects ctgedit copied, else copied picture files, text
+        (before the picture of it a spreadsheet or a word processor adds) or a picture."""
         if self.doc is None:
             return
         # (Settings > Canvas 'Paste puts the objects: At the pointer': read once, before a
@@ -309,15 +348,18 @@ class ImportCommands:
         from ..dialog.bitmap_import import dropped_files
         from ...infra import emf
 
+        files = dropped_files(mime)
+        if files:
+            self._import_files(files, at=at)
+            return
+        lines = self._clipboard_lines(mime)
+        if lines:
+            self._paste_text(lines, at=at)
+            return
         if mime is not None and mime.hasImage() or emf.clipboard_has_emf():
             self._paste_image(mime, at=at)
             return
-        files = dropped_files(mime)
-        if files:
-            # (copied picture files land there too)
-            self._import_files(files, at=at)
-            return
-        self.paste_clipboard(at=at)
+        say(self, NOTHING_TO_PASTE)
 
     def _paste_image(self, mime, drawing=None, options: bool = False, at=PASTE_POINT_UNREAD):
         """Paste an image from another program as an embedded bitmap."""
@@ -379,6 +421,9 @@ class ImportCommands:
         formats = []
         if self._clipboard_has_objects(mime):
             formats.append("AVEVA Plant SCADA Graphics Object(s)")
+        lines = self._clipboard_lines(mime)
+        if lines:
+            formats.append(self.PASTE_TEXT)
         from ...infra import emf
 
         if mime is not None and mime.hasImage():
@@ -388,7 +433,7 @@ class ImportCommands:
         if (mime is not None and mime.hasImage()) or emf.clipboard_has_emf():
             formats.append(self.PASTE_WITH_OPTIONS)
         if not formats:
-            say(self, "Nothing on the clipboard can be pasted.")
+            say(self, NOTHING_TO_PASTE)
             return
         from ..dialog.dialogs import PasteSpecialDialog
 
@@ -399,11 +444,15 @@ class ImportCommands:
         if chosen.startswith("AVEVA"):
             self.paste_clipboard(at=at)
             return
+        if chosen == self.PASTE_TEXT:
+            self._paste_text(lines, at=at)
+            return
         if chosen == self.PASTE_WITH_OPTIONS:
             self._paste_image(mime, options=True, at=at)
             return
         self._paste_image(mime, drawing=chosen == self.PASTE_DRAWING, at=at)
 
+    PASTE_TEXT = "Text (one text object a line)"
     #: Paste Special's other picture formats: another program's drawing (an
     #: enhanced metafile, placed as a metafile object), and the picture through the
     #: picture options (size, transparency: a screenshot's background made clear)
@@ -415,6 +464,23 @@ class ImportCommands:
 
         TransparentPasteDialog(self).exec()
 
+    def _units_image(self, sel: list, page_colour: bool = False):
+        """(a picture of only the units of ``sel``, its box on the page): transparent around
+        them, or on the page's colour."""
+        # the units' Bounds (pen width / 3D edges included), not a subtree
+        # union that drags in behaviour-record icon boxes
+        l, t, r, b = self.doc.selection_extent(sel, bounds=True)
+        w, h = max(1, r - l), max(1, b - t)
+        img = QtGui.QImage(w, h, QtGui.QImage.Format_RGB32 if page_colour else QtGui.QImage.Format_ARGB32)
+        img.fill(self.scene.page_colour() if page_colour else QtCore.Qt.transparent)
+        painter = QtGui.QPainter(img)
+        painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
+        # only the selection: no page background, grid or other objects
+        with self.scene.export_only(self.doc.expand_to_subtrees(sel)):
+            self.scene.render(painter, QtCore.QRectF(0, 0, w, h), QtCore.QRectF(l, t, w, h))
+        painter.end()
+        return img, (l, t, r, b)
+
     def _convert_to_bitmap(self) -> None:
         """Tools > Convert to Bitmap: rasterise the selection in place."""
         if self.doc is None or not self._sel:
@@ -422,20 +488,9 @@ class ImportCommands:
         sel = self._filter_template(self._sel, "convert")
         if not sel:
             return
-        # the units' Bounds (pen width / 3D edges included), not a subtree
-        # union that drags in behaviour-record icon boxes
-        l, t, r, b = self.doc.selection_extent(sel, bounds=True)
-        w, h = max(1, r - l), max(1, b - t)
-        img = QtGui.QImage(w, h, QtGui.QImage.Format_ARGB32)
-        img.fill(QtCore.Qt.transparent)
-        painter = QtGui.QPainter(img)
-        painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
-        # only the selection: no page background, grid or other objects
-        with self.scene.export_only(self.doc.expand_to_subtrees(sel)):
-            self.scene.render(painter, QtCore.QRectF(0, 0, w, h), QtCore.QRectF(l, t, w, h))
-        painter.end()
+        img, box = self._units_image(sel)
         rgba, w, h = self._qimage_to_rgba(img)
-        new = self.doc.convert_to_bitmap(sel, (l, t, r, b), rgba, w, h)
+        new = self.doc.convert_to_bitmap(sel, box, rgba, w, h)
         self._sel = [new]
         self._refresh()
 

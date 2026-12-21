@@ -238,6 +238,9 @@ Keys that work everywhere:
 - [[Alt+0]] goes to the page; [[Alt+1]] to [[Alt+5]] go to the Objects panel, Library search,
   Tags search, Properties and History.
 - [[Ctrl+F6]] cycles between the page, panels and tabs; [[Ctrl+Shift+F6]] goes back.
+- [[Tab]] moves through a panel's fields and out of its lists; [[Esc]] returns to the page and
+  puts the Select tool back.
+- [[Delete]] deletes objects only while the page or the Objects panel has the keyboard.
 - [[F4]] (Edit > Repeat) repeats the last arrange, rotate, group, lock or text command.
 
 ## Quick Open

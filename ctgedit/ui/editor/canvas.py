@@ -340,12 +340,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     SELECTION_BOX = True
     #: the selection box outlines what it will take while it is dragged (canvas/box_preview)
     BOX_PREVIEW = True
-    #: a plain drag on an unselected object covering more than a quarter of the view starts a
-    #: selection box (canvas/box_from_background)
-    BOX_FROM_BACKGROUND = False
-    #: a click without a drag on one of several selected units selects only it
-    #: (canvas/click_selected_isolates)
-    CLICK_SELECTED_ISOLATES = False
+    #: the part of the view an object with others on it covers to count as a background
+    BACKDROP_SHARE = 0.05
     #: over a locked object the pointer shows a padlock and the status bar says how to
     #: unlock it (canvas/locked_pointer)
     LOCKED_POINTER = False
@@ -3552,7 +3548,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
     def _press_in_text_edit(self, e: QtGui.QMouseEvent, vp: QtCore.QPoint) -> None:
         """A press while a text is edited in place: places a typed-first text, moves the
-        caret in the text, or commits the text."""
+        caret in the text, or commits the text. With the Text tool still there after the
+        commit, the same click starts the next text."""
         if self._inplace_follow and e.button() == QtCore.Qt.LeftButton:
             # the typed-first text is placed where it is clicked
             self._place_followed(self.mapToScene(vp))
@@ -3561,6 +3558,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             super().mousePressEvent(e)  # caret / selection in the text
         else:
             self.finish_text_edit(True)  # a click elsewhere commits
+            if self._tool == "text" and e.button() == QtCore.Qt.LeftButton:
+                self._press_draw_tool(e, vp)
 
     def _press_ctrl_shift(self, vp: QtCore.QPoint, mods) -> None:
         """A Ctrl+Shift press with the Select tool, off the handles: a zoom box, also over
@@ -3715,8 +3714,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 self._add_unit(unit)
             self._maybe_drag = True
         elif not selected:
-            if self.BOX_FROM_BACKGROUND and self._covers_view(unit):
-                # a large background object: a drag boxes what is on it, a click selects it
+            if self._is_backdrop(unit):
+                # a background object: a drag boxes what is on it, a click selects it
                 self._pending_click = {"unit": unit, "op": "select", "box": True, "vp": QtCore.QPoint(vp)}
                 self._maybe_drag = False
             else:
@@ -3724,7 +3723,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 self._key_root = root
                 self._maybe_drag = True
         else:
-            if self.CLICK_SELECTED_ISOLATES and len(self._units) > 1:
+            if len(self._units) > 1:
+                # one of several: a click selects only it, a drag moves them all
                 self._pending_click = {"unit": unit, "op": "isolate", "box": False, "vp": QtCore.QPoint(vp)}
             # arm a move drag of the whole selection
             self._maybe_drag = True
@@ -3739,15 +3739,22 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 units.append(u)
         return units
 
-    def _covers_view(self, unit: list) -> bool:
-        """``unit`` covers more than a quarter of the canvas's view."""
+    def _is_backdrop(self, unit: list) -> bool:
+        """``unit`` is what other objects lie on: it covers more than a quarter of the
+        canvas's view, or more than BACKDROP_SHARE of it with a selectable object drawn above
+        it whole inside its box (a tank or a button with a label on it is smaller: it drags at
+        once). A drag from it boxes until it is selected."""
         r = self._unit_rect(unit)
         if r is None or r.isNull():
             return False
         seen = self.mapToScene(self.viewport().rect()).boundingRect()
         common = r.intersected(seen)
         area = seen.width() * seen.height()
-        return area > 0 and common.width() * common.height() > 0.25 * area
+        share = common.width() * common.height() / area if area > 0 else 0.0
+        if share > 0.25:
+            return True
+        root = min(unit)
+        return share > self.BACKDROP_SHARE and any(min(u) > root for u in self._box_units(r, False))
 
     def _begin_marquee(self, sp: QtCore.QPointF, mods, touch: bool = False) -> None:
         """A selection box from ``sp``: Shift adds what it takes, Ctrl toggles it, else it
@@ -3991,7 +3998,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         far = (vp - getattr(self, "_press_vp", vp)).manhattanLength() >= drag_start()
         pend = self._pending_click
         if pend is not None and held and far and pend.get("box"):
-            # a Shift+drag from an object (or a drag from a large background object, or a
+            # a Shift+drag from an object (or a drag from a background object, or a
             # Ctrl+Shift Touch box by Settings): a selection box from the press, the press's
             # object not toggled
             self._pending_click = None

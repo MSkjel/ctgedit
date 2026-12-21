@@ -1053,6 +1053,10 @@ class QuickOpen(QtWidgets.QFrame):
             return "Not a regular expression: %s" % self._edit.matcher(words).error
         if q.strip():
             what = "page, symbol, genie, tag or function" if len(kinds) > 1 else KIND_LABEL[kinds[0]]
+            if self._sources.scope == "project":
+                if len(kinds) > 1:
+                    what = "name"
+                return 'No %s in this project matches "%s". Tab searches all projects' % (what, words or q)
             return 'No %s matches "%s"' % (what, words or q)
         if not self._project_dir:
             from ...io.catalog import catalog_for

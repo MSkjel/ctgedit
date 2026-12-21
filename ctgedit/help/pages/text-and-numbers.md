@@ -3,7 +3,8 @@
 ## Add text
 
 Choose the Text tool ([[T]]), click and type. [[Enter]] starts a new line; [[Ctrl+Enter]],
-[[Tab]] or clicking elsewhere finishes; [[Esc]] cancels.
+[[Tab]] or clicking elsewhere finishes; [[Esc]] cancels. While the Text tool stays on, that click
+starts the next text, so several labels are click, type, click, type.
 
 Settings > Editing can swap Enter and Ctrl+Enter for one-line labels.
 

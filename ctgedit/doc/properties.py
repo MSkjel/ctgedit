@@ -176,7 +176,7 @@ class PropertyEdits:
                 self._after_bag_edit(index, po, key)
             return ok
 
-        return bool(self._body_edit("property", index, mutate))
+        return bool(self._body_edit("property %s" % key, index, mutate))
 
     def ensure_property(self, index: int, key: str, value: str) -> bool:
         """Set a property, adding the key to the value bag if needed."""
@@ -191,7 +191,7 @@ class PropertyEdits:
                 self._after_bag_edit(index, po, key)
             return ok
 
-        return bool(self._body_edit("property", index, mutate))
+        return bool(self._body_edit("property %s" % key, index, mutate))
 
     def remove_property(self, index: int, key: str) -> bool:
         def mutate(po):
@@ -200,7 +200,7 @@ class PropertyEdits:
                 self._after_bag_edit(index, po, key)
             return ok
 
-        return bool(self._body_edit("remove property", index, mutate))
+        return bool(self._body_edit("remove property %s" % key, index, mutate))
 
     def object_name(self, index: int) -> str:
         """The object's name as CtDraw's Access > General shows it: the

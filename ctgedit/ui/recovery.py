@@ -55,12 +55,9 @@ def tick_ms() -> int:
 
 
 def _signature(doc) -> tuple:
-    """Changes whenever the document's content does (every edit, undo and
-    redo moves its undo stacks)."""
+    """Changes whenever the document's content does (every edit, undo and redo counts)."""
     return (
-        id(doc._undo[-1]) if doc._undo else 0,
-        len(doc._undo),
-        len(doc._redo),
+        doc.edit_serial,
         bool(doc.dirty),
         path_key(doc.path),
     )

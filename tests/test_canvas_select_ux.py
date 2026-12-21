@@ -377,47 +377,71 @@ def test_a_shift_click_on_an_object_still_adds_it_and_takes_it_out(about):
     assert v.selection_roots() == [a]
 
 
-def test_a_drag_from_a_large_object_boxes_with_the_setting(about):
+def _where(win, i):
+    g = win.doc.page.objects[i].geometry
+    return g.x, g.y
+
+
+def test_a_drag_from_an_object_with_others_on_it_boxes_until_it_is_selected(about):
+    w, v = about, about.view
+    v.BACKDROP_SHARE = 0.001  # (this panel counts as a large one, far under a quarter)
+    panel = _new_rect(w, (300, 300, 420, 400))
+    small = _new_rect(w, (340, 330, 370, 360))
+    at0 = _where(w, panel)
+    assert not v.selection_roots()
+    _drag(v, _at(v, 310, 310), _at(v, 390, 380))
+    assert _where(w, panel) == at0 and v.selection_roots() == [small]
+    # a click still selects it, and a selected one drags
+    _click(v, _at(v, 310, 310))
+    assert v.selection_roots() == [panel]
+    _drag(v, _at(v, 310, 310), _at(v, 330, 310))
+    assert _where(w, panel) == (at0[0] + 20, at0[1])
+
+
+def test_a_small_object_with_a_label_on_it_drags_at_once(about):
+    w, v = about, about.view
+    tank = _new_rect(w, (300, 300, 360, 350))
+    label = _new_rect(w, (310, 310, 330, 320))
+    r = v._unit_rect([tank])
+    seen = v.mapToScene(v.viewport().rect()).boundingRect()
+    assert r.width() * r.height() < v.BACKDROP_SHARE * seen.width() * seen.height()
+    at0, label0 = _where(w, tank), _where(w, label)
+    _drag(v, _at(v, 350, 340), _at(v, 370, 340))
+    assert _where(w, tank) == (at0[0] + 20, at0[1]) and _where(w, label) == label0
+
+
+def test_an_object_over_or_beside_others_still_drags_at_once(about):
+    w, v = about, about.view
+    under = _new_rect(w, (340, 330, 350, 340))
+    top = _new_rect(w, (330, 320, 370, 360))  # (drawn over the small one)
+    part = _new_rect(w, (400, 320, 440, 360))
+    _new_rect(w, (430, 330, 470, 350))  # (only partly on it)
+    for i, x, y in ((top, 335, 325), (part, 405, 325)):
+        v.select_units([], reveal=False)
+        at0 = _where(w, i)
+        _drag(v, _at(v, x, y), _at(v, x + 30, y + 30))
+        assert _where(w, i) == (at0[0] + 30, at0[1] + 30) and v.selection_roots() == [i]
+    assert _where(w, under) == (340, 330 + OY)
+
+
+def test_a_drag_from_an_object_over_a_quarter_of_the_view_boxes(about):
     w, v = about, about.view
     _new_rect(w, (0, 0, 4, 4))  # (the work area reaches down here)
     v.set_zoom(1.0)
     v.centerOn(QtCore.QPointF(420, OY + 320))
     _pump(1)
     seen = v.mapToScene(v.viewport().rect()).boundingRect()
-    assert seen.top() > 1000
     big = _new_rect(
         w,
         (int(seen.left()) + 5, int(seen.top()) + 5, int(seen.right()) - 5, int(seen.bottom()) - 5),
         off=False,
     )
     c = seen.center()
-    small = _new_rect(w, (int(c.x()) - 20, int(c.y()) - 20, int(c.x()) + 20, int(c.y()) + 20), off=False)
-    assert small > big  # (drawn later: on top)
     v.centerOn(c)
     _pump(1)
-    start = _vp(v, c.x() - 60, c.y() - 60)
-    end = _vp(v, c.x() + 60, c.y() + 60)
-
-    def where():
-        g = w.doc.page.objects[big].geometry
-        return g.x, g.y
-
-    at0 = where()
-    # the default: the drag moves the big object
-    v.BOX_FROM_BACKGROUND = False
-    v.select_units([], reveal=False)
-    _drag(v, start, end)
-    assert where() != at0
-    w.undo()
-    assert where() == at0
-    # with the setting: a box takes the small one, the big one stays
-    v.BOX_FROM_BACKGROUND = True
-    v.select_units([], reveal=False)
-    _drag(v, start, end)
-    assert where() == at0 and v.selection_roots() == [small]
-    # a click still selects it
-    _click(v, start)
-    assert v.selection_roots() == [big]
+    at0 = _where(w, big)
+    _drag(v, _vp(v, c.x() - 60, c.y() - 60), _vp(v, c.x() + 60, c.y() + 60))
+    assert _where(w, big) == at0 and v.selection_roots() == []
 
 
 def test_lock_as_background_is_offered_for_a_large_filled_rectangle(about):
@@ -759,18 +783,15 @@ def test_locked_hover_does_not_mask_an_editable_object_below(about, monkeypatch)
     assert calls == [top, bottom]
 
 
-def test_a_click_on_one_of_several_selects_only_it_with_the_setting(about):
+def test_a_click_on_one_of_several_selects_only_it(about):
     w, v = about, about.view
     a = _new_rect(w, (300, 300, 340, 330))
     b = _new_rect(w, (400, 300, 440, 330))
     v.select_units([[a], [b]], reveal=False)
     _click(v, _at(v, 320, 315))
-    assert v.selection_roots() == [a, b]  # the default keeps them
-    v.CLICK_SELECTED_ISOLATES = True
-    _click(v, _at(v, 320, 315))
     assert v.selection_roots() == [a]
     v.select_units([[a], [b]], reveal=False)
-    _drag(v, _at(v, 320, 315), _at(v, 340, 315))  # a drag still moves both
+    _drag(v, _at(v, 320, 315), _at(v, 340, 315))  # a drag moves both
     assert v.selection_roots() == [a, b]
 
 
@@ -781,8 +802,6 @@ def test_the_settings_window_has_one_row_per_new_setting(about):
     try:
         for key in (
             "canvas/box_preview",
-            "canvas/box_from_background",
-            "canvas/click_selected_isolates",
             "opt/tab_selects_objects",
             "sel/tab_order",
             "opt/reveal_selection",

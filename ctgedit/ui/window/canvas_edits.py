@@ -25,10 +25,10 @@ _Key = QtCore.Qt.Key
 
 
 class NudgeBurstFilter(QtCore.QObject):
-    """Installed on the application while an arrow-key burst waits to reach the page
-    (CanvasEdits.nudge): the burst is committed before any other input is handled (a
-    click, a wheel turn, a drop, another key or shortcut, an arrow key outside the
-    canvas) and when the arrow key is let go."""
+    """Installed on the application while a run of arrow-key moves goes on
+    (NodeEditing.nudge): the moves shown reach the page when the arrow key is let go, and
+    the run ends before any other input is handled (a click, a wheel turn, a drop, another
+    key or shortcut, an arrow key outside the canvas)."""
 
     #: the keys that move the selection on the canvas (MainWindow._MOVE_KEYS)
     MOVE_KEYS = frozenset(
@@ -43,7 +43,7 @@ class NudgeBurstFilter(QtCore.QObject):
             _Key.Key_PageDown,
         }
     )
-    #: held with an arrow key, they do not end a burst
+    #: held with an arrow key, they do not end a run
     MODIFIERS = frozenset(
         {
             _Key.Key_Shift,
@@ -82,7 +82,7 @@ class NudgeBurstFilter(QtCore.QObject):
                 self._win.commit_nudge()
         elif t == _Ev.Type.KeyRelease:
             if ev.key() in self.MOVE_KEYS and not ev.isAutoRepeat():
-                self._win.commit_nudge()
+                self._win._land_nudge()
         return False
 
     def _on_canvas(self) -> bool:
@@ -932,15 +932,9 @@ class CanvasEdits:
         if at is PASTE_POINT_UNREAD:
             at = self.paste_point()
         mime = QtWidgets.QApplication.clipboard().mimeData()
-        payload = None
-        if mime is None:
+        if mime is None or not mime.hasFormat(CLIPBOARD_MIME):
             return
-        if mime.hasFormat(CLIPBOARD_MIME):
-            payload = bytes(mime.data(CLIPBOARD_MIME)).decode("utf-8", "replace")
-        elif mime.hasText() and "ctgedit_objects" in mime.text():
-            payload = mime.text()
-        if not payload:
-            return
+        payload = bytes(mime.data(CLIPBOARD_MIME)).decode("utf-8", "replace")
         # repeated pastes of the same clipboard step down-right instead of
         # stacking exactly on the previous copy
         if (

@@ -17,7 +17,6 @@ from ..main_window_base import (
     SPECIAL_TOOLS,
 )
 from ..editor.canvas_look import signed as _signed
-from ..prefs.settings import nudge_burst_ms
 from ..messages import warn
 from .canvas_edits import (
     NudgeBurstFilter,
@@ -194,8 +193,8 @@ class NodeEditing:
                     # a click pastes the element at its NATIVE size with its
                     # top-left there (CtDraw's Paste Genie / Paste Symbol); a
                     # genie always pastes (its parameters are asked first)
-                    idx = self._place_library(lib, elem, ext, (min(rect[0], rect[2]), min(rect[1], rect[3])))
-                    placed = idx is not None
+                    self._place_library(lib, elem, ext, (min(rect[0], rect[2]), min(rect[1], rect[3])))
+                    placed = self.view.tool() == tool  # (it says whether the tool stays)
                     return
                 if not paste_linked():
                     # an UNLINKED copy dragged to a box: pasted, then sized
@@ -409,8 +408,16 @@ class NodeEditing:
             "%d × %d  (%s, %s)" % (nw, nh, _signed(nw - burst["w0"]), _signed(nh - burst["h0"]))
         )
 
+    #: an arrow key's moves reach the page as the key goes up, or this long after the last
+    #: press (a release the window did not see)
+    NUDGE_BURST_MS = 200
+    #: moves that follow each other closer than this are one undo step (until another command
+    #: or selection)
+    NUDGE_RUN_MS = 1000
+
     def nudge(self, dx: int, dy: int, fast: bool = False, raw: bool = False) -> None:
-        """Nudge the selection by the key step."""
+        """Nudge the selection by the key step. The presses are shown at once and reach the
+        page together (:meth:`_land_nudge`); the moves of a run are one undo step."""
         if self.doc is None or not self._sel:
             return
         # arrow keys move by the configured step; Slow Speed forces 1px;
@@ -442,29 +449,39 @@ class NodeEditing:
             self._watch_nudge(True)
         burst["dx"] += dx * step
         burst["dy"] += dy * step
+        run = self.__dict__.get("_nudge_run") or {"dx": 0, "dy": 0}
         self.view.nudge_preview(burst["indices"], dx * step, dy * step)
         self.view.flash_alignment_guides()
         box = self.view.selection_model_box()
         if box is not None:
             self.view.show_key_pill(
-                "%d, %d  (%s, %s)" % (box.left(), box.top(), _signed(burst["dx"]), _signed(burst["dy"]))
+                "%d, %d  (%s, %s)"
+                % (
+                    box.left(),
+                    box.top(),
+                    _signed(run["dx"] + burst["dx"]),
+                    _signed(run["dy"] + burst["dy"]),
+                )
             )
-        wait = nudge_burst_ms()
-        if wait <= 0:
-            self.commit_nudge()  # each press is its own move
-        else:
-            self._nudge_timer().start(wait)
+        self._nudge_timer().start(self.NUDGE_BURST_MS)
 
     def _nudge_timer(self) -> QtCore.QTimer:
         t = self.__dict__.get("_nudge_timer_obj")
         if t is None:
             t = self._nudge_timer_obj = QtCore.QTimer(self)
             t.setSingleShot(True)
-            t.timeout.connect(self.commit_nudge)
+            t.timeout.connect(self._nudge_pause)
         return t
 
+    def _nudge_pause(self) -> None:
+        """No arrow key for a while: the moves shown reach the page, then the run ends."""
+        if self.nudge_pending():
+            self._land_nudge()
+        else:
+            self.commit_nudge()
+
     def _watch_nudge(self, on: bool) -> None:
-        """While a burst waits: the application filter that commits it before other input."""
+        """While a run goes on: the application filter that ends it before other input."""
         app = QtWidgets.QApplication.instance()
         f = self.__dict__.get("_nudge_filter")
         if on:
@@ -483,16 +500,24 @@ class NodeEditing:
         return self.__dict__.get("_nudge_burst") is not None
 
     def commit_nudge(self) -> bool:
-        """The arrow-key burst reaches the page: ONE move of the summed vector (one
-        undo step), then the canvas shows the page. True when the page changed."""
-        burst = self.__dict__.get("_nudge_burst")
-        if burst is None:
-            return False
-        self._nudge_burst = None
+        """The arrow keys are done: the moves shown reach the page (:meth:`_land_nudge`) and
+        the next move is an undo step of its own. True when the page changed."""
+        done = self._land_nudge()
+        self._nudge_run = None
         t = self.__dict__.get("_nudge_timer_obj")
         if t is not None:
             t.stop()
         self._watch_nudge(False)
+        return done
+
+    def _land_nudge(self) -> bool:
+        """The arrow-key burst reaches the page: ONE move of the summed vector, part of the
+        run's undo step, then the canvas shows the page. True when the page changed."""
+        burst = self.__dict__.get("_nudge_burst")
+        if burst is None:
+            return False
+        self._nudge_burst = None
+        run = self.__dict__.get("_nudge_run")
         self.view.end_nudge_preview()
         doc, dx, dy = burst["doc"], burst["dx"], burst["dy"]
         shown = doc is self.doc
@@ -514,10 +539,38 @@ class NodeEditing:
                 say(self, "The objects could not be moved: %s" % e, "error")
                 self._refresh(rebuild_tree=False, units=indices)
             return False
+        run = self._joined_run(run, burst)
         if shown:
             # geometry only, like the drag's commit: the Objects tree is unchanged
             self._refresh(rebuild_tree=False, units=indices)
+        self._nudge_run = run  # (the refresh may set the selection again, which ends a run)
+        self._watch_nudge(True)
+        self._nudge_timer().start(self.NUDGE_RUN_MS)
         return True
+
+    def _end_nudge_run(self, indices) -> None:
+        """Another selection: the next arrow-key move is an undo step of its own."""
+        if list(indices) != self._sel:
+            self._nudge_run = None
+
+    @staticmethod
+    def _joined_run(run, burst) -> dict:
+        """The run ``burst``'s move belongs to now: ``run``, its undo step taking the move
+        in, or a new one when anything came between (a save too)."""
+        doc, sel, dx, dy = burst["doc"], burst["sel"], burst["dx"], burst["dy"]
+        undo = doc._undo
+        if (
+            run is not None
+            and run["doc"] is doc
+            and run["sel"] == sel
+            and len(undo) > 1
+            and undo[-2] is run["step"]
+            and doc.fold_last_step()
+        ):
+            run["dx"] += dx
+            run["dy"] += dy
+            return run
+        return {"doc": doc, "sel": sel, "step": undo[-1] if undo else None, "dx": dx, "dy": dy}
 
     @staticmethod
     def _burst_indices(burst):
@@ -543,7 +596,7 @@ class NodeEditing:
             label = self.doc._undo[-1].label
             self.doc.undo()
             # (said first: a window closed by the undo says so over it)
-            say(self, self._history_message("Undid", label))
+            self._say_history(self._history_message("Undid", label))
             # selected node numbers refer to the page before the undo
             self.view.clear_node_selection()
             self._sync_modeless("history")
@@ -558,6 +611,7 @@ class NodeEditing:
         self._flush_text_edit()
         doc = self.doc
         moved = 0
+        verb = "Undid" if len(doc._undo) > k else "Redid"
         while len(doc._undo) > k and doc.can_undo():
             doc.undo()
             moved += 1
@@ -568,10 +622,7 @@ class NodeEditing:
             self.view.clear_node_selection()
             self._sync_modeless("history")
             self._refresh()
-            say(
-                self,
-                "%s %s." % ("Undid" if len(doc._undo) <= k else "Redid", plural(moved, "step")),
-            )
+            self._say_history("%s %s." % (verb, plural(moved, "step")))
         self._update_actions()
         self._reveal_history_targets()
 
@@ -582,7 +633,7 @@ class NodeEditing:
         if self.doc and self.doc.can_redo():
             label = self.doc._redo[-1].label
             self.doc.redo()
-            say(self, self._history_message("Redid", label))
+            self._say_history(self._history_message("Redid", label))
             self.view.clear_node_selection()
             self._sync_modeless("history")
             self._refresh()
@@ -784,7 +835,8 @@ class NodeEditing:
         payload = self.doc.copy_payload(self._sel)
         mime = QtCore.QMimeData()
         mime.setData(CLIPBOARD_MIME, payload.encode("utf-8"))
-        mime.setText(payload)
+        # (another program gets the picture, on the page's colour: many show clear as black)
+        mime.setImageData(self._units_image(self._sel, page_colour=True)[0])
         QtWidgets.QApplication.clipboard().setMimeData(mime)
         if not quiet:
             say(self, "Copied %s." % plural(len({self.doc.root_of(i) for i in self._sel}), "object"))

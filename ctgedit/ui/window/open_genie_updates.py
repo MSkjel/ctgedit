@@ -291,7 +291,7 @@ class OpenGenieUpdates:
     @staticmethod
     def _only_auto_changes(doc) -> bool:
         """The page's unsaved changes are all automatic ones (no step of the user's)."""
-        undo = getattr(doc, "_undo", None) or []
+        undo = [c for c in getattr(doc, "_undo", None) or [] if not getattr(c, "view_only", False)]
         auto = {id(c) for _w, c in (ui_state(doc).auto_changes or []) if c is not None}
         return bool(undo) and all(id(c) in auto for c in undo)
 

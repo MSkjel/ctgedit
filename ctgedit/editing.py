@@ -711,20 +711,22 @@ class EditableDocument(
         if saved is not None and saved == depth - 1:
             return False
         first, second = self._undo[-2], self._undo[-1]
-        do1, undo1, do2, undo2 = first.do, first.undo, second.do, second.undo
+        size = command_bytes(first) + command_bytes(second)
+        # (one flat list however many are folded: a long run of arrow keys nests no calls)
+        parts = first.parts if first.parts is not None else [(first.do, first.undo)]
+        parts += second.parts if second.parts is not None else [(second.do, second.undo)]
 
         def do():
             with self._quiet():
-                do1()
-                do2()
+                for one, _back in parts:
+                    one()
 
         def undo():
             with self._quiet():
-                undo2()
-                undo1()
+                for _one, back in reversed(parts):
+                    back()
 
-        first.do, first.undo = do, undo
-        first.nbytes = -1  # (measured again: command_bytes)
+        first.do, first.undo, first.parts, first.nbytes = do, undo, parts, size
         first.folded = int(getattr(first, "folded", 0) or 0) + 1
         del self._undo[-1]
         self._saved_point_merged([first, second], first)
@@ -2435,7 +2437,7 @@ class ElementDocument(EditableDocument):
             # those records came with (history._leave_save_point). The first one at a depth
             # is kept (a second save with no step between composes from the same records)
             pts = self.__dict__.setdefault("_presave_tables", {})
-            pts.setdefault(self.history_depth, (pb0.link_table_raw, pb0.link_count))
+            pts.setdefault(self._page_point()[0], (pb0.link_table_raw, pb0.link_count))
         if len(parsed.page.objects) == len(objs):
             for po, npo in zip(objs, parsed.page.objects):
                 po.__dict__.update(npo.__dict__)

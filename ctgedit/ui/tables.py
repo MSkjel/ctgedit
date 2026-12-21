@@ -847,6 +847,8 @@ def make_resizable(
     if old is not None:
         return old
     _ensure_settings()
+    if isinstance(view, QtWidgets.QAbstractItemView):
+        view.setTabKeyNavigation(False)  # (Tab leaves the table; the arrow keys move in it)
     if not view.objectName():
         view.setObjectName(key.rsplit("/", 1)[-1])
     if fit_view:

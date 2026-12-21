@@ -225,3 +225,15 @@ def test_an_element_save_is_the_same_with_versions_and_keeps_the_saved_point(
             assert len(pe.page.objects) == len(orig.page.objects)
     H.configure(0, 200)
     assert out[0] == out[10]
+
+
+def test_a_move_joined_to_the_step_before_it_changes_the_recovery_copy(doc):
+    """A run of arrow keys is one step of the same length of history: the recovery copy is
+    written again all the same."""
+    from ctgedit.ui.recovery import _signature
+
+    doc.move_objects([0], 1, 0)
+    first = _signature(doc)
+    doc.move_objects([0], 1, 0)
+    assert doc.fold_last_step()
+    assert _signature(doc) != first

@@ -212,19 +212,11 @@ def test_settings_round_trips_nudge_step():
     w = _win()
     try:
         from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-        from ctgedit.ui.prefs.settings import nudge_burst_ms
 
         d = SettingsDialog(w)
         d._row_widgets["view/nudge_step"].setValue(12)
-        d._row_widgets["opt/nudge_burst_ms"].setValue(350)
         d._apply()
         assert w._nudge_step == 12
-        assert nudge_burst_ms() == 350
-        d = SettingsDialog(w)
-        assert d._row_widgets["opt/nudge_burst_ms"].value() == 350
-        d.restore_defaults()
-        d._apply()
-        assert nudge_burst_ms() == 200
     finally:
         _drop(w)
 
@@ -292,7 +284,94 @@ def test_an_interrupted_burst_gives_the_bytes_of_the_moves_in_order(mixer):
     assert doc.serialize() == got
 
 
-def test_a_burst_ends_on_release_other_input_and_the_pause(mixer, monkeypatch):
+def _let_go(w, key):
+    """The arrow key goes up on the canvas."""
+    from PySide6 import QtCore, QtGui, QtWidgets
+
+    k = getattr(QtCore.Qt.Key, "Key_" + key)
+    QtWidgets.QApplication.sendEvent(
+        w.view, QtGui.QKeyEvent(QtCore.QEvent.KeyRelease, k, QtCore.Qt.NoModifier)
+    )
+
+
+def test_separate_taps_are_one_undo_step(mixer):
+    """Each tap reaches the page as its key goes up, and the steps are one until a pause, a
+    selection change or another command."""
+    w, doc = mixer, mixer.doc
+    w._nudge_step = 1
+    root = _genie(w)
+    _select(w, root)
+    before, steps = doc.serialize(), len(doc._undo)
+    x0 = doc.page.objects[root].geometry.x
+    for n in range(1, 11):
+        _press(w, "Right")
+        _let_go(w, "Right")
+        assert not w.nudge_pending() and doc.page.objects[root].geometry.x == x0 + n
+    assert w.view.key_pill().endswith("(+10, 0)")  # (the whole move)
+    assert len(doc._undo) == steps + 1
+    moved = doc.serialize()
+    w.undo()
+    assert doc.serialize() == before
+    w.redo()
+    assert doc.serialize() == moved
+    # after Undo or Redo the next tap is a step of its own
+    _press(w, "Down")
+    _let_go(w, "Down")
+    assert len(doc._undo) == steps + 2
+
+
+def test_a_run_of_taps_ends_with_the_pause_the_selection_or_a_command(mixer, monkeypatch):
+    from ctgedit.ui.window.node_editing import NodeEditing
+
+    w, doc = mixer, mixer.doc
+    w._nudge_step = 1
+    root = _genie(w)
+    other = _genie(w, skip=(root,))
+    _select(w, root)
+    steps = len(doc._undo)
+
+    def tap():
+        _press(w, "Right")
+        _let_go(w, "Right")
+        return len(doc._undo) - steps
+
+    assert (tap(), tap()) == (1, 1)
+    # another selection and back
+    _select(w, other)
+    _select(w, root)
+    assert (tap(), tap()) == (2, 2)
+    # a command between
+    w._reorder(list(w._sel), "front")
+    assert (tap(), tap()) == (4, 4)
+    # a save between: the saved state stays reachable
+    doc.mark_saved()
+    assert (tap(), tap()) == (5, 5)
+    # the pause
+    monkeypatch.setattr(NodeEditing, "NUDGE_RUN_MS", 40)
+    assert tap() == 5
+    _pump(0.3)
+    assert not w._nudge_filter.installed
+    assert tap() == 6
+
+
+def test_many_taps_in_one_step_undo_and_redo(mixer):
+    w, doc = mixer, mixer.doc
+    i = doc.create_object("rectangle", rect=(10, 300, 80, 340), colour=0x3366CC)
+    w._refresh()
+    _select(w, i)
+    w._nudge_step = 1
+    for _ in range(1500):
+        doc.move_objects([i], 1, 0)
+        if doc._undo[-2].label == "move":
+            assert doc.fold_last_step()
+    x = doc.page.objects[i].geometry.x
+    doc.undo()
+    assert doc.page.objects[i].geometry.x == x - 1500
+    doc.redo()
+    assert doc.page.objects[i].geometry.x == x
+
+
+def test_a_burst_ends_on_release_other_input_and_the_pause(mixer):
     from PySide6 import QtCore, QtGui, QtWidgets
 
     w, doc = mixer, mixer.doc
@@ -316,7 +395,7 @@ def test_a_burst_ends_on_release_other_input_and_the_pause(mixer, monkeypatch):
     send(QtGui.QKeyEvent(QtCore.QEvent.ShortcutOverride, Key.Key_Shift, QtCore.Qt.ShiftModifier))
     assert w.nudge_pending()
     send(QtGui.QKeyEvent(QtCore.QEvent.ShortcutOverride, Key.Key_Z, QtCore.Qt.ControlModifier))
-    assert not w.nudge_pending() and len(doc._undo) == steps + 2
+    assert not w.nudge_pending() and len(doc._undo) == steps + 1  # (the same run)
     # a click anywhere (here on the Objects tree)
     _press(w, "Up", 1)
     target = w.objects_dock
@@ -331,27 +410,17 @@ def test_a_burst_ends_on_release_other_input_and_the_pause(mixer, monkeypatch):
         ),
         target,
     )
-    assert not w.nudge_pending() and len(doc._undo) == steps + 3
+    assert not w.nudge_pending() and len(doc._undo) == steps + 2
     _select(w, root)
     # a save (and everything else that stores an open text edit first)
     _press(w, "Left", 1)
     w._flush_text_edit()
-    assert not w.nudge_pending() and len(doc._undo) == steps + 4
-    # the pause: Settings > Join arrow-key presses within
-    from ctgedit.ui.prefs.settings import app_settings
-
-    app_settings().setValue("opt/nudge_burst_ms", 40)
+    assert not w.nudge_pending() and len(doc._undo) == steps + 3
+    # a key release the window never saw: a short pause does it
     _press(w, "Right", 2)
     assert w.nudge_pending()
-    _pump(0.3)
-    assert not w.nudge_pending() and len(doc._undo) == steps + 5
-    # 0: every press is a move of its own
-    app_settings().setValue("opt/nudge_burst_ms", 0)
-    _press(w, "Right", 3)
-    assert not w.nudge_pending() and len(doc._undo) == steps + 8
-    app_settings().remove("opt/nudge_burst_ms")
-    # the filter is gone with the burst
-    assert not w._nudge_filter.installed
+    _pump(0.4)
+    assert not w.nudge_pending() and len(doc._undo) == steps + 4
 
 
 def test_a_burst_keeps_its_records_when_the_page_changed_meanwhile(mixer):

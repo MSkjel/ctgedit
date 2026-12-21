@@ -4270,7 +4270,7 @@ class LibraryEdits:
         """File > Import of a Windows Metafile: a MetaFile record (tc 0x09)
         playing ``wmf`` (:func:`format.bitmaps.wmf_from_file`) into ``rect``."""
         po = factory.make_metafile_record(self.next_handle(), rect, wmf)
-        return self.add_object(po)
+        return self.add_object(po, label="add drawing")
 
     def add_bitmap_object(
         self, rect, rgba: bytes, width: int, height: int, flash_rgba: Optional[bytes] = None
@@ -4279,7 +4279,7 @@ class LibraryEdits:
         Special DIB / Convert to Bitmap). ``flash_rgba`` (same size) makes a two-DIB
         FLASHING bitmap (Import As Flashing)."""
         po = factory.make_bitmap_record(self.next_handle(), rect, rgba, width, height, flash_rgba=flash_rgba)
-        return self.add_object(po)
+        return self.add_object(po, label="add bitmap")
 
 
 def _ed():

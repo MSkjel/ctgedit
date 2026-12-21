@@ -122,12 +122,8 @@ PART_TIP = "Part of a genie: change the genie's definition instead."
 PART_RENAME_TIP = "Part of a genie: its name comes from the genie's definition."
 SEARCH_TIP = "Search names, tags, text and expressions. Narrow with name:, tag:, an:, kind:, lib:, is:hidden"
 
-#: a click on the name of the one selected row starts a rename after this pause (ms): the
-#: default of Settings > Appearance > Objects panel > Rename after (objects/rename_click_ms,
-#: under A second click on a selected row renames it)
-SLOW_CLICK_MS = 600
 #: what a double-click on a row does (objects/double_click): the window's request for each
-DOUBLE_CLICK = ("zoom", "scroll", "props", "rename")
+DOUBLE_CLICK = ("rename", "zoom", "scroll", "props")
 
 
 class RowLook(NamedTuple):
@@ -527,11 +523,6 @@ class _ObjectsTree(QtWidgets.QTreeWidget):
         super().__init__(dock)
         self._dock = dock
         self._eye_drag = None  # (hidden state set, rows done)
-        self._press = None  # (index, was selected alone, pos) for a slow click
-        self._rename_timer = QtCore.QTimer(self)
-        self._rename_timer.setSingleShot(True)
-        self._rename_timer.timeout.connect(self._slow_click_rename)
-        self._rename_at = None
         from ..editor.viewnav import SpacePanForwarder
 
         self.setProperty(SpacePanForwarder.KEEP_SPACE_PROP, self.KEEPS_SPACE)
@@ -559,7 +550,6 @@ class _ObjectsTree(QtWidgets.QTreeWidget):
         return idx, None
 
     def mousePressEvent(self, e) -> None:  # noqa: N802 -- Qt naming
-        self._rename_timer.stop()
         if e.button() == QtCore.Qt.LeftButton:
             idx, zone = self.zone_at(e.position().toPoint())
             if zone in ("eye", "lock") and idx is not None:
@@ -575,15 +565,6 @@ class _ObjectsTree(QtWidgets.QTreeWidget):
                     d._lock_clicked(idx)
                 e.accept()
                 return
-            sel = self.selectedItems()
-            alone = len(sel) == 1 and sel[0].data(0, _USER_ROLE) == idx
-            self._press = (
-                idx,
-                alone
-                and zone == "text"
-                and not (e.modifiers() & (QtCore.Qt.ShiftModifier | QtCore.Qt.ControlModifier)),
-                e.position().toPoint(),
-            )
         super().mousePressEvent(e)
 
     def mouseMoveEvent(self, e) -> None:  # noqa: N802
@@ -601,8 +582,6 @@ class _ObjectsTree(QtWidgets.QTreeWidget):
                         self._dock.hideToggled.emit(idx, state)
             e.accept()
             return
-        if self._press is not None and (e.position().toPoint() - self._press[2]).manhattanLength() > 4:
-            self._press = None
         super().mouseMoveEvent(e)
 
     def mouseReleaseEvent(self, e) -> None:  # noqa: N802
@@ -610,31 +589,15 @@ class _ObjectsTree(QtWidgets.QTreeWidget):
             self._eye_drag = None
             e.accept()
             return
-        press, self._press = self._press, None
         super().mouseReleaseEvent(e)
-        if press is not None and press[1] and e.button() == QtCore.Qt.LeftButton and self._dock.rename_click:
-            idx, zone = self.zone_at(e.position().toPoint())
-            if idx == press[0] and zone == "text":
-                self._rename_at = idx
-                self._rename_timer.start(self._dock.rename_click_ms)
 
     def mouseDoubleClickEvent(self, e) -> None:  # noqa: N802
-        self._rename_timer.stop()
-        # (the release after a double-click is no slow second click: Qt sends the second
-        # press first, which took the row as selected alone)
-        self._press = None
         _idx, zone = self.zone_at(e.position().toPoint())
         if zone in ("eye", "lock"):
             e.accept()  # (two quick clicks on an eye: two toggles)
             self.mousePressEvent(e)
             return
         super().mouseDoubleClickEvent(e)
-
-    def _slow_click_rename(self) -> None:
-        idx, self._rename_at = self._rename_at, None
-        sel = self.selectedItems()
-        if idx is not None and len(sel) == 1 and sel[0].data(0, _USER_ROLE) == idx:
-            self._dock.start_rename(idx)
 
     # -- keys -----------------------------------------------------------------------------------
     _OWN_KEYS = (QtCore.Qt.Key_F2, QtCore.Qt.Key_Space, QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter)
@@ -911,15 +874,9 @@ class ObjectsDock(QtWidgets.QWidget):
         self.eye_mode = _setting("ui/tree_eye", SETTINGS_KEYS["ui/tree_eye"])
         cols = [c for c in _setting("objects/columns", ["object"]) if c in _COLUMN_KEYS]
         self.columns = ["object"] + [c for c in cols if c != "object"]
-        # the slow second click, the double-click, the tree following a selection made
-        # elsewhere
-        self.rename_click = _setting("objects/rename_click", True)
-        # (the pause before the rename, within its span)
-        from ..prefs.settings import RENAME_CLICK_RANGE, whole
-
-        self.rename_click_ms = whole("objects/rename_click_ms", RENAME_CLICK_RANGE)
-        dbl = _setting("objects/double_click", "zoom")
-        self.double_click = dbl if dbl in DOUBLE_CLICK else "zoom"
+        # the double-click, the tree following a selection made elsewhere
+        dbl = _setting("objects/double_click", "rename")
+        self.double_click = dbl if dbl in DOUBLE_CLICK else "rename"
         self.follow_selection = _setting("objects/follow_selection", True)
 
     def show_an_column(self) -> bool:
@@ -1331,6 +1288,8 @@ class ObjectsDock(QtWidgets.QWidget):
             self._a11y_rows(was_hidden | self._hidden | self._cover)
             if self._active():
                 self._apply_filter(self._search.text())
+            else:
+                self._show_count(None)
             self._select_indices(selection, follow=self.follow_selection)
         finally:
             tree.setUpdatesEnabled(True)
@@ -2324,8 +2283,8 @@ class ObjectsDock(QtWidgets.QWidget):
         self.selectionChanged.emit(list(self._sel_order))
 
     def _on_double_click(self, item, _column) -> None:
-        """Settings > Appearance > Objects panel > Double-click a row: zoom to the object
-        (the default), scroll it into view, its properties (as Enter) or rename it."""
+        """Settings > Appearance > Objects panel > Double-click a row: rename it (the
+        default), zoom to the object, scroll it into view or its properties (as Enter)."""
         idx = item.data(0, QtCore.Qt.UserRole)
         if idx is None:
             return
@@ -2334,10 +2293,10 @@ class ObjectsDock(QtWidgets.QWidget):
             self.revealRequested.emit(idx)
         elif what == "props":
             self._activate(idx)
-        elif what == "rename":
-            self.start_rename(idx)
-        else:
+        elif what == "zoom":
             self.frameRequested.emit(idx)
+        else:
+            self.start_rename(idx)
 
     def eventFilter(self, obj, e) -> bool:  # noqa: N802 -- Qt naming
         # F frames the selection (before typing in the tree goes on in the search; while a

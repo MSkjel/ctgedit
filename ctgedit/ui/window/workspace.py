@@ -741,6 +741,7 @@ class WorkspaceTools:
         self._push_mru(path)
         self._save_guidelines()  # the copy keeps the page's guidelines
         self._update_title()
+        self.props.refresh()  # (the page's name)
         # a Simulate tab following this document shows the new file now
         with contextlib.suppress(Exception):
             from ..simulate.window import simulate_window

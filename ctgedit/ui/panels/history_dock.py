@@ -453,6 +453,11 @@ class HistoryCommands:
             else "%s." % ("Undone" if verb == "Undid" else "Redone")
         )
 
+    def _say_history(self, text: str) -> None:
+        """What Undo, Redo or a History click did, shown until the next edit."""
+        notify.say(self, text)
+        self.statusBar().until_next_step(self.doc)
+
     def _record_indices(self, records) -> List[int]:
         """The indices of ``records`` on the page now (the ones gone are left out)."""
         if not records or self.doc is None:
@@ -482,6 +487,10 @@ class HistoryCommands:
                 t = getattr(cmd, "targets", None) or ()
                 roots.extend(t[2] if len(t) > 2 else ())
             records.extend(got)
+        hidden = self._hidden_roots
+        if hidden and all(doc.root_of(i) in hidden for i in self._record_indices(records)):
+            self._set_selection([])  # (Redo Hide: nothing of it shows)
+            return
         n = len(doc.parsed.page.objects)
         extra = [doc.parsed.page.objects[r] for r in roots if 0 <= r < n]
         self._show_records(records + extra, quiet=True)

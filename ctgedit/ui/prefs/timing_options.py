@@ -10,7 +10,6 @@ from . import settings as S
 KEYS = (
     "opt/expression_check_ms",
     "opt/props_step_pause_ms",
-    "objects/rename_click_ms",
     "opt/autosave_idle_s",
     "view/undo_flash_ms",
     "ui/hud_delay_ms",
@@ -33,7 +32,6 @@ OBJECTS_PER_ROW = 1.5
 _D = S.SETTINGS_KEYS
 EXPRESSION_CHECK_MS = _D["opt/expression_check_ms"]
 STEP_PAUSE_MS = _D["opt/props_step_pause_ms"]
-RENAME_CLICK_MS = _D["objects/rename_click_ms"]
 AUTOSAVE_IDLE_S = _D["opt/autosave_idle_s"]
 UNDO_FLASH_MS = _D["view/undo_flash_ms"]
 HUD_DELAY_MS = _D["ui/hud_delay_ms"]
@@ -55,14 +53,13 @@ def _read(key: str) -> int:
 def apply(_window=None) -> None:
     """Read the values from the settings (cheap: a window start and each change in the
     Settings window)."""
-    global EXPRESSION_CHECK_MS, STEP_PAUSE_MS, RENAME_CLICK_MS, AUTOSAVE_IDLE_S
+    global EXPRESSION_CHECK_MS, STEP_PAUSE_MS, AUTOSAVE_IDLE_S
     global UNDO_FLASH_MS, HUD_DELAY_MS, NAVBAR_FADE_PX, NAVBAR_FADED_PCT, QUICK_OPEN_ROWS
     global PALETTE_ROWS
     global LAST_VIEWS_KEPT, UNDERLAYS_KEPT, SAVED_VIEWS_MAX, LIBRARY_RECENT_KEPT
     global SETTINGS_LIVE_DELAY_MS
     EXPRESSION_CHECK_MS = _read("opt/expression_check_ms")
     STEP_PAUSE_MS = _read("opt/props_step_pause_ms")
-    RENAME_CLICK_MS = _read("objects/rename_click_ms")
     AUTOSAVE_IDLE_S = _read("opt/autosave_idle_s")
     UNDO_FLASH_MS = _read("view/undo_flash_ms")
     HUD_DELAY_MS = _read("ui/hud_delay_ms")
@@ -97,14 +94,13 @@ def _autosave(_window) -> None:
 
 def reset() -> None:
     """Every value back to its default (tests: a module value outlives a test's settings)."""
-    global EXPRESSION_CHECK_MS, STEP_PAUSE_MS, RENAME_CLICK_MS, AUTOSAVE_IDLE_S
+    global EXPRESSION_CHECK_MS, STEP_PAUSE_MS, AUTOSAVE_IDLE_S
     global UNDO_FLASH_MS, HUD_DELAY_MS, NAVBAR_FADE_PX, NAVBAR_FADED_PCT, QUICK_OPEN_ROWS
     global PALETTE_ROWS
     global LAST_VIEWS_KEPT, UNDERLAYS_KEPT, SAVED_VIEWS_MAX, LIBRARY_RECENT_KEPT
     global SETTINGS_LIVE_DELAY_MS
     EXPRESSION_CHECK_MS = _D["opt/expression_check_ms"]
     STEP_PAUSE_MS = _D["opt/props_step_pause_ms"]
-    RENAME_CLICK_MS = _D["objects/rename_click_ms"]
     AUTOSAVE_IDLE_S = _D["opt/autosave_idle_s"]
     UNDO_FLASH_MS = _D["view/undo_flash_ms"]
     HUD_DELAY_MS = _D["ui/hud_delay_ms"]

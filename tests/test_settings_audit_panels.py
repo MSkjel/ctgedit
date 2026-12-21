@@ -2,7 +2,6 @@
 
 import gc
 import os
-import time
 
 import pytest
 
@@ -26,7 +25,6 @@ KEYS = (
     ("Editing", "opt/tag_suggest"),
     ("Editing", "objprops/open_tab"),
     ("Editing", "draw/style_preview"),
-    ("Appearance", "objects/rename_click"),
     ("Appearance", "objects/double_click"),
     ("Appearance", "objects/follow_selection"),
     ("Appearance", "objects/keep_filter"),
@@ -238,7 +236,7 @@ def test_an_import_applies_the_choices_at_once(win, tmp_path):
         },
     )
     assert (PO.SCRUB_RATE, PO.TAG_SUGGEST_AFTER, search.FUZZY) == (0.5, 2, True)
-    assert win.objects_dock.double_click == "zoom"
+    assert win.objects_dock.double_click == "rename"
     d = SettingsDialog(win)
     try:
         assert d.import_from(path)
@@ -318,32 +316,6 @@ def _end_edit(tree):
         assert tree.state() != EDITING
 
 
-def test_a_second_click_on_a_selected_row_renames_it_unless_settings_say_no(win, fx_page):
-    from ctgedit.ui.panels.objects_dock import SLOW_CLICK_MS
-
-    doc = _page(win, fx_page, MANY)
-    dock, tree = win.objects_dock, win.objects_dock._tree
-    r = _idx(doc, "FxPlainRect")  # a plain rectangle
-    _select(win, [r])
-    QTest.mouseClick(tree.viewport(), LEFT, NOMOD, _text_pos(dock, r))
-    # (the rename starts SLOW_CLICK_MS after the click: waited for, not slept, so a busy
-    # machine that fires the timer late does not fail it)
-    deadline = time.monotonic() + 15
-    while tree.state() != EDITING and time.monotonic() < deadline:
-        QTest.qWait(50)
-    assert tree.state() == EDITING  # (the default: it renames)
-    _end_edit(tree)
-    _settings(win, {"objects/rename_click": False})
-    _select(win, [r])
-    QTest.mouseClick(tree.viewport(), LEFT, NOMOD, _text_pos(dock, r))
-    QTest.qWait(SLOW_CLICK_MS + 200)
-    assert tree.state() != EDITING
-    tree.setFocus()
-    QTest.keyClick(tree, QtCore.Qt.Key_F2)  # F2 always renames
-    assert tree.state() == EDITING
-    _end_edit(tree)
-
-
 def _shown(win, idx) -> bool:
     """Object ``idx`` lies in the canvas's viewport."""
     l, t, r, b = win.doc.selection_extent([idx], bounds=True)
@@ -352,8 +324,6 @@ def _shown(win, idx) -> bool:
 
 
 def test_double_click_a_row(win, fx_page):
-    from ctgedit.ui.panels.objects_dock import SLOW_CLICK_MS
-
     doc = _page(win, fx_page, MANY)
     dock, tree = win.objects_dock, win.objects_dock._tree
     r = _idx(doc, "FxPlainRect")  # a plain rectangle
@@ -366,12 +336,16 @@ def test_double_click_a_row(win, fx_page):
         assert not _shown(win, r)
         return view.transform().m11()
 
-    # Zooms to the object (the default)
+    # Renames it (the default)
+    _double_click(tree.viewport(), _text_pos(dock, r))
+    assert tree.state() == EDITING
+    _end_edit(tree)
+    # Zooms to the object
+    _settings(win, {"objects/double_click": "zoom"})
     zoom = away()
     _double_click(tree.viewport(), _text_pos(dock, r))
     assert _shown(win, r) and view.transform().m11() > zoom
-    QTest.qWait(SLOW_CLICK_MS + 200)
-    assert tree.state() != EDITING  # (a double-click is no slow click)
+    assert tree.state() != EDITING
     # Scrolls to it: at the zoom it had
     _settings(win, {"objects/double_click": "scroll"})
     zoom = away()
@@ -385,11 +359,6 @@ def test_double_click_a_row(win, fx_page):
     assert sheet is not None and sheet.isVisible()
     sheet.close()
     _pump(2)
-    # Renames it
-    _settings(win, {"objects/double_click": "rename"})
-    _double_click(tree.viewport(), _text_pos(dock, r))
-    assert tree.state() == EDITING
-    _end_edit(tree)
 
 
 def test_the_panel_shows_a_selection_made_elsewhere_unless_settings_say_no(win, fx_page):

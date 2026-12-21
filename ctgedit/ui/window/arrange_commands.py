@@ -670,7 +670,7 @@ class ArrangeCommands:
     def _toggle_hidden_selection(self) -> None:
         """Edit > Hide or Show Selection (Ctrl+Shift+H): hide the selected objects in the
         editor (like the Objects panel's eye: never saved), or show them again when every
-        one of them is hidden."""
+        one of them is hidden. One undo step."""
         if self.doc is None or not self._sel:
             return
         n = len(self.doc.page.objects)
@@ -685,17 +685,10 @@ class ArrangeCommands:
         if not roots:
             return
         if hidden:
-            self._hidden_roots.update(roots)
-        else:
-            self._hidden_roots.difference_update(roots)
-        self.scene.set_hidden(self._hidden_roots)
-        sel = [] if hidden else list(self._sel)
-        if not self.objects_dock.update_units(self.doc.page, roots, sel, hidden=self._hidden_roots):
-            self.objects_dock.set_page(self.doc.page, sel, hidden=self._hidden_roots)
-        self._update_hidden_chip()
-        self._save_hidden()
-        if hidden:
+            self._set_hidden(self._hidden_roots | set(roots))
             self._set_selection([])
+        else:
+            self._set_hidden(self._hidden_roots - set(roots), "show")
         k = len(roots)
         if hidden:
             say(
@@ -725,6 +718,7 @@ class ArrangeCommands:
         canvas, the Objects panel, the Properties panel, the selection label, the commands
         and the contextual ribbon follow; ``reveal`` scrolls the selection into view
         (Settings 'Scroll to objects selected in a panel')."""
+        self._end_nudge_run(indices)
         self._sel = list(indices)
         self.view.set_selection(self._sel)
         self.objects_dock.set_selection(self._sel)
@@ -763,8 +757,6 @@ class ArrangeCommands:
         v = self.view
         v.SELECTION_BOX = flag("view/selection_box", True)
         v.BOX_PREVIEW = flag("canvas/box_preview", True)
-        v.BOX_FROM_BACKGROUND = flag("canvas/box_from_background", False)
-        v.CLICK_SELECTED_ISOLATES = flag("canvas/click_selected_isolates", False)
         v.LOCKED_POINTER = flag("canvas/locked_pointer", False)
         if not v.LOCKED_POINTER:
             v.clear_locked_hover()

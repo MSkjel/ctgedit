@@ -212,3 +212,77 @@ def test_hide_selection_is_remembered_like_the_eye(win, page):
     assert [int(x) for x in app_settings().value(key, type=list)] == [a[HIDDEN]]
     win.set_roots_hidden([i_hid], False)
     assert not app_settings().value(key, type=list)
+
+
+# ================================================================== undo
+def test_hiding_is_an_undo_step_that_leaves_the_page_saved(win, page):
+    a = _ans(page)
+    win.open_document(page)
+    doc = win.doc
+    i, j = _an(doc, a[HIDDEN]), _an(doc, a[OTHER])
+    data, steps = doc.serialize(), len(doc._undo)
+    doc.move_objects([i], 5, 0)
+    win._refresh()
+    moved = doc.serialize()
+    win._set_selection([i])
+    win.act_hide_toggle.trigger()
+    assert win._hidden_roots == {i} and win._sel == []
+    assert win.act_undo.text() == "Undo Hide" and len(doc._undo) == steps + 2
+    # Undo shows it again, selected, and leaves the move
+    win.undo()
+    assert win._hidden_roots == set() and win.scene._items[i].isVisible()
+    assert win.objects_dock.hidden() == set() and not win._hidden_chip.isVisible()
+    assert doc.serialize() == moved and win._sel == [i]
+    win.redo()
+    assert win._hidden_roots == {i} and not win.scene._items[i].isVisible() and win._sel == []
+    # isolating and showing all are steps too
+    win._set_selection([j])
+    win.isolate_selection()
+    win.act_show_all_roots.trigger()
+    assert win._hidden_roots == set()
+    win.undo()
+    assert j not in win._hidden_roots and len(win._hidden_roots) > 10
+    win.undo()
+    assert win._hidden_roots == {i}
+    for _ in range(2):
+        win.undo()
+    assert doc.serialize() == data and not doc.dirty
+
+
+def test_hiding_alone_leaves_nothing_to_save(win, page):
+    from ctgedit.ui.panels.status_items import unsaved_steps
+
+    a = _ans(page)
+    win.open_document(page)
+    doc = win.doc
+    i, j = _an(doc, a[HIDDEN]), _an(doc, a[OTHER])
+    serial = doc.edit_serial
+    win._on_hide_toggled(i, True)
+    assert not doc.dirty and unsaved_steps(doc) == 0 and doc.edit_serial == serial
+    doc.move_objects([j], 5, 0)
+    win._refresh()
+    win._on_hide_toggled(i, False)
+    assert doc.dirty and unsaved_steps(doc) == 1
+    # saved with a hide step on top: undoing it, or hiding more, changes nothing to save
+    doc.mark_saved()
+    doc.dirty = False
+    win.undo()
+    assert not doc.dirty
+    win._on_hide_toggled(j, True)
+    assert not doc.dirty and unsaved_steps(doc) == 0
+    win.undo()
+    win.undo()
+    assert doc.dirty
+
+
+def test_the_hidden_step_follows_objects_a_delete_moved(win, page):
+    a = _ans(page)
+    win.open_document(page)
+    doc = win.doc
+    win._on_hide_toggled(_an(doc, a[HIDDEN]), True)
+    win._on_hide_toggled(_an(doc, a[HIDDEN]), False)
+    doc.delete_objects([_an(doc, a[EARLIER])])
+    win._refresh()
+    win.undo()  # the delete
+    win.undo()  # the show
+    assert _hidden_ans(win) == [a[HIDDEN]]

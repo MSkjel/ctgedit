@@ -193,6 +193,11 @@ def _qss_action() -> str:
 _ACTION_QSS = _qss_action()
 
 
+def _newest_step(doc):
+    steps = getattr(doc, "_undo", None)
+    return steps[-1] if steps else None
+
+
 class StatusBar(QtWidgets.QStatusBar):
     """The editor window's status bar (see the module notes)."""
 
@@ -208,6 +213,7 @@ class StatusBar(QtWidgets.QStatusBar):
         self._text = ""
         self._actions = ()
         self._detail = ""
+        self._step = None  # (document, its newest step): until_next_step
         self._timer = QtCore.QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.clearMessage)
@@ -241,6 +247,7 @@ class StatusBar(QtWidgets.QStatusBar):
         self._text = str(text or "")
         self._actions = tuple(actions or ())
         self._detail = str(detail or "")
+        self._step = None
         self.field.set_message(self._text, level, self._actions, detail)
         self._timer.stop()
         self._until = time.monotonic() + ms / 1000.0 if ms > 0 else 0.0
@@ -282,6 +289,7 @@ class StatusBar(QtWidgets.QStatusBar):
         self._text = ""
         self._actions = ()
         self._detail = ""
+        self._step = None
         self.field.set_message("", None)
         self.messageChanged.emit("")
 
@@ -297,8 +305,15 @@ class StatusBar(QtWidgets.QStatusBar):
             self._until = time.monotonic() + left / 1000.0
             self._timer.start(left)
 
+    def until_next_step(self, doc) -> None:
+        """The message shown goes when ``doc`` gets another newest step (what Undo and Redo
+        said is no longer the last thing done)."""
+        self._step = (doc, _newest_step(doc))
+
     def sync_actions(self) -> None:
         """The message's buttons can still run? (an Undo of a step no longer the newest)"""
+        if self._step is not None and _newest_step(self._step[0]) is not self._step[1]:
+            self.clearMessage()
         self.field.sync_actions(self._actions)
 
     # -- room for the fields --------------------------------------------------------------
@@ -885,12 +900,11 @@ class DocStateButton(QtWidgets.QToolButton):
 
 def unsaved_steps(doc) -> int:
     """How many undo steps the page is away from its saved version (0 when not known):
-    ``doc.saved_depth`` when the document keeps it, else the steps since the window last saw
+    ``doc.steps_from_saved()`` when the document keeps it, else the steps since the window last saw
     it saved."""
     depth = len(getattr(doc, "_undo", None) or []) + int(getattr(doc, "undo_trimmed", 0) or 0)
-    if hasattr(doc, "saved_depth"):
-        sd = doc.saved_depth
-        return abs(depth - sd) if sd is not None else 0
+    if hasattr(doc, "steps_from_saved"):
+        return len(doc.steps_from_saved() or ())
     st = getattr(doc, "ui", None)
     if st is None:
         return 0

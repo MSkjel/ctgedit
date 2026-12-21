@@ -293,7 +293,7 @@ def _auto_only(sp) -> bool:
         return id(top) in auto
     if len(undo) <= n or (n and undo[n - 1] is not top):
         return False
-    return all(id(c) in auto for c in undo[n:])
+    return all(id(c) in auto or getattr(c, "view_only", False) for c in undo[n:])
 
 
 def runtime_page(page_path: str, parsed=None, doc=None):

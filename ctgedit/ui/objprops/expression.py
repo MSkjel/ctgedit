@@ -1089,6 +1089,8 @@ class ExpressionField(QtWidgets.QLineEdit):
         c = self._completer
         if c is None or self.isReadOnly():
             return
+        from .cicode_assist import nothing_to_complete, show_completion
+
         start, _cur, tok = self._token()
         need = self.min_completion()
         if need <= 0 or len(tok) < need or is_digits(tok[0]) or self._no_names_at(start):
@@ -1100,12 +1102,11 @@ class ExpressionField(QtWidgets.QLineEdit):
             if not n:
                 c.popup().hide()
                 return
-            from .cicode_assist import show_completion
-
             show_completion(c, self.cursorRect())
             return
         c.setCompletionPrefix(tok)
-        if c.completionCount() == 0:
+        n = c.completionCount()
+        if n == 0 or (n == 1 and nothing_to_complete([c.currentCompletion()], tok)):
             c.popup().hide()
             return
         rect = self.cursorRect()

@@ -1790,6 +1790,10 @@ class PageScene(QtWidgets.QGraphicsScene):
                 it.setData(PAGE_INDEX_ROLE, i)
                 stack.extend(it.childItems())
 
+    def page_colour(self) -> QtGui.QColor:
+        """The page's own colour (white for a library element, which has no page)."""
+        return QtGui.QColor(QtCore.Qt.white) if self._element_mode else QtGui.QColor(self._page_bg)
+
     @contextlib.contextmanager
     def export_only(self, indices):
         """Render the page for output: no margin, border or grid."""

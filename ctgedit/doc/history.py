@@ -8,6 +8,7 @@ from ..format.projects import is_project_dir
 
 from ..editing_base import (  # noqa: F401
     CODEC,
+    Command,
     Optional,
     PageChangedOnDisk,
     PageRecordError,
@@ -147,7 +148,8 @@ class HistoryAndSave:
     # is (depth, the step on top of the undo list then; None = no step): depth counts the
     # steps the undo cap dropped too (undo_trimmed), and the step on top tells the state at
     # that depth from another one reached after undoing below it and editing (QUndoStack's
-    # clean index).
+    # clean index). A view-only step (an object hidden in the editor) changes nothing a save
+    # writes: the saved point is the last step before it (_page_point).
     _dirty = False
     _dirty_other = False
     _saved_point = (0, None)
@@ -173,9 +175,16 @@ class HistoryAndSave:
         with those the undo cap dropped)."""
         return len(self._undo) + int(getattr(self, "undo_trimmed", 0) or 0)
 
+    def _page_point(self) -> tuple:
+        """(depth, step) of the last step that changed the page itself."""
+        k = len(self._undo)
+        while k and self._undo[k - 1].view_only:
+            k -= 1
+        return (k + int(getattr(self, "undo_trimmed", 0) or 0), self._undo[k - 1] if k else None)
+
     def mark_saved(self) -> None:
         """The state the page is in now is the saved one (a save, an open)."""
-        self._saved_point = (self.history_depth, self._undo[-1] if self._undo else None)
+        self._saved_point = self._page_point()
 
     @property
     def saved_depth(self) -> Optional[int]:
@@ -200,11 +209,18 @@ class HistoryAndSave:
     def at_saved_point(self) -> bool:
         """The undo history is where it was at the last save."""
         depth, top = self._saved_point
-        return (
-            depth is not None
-            and depth == self.history_depth
-            and (self._undo[-1] if self._undo else None) is top
-        )
+        now, step = self._page_point()
+        return depth is not None and depth == now and step is top
+
+    def steps_from_saved(self) -> Optional[list]:
+        """The steps between the saved state and the page now that changed the page itself,
+        made since or undone since; None when no undo or redo reaches the saved state."""
+        depth = self.saved_depth
+        if depth is None:
+            return None
+        undo, redo, now = self._undo, self._redo, self.history_depth
+        steps = undo[len(undo) - (now - depth) :] if now > depth else redo[len(redo) - (depth - now) :]
+        return [c for c in steps if not c.view_only]
 
     def _history_dirty(self) -> bool:
         return bool(self._dirty_other) or not self.at_saved_point()
@@ -230,9 +246,14 @@ class HistoryAndSave:
         point among the steps to redo cannot be reached any more."""
         self._undo.append(cmd)
         self._redo.clear()
-        self._dirty = True
         if self._saved_point[0] is not None and self.saved_depth is None:
             self._saved_point = (None, None)  # (drops the reference to its step)
+        self._dirty = not cmd.view_only or self._history_dirty()
+
+    def push_view_step(self, label: str, do, undo) -> None:
+        """An undo step for a change of what the editor shows, made already: nothing a save
+        writes changes, so the page is no more unsaved than before."""
+        self._push_step(Command(label, do, undo, view_only=True))
 
     def _saved_point_trimmed(self, dropped) -> None:
         """The undo cap drops ``dropped`` (the oldest steps): the saved state stays
@@ -242,10 +263,13 @@ class HistoryAndSave:
         if depth is None:
             return
         trimmed = int(getattr(self, "undo_trimmed", 0) or 0)
-        if depth < trimmed + len(dropped):
+        n = len(dropped)
+        while n and dropped[n - 1].view_only:
+            n -= 1
+        if depth < trimmed + n:
             self._saved_point = (None, None)
-        elif dropped and top is dropped[-1]:
-            self._saved_point = (depth, None)
+        elif depth <= trimmed + len(dropped):
+            self._saved_point = (trimmed + len(dropped), None)
 
     def _saved_point_merged(self, cmds, one) -> None:
         """A batch made ``cmds`` into the one step ``one``: a saved point after the last of
@@ -277,14 +301,16 @@ class HistoryAndSave:
 
     def undo(self) -> None:
         if self._undo:
-            self._leave_save_point()
+            if not self._undo[-1].view_only:
+                self._leave_save_point()
             cmd = self._undo.pop()
             cmd.undo()
             self._redo.append(cmd)
             # back at the saved point: nothing unsaved (unless a change is no step)
             self._dirty = self._history_dirty()
             self._note_history_move(False, cmd)
-            self._note_edit()
+            if not cmd.view_only:
+                self._note_edit()
 
     def redo(self) -> None:
         if self._redo:
@@ -293,7 +319,8 @@ class HistoryAndSave:
             self._undo.append(cmd)
             self._dirty = self._history_dirty()
             self._note_history_move(True, cmd)
-            self._note_edit()
+            if not cmd.view_only:
+                self._note_edit()
 
     def history_mark(self):
         """A point in the undo history to come back to (:meth:`revert_to_mark`):
@@ -604,6 +631,9 @@ class HistoryAndSave:
             set_identity_state(self.parsed, copy_state)
             self._pruned_links = list(getattr(self, "_pruned_links", None) or []) + dropped
         self.path = target  # Save As: track the file now on disk
+        if self.page is not None:
+            self.page.source_path = target
+            self.page.name = os.path.splitext(os.path.basename(target))[0]
         self._disk_stamp = self.disk_stamp(target)
         self._open_identity = file_identity(target)
         self.read_only = False

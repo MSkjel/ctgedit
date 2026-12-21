@@ -74,6 +74,20 @@ def guard_text(*values) -> None:
         )
 
 
+#: the drawing tools whose undo step is named after what they draw
+_DRAWN = {
+    "freehand": "free hand line",
+    "polyline": "free hand line",
+    "rectangle_outline": "rectangle",
+    "ellipse_outline": "ellipse",
+}
+
+
+def add_label(kind: str) -> str:
+    """The undo step of a new object: 'add rectangle', for a kind or a drawing tool."""
+    return "add %s" % _DRAWN.get(kind, kind.replace("_", " "))
+
+
 def crlf_text(text):
     """A caption's line breaks as CtDraw stores them: CRLF, never a bare LF. The editors
     hand '\\n' (the model shows captions with '\\n', reader._norm_nl)."""
@@ -847,6 +861,10 @@ class Command:
     #: how many steps were made part of it since (EditableDocument.fold_last_step): the
     #: Simulate window tells such a change of the step on top from one of the user's
     folded: int = 0
+    #: the (do, undo) pairs of the steps made one with it, oldest first (fold_last_step)
+    parts: Optional[list] = None
+    #: changes only what the editor shows (an object hidden in it), nothing a save writes
+    view_only: bool = False
 
 
 #: steps always kept, whatever they hold (the undo memory: editing.UNDO_BYTES_TOTAL and
@@ -998,6 +1016,9 @@ class DocumentUiState:
     damage_ok: bool = False
     #: genie sources already looked at for this document (stale genies)
     genie_sources_done: dict = field(default_factory=dict)
+    #: the objects a hide step just undone or redone hides ((record, AN) pairs), until the
+    #: window shows them (ui/window/hidden_objects._resolve_hidden)
+    hidden_change: Optional[tuple] = None
     #: the versions ((library, element), its link-table entry; lower case) an automatic
     #: update took the library symbols placed in it to: an update the user undid is not made
     #: again until the symbol is saved again (ui/window/files._placed_symbol_step). Kept

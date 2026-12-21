@@ -1151,19 +1151,8 @@ class ElementUsers:
     @staticmethod
     def _only_automatic_since_saved(d) -> bool:
         """Are all of ``d``'s steps since its last save automatic?"""
-        depth = getattr(d, "saved_depth", None)
-        if depth is None:
-            return False
-        undo = list(getattr(d, "_undo", None) or ())
-        redo = list(getattr(d, "_redo", None) or ())
-        now = int(getattr(d, "history_depth", len(undo)))
-        if depth <= now:
-            steps = undo[len(undo) - (now - depth) :] if now > depth else []
-        elif depth - now <= len(redo):
-            steps = redo[len(redo) - (depth - now) :]
-        else:
-            return False
-        return all(getattr(c, "automatic", False) for c in steps)
+        steps = d.steps_from_saved()
+        return steps is not None and all(c.automatic for c in steps)
 
 
 #: the scopes whose usage is being read on a worker thread (:func:`warm_element_users`)

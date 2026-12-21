@@ -293,16 +293,29 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                 return sec
         return None
 
-    def focus_canvas(self) -> None:
-        """Give the keyboard to the page (a second Esc in a field)."""
+    def focus_canvas(self, reason=QtCore.Qt.ShortcutFocusReason) -> None:
+        """Give the keyboard to the page (a second Esc in a field, a colour picked)."""
         win = self.window()
+        if isinstance(win, QtWidgets.QDockWidget):  # (the panel floats)
+            win = win.parentWidget()
+            win.activateWindow()
         view = getattr(win, "view", None) if win is not self else None
         if isinstance(view, QtWidgets.QWidget):
-            view.setFocus(QtCore.Qt.ShortcutFocusReason)
+            view.setFocus(reason)
             return
         fw = QtWidgets.QApplication.focusWidget()
         if fw is not None and self.isAncestorOf(fw):
             fw.clearFocus()
+
+    def _choose_colour(self, *args, **options):
+        """The colour picker; a colour picked in it gives the keyboard back to the page (the
+        tool keys, the arrows and Esc work at once)."""
+        from .. import colour_picker
+
+        got = colour_picker.choose_colour(self, *args, **options)
+        if got is not None:
+            self.focus_canvas(QtCore.Qt.OtherFocusReason)
+        return got
 
     def _take_entry_focus(self) -> bool:
         """The colour picker about to open starts in its colour entry (once)."""
@@ -1910,12 +1923,11 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
     def _on_fill_background(self, index: int, btn) -> None:
         if self._building or self._doc is None:
             return
-        from .. import colour_picker
         from ...format import fillcolour as FC
 
         cur = FC.level_background(self._doc.object_properties(index))
-        got = colour_picker.choose_colour(
-            self, cur, title="Background Colour", anchor=btn if isinstance(btn, QtWidgets.QWidget) else None
+        got = self._choose_colour(
+            cur, title="Background Colour", anchor=btn if isinstance(btn, QtWidgets.QWidget) else None
         )
         if got is None:
             return
@@ -2479,12 +2491,10 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
     def _on_raw_colour(self, index: int, key: str, btn) -> None:
         if self._building or self._doc is None:
             return
-        from .. import colour_picker
 
         value = self._doc.object_properties(index).get(key, "")
         pair = parse_colour_pair(value)
-        got = colour_picker.choose_colour(
-            self,
+        got = self._choose_colour(
             (pair[0], pair[1]),
             title=KEY_LABELS.get(key, key),
             anchor=btn if isinstance(btn, QtWidgets.QWidget) else None,
@@ -2515,7 +2525,6 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             current = self._fill_slot_colour(index)
         else:
             current = obj.style.fill_colour if obj.style.filled else obj.style.line_colour
-        from .. import colour_picker
         from ...format import geometry as G
 
         po = self._doc.parsed.page.objects[index]
@@ -2526,8 +2535,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         # Transparent: CtDraw's text pages turn that off on their foreground
         # selector
         pairs = bool(po.subtype_size & 0x2) and (not caption or po.type_code == 0x05)
-        pair = colour_picker.choose_colour(
-            self,
+        pair = self._choose_colour(
             current,
             title="Fill Colour" if closed else ("Text Colour" if caption else "Colour"),
             flash=pairs,
@@ -2616,14 +2624,12 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             obj = self._doc.page.objects[index]
         except IndexError:
             return
-        from .. import colour_picker
         from ...format import geometry as G
 
         cur = self._slot_pair(index, "line")
         if cur is None:
             cur = obj.style.line_colour
-        pair = colour_picker.choose_colour(
-            self,
+        pair = self._choose_colour(
             cur,
             title="Line Colour",
             anchor=btn if isinstance(btn, QtWidgets.QWidget) else None,
@@ -2959,8 +2965,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         from .. import colour_picker
 
         cur = (pair[0], pair[1]) if part == 0 else (pair[1], pair[1])
-        got = colour_picker.choose_colour(
-            self,
+        got = self._choose_colour(
             cur,
             title=title,
             flash=part == 0,
@@ -3148,7 +3153,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                 lambda _=False, b=fbtn, t=list(closed): self._on_multi_slot_colour(t, "fill", b)
             )
             aform.addRow("Fill colour", fbtn)
-        lines = [objs[i].style.line_colour for i in shapes]
+        lines = self._multi_line_colours(shapes)
         lbtn = self._multi_swatch(lines, "Line colour")
         lbtn.clicked.connect(lambda _=False, b=lbtn, t=list(shapes): self._on_multi_slot_colour(t, "line", b))
         aform.addRow("Line colour", lbtn)
@@ -3427,17 +3432,29 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
                 value.setText("Mixed")
         return btn
 
+    @staticmethod
+    def _shared_pair(colours: list):
+        """What the picker starts with for several objects: the one colour they share."""
+        one = set(colours)
+        c = one.pop() if len(one) == 1 else None
+        return None if c is None else (c, c)
+
+    def _multi_line_colours(self, indices: list) -> list:
+        return [self._doc.page.objects[i].style.line_colour for i in indices]
+
     def _on_multi_slot_colour(self, indices: list, which: str, btn) -> None:
         """Several objects' fill or line colour: each object's own slot (a pipe's line is
         its colour, as the panel sets one pipe's), one undo step."""
         if self._building or self._doc is None:
             return
-        from .. import colour_picker
         from ...format import geometry as G
 
-        got = colour_picker.choose_colour(
-            self,
-            None,
+        if which == "fill":
+            colours = [self._fill_slot_colour(i) for i in indices]
+        else:
+            colours = self._multi_line_colours(indices)
+        got = self._choose_colour(
+            self._shared_pair(colours),
             title="Fill Colour" if which == "fill" else "Line Colour",
             flash=False,
             transparent=False,
@@ -3461,11 +3478,9 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
     def _on_multi_foreground(self, indices: list, btn) -> None:
         if self._building or self._doc is None:
             return
-        from .. import colour_picker
 
-        got = colour_picker.choose_colour(
-            self,
-            None,
+        got = self._choose_colour(
+            self._shared_pair([self._doc.page.objects[i].style.text_colour for i in indices]),
             title="Text Colour",
             flash=False,
             transparent=False,

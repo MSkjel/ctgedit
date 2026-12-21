@@ -375,7 +375,7 @@ def test_a_drawn_object_takes_its_tools_look_in_one_step(win):
     win._set_tool("rectangle")
     win._on_draw_committed("rectangle", {"rect": (300, 300, 380, 360)})
     i = win._sel[0]
-    assert len(doc._undo) == n + 1 and doc._undo[-1].label == "add object"
+    assert len(doc._undo) == n + 1 and doc._undo[-1].label == "add rectangle"
     app = doc.appearance_of(i)
     assert app["line_width"] == 2 and app["corner_radius"] == 4
     ch = colourstate.colour_channels(doc.parsed.page.objects[i])

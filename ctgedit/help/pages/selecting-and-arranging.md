@@ -10,8 +10,10 @@ With the Select tool ([[V]]):
   **Filter** menu) sets what it takes: Enclose (fully inside), Touch (anything it crosses) or
   Auto (right-to-left touches, left-to-right encloses).
 - [[Shift]]+drag adds to the selection, [[Ctrl]]+drag toggles.
-- [[Shift]]+drag starting on an object also makes a box. To make every drag on a background
-  panel make a box, right-click it > **Lock as Background**.
+- Drag starting on a large background panel also makes a box. To move the panel, click it
+  first; right-click > **Lock as Background** keeps it out of the way.
+- [[Shift]]+drag starting on any unselected object makes a box that adds to the selection.
+- Click one of several selected objects to select only it. Dragging it moves them all.
 - [[Alt]]+click cycles through overlapping objects under the pointer. Right-click where objects
   overlap for a **Select** list.
 - Edit > Select All ([[Ctrl+A]]) selects everything editable; [[Esc]] deselects.
@@ -68,6 +70,7 @@ A small toolbar next to the selection has common commands. Settings > Ribbon cha
 
 - Arrow keys move one step; [[Home]], [[Page Up]], [[End]] and [[Page Down]] move diagonally.
   [[Ctrl]] + arrow moves a larger step (Settings > Keyboard).
+- Arrow key moves that follow each other are one undo step, until a pause of a second.
 - With nothing selected, arrow keys scroll the page.
 
 ## Resize
@@ -105,12 +108,14 @@ Duplicate ([[Ctrl+D]]) copies next to the original.
   the same spacing.
 - Copies get new ANs; clashing names get `_1`, `_2` and so on.
 - Paste lands next to the original, or at the pointer (Settings > Mouse).
-- Pasting a picture from another program makes a [bitmap](bitmaps.md).
+- Pasting a picture from another program makes a [bitmap](bitmaps.md). Pasting text makes one
+  text object for each line.
+- In another program, copied objects paste as a picture.
 
 ## Paste special
 
-When the clipboard holds both ctgedit objects and a bitmap, Edit > Paste Special… asks which to
-paste.
+When the clipboard holds more than one kind, such as a table's text and its picture, Edit >
+Paste Special… asks which to paste.
 
 ## Copy an appearance, and styles
 
@@ -145,7 +150,7 @@ An object's name is how Cicode finds it. Edit > Rename… renames one in the Obj
 Invalid or clashing names show in red.
 
 Edit > Hide or Show Selection ([[Ctrl+Shift+H]]) hides objects in the editor only. View > Show All
-Hidden Objects brings them back.
+Hidden Objects or [[Ctrl+Z]] brings them back.
 
 ## Group and ungroup
 

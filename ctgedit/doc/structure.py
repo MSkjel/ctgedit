@@ -30,6 +30,7 @@ from ..editing_base import (  # noqa: F401
     writer,
 )
 from ..editing_base import (  # noqa: F401
+    add_label,
     parse_object,
 )
 from ..format.forest import whole_forest
@@ -59,11 +60,11 @@ class StructureEdits:
 
         self._apply(label, lambda: apply(new_order, 1), lambda: apply(old_order, 0))
 
-    def add_object(self, po: PageObject, index: Optional[int] = None) -> int:
+    def add_object(self, po: PageObject, index: Optional[int] = None, label: str = "add object") -> int:
         order = list(self.parsed.page.objects)
         at = len(order) if index is None else max(0, min(index, len(order)))
         order.insert(at, po)
-        self._structural("add object", order)
+        self._structural(label, order)
         return at
 
     def create_object(
@@ -104,7 +105,7 @@ class StructureEdits:
                 # never one tc 7 record: pasted with its top-left at the box's,
                 # then sized to the box (CtDraw's Paste Symbol + resize)
                 box = geom.norm_rect(rect) if rect else tuple(link_info["N"])
-                with self.batch("add object"):
+                with self.batch(add_label(kind)):
                     idx = self._place_library_element(symbol[0], symbol[1], symbol[2] or "ctl", box[:2])
                     gh = geom.parse_geom_header(self.parsed.page.objects[idx].body_raw)
                     if tuple(geom.norm_rect(gh.rect1)) != tuple(box):
@@ -140,8 +141,8 @@ class StructureEdits:
             except Exception:  # noqa: BLE001 -- the record is still added
                 _note_exc("structure.StructureEdits.create_object")
                 entries = []
-            return self._append_placed([po], entries, "add object")
-        return self.add_object(po)
+            return self._append_placed([po], entries, add_label(kind))
+        return self.add_object(po, label=add_label(kind))
 
     def create_control(self, donor_path: str, donor_index: int, rect, clsid: Optional[str] = None) -> int:
         """Insert a new ActiveX control copied from a donor record."""
@@ -161,7 +162,7 @@ class StructureEdits:
                 "open Insert ActiveX Control again." % name
             )
         po = factory.clone_control(donor, rect, handle=self.next_handle())
-        return self.add_object(po)
+        return self.add_object(po, label="add control")
 
     # -- touch / keyboard commands (input child records, format.inputs) --------
     def input_children(self, index: int) -> List[int]:

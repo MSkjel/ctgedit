@@ -23,7 +23,8 @@ class HiddenObjects:
     # finds those records again (_resolve_hidden), else the object of the same AN. Saved per
     # page by AN in 'browser/hidden_an/<path>' (an index for an object without an AN, as
     # -1 - index); a page shown in a new tab hides them again (_saved_hidden). Editor-only:
-    # nothing of it is ever saved into the page.
+    # nothing of it is ever saved into the page. Each change is an undo step (_set_hidden)
+    # that leaves the page as saved as it was (Command.view_only).
 
     def _hidden_key(self, doc=None):
         doc = doc if doc is not None else self.doc
@@ -67,6 +68,14 @@ class HiddenObjects:
         is now (a delete or an insert before it moved it), else the object of its AN; gone
         ones are dropped. A set given from elsewhere (a tab switch) is taken as it is."""
         doc = self.doc
+        change = doc.ui.hidden_change if doc is not None else None
+        if change is not None:
+            # a hide step undone or redone: what it hides
+            doc.ui.hidden_change = None
+            self._hidden_roots = self._places_of(change)
+            self._snap_hidden()
+            self._save_hidden()
+            return
         cur = set(self._hidden_roots)
         if doc is None or not cur:
             self._hidden_snap = None
@@ -78,11 +87,21 @@ class HiddenObjects:
             return
         if snap[2] == getattr(doc, "derive_serial", 0) and snap[3] == len(recs):
             return  # nothing derived since the note
-        pos = {id(po): i for i, po in enumerate(recs)}
+        new = self._places_of((po, an) for _i, po, an in snap[4])
+        self._hidden_roots = new
+        self._snap_hidden()
+        if new != cur:
+            self._save_hidden()
+
+    def _places_of(self, noted) -> set:
+        """Where the objects of ``noted`` ((record, AN) pairs) are now: the record, else the
+        object of its AN; gone ones are left out."""
+        doc = self.doc
+        pos = {id(po): i for i, po in enumerate(self._records_of(doc))}
         objs = doc.page.objects
         by_an = None
         new = set()
-        for _i, po, an in snap[4]:
+        for po, an in noted:
             j = pos.get(id(po))
             if j is None and an > 0:
                 if by_an is None:
@@ -93,10 +112,12 @@ class HiddenObjects:
                 j = by_an.get(an)
             if j is not None and j < len(objs):
                 new.add(j)
-        self._hidden_roots = new
-        self._snap_hidden()
-        if new != cur:
-            self._save_hidden()
+        return new
+
+    def _noted_hidden(self) -> tuple:
+        """The hidden objects as (record, AN) pairs, for an undo step."""
+        snap = self._hidden_snap
+        return tuple((po, an) for _i, po, an in snap[4]) if snap is not None else ()
 
     def _save_hidden(self) -> None:
         """'browser/hidden_an/<path>': the hidden objects by AN (-1 - index without one)."""
@@ -145,18 +166,33 @@ class HiddenObjects:
                 out.add(j)
         return out
 
-    def _set_hidden(self, indices, save: bool = True) -> None:
-        """Hide exactly ``indices`` in the editor: the canvas, the Objects panel's eyes and
-        the hidden chip follow; remembered for the page."""
+    def _set_hidden(self, indices, label: str = "hide") -> None:
+        """Hide exactly ``indices`` in the editor, as one undo step named ``label``: the
+        canvas, the Objects panel's eyes and the hidden chip follow; remembered for the
+        page."""
+        self.commit_nudge()
         doc = self.doc
-        n = len(doc.page.objects) if doc is not None else 0
-        self._hidden_roots = {i for i in indices if 0 <= i < n}
+        n = len(doc.page.objects)
+        want = {i for i in indices if 0 <= i < n}
+        if want == self._hidden_roots:
+            return
         self._snap_hidden()
+        before = self._noted_hidden()
+        self._hidden_roots = want
+        self._snap_hidden()
+        after = self._noted_hidden()
+        state = doc.ui
+
+        def show(noted):
+            state.hidden_change = noted
+
+        doc.push_view_step(label, lambda: show(after), lambda: show(before))
         self.scene.set_hidden(self._hidden_roots)
         self.objects_dock.set_hidden(self._hidden_roots)
         self._update_hidden_chip()
-        if save:
-            self._save_hidden()
+        self._save_hidden()
+        self._update_title()
+        self._update_actions()
 
     def isolate_selection(self) -> None:
         """View > Isolate Selection: every root but the selected units' hides (the Objects
@@ -170,7 +206,7 @@ class HiddenObjects:
         if not hide or hide == self._hidden_roots:
             self._show_all_roots()
             return
-        self._set_hidden(hide)
+        self._set_hidden(hide, "isolate selection")
         say(
             self,
             "Hid %s. Show All brings them back." % plural(len(hide), "object"),
@@ -194,7 +230,7 @@ class HiddenObjects:
         if not hide or hide == self._hidden_roots:
             self._show_all_roots()
             return
-        self._set_hidden(hide)
+        self._set_hidden(hide, "isolate")
         from ..names import kind_name
 
         o = page.objects[index]
@@ -214,7 +250,7 @@ class HiddenObjects:
             if self.doc is not None and 0 <= index < len(self.doc.page.objects):
                 # (shown again: a hidden group around it shows it too)
                 s.difference_update(self.doc.page.ancestors(index))
-        self._set_hidden(s)
+        self._set_hidden(s, "hide" if hidden else "show")
 
     def hide_or_show_selection(self) -> None:
         """Hide or Show Selection (Space in the Objects panel): the selected objects hide in
@@ -233,7 +269,7 @@ class HiddenObjects:
             for i in sel:
                 s.discard(i)
                 s.difference_update(page.ancestors(i))
-            self._set_hidden(s)
+            self._set_hidden(s, "show")
             msg = "Showed %s again." % plural(len(sel), "object")
         else:
             s.update(sel)
@@ -249,7 +285,7 @@ class HiddenObjects:
             self.objects_dock.set_hidden(set())
             self._update_hidden_chip()
             return
-        self._set_hidden(set())
+        self._set_hidden(set(), "show all hidden objects")
 
     def _update_hidden_chip(self) -> None:
         chip = getattr(self, "_hidden_chip", None)

@@ -957,6 +957,7 @@ class ViewState:
         return out
 
     def _on_canvas_selection(self, indices: list) -> None:
+        self._end_nudge_run(indices)
         self._sel = list(indices)
         self.objects_dock.set_selection(self._sel)
         self.props.set_target(self.doc, self._sel)

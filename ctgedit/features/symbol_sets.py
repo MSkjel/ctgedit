@@ -341,6 +341,7 @@ class SymbolSetEditing:
         from ..editing import Command
 
         self._push_step(Command(label, lambda: apply(new), lambda: apply(old)))
+        self._note_edit()
         return index
 
     def set_symbol_set_type(self, index: int, kind: int) -> int:

@@ -30,7 +30,7 @@ The preview at the top shows your choices before they apply.
   the page you had open before), confirming before closing a pinned tab, tab width and close
   buttons. See [Document tabs](the-window.md#document-tabs).
 - **Panels**: tabs above or below, and compact title bars.
-- **Objects panel**: what rows show, rename on second click, double-click action, and following
+- **Objects panel**: what rows show, the double-click action, and following
   the page selection. See [Reading a row](objects-panel.md#reading-a-row) and
   [The Objects panel](objects-panel.md).
 - **Table columns**: how columns fit their content. See [Panels](the-window.md#panels).

@@ -21,15 +21,16 @@ columns.
 Selecting a row selects the object on the page and vice versa. [[Shift]] and [[Ctrl]] select
 several. This is how you reach an object inside a group or genie (genie members are read-only).
 
-Double-click a row to zoom to the object. Settings > Appearance can make it do something else.
+[[F]] zooms to the selected object.
 
 ## Renaming
 
 To name a top-level object (or one in a plain group):
 
-select its row and press [[F2]], or right-click > **Rename…**. [[Enter]] applies, [[Esc]]
-cancels, and an empty name removes it. To rename many at once, use Edit > Rename Objects…
-([[Ctrl+Alt+N]]).
+double-click its row, select it and press [[F2]], or right-click > **Rename…**. [[Enter]] applies,
+[[Esc]] cancels, and an empty name removes it. To rename many at once, use Edit > Rename Objects…
+([[Ctrl+Alt+N]]). Settings > Appearance can make a double-click zoom to the object or open its
+properties instead.
 
 ## The eye and the padlock
 

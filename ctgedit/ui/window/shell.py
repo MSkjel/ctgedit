@@ -191,9 +191,9 @@ class WindowShell:
             self._pending_composite = None
         if tool != "activex":
             self._pending_control = None
-        if tool == "text" and not self.view.hasFocus():
-            # what is typed next is the new text (CtDraw's Text tool)
-            self.view.setFocus(QtCore.Qt.OtherFocusReason)
+        if tool != "select" and not self.view.hasFocus():
+            # the keys are the tool's: Esc drops it, what is typed is the Text tool's new text
+            self.focus_page()
         # with nothing selected, the Properties panel shows the look of the next object
         # (ui/editor/draw_styles: 'New Rectangle')
         panel = getattr(self, "props", None)

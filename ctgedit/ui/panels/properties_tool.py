@@ -342,7 +342,6 @@ class ToolSection:
     def _pick_new_colour(self, kind: str, tool: str, field: str, which: str, btn, title: str) -> None:
         """A colour row of 'New <Kind>': the tool's own colour when it has one (or a field
         only the tool keeps), else the ribbon's swatch colour."""
-        from .. import colour_picker
         from ..editor import draw_styles as DS
 
         if self._building:
@@ -350,8 +349,7 @@ class ToolSection:
         page = self._doc.page if self._doc is not None else None
         own = DS.own_style(kind, tool)
         cur = getattr(btn, "swatch", btn).property("packed")
-        got = colour_picker.choose_colour(
-            self,
+        got = self._choose_colour(
             None if cur is None else (int(cur), int(cur)),
             title=title,
             flash=False,

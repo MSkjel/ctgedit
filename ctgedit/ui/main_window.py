@@ -89,6 +89,7 @@ from .window.picture_tools import PictureTools
 from .window.pack_commands import PackCommands
 from .window.page_templates import PageTemplateCommands
 from .window.update_runs import UpdateRuns
+from .window.focus_keys import FocusRules
 from .window.shell import WindowShell
 from .window.window_prefs import WindowPrefs
 from .window.ribbon_settings import RibbonSettings
@@ -144,6 +145,7 @@ class MainWindow(
     PageTemplateCommands,
     UpdateRuns,
     NavigationCommands,
+    FocusRules,
     WindowShell,
     WindowPrefs,
     RibbonSettings,
@@ -343,6 +345,7 @@ class MainWindow(
         install_popup_key_guard()
         # a command picked in a menu knows the pointer is on the menu (paste_point)
         install_menu_close_watch()
+        self.install_focus_keys()
 
     def _install_disk_watch(self) -> None:
         # a page / library changed by another program while it is open here

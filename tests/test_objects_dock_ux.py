@@ -347,21 +347,38 @@ def test_genie_members_and_the_template_are_not_renamed(win, fx_install):
     assert not dock.rename_refusal(pump)
 
 
-def test_a_slow_second_click_on_the_name_renames(win, fx_install):
+def test_a_click_on_the_selected_row_starts_no_rename_and_a_double_click_does(win, fx_install):
     doc, idx = _open(win, fx_install)
     dock, tree = win.objects_dock, win.objects_dock._tree
     i = idx[PUMP]
     win._on_canvas_selection([i])
     pos = _zone(dock, i, "text").center()
     QTest.mouseClick(tree.viewport(), QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, pos)
-    assert tree._rename_timer.isActive()
-    # (the rename follows after objects/rename_click_ms, 600 ms; a busy run is later)
-    for _ in range(60):
-        QTest.qWait(50)
-        if tree.state() == QtWidgets.QAbstractItemView.EditingState:
-            break
+    QTest.qWait(900)
+    assert tree.state() != QtWidgets.QAbstractItemView.EditingState
+    QTest.mouseDClick(tree.viewport(), QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, pos)
     assert tree.state() == QtWidgets.QAbstractItemView.EditingState
     QTest.keyClick(tree.findChild(QtWidgets.QLineEdit), QtCore.Qt.Key_Escape)
+
+
+def test_the_count_follows_every_edit(win, fx_install):
+    doc, idx = _open(win, fx_install)
+    dock = win.objects_dock
+
+    def shown():
+        assert len(dock._looks) == len(dock._items)
+        return dock._count.text()
+
+    n = len(dock._items)
+    assert shown() == "%d objects" % n
+    i = doc.create_object("rectangle", (10, 10, 40, 30), None, colour=0x3366CC)
+    win._refresh()
+    assert shown() == "%d objects" % (n + 1)
+    doc.delete_objects([i])
+    win._refresh()
+    assert shown() == "%d objects" % n
+    win.undo()
+    assert shown() == "%d objects" % (n + 1)
 
 
 def _valves(doc):

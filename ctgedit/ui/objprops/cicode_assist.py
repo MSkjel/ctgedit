@@ -1107,9 +1107,22 @@ def name_completer(parent: QtWidgets.QWidget, model) -> QtWidgets.QCompleter:
     return c
 
 
+def nothing_to_complete(names, typed: str) -> bool:
+    """The name typed is the only one offered: a list of it would only take the next Enter."""
+    return len(names) == 1 and names[0].lower() == typed.lower()
+
+
 def show_completion(c: QtWidgets.QCompleter, rect: QtCore.QRect) -> None:
-    """Open ``c``'s popup under ``rect`` (the cursor), as wide as its two columns."""
+    """Open ``c``'s popup under ``rect`` (the cursor), as wide as its two columns; not for
+    the name typed alone, unless taking it adds a function's bracket or an equipment's dot."""
     popup = c.popup()
+    names = c.model()
+    one = c.completionPrefix()
+    if nothing_to_complete(names.names(), one) and not (
+        names.is_function_row(one) or names.is_level_row(one)
+    ):
+        popup.hide()
+        return
     if isinstance(popup, QtWidgets.QTreeView):
         popup.resizeColumnToContents(0)
         popup.resizeColumnToContents(1)

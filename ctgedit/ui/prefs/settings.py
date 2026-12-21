@@ -228,7 +228,6 @@ SETTINGS_KEYS = {
     "opt/large_picture_kb": 1024,
     "opt/paste_drawing": "bitmap",
     "opt/paste_offset": 10,
-    "opt/nudge_burst_ms": 200,
     # (the same review step however a picture arrives, a drop or a paste included)
     "opt/picture_options": "all",
     "opt/stacked_labels": "top",
@@ -438,18 +437,15 @@ SETTINGS_KEYS = {
     # the canvas's selecting and transforming: Ctrl + arrow keys ('move' as the
     # arrow keys, 'x10' one large step, 'grid' one grid pitch); Tab's order ('reading' / 'drawing');
     # the box with handles around several selected objects; the selection box's live preview;
-    # a plain drag on a large object starts a selection box; the modifier keys of drawing,
-    # resizing and moving ('builder' / 'design'); a click on one of several selected objects
-    # selects only it; the key that makes a drag copy ('ctrl' / 'alt'); Duplicate repeats the
-    # offset its copy was moved by; Ctrl+Shift + drag with the Select tool ('zoom' a zoom box,
-    # 'touch' a Touch selection box from anywhere)
+    # the modifier keys of drawing, resizing and moving ('builder' / 'design'); the key that
+    # makes a drag copy ('ctrl' / 'alt'); Duplicate repeats the offset its copy was moved by;
+    # Ctrl+Shift + drag with the Select tool ('zoom' a zoom box, 'touch' a Touch selection box
+    # from anywhere)
     "opt/ctrl_arrow": "move",
     "sel/tab_order": "reading",
     "view/selection_box": True,
     "canvas/box_preview": True,
-    "canvas/box_from_background": False,
     "canvas/modifier_scheme": "builder",
-    "canvas/click_selected_isolates": False,
     "canvas/locked_pointer": False,
     "canvas/drag_copy_key": "ctrl",
     "edit/smart_duplicate": True,
@@ -560,16 +556,14 @@ SETTINGS_KEYS = {
     # ui/panels/panel_options.py reads them when a window is made and when
     # the Settings window changes one; the Objects panel's in ObjectsDock._read_view_settings.
     # The Properties panel's label drag speed ('slow' / 'normal' / 'fast': 1 per 4, 2 or 1 px);
-    # the Objects panel: a slow second click renames, a row's double-click ('zoom' / 'scroll'
-    # / 'props' / 'rename'), the tree follows a selection made elsewhere, its filter comes
-    # back at a start; the Library panel's card preview ('off' / 'normal' / 'large'); the
+    # the Objects panel: a row's double-click ('rename' / 'zoom' / 'scroll' / 'props'), the
+    # tree follows a selection made elsewhere, its filter comes back at a start; the Library panel's card preview ('off' / 'normal' / 'large'); the
     # letters in order matches of the searches; the page browser's folded name start, its
     # preview pane ('auto' / 'always' / 'never') and what it shows ('thumbnail' / 'live');
     # pointing at a style previews it; the letters before an expression field suggests names
     # (0 = never); the tab Object Properties opens on ('first' / 'last')
     "opt/scrub_speed": "normal",
-    "objects/rename_click": True,
-    "objects/double_click": "zoom",
+    "objects/double_click": "rename",
     "objects/follow_selection": True,
     "objects/keep_filter": True,
     "library/hover_preview": "normal",
@@ -651,7 +645,6 @@ SETTINGS_KEYS = {
     # Settings window's own live-apply pause (ms)
     "opt/expression_check_ms": 700,
     "opt/props_step_pause_ms": 350,
-    "objects/rename_click_ms": 600,
     "opt/autosave_idle_s": 10,
     "view/undo_flash_ms": 400,
     "ui/hud_delay_ms": 250,
@@ -824,22 +817,6 @@ def paste_offset() -> int:
         v = int(str(app_settings().value("opt/paste_offset", 10)).strip())
     except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as its default
         return 10
-    return max(lo, min(hi, v))
-
-
-#: Settings > Editing: arrow-key presses that come closer together than this reach the page
-#: as one move and one undo step (ms; 0 = each press is a move and an undo step of its own)
-NUDGE_BURST_RANGE = (0, 2000)
-NUDGE_BURST_DEFAULT = 200
-
-
-def nudge_burst_ms() -> int:
-    """opt/nudge_burst_ms (200 ms when unset or garbled)."""
-    lo, hi = NUDGE_BURST_RANGE
-    try:
-        v = int(str(app_settings().value("opt/nudge_burst_ms", NUDGE_BURST_DEFAULT)).strip())
-    except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as its default
-        return NUDGE_BURST_DEFAULT
     return max(lo, min(hi, v))
 
 
@@ -1045,7 +1022,6 @@ WHOLE_SPANS = {
 # -- the spans of the timings and counts declared at the end of SETTINGS_KEYS
 EXPRESSION_CHECK_RANGE = (200, 3000)
 PROPS_STEP_PAUSE_RANGE = (100, 2000)
-RENAME_CLICK_RANGE = (300, 2000)
 #: Autosave: 'Also after a pause in editing of:' (s; 0 = only by the minutes) and the minutes
 #: box's span (0 = off)
 AUTOSAVE_IDLE_RANGE = (0, 600)
@@ -1063,7 +1039,6 @@ WHOLE_SPANS.update(
     {
         "opt/expression_check_ms": EXPRESSION_CHECK_RANGE,
         "opt/props_step_pause_ms": PROPS_STEP_PAUSE_RANGE,
-        "objects/rename_click_ms": RENAME_CLICK_RANGE,
         "opt/autosave_idle_s": AUTOSAVE_IDLE_RANGE,
         "view/undo_flash_ms": UNDO_FLASH_RANGE,
         "ui/hud_delay_ms": HUD_DELAY_RANGE,

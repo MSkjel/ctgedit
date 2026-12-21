@@ -31,7 +31,6 @@ KEYS = (
     ("Mouse", "view/saved_views_max", ""),
     ("Mouse", "ui/navbar_fade_px", ""),
     ("Mouse", "ui/navbar_faded_pct", ""),
-    ("Appearance", "objects/rename_click_ms", "objects/rename_click"),
     ("Appearance", "ui/dock_tab_position", ""),
     ("Appearance", "ui/compact_dock_titles", ""),
     ("Ribbon", "ui/hud_delay_ms", ""),
@@ -287,31 +286,6 @@ def test_the_number_fields_step_pause_follows_its_setting(win):
     finally:
         f.hide()
         f.deleteLater()
-
-
-def test_the_objects_panels_rename_pause_follows_its_setting(win, fx_page):
-    from ctgedit.ui.panels import objects_dock as OD
-
-    doc = _page(win, fx_page, "FxMany")
-    dock, tree = win.objects_dock, win.objects_dock._tree
-    assert dock.rename_click_ms == 600
-    _settings(win, {"objects/rename_click_ms": 1500})
-    assert dock.rename_click_ms == 1500  # (the window's own apply)
-    (r,) = doc.find_objects_by_name("FxPlainRect")
-    win._on_canvas_selection([r])
-    win.view.set_selection([r])
-    _pump(3)
-    # the slow click starts its timer with the pause chosen (the row's name zone)
-    item = dock._items[r]
-    tree.scrollToItem(item)
-    _pump(2)
-    rect = tree.visualRect(tree.indexFromItem(item, 0))
-    pos = dock._delegate.zones(rect, r, dock._looks[r].flags)["text"].center()
-    QTest.mouseClick(tree.viewport(), LEFT, NOMOD, pos)
-    _pump(2)
-    assert tree._rename_timer.isActive() and tree._rename_timer.interval() == 1500
-    tree._rename_timer.stop()
-    assert OD.SLOW_CLICK_MS == 600  # (the default kept)
 
 
 def test_the_autosave_idle_pause_is_a_setting_and_never_turns_it_off(win, fx_page, monkeypatch):
