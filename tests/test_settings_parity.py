@@ -179,7 +179,10 @@ def test_settings_dialog_tabs_and_graphics_builder_options(win):
         assert page.isAncestorOf(dlg._row_widgets[key]), (title, key)
     assert not hasattr(dlg, "_na_note")  # (ActiveX page saving: not offered)
     # CtDraw's defaults
-    assert not dlg._row_widgets["opt/props_on_new"].isChecked() and dlg._row_widgets["opt/xp_buttons"].isChecked()
+    assert (
+        not dlg._row_widgets["opt/props_on_new"].isChecked()
+        and dlg._row_widgets["opt/xp_buttons"].isChecked()
+    )
     assert not dlg._row_widgets["opt/props_on_copy"].isChecked()
     assert not dlg._row_widgets["opt/list_system_pages"].isChecked()
     # a search for a Graphics Builder name finds its option

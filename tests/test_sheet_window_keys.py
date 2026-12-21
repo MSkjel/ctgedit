@@ -56,7 +56,9 @@ def _sheet(win):
 def test_ctrl_s_in_a_sheet_applies_it_and_saves(win, monkeypatch):
     i, dlg = _sheet(win)
     saved = []
-    monkeypatch.setattr(win, "save", lambda *a, **k: saved.append(win.doc.object_properties(i).get("COMMENT")))
+    monkeypatch.setattr(
+        win, "save", lambda *a, **k: saved.append(win.doc.object_properties(i).get("COMMENT"))
+    )
     win.act_save.triggered.disconnect()
     win.act_save.triggered.connect(lambda *_a: win.save())
     field = dlg._editors["COMMENT"]

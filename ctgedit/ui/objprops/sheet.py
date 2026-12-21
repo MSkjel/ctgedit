@@ -14,6 +14,7 @@ from .expression import ExpressionContext, ExpressionField
 from .fields import GREY_STYLES, SL_CONTINUOUS, SL_ON, Field, OptionalSpin, RadioChoice, Sub
 from .range_field import RangeField
 from .scroll import FitTabWidget, ensure_visible, scroll_page, set_tab_mark, unwrap_page
+from .sections import flatten_page
 from ..panels import panel_options as _panels
 from ..style.theme import color, set_note_role
 from ...infra.logsetup import note_exception as _note_exc
@@ -411,6 +412,7 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
                     # a module that builds the whole outer tab (Input): a placeholder tab
                     # with the inner tabs it will have, replaced when it is built
                     holder = FitTabWidget()
+                    holder.setDocumentMode(True)  # (no frame inside the outer tab's)
                     rank = len(self._pages)
                     for p in pages:
                         k = holder.addTab(QtWidgets.QWidget(), p.sub)
@@ -419,6 +421,7 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
                     self._plan(tmod, ("tab", holder, tab, pages, tb, rank))
                     continue
                 inner = FitTabWidget()
+                inner.setDocumentMode(True)  # (no frame inside the outer tab's)
                 for p in pages:
                     build = M.page_builder(p)
                     if build is None:
@@ -737,6 +740,7 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             if w is None:
                 return None
             self._note_editors(first, w)
+            flatten_page(w)  # (sections as headings, one label column)
             holder.setWidget(w)  # (the empty placeholder page goes)
             return w
         _kind, holder, title, pages, tb, rank = slot
@@ -746,6 +750,12 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         if w is None:
             return None
         self._note_editors(first, w)
+        if isinstance(w, QtWidgets.QTabWidget):
+            w.setDocumentMode(True)
+            for i in range(w.count()):
+                flatten_page(unwrap_page(w.widget(i)))
+        else:
+            flatten_page(w)
         k = self._tabs.indexOf(holder)
         current = self._tabs.currentIndex() == k
         self._tabs.blockSignals(True)

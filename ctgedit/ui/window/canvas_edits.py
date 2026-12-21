@@ -254,7 +254,11 @@ class CanvasEdits:
         if has_pending(dlg):
             if not self._apply_pending_windows([(dlg, "")]):
                 dlg.set_pinned(True)
-                say(self, "The values typed in %s could not be applied, so it stays." % dlg.windowTitle(), "warning")
+                say(
+                    self,
+                    "The values typed in %s could not be applied, so it stays." % dlg.windowTitle(),
+                    "warning",
+                )
                 return False
             say(self, "Applied the values typed in %s." % dlg.windowTitle(), "success", undo=True)
         self._drop_modeless(dlg)

@@ -3604,7 +3604,9 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 self._node_press = vp if first else None
                 self._draw_mods = e.modifiers()
                 if first:
-                    self.statusMessage.emit(self.NODE_DRAW_HINT if self.ESC_FINISHES else self.NODE_DRAW_HINT_CANCEL)
+                    self.statusMessage.emit(
+                        self.NODE_DRAW_HINT if self.ESC_FINISHES else self.NODE_DRAW_HINT_CANCEL
+                    )
                 self._nodes.append(self._node_point(self.mapToScene(vp), e.modifiers()))
                 self._draw_cur = self._nodes[-1]
                 self.viewport().update()
