@@ -119,11 +119,12 @@ Pages and genies that use the genie pick up the new version without Update Users
   stay. The update is one undo step.
 - **Library genies and closed pages** follow Settings > Libraries > Genies and closed
   pages that use a saved genie: ask, update in the background, or leave them. Every file is
-  backed up first. The result stays in the bell, with what was skipped under Details.
+  backed up first. The result stays in the bell, with what was skipped under Details. When
+  they are left, the bell says so after each save, with **Update Users**.
 - **Opening a page or genie** updates the genies that changed since it was saved. You can undo
   it.
 
-Tools > Update Pages with "Save the library genies and templates in the chain first" saves every
+Project > Update Pages with "Save the library genies and templates in the chain first" saves every
 changed genie of the projects at once (see [The chain](update-pages.md#the-chain)).
 
 Saving a symbol works the same way, per Settings > Libraries > Genies and closed pages
@@ -139,7 +140,7 @@ ctgedit lists the pages that place it first.
 
 ## Pack libraries
 
-Deleting or replacing elements leaves unused space in a library. Tools > Pack Libraries… rewrites
+Deleting or replacing elements leaves unused space in a library. Project > Pack Libraries… rewrites
 a project's libraries without it (tick "And the projects it includes" for those too) and offers
 to delete unused composite genie compositions. Everything is backed up first. Close the Graphics
 Builder first: Pack Libraries won't run while it's open.

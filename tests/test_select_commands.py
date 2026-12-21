@@ -311,9 +311,19 @@ def test_locking_a_genie_chosen_in_the_tree_updates_the_tree(mixer):
     n = len(w.doc._undo)
     w.act_lock_toggle.trigger()
     assert w._ct_locked(g) and len(w.doc._undo) == n + 1
-    assert w.objects_dock._selected_indices() == []  # no row stays selected
-    assert w._sel == [] and w.view.selection_roots() == []
-    assert w.props._indices == []  # the panel let it go too
+    # the selection stays (one more property can be set), with a padlock, no handles
+    assert w._sel == [g] and w.view.selection_roots() == [g]
+    assert w.objects_dock._selected_indices() == [g] and w.props._indices == [g]
+    v = w.view
+    assert v.locked_selection_roots() == [g]
+    assert v._handle_box() == (None, None) and v.reshape_target() == (None, None)
+    assert v._lock_badge_roots() == [g]
+    v.viewport().grab()  # (the badge paints)
+    w.act_break_lock.setChecked(True)
+    w._break_locks()
+    assert v.locked_selection_roots() == [] and v._handle_box()[0] is not None
+    w.act_break_lock.setChecked(False)
+    w._break_locks()
     from ctgedit.ui.panels.objects_dock import F_LOCKED
 
     look = w.objects_dock._looks.get(g)

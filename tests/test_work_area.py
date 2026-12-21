@@ -613,7 +613,8 @@ def test_surround_setting_persists_and_follows_theme(win, monkeypatch):
 def test_commands_are_wired(win):
     assert win.act_zoom_all.shortcut().toString() == "Ctrl+3"
     view_menu = next(m for m in win.menuBar().findChildren(QtWidgets.QMenu) if m.title() == "&View")
-    assert win.act_zoom_all in view_menu.actions()
+    zoom = next(m for m in view_menu.findChildren(QtWidgets.QMenu) if m.title() == "Zoom")
+    assert win.act_zoom_all in zoom.actions()
     outside = next(m for m in view_menu.findChildren(QtWidgets.QMenu) if m.title() == "Outside the Page")
     assert [a.text() for a in outside.actions()] == [
         "Desk with the page on it",

@@ -727,19 +727,30 @@ def test_f2_while_typing_stores_the_text(win):
 
 
 @pytest.mark.parametrize("tool", ["polygon", "pipe"])
-def test_esc_cancels_a_half_drawn_shape_and_backspace_takes_a_point_back(canvas, tool):
-    """Esc cancels the shape being drawn, as the help and the shortcut list say
-    ; Backspace takes the last point back."""
+def test_esc_finishes_a_half_drawn_shape_and_backspace_takes_a_point_back(canvas, tool):
+    """Esc finishes the shape being drawn, as Enter does (Undo removes it; the setting
+    can make it cancel); Backspace takes the last point back."""
     canvas.set_tool(tool)
     msgs = []
     canvas.statusMessage.connect(msgs.append)
     for p in ((50, 50), (150, 50), (150, 120), (60, 130)):
         _press(canvas, p)
         _release(canvas, p)
+    assert canvas.NODE_DRAW_HINT in msgs
     n = len(canvas._nodes)
     QTest.keyClick(canvas, QtCore.Qt.Key_Backspace)
     assert len(canvas._nodes) == n - 1
     QTest.keyClick(canvas, QtCore.Qt.Key_Escape)
     assert not canvas._nodes
-    assert not [g for g in canvas.got if g[0] == tool]
+    assert [g for g in canvas.got if g[0] == tool]
+    canvas.got.clear()
+    canvas.ESC_FINISHES = False
+    try:
+        for p in ((50, 50), (150, 50), (150, 120)):
+            _press(canvas, p)
+            _release(canvas, p)
+        QTest.keyClick(canvas, QtCore.Qt.Key_Escape)
+    finally:
+        canvas.ESC_FINISHES = True
+    assert not canvas._nodes and not [g for g in canvas.got if g[0] == tool]
     assert msgs and "cancelled" in msgs[-1]

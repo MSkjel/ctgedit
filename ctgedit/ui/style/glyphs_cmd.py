@@ -1188,11 +1188,14 @@ def g_fit_all(p, fg):
 
 
 def g_zoom_selection(p, fg):
-    _corners(p, 3.0)
+    """A selected box: a dashed outline with a handle at each corner (no fit corners: Fit
+    Page and Fit All Objects have their own shapes)."""
     pen = QtGui.QPen(accent(), 1.2)
     pen.setDashPattern([1.5, 1.5])
     p.setPen(pen)
-    p.drawRect(R(6.6, 6.6, 6.8, 6.8))
+    p.drawRect(R(4.5, 5.5, 11.0, 9.0))
+    for x, y in ((4.5, 5.5), (15.5, 5.5), (15.5, 14.5), (4.5, 14.5)):
+        filled(p, fg, "rect", x - 1.6, y - 1.6, 3.2, 3.2)
 
 
 def g_zoom_box(p, fg):

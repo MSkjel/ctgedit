@@ -127,7 +127,7 @@ def apply_canvas_settings(window) -> None:
         v.EMPTY_DOUBLE_CLICK = (
             "page_props" if text("opt/page_double_click", "nothing") == "page_props" else "nothing"
         )
-        v.ESC_FINISHES = text("opt/esc_while_drawing", "cancel") == "finish"
+        v.ESC_FINISHES = text("opt/esc_while_drawing", "finish") == "finish"
         v.viewport().update()
     nav = getattr(window, "navigator", None)
     if nav is not None:

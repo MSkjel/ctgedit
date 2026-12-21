@@ -371,3 +371,60 @@ def test_a_rename_leaves_the_page_tables_their_size_and_their_index_whole(fx_ins
     assert after[3] == after[2] and any(
         p == "fxpumps" for p, _r in after[2]
     )  # (one key per row, the new name's)
+
+
+def test_a_rename_backs_up_the_tables_that_name_the_page(fx_install, tmp_path):
+    """Before a rename, the tables naming the page (other than its own rows) are copied into
+    a "rename" backup; a table that does not name it is not."""
+    from ctgedit.infra import backups
+    from ctgedit.workers import rename_worker as RW
+
+    pdir = os.path.dirname(fx_install.page("FxParts"))
+    _table_rows(pdir, "equip.DBF", [{"NAME": "FxEqA", "PAGE": "FxParts"}])
+    _table_rows(pdir, "digalm.DBF", [{"TAG": "Other", "HELP": "Other"}])
+    folder = str(tmp_path / "rename-1")
+    req = {"pairs": [[pdir, "FxParts", "FxPieces"]], "links": True, "names": True, "backup": folder}
+    out = RW.rename(req)
+    assert out["done"] == [[pdir, "FxParts", "FxPieces"]]
+    m = backups.read_manifest(folder)
+    assert m["kind"] == "rename"
+    got = sorted(os.path.basename(e["original"]).lower() for e in m["entries"])
+    assert got == ["equip.dbf"] and all(e["what"] == "table" for e in m["entries"])
+
+
+def test_undo_rename_after_the_window_closed(fx_install, monkeypatch):
+    """The rename's message keeps Undo Rename after Rename Pages is closed: it opens the
+    window again and puts the old names back."""
+    _app()
+    from ctgedit.ui import notify as N
+    from ctgedit.ui.main_window import MainWindow
+
+    told = []
+    real = N.notify
+    monkeypatch.setattr(N, "notify", lambda *a, **k: told.append((a, k)) or real(*a, **k))
+    pdir = os.path.dirname(fx_install.page("FxGenies"))
+    w = MainWindow()
+    try:
+        w._rename_pages_dialog(fx_install.page("FxGenies"))
+        dlg = w._rename_pages_dlg
+        dlg._mode.setCurrentIndex(1)
+        dlg._find.setText("Genies")
+        dlg.naming.find_regex.set_on(False)
+        dlg._repl.setText("Pumps")
+        dlg.flush()
+        assert dlg.rename()
+        dlg.finish()
+        assert os.path.isfile(os.path.join(pdir, "FxPumps.ctg"))
+        dlg.close()
+        (undo,) = [a for args, k in told if k.get("key") == "rename" for a in k.get("actions") or ()]
+        assert undo.label == "Undo Rename" and undo.can_run()
+        undo.fn()
+        w._rename_pages_dlg.finish()
+        assert os.path.isfile(fx_install.page("FxGenies"))
+        assert not os.path.exists(os.path.join(pdir, "FxPumps.ctg")) and not undo.can_run()
+    finally:
+        if w._rename_pages_dlg is not None:
+            w._rename_pages_dlg.close()
+        if w in MainWindow.instances:
+            MainWindow.instances.remove(w)
+        w.close()

@@ -6,19 +6,23 @@ With the Select tool ([[V]]):
 
 - Click an object to select it. Groups, genies and symbols select as one unit.
 - [[Shift]]+click or [[Ctrl]]+click adds or removes an object.
-- Drag on empty space for a selection box. The ribbon's **Box** list sets what it takes:
-  Enclose (fully inside), Touch (anything it crosses) or Auto (right-to-left touches,
-  left-to-right encloses).
+- Drag on empty space for a selection box. Edit > Select > Selection Box (or the ribbon's
+  **Filter** menu) sets what it takes: Enclose (fully inside), Touch (anything it crosses) or
+  Auto (right-to-left touches, left-to-right encloses).
 - [[Shift]]+drag adds to the selection, [[Ctrl]]+drag toggles.
 - [[Shift]]+drag starting on an object also makes a box. To make every drag on a background
   panel make a box, right-click it > **Lock as Background**.
 - [[Alt]]+click cycles through overlapping objects under the pointer. Right-click where objects
   overlap for a **Select** list.
 - Edit > Select All ([[Ctrl+A]]) selects everything editable; [[Esc]] deselects.
-- The ribbon's **Filter** list limits clicks to one kind of object.
+- Edit > Select > Select Only (or the ribbon's **Filter** menu) limits clicks to one kind of
+  object. The button then names the kind, and the status bar says so; click that to select
+  everything again.
 
-To select inside a group or genie, use the [Objects panel](objects-panel.md), or
-[[Ctrl]]+double-click to open the inner object's own properties.
+To work inside a group, double-click it: the object under the pointer is selected, and clicks pick
+the group's objects until you click outside it. [[Esc]] selects the whole group again. Inside a
+genie, use the [Objects panel](objects-panel.md), or [[Ctrl]]+double-click to open the inner
+object's own properties.
 
 ### Select Same, Invert Selection, Select Previous
 
@@ -38,7 +42,7 @@ These skip locked, template and hidden objects.
 - [[Tab]] and [[Shift+Tab]] step through objects in reading order (Settings > Canvas can use
   drawing order). [[Ctrl+F6]] goes to the panels.
 - [[Ctrl+Alt]] + an arrow selects the nearest object in that direction.
-- [[Enter]] does what a double-click does. [[Shift+Enter]] selects the parent group or genie,
+- [[Enter]] opens the properties (a genie's parameters). [[Shift+Enter]] selects the parent group or genie,
   [[Ctrl+Enter]] the first object inside it.
 - [[Shift+F10]] or the Menu key opens the context menu.
 
@@ -117,12 +121,15 @@ Edit > Styles keeps named looks: see [Named styles](colours.md#named-styles).
 
 ## Lock objects
 
-Locked objects can't be selected, moved or changed. Template objects are locked too.
+Locked objects can't be selected by clicking, moved or changed. Template objects are locked too.
+Objects you lock stay selected, with a padlock instead of handles; a padlock also shows on a locked
+object under the pointer.
 
-- Edit > Lock or Unlock Selection ([[Ctrl+L]]) toggles. With nothing selected it unlocks the
+- Edit > Lock > Lock or Unlock Selection ([[Ctrl+L]]) toggles. With nothing selected it unlocks the
   object under the pointer.
-- Edit > Unlock All Objects ([[Ctrl+Alt+L]]), or right-click a locked object.
-- Edit > Break Lock Mode ignores locks while it's on.
+- Edit > Lock > Unlock All Objects ([[Ctrl+Alt+L]]), or right-click a locked object.
+- Edit > Lock > Break Lock Mode ignores locks while it's on. The status bar shows it; click
+  there to turn it off.
 - The padlock in the Objects panel toggles one object (see
   [The eye and the padlock](objects-panel.md#the-eye-and-the-padlock)).
 
@@ -220,7 +227,7 @@ saved so far; Undo Replace All puts them back.
 
 ## Rename pages
 
-Tools > Rename Pages… renames a project's pages, one or many at once.
+Project > Rename Pages… renames a project's pages, one or many at once.
 
 1. Pick the **Project**, then tick the pages. **Show** filters the list.
 2. Name them with a **Pattern** (`{name}`, `{title}`, `{n}`, `{n:02}`) or **Find and Replace**.
@@ -232,10 +239,14 @@ Tools > Rename Pages… renames a project's pages, one or many at once.
    splash pages.
 
 Close the pages in the Graphics Builder first. Pages open here stay open and save under their new
-name. **Undo Rename** gives the old names back. **Check References** runs
-[Check Project](troubleshooting.md#check-project) to find Cicode that still opens a page by its
-old name, such as `PageDisplay("Overview")`; **Replace References** there changes them. Names in
-genie parameters are listed, not changed. Compile the project to use the new names.
+name. **Undo Rename** gives the old names back, also from the rename's message in the bell after
+the window is closed. The project tables a rename changes are backed up first.
+
+**Check References** runs [Check Project](troubleshooting.md#check-project) to find Cicode that
+still opens a page by its old name, such as `PageDisplay("Overview")`; **Replace References**
+there changes them, after a backup. Its result stays in the bell with the pages it saved, also
+when you close the window during the run. Names in genie parameters are listed, not changed.
+Compile the project to use the new names.
 
 > **Coming from the Graphics Builder:** Find and Replace is ctgedit's own, not Studio's. Align
 > moves nothing until Apply. Goto Object stays open after Go To.

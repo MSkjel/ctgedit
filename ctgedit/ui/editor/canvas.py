@@ -404,8 +404,12 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     #: 'nothing' or 'page_props' (pageDoubleClicked)
     EMPTY_DOUBLE_CLICK = "nothing"
     #: Settings > Editing > New objects > Esc while drawing point by point
-    #: (opt/esc_while_drawing): False throws the shape away, True keeps it as Enter does
-    ESC_FINISHES = False
+    #: (opt/esc_while_drawing): True keeps the shape as Enter does (Undo removes it), False
+    #: throws it away
+    ESC_FINISHES = True
+    #: the status bar's note when the first point of a polygon, polyline or pipe is placed
+    NODE_DRAW_HINT = "Enter, Esc or a double-click finishes. Backspace removes the last point."
+    NODE_DRAW_HINT_CANCEL = "Enter or a double-click finishes. Esc cancels. Backspace removes the last point."
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -490,6 +494,15 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._align_preview = {}
         self._selection: list[int] = []  # flat union of all units (for move)
         self._resolve_unit = lambda i: [i]  # canvas click -> top-level unit
+        #: the group a double-click entered (its index): a click inside it picks its
+        #: members; a selection outside it, or Esc, leaves it
+        self._entered: int | None = None
+        #: a library element being placed (the Symbol tool armed with one, or a drag from
+        #: the Library panel): {"size": (w, h), "anchor": ...}; its outline follows the
+        #: pointer at "at" (the scene point where its top-left lands)
+        self._ghost: dict | None = None
+        #: (library, element, ext) -> ((w, h), anchor) of an element to place, or None
+        self._ghost_source = None
         #: what the units a click can select depend on outside the scene (the window's
         #: locks, Break Lock Mode, the derive): set_units_key; None = never cached
         self._units_key = lambda: None
@@ -653,6 +666,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._unit_labeler = None
         self._locked_probe = None
         self._locked_hover: int | None = None
+        self._locks_gen = 0
         # a keyboard context menu just closed (Shift+F10 can come twice)
         self._kbd_menu_closed = 0.0
 
@@ -804,6 +818,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._alt_press = None
         self._rotating = None
         self._tool = tool
+        if tool != "symbol":
+            self.hide_place_ghost()
         self._locked_hover = None
         self.viewport().setCursor(self._idle_cursor())
         self.viewport().update()
@@ -2001,7 +2017,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         its nodes can be edited on the canvas, else (None, None). Read from
         the scene's model (no record parse)."""
         idx = self._single_object_unit()
-        if idx is None:
+        if idx is None or self.locked_selection_roots():
             return None, None
         page = getattr(self.scene(), "_page", None)
         if page is None or not 0 <= idx < len(page.objects):
@@ -2205,6 +2221,10 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             flat.extend(u)
         self._sel_set = set(flat)
         self._selection = sorted(self._sel_set)
+        if self._entered is not None and (
+            not clean or any(self._child_of(self._entered, min(u)) is None for u in clean)
+        ):
+            self._entered = None  # (a selection outside the group leaves it)
         if self._node_owner is not None and self._single_object_unit() != self._node_owner:
             # another selection: its nodes are not the old object's
             self._node_sel = set()
@@ -2317,6 +2337,75 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             if best is not None and (not grid_on or best[0] <= abs(out - v)):
                 out = float(best[1])
         return out
+
+    # -- the outline of an element being placed ---------------------------------------------
+    def set_ghost_source(self, fn) -> None:
+        """``fn(library, element, ext)`` -> ((w, h), anchor) of a library element, or None:
+        what the outline of an element dragged from the Library panel needs."""
+        self._ghost_source = fn
+
+    def place_corner(self, x: float, y: float, size, anchor: str, grid: bool) -> tuple[int, int]:
+        """Where the top-left of an element of ``size`` placed at (x, y) lands: centred on
+        the point with the 'centre' anchor, then snapped (:meth:`placement_point`)."""
+        if anchor == "centre" and size is not None:
+            x, y = x - int(size[0]) // 2, y - int(size[1]) // 2
+        return self.placement_point(int(x), int(y), grid=grid)
+
+    def show_place_ghost(self, library: str, element: str, ext: str) -> bool:
+        """The true-size outline of ``library.element`` follows the pointer until
+        :meth:`hide_place_ghost` (False when its size is not known)."""
+        info = None
+        fn = self._ghost_source
+        if fn is not None:
+            try:
+                info = fn(library, element, ext)
+            except Exception:  # noqa: BLE001 -- swallow-ok: no outline, the placement works
+                info = None
+        if not info or not info[0]:
+            self.hide_place_ghost()
+            return False
+        self._ghost = {"key": (library, element, ext), "size": tuple(info[0]), "anchor": info[1], "at": None}
+        sp = self._hover_scene
+        if sp is not None:
+            self._move_place_ghost(self._snap_pt(sp) if self._tool == "symbol" else sp)
+        return True
+
+    def hide_place_ghost(self) -> None:
+        if self._ghost is not None:
+            self._ghost = None
+            self.viewport().update()
+
+    def place_ghost_rect(self):
+        """The scene box the element being placed would take now, or None."""
+        g = self._ghost
+        if g is None or g["at"] is None:
+            return None
+        return QtCore.QRectF(g["at"][0], g["at"][1], g["size"][0], g["size"][1])
+
+    def _move_place_ghost(self, sp: QtCore.QPointF) -> None:
+        g = self._ghost
+        if g is None:
+            return
+        x, y = _clamp(round(sp.x())), _clamp(round(sp.y()))
+        at = self.place_corner(x, y, g["size"], g["anchor"], self._snap)
+        if at != g["at"]:
+            g["at"] = at
+            self.viewport().update()
+
+    def _paint_place_ghost(self, painter, rect, z, accent) -> None:
+        """The outline of the element being placed, at its true size, lightly washed."""
+        r = self.place_ghost_rect()
+        if r is None:
+            return
+        pen = QtGui.QPen(accent)
+        pen.setCosmetic(True)
+        pen.setWidthF(1.5)
+        pen.setDashPattern([4.0, 3.0])
+        painter.setPen(pen)
+        c = QtGui.QColor(accent)
+        c.setAlpha(40)
+        painter.setBrush(c)
+        painter.drawRect(r)
 
     def placement_point(self, x: float, y: float, grid: bool = True) -> tuple[int, int]:
         """Where a placed symbol, genie or picture lands for (x, y)."""
@@ -2637,8 +2726,37 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         for hid, hx, hy, _size in self._handle_specs(r):
             yield hid, hx, hy
 
+    def locked_selection_roots(self) -> list:
+        """The roots of the selected units that are locked (Edit > Lock, the Graphics
+        Builder's lock): they show a padlock and no handles or nodes."""
+        fn = self._locked_probe
+        if fn is None or not self._units:
+            return []
+        sc = self.scene()
+        key = (self._units_gen, id(sc), getattr(sc, "build_serial", None), self._locks_gen)
+        memo = self.__dict__.get("_locked_sel_memo")
+        if memo is not None and memo[0] == key:
+            return list(memo[1])
+        out = []
+        for root in self.selection_roots():
+            try:
+                if fn(root) is not None:
+                    out.append(root)
+            except Exception:  # noqa: BLE001 -- swallow-ok: a look only, the edit checks again
+                continue
+        self._locked_sel_memo = (key, tuple(out))
+        return out
+
+    def locks_changed(self) -> None:
+        """A lock changed (Edit > Lock, Unlock, Break Lock Mode): the selection's padlocks
+        and handles are drawn again."""
+        self._locks_gen += 1
+        self.viewport().update()
+
     def _handle_box(self):
         """(root index or -1 for a multi-selection, box) whose handles show, or (None, None)."""
+        if self.locked_selection_roots():
+            return None, None  # (a locked selection has no handles: a padlock instead)
         idx, r = self._resize_target()
         if idx is not None and r is not None:
             return idx, r
@@ -2823,12 +2941,78 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
     def _topmost_unit(self, viewpos: QtCore.QPoint) -> list[int]:
         """The topmost SELECTABLE unit under the pointer ([] = none): what a
-        plain click there selects."""
+        plain click there selects (inside an entered group, the member hit)."""
         for h in self._hits_under(viewpos):
             u = self._resolve_unit(h)
             if u:
-                return u
+                return self._in_entered(h, u)
         return []
+
+    # -- a group entered with a double-click ------------------------------------------------
+    def _page_objects(self) -> list:
+        page = getattr(self.scene(), "_page", None)
+        return getattr(page, "objects", None) or []
+
+    def _plain_group(self, i) -> bool:
+        objs = self._page_objects()
+        if i is None or not 0 <= i < len(objs):
+            return False
+        o = objs[i]
+        return getattr(o.kind, "value", o.kind) == "group" and not getattr(o, "is_genie", False)
+
+    def entered_group(self):
+        """The index of the group a double-click entered, or None."""
+        g = self._entered
+        if g is not None and not self._plain_group(g):
+            self._entered = None
+            return None
+        return g
+
+    def _child_of(self, group: int, h: int):
+        """The direct member of ``group`` that holds record ``h`` (None: not inside it)."""
+        objs = self._page_objects()
+        c = h
+        while 0 <= c < len(objs):
+            par = objs[c].parent
+            if par == group:
+                return c
+            if par is None:
+                return None
+            c = par
+        return None
+
+    def _in_entered(self, h: int, unit: list) -> list:
+        """``unit`` (what a click on record ``h`` selects), or inside the entered group the
+        member of it that holds ``h``."""
+        g = self.entered_group()
+        if g is None or h == g:
+            return unit
+        c = self._child_of(g, h)
+        return unit if c is None else list(self._resolve_subtree(c))
+
+    def enter_group(self, group: int, h: int) -> bool:
+        """Enter ``group`` (a double-click on it): the member under the pointer (record
+        ``h``) is selected, and clicks pick members until a selection leaves it."""
+        if not self._plain_group(group):
+            return False
+        c = self._child_of(group, h)
+        if c is None:
+            return False
+        self._entered = group
+        self.select_units([self._resolve_subtree(c)], reveal=False)
+        self.statusMessage.emit("Inside %s. Esc leaves the group." % self.unit_label(group))
+        self.viewport().update()
+        return True
+
+    def leave_group(self) -> bool:
+        """Esc inside an entered group: the group is selected whole. False when none is
+        entered."""
+        g = self.entered_group()
+        if g is None:
+            return False
+        self._entered = None
+        self.select_units([self._resolve_subtree(g)], reveal=False)
+        return True
 
     def _guide_grab(self, viewpos: QtCore.QPoint, mods):
         """The guideline a left press grabs, or None."""
@@ -3064,10 +3248,9 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 e.accept()
                 return
             if e.key() == QtCore.Qt.Key_Escape:
-                # Esc cancels, as the help and the shortcut list say; Enter or a
-                # double-click finishes it, Backspace takes the last point back.
-                # Settings > Editing > "Esc while drawing point by point" can make it
-                # keep the shape, as Enter does
+                # Esc keeps the shape, as Enter does (one Undo removes it); Backspace
+                # takes the last point back. Settings > Editing > "Esc while drawing point
+                # by point" can make it throw the shape away
                 if self.ESC_FINISHES:
                     self._commit_nodes()
                     e.accept()
@@ -3126,6 +3309,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 self.toolResetRequested.emit()
             elif self._node_sel:
                 self.clear_node_selection()
+            elif self.leave_group():
+                pass
             else:
                 self._set_units([])
             return
@@ -3415,8 +3600,13 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         elif self._tool in _NODE_TOOLS:
             if left:
                 # a drag from the first vertex adds the second on release
-                self._node_press = vp if not self._nodes else None
+                first = not self._nodes
+                self._node_press = vp if first else None
                 self._draw_mods = e.modifiers()
+                if first:
+                    self.statusMessage.emit(
+                        self.NODE_DRAW_HINT if self.ESC_FINISHES else self.NODE_DRAW_HINT_CANCEL
+                    )
                 self._nodes.append(self._node_point(self.mapToScene(vp), e.modifiers()))
                 self._draw_cur = self._nodes[-1]
                 self.viewport().update()
@@ -3598,6 +3788,9 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         sp = self.mapToScene(vp)
         self.hoverPos.emit(int(sp.x()), int(sp.y()))
         self._hover_scene = sp
+        if self._ghost is not None:
+            # (the Symbol tool's click point is snapped first, as its click is)
+            self._move_place_ghost(self._snap_pt(sp) if self._tool == "symbol" else sp)
         if self._crosshair:
             # the cross hairs follow the pointer in every state (drawing,
             # dragging, after a drag)
@@ -3861,7 +4054,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 old, self._hover_unit = self._hover_unit, unit
                 self._update_outlines(old, unit)
                 self.hoverChanged.emit(list(unit) if unit else None)
-            if not unit and not held and self.LOCKED_POINTER:
+            if not unit and not held:
                 locked = self._locked_hit(hits)
 
         hid, _ = self._handle_at(vp) if self._tool == "select" else (None, None)
@@ -3883,12 +4076,16 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         elif self._tool == "select" and self._outline_hit(sp) is not None:
             # 'a pointing hand': Insert / '+' adds a node here (help 1172187)
             self._set_pointer(QtCore.Qt.PointingHandCursor)
-        elif locked is not None:
+        elif locked is not None and self.LOCKED_POINTER:
             self._show_locked_cursor(locked)
             return
         elif not self._moving:
             self._set_pointer(self._idle_cursor())
-        self._locked_hover = None
+        if locked != self._locked_hover:
+            # (the padlock badge of the locked object under the pointer; the padlock
+            # pointer and its note are Settings 'canvas/locked_pointer')
+            self._locked_hover = locked
+            self.viewport().update()
 
     def _move_drag_to(self, sp: QtCore.QPointF, vp: QtCore.QPoint, mods) -> None:
         """A move drag with the pointer at ``sp``: the items follow the snapped
@@ -4044,6 +4241,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             return
         self._locked_hover = None
         vp = self.viewport()
+        vp.update()  # (its padlock goes)
         if vp.cursor().pixmap().cacheKey() == _locked_cursor().pixmap().cacheKey():
             vp.setCursor(self._idle_cursor())
 
@@ -4052,6 +4250,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if root == self._locked_hover:
             return
         self._locked_hover = root
+        self.viewport().update()  # (its padlock shows)
         self.statusMessage.emit("Locked: %s. %s" % (self.unit_label(root), lock_hint(self.window())))
 
     def mouseReleaseEvent(self, e: QtGui.QMouseEvent) -> None:
@@ -4350,11 +4549,22 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             # activate the topmost SELECTABLE object, skipping locked/template
             # hits (the page template's full-page anchor must not swallow the
             # double-click and open the template's own parameters); the window
-            # resolves it to its top-level unit.
+            # resolves it to its top-level unit. A plain group is entered instead: its
+            # member under the pointer is selected (Esc leaves); inside an entered group
+            # a member opens its own properties, or is entered when it is a group too.
             for h in self._hits_under(e.position().toPoint()):
-                if self._resolve_unit(h):
-                    self.objectActivated.emit(h)
+                unit = self._resolve_unit(h)
+                if not unit:
+                    continue
+                g = self.entered_group()
+                at = min(unit) if g is None else self._child_of(g, h)
+                if at is not None and at != h and self._plain_group(at) and self.enter_group(at, h):
                     break
+                if g is not None and at is not None:
+                    self.memberActivated.emit(at)
+                else:
+                    self.objectActivated.emit(h)
+                break
             else:
                 # no object here: Settings > Canvas > "Double-click on the empty page"
                 if self.EMPTY_DOUBLE_CLICK == "page_props" and not e.modifiers() & _ALT:
@@ -4664,7 +4874,32 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if self._drop_hint is not None:
             self._drop_hint = None
             self.viewport().update()
+        self._end_drag_ghost()
         super().dragLeaveEvent(e)
+
+    def _drag_ghost(self, e) -> None:
+        """A Library card dragged over the page: its element's outline at the pointer."""
+        from ..panels.library_panel import parse_libelem_mime
+
+        r = parse_libelem_mime(e.mimeData())
+        if not r:
+            return
+        g = self._ghost
+        if g is None or g.get("key") != tuple(r):
+            self._ghost_before = self._ghost if g is not None and not g.get("drag") else None
+            if not self.show_place_ghost(*r):
+                return
+            self._ghost["drag"] = True
+        self._move_place_ghost(self._drop_point(e))
+
+    def _end_drag_ghost(self) -> None:
+        """The drag left or dropped: the outline of an armed Symbol tool comes back."""
+        g = self._ghost
+        if g is None or not g.get("drag"):
+            return
+        before = self.__dict__.pop("_ghost_before", None)
+        self._ghost = before
+        self.viewport().update()
 
     def dragEnterEvent(self, e) -> None:
         from ..panels.tags_dock import TAG_MIME
@@ -4688,6 +4923,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
         if self._hook_drag(e):
             return
+        if e.mimeData().hasFormat(LIBELEM_MIME):
+            self._drag_ghost(e)
         if e.mimeData().hasFormat(LIBELEM_MIME) or dropped_files(e.mimeData()):
             e.setDropAction(QtCore.Qt.CopyAction)
             e.accept()
@@ -4707,6 +4944,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if self._drop_hint is not None:
             self._drop_hint = None
             self.viewport().update()
+        self._end_drag_ghost()
         idx, unit = self._hit_index(e.position().toPoint())
         if canvas_hooks.run_drop(self, e, self._drop_point(e), unit):
             e.acceptProposedAction()
@@ -4763,6 +5001,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             self._paint_selection,
             self._paint_align_preview,
             self._paint_draw_preview,
+            self._paint_place_ghost,
         ):
             painter.save()
             try:

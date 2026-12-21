@@ -81,13 +81,18 @@ Object Properties has the tabs the Graphics Builder shows for that kind of objec
 
 - **OK** applies and closes, **Apply** applies and stays, **Cancel** closes. Each Apply is one
   undo step.
-- The sheet stays open while you work and follows its object.
+- The sheet stays open and shows the object you select. While it has values not applied, it stays
+  on its object, which the page marks. Opening another object's sheet applies them first.
+- **Pin** keeps a sheet on its object; select another object and open its sheet for a second one.
+  A pin badge marks a pinned sheet's object on the page.
+- [[Ctrl+S]] applies the sheet and saves the page. [[Ctrl+Z]] undoes in the page unless the field
+  has typing to undo.
 - **Clear Property** removes a page's settings.
 - Values that can't be stored block Apply. Other advice, such as an unknown tag, does not.
 
-### Check marks and greyed pages
+### Dots and greyed pages
 
-A tab with settings has a check mark. Some pages exclude each other, such as a horizontal slider
+A tab with settings has a small dot after its name. Some pages exclude each other, such as a horizontal slider
 and horizontal movement: the other is greyed once you type into one.
 
 ### Genie members and template objects
@@ -130,7 +135,7 @@ more text after it.
 ### Check
 
 Expression and command fields are compiled with the project's Cicode when you pause typing. The
-mark at the start of the field shows the result: a green tick, a warning sign or a red cross.
+mark at the end of the field shows the result: a green tick, a warning sign or a red cross.
 Hold the pointer over it to read the messages. A command box shows them under it. The first
 check can take a few seconds.
 

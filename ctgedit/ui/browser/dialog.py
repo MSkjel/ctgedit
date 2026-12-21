@@ -485,9 +485,20 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         if self.mode == MODE_NEW:
             self._new_build_template_box()
         mv.addWidget(self.stack, 1)
-        # an empty list says why over the cards (and the rows), never in the footer
-        self.grid_empty = theme.empty_overlay(self.grid, "")
-        self.list_empty = theme.empty_overlay(self.table, "")
+        # an empty list says why over the cards (and the rows), never in the footer; with no
+        # install found, Open's note has the way out: Browse for a page in any folder
+        self._no_install = self.catalog.live_install is None
+
+        def browse_button():
+            if not (self._no_install and self.mode == MODE_OPEN):
+                return None
+            b = QtWidgets.QPushButton("Browse…")
+            b.setToolTip("Open a page from a project folder")
+            b.clicked.connect(self._browse_files)
+            return b
+
+        self.grid_empty = theme.empty_overlay(self.grid, "", button=browse_button())
+        self.list_empty = theme.empty_overlay(self.table, "", button=browse_button())
         foot = QtWidgets.QHBoxLayout()
         foot.setSpacing(_sp(1))
         self.status = ElidedLabel()
@@ -1139,6 +1150,12 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         kind_icon = "page" if self._kind in ("page", "template") else "symbol"
         if shown:
             return "", ""
+        if s is None and self._no_install:
+            how = "Browse for a page in a project folder, or set" if self.mode == MODE_OPEN else "Set"
+            return (
+                'No Plant SCADA install was found. %s Settings > Libraries > "Shared install".' % how,
+                "open",
+            )
         if s is None:
             return "No project is selected.", "open"
         if total == 0 and self.is_picker() and s.kind != "project":

@@ -151,15 +151,15 @@ def _g_fit_all(p, fg):
 
 
 def _g_zoom_sel(p, fg):
-    """The fit corners round a selected box."""
-    _corners(p)
+    """A selected box: a dashed outline with a handle at each corner."""
     pen = QtGui.QPen(fg, 1.2)
     pen.setDashPattern([1.5, 1.2])
     p.setPen(pen)
-    p.drawRect(QtCore.QRectF(6.5, 6.5, 7.0, 7.0))
+    p.drawRect(QtCore.QRectF(4.5, 5.5, 11.0, 9.0))
     p.setPen(QtCore.Qt.NoPen)
     p.setBrush(fg)
-    p.drawRect(QtCore.QRectF(8.5, 8.5, 3.0, 3.0))
+    for x, y in ((4.5, 5.5), (15.5, 5.5), (15.5, 14.5), (4.5, 14.5)):
+        p.drawRect(QtCore.QRectF(x - 1.6, y - 1.6, 3.2, 3.2))
 
 
 def _g_overflow(p, fg):

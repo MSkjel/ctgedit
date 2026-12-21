@@ -1,11 +1,11 @@
 # Trends, Cicode objects, web content and ActiveX
 
-These are placed with the tools under **More** in the ribbon's Create group, or Edit > Insert.
+These are placed with the tools under **More** in the ribbon's Create group, or the Objects menu.
 Their properties open once placed.
 
 ## Trends
 
-Edit > Insert > Trend, then drag a box (or click for the default size). On Appearance > General:
+Objects > Trend, then drag a box (or click for the default size). On Appearance > General:
 
 - **Cluster name**: blank if the client connects to one cluster.
 - **Pens**: up to 8, each a trend tag (for SPC use `tag.XUCL`, `tag.X` …) and a **Pen colour**.
@@ -17,7 +17,7 @@ Trends can have keyboard commands but not touch commands. See [Add a Trend](avev
 
 ## Cicode objects
 
-Edit > Insert > Cicode Object, then click. It's a point, drawn as an `f(x)` icon.
+Objects > Cicode Object, then click. It's a point, drawn as an `f(x)` icon.
 
 - **Command**: runs continually while the page is shown (up to 254 characters).
 - **Display as**: **Browse…** shows a library bitmap symbol; **Use Default** goes back to the
@@ -27,7 +27,7 @@ See [Add a Cicode Object](aveva:1172144).
 
 ## Web content
 
-Edit > Insert > Web Content, then drag a box.
+Objects > Insert > Web Content, then drag a box.
 
 - **URL**: the full address, protocol included (up to 2048 characters).
 - **Enable 'Print' in context menu**.
@@ -44,8 +44,8 @@ See [Add a Web Content Object](aveva:1172149) and [Web Content](aveva:1172242).
 
 ### Insert an ActiveX control
 
-Edit > Insert > ActiveX Control… lists the controls ctgedit carries and the ones the project
-already uses. Pick one, click **Insert**, then drag its box. Edit > Insert > Process Analyst and
+Objects > Insert > ActiveX Control… lists the controls ctgedit carries and the ones the project
+already uses. Pick one, click **Insert**, then drag its box. Objects > Insert > Process Analyst and
 Scheduler place those two directly.
 
 **Control Properties…** opens the control's own property pages. OK there stores the new settings

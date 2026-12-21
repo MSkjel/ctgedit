@@ -71,7 +71,7 @@ _STATUS = [
     (
         r"Show Zoom",
         "x",
-        "View > Magnifier (F10): floating magnifier, Zoom In / Out buttons, Ctrl+= / Ctrl+- (Num+/- while Settings > Keyboard keeps the bare keys) and the wheel (2x-16x)",
+        "View > Zoom > Magnifier (F10): floating magnifier, Zoom In / Out buttons, Ctrl+= / Ctrl+- (Num+/- while Settings > Keyboard keeps the bare keys) and the wheel (2x-16x)",
     ),
     (r"Genie Parameters", "x", "incl. classic %template% re-substitution of members"),
     (r"Properties\s+\[page properties\]", "x", "PagePropertiesDialog, 6 tabs 1:1"),
@@ -142,7 +142,7 @@ _STATUS = [
         "x",
         "ribbon + F3 floating toolbox; View > Show Status Bar",
     ),
-    (r"Show Zoom", "", "View > Magnifier (F10)"),
+    (r"Show Zoom", "", "View > Zoom > Magnifier (F10)"),
     (r"Show Scroll Bars", "x", ""),
     (r"Cross Hair|Cursor Keys", "x", "slow speed = 1px nudge; normal = grid pitch"),
     (r"Free Hand Line", "x", "drag-collected open polyline"),

@@ -4,7 +4,7 @@
 
 - `ctgedit` reopens the pages you had open last time, or shows the start page.
 - `ctgedit MyPage.ctg` opens that page, in the ctgedit already running if there is one (Settings >
-  Pages and libraries > "Open pages in the ctgedit already running").
+  Pages > "Open pages in the ctgedit already running").
 - `ctgedit --new-instance` starts a separate editor.
 
 If ctgedit did not close normally, it offers the unsaved changes it kept (see

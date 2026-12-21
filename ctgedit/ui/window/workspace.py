@@ -10,6 +10,7 @@ from ...infra.logsetup import note_exception as _note_exc
 from ..main_window_base import editor_windows, main_window_class
 
 import contextlib
+import re
 from ..main_window_base import (
     EditableDocument,
     ElementDocument,
@@ -23,6 +24,7 @@ from ..main_window_base import (
 from ..messages import warn
 from ..notify import say
 from .texts import CHECK_AGAIN, NO_LONGER_ON_PAGE, OPEN_PAGE_FIRST
+from ..panels.sa_checks import has_panes as _sa_has_panes
 from ..prefs.keymap import menu_path
 
 
@@ -222,7 +224,7 @@ class WorkspaceTools:
             panel.clear("The page checks apply to pages: %s is a library element." % doc.display_name)
         elif doc is not None:
             panel.clear(
-                "%s has not been checked yet. Click Check Again to check it."
+                "%s has not been checked yet. Click Check to check it."
                 % os.path.splitext(os.path.basename(doc.path))[0]
             )
         else:
@@ -327,6 +329,11 @@ class WorkspaceTools:
         elif isinstance(self.doc, ElementDocument):
             self.sa_checks.clear(
                 "Workspace checks apply to pages: %s is a library element." % self.doc.display_name
+            )
+        elif self.doc is not None and not _sa_has_panes(self.doc):
+            self.sa_checks.clear(
+                "%s has no Situational Awareness panes."
+                % os.path.splitext(os.path.basename(self.doc.path))[0]
             )
         else:
             self.sa_checks.clear(
@@ -899,11 +906,30 @@ class WorkspaceTools:
 
         self.compile_project(show=compile_results())
 
+    #: a compile is running (one at a time: the editor stays usable meanwhile)
+    _compile_running = False
+
     def compile_project(self, show: str = "always"):
         """Compile the project and list its messages."""
         target = self._compile_target()
         if target is None:
             return None
+        from ..jobs.update_run import UpdatePagesRun
+        from ..notify import notify
+
+        busy = "A compile is already running." if type(self)._compile_running else ""
+        busy = busy or UpdatePagesRun.busy_text("Compile")
+        if busy:
+            notify(self, busy, "warning", key="compile")
+            return None
+        type(self)._compile_running = True
+        try:
+            return self._compile_project(target, show)
+        finally:
+            type(self)._compile_running = False
+
+    def _compile_project(self, target, show: str):
+        """:meth:`compile_project` once nothing else runs."""
         pdir, page_path = target
         from ..notify import notify
 
@@ -934,7 +960,8 @@ class WorkspaceTools:
             # (the window says the time so far; between two looks at the compiler the
             # event loop runs, so the window moves and Cancel is read at once, instead of
             # the GUI thread sleeping)
-            prog = JobProgress(self, "Compile", "Compiling project %s…" % root)
+            # (not modal: the editor stays usable while the compiler runs)
+            prog = JobProgress(self, "Compile", "Compiling project %s…" % root, modal=False)
             token = tasks.begin("compile", "Compiling %s…" % root, cancel=prog.cancel, window=self)
             bar = taskbar.ProgressReporter(prog.prog, self)
 
@@ -991,6 +1018,8 @@ class WorkspaceTools:
             actions=acts,
             key="compile",
         )
+        # (Go To in the results finds the messages' projects beside it)
+        result.project_dir = pdir
         if opens:
             self._show_compile_results(result, page)
         return result
@@ -1019,10 +1048,64 @@ class WorkspaceTools:
         return True
 
     def _show_compile_results(self, result, page: str = "") -> None:
-        """The compile results window (one per editor window: the next compile replaces it)."""
+        """The compile results window (one per editor window: the next compile replaces it).
+        ``result.project_dir``: the project compiled from (its siblings are the messages'
+        projects)."""
+        pdir = str(getattr(result, "project_dir", "") or "")
         from ..dialog.dialogs import CompileResultsDialog
 
         old = self._dialogs.get("compile")
         if old is not None:
             self._drop_modeless(old)
-        self._show_modeless(CompileResultsDialog(result, page, self), "compile", scope="window")
+        dlg = CompileResultsDialog(result, page, self, go_to=lambda m: self._compile_go_to(m, pdir))
+        self._show_modeless(dlg, "compile", scope="window")
+
+    #: an object's AN in a compile message's context ("AN 45", "AN: 45")
+    _AN_RE = re.compile(r"\bAN\s*:?\s*(\d+)\b", re.IGNORECASE)
+
+    def _compile_go_to(self, m, pdir: str = "") -> bool:
+        """Go To in the compile results: the page of message ``m`` opened, and its object
+        selected when the message names its AN; a Cicode file opened in its program."""
+        from ...format.fileio import find_ci
+
+        base = os.path.dirname(os.path.abspath(pdir)) if pdir else ""
+        folders = [os.path.join(base, m.project)] if base and m.project else []
+        if pdir:
+            folders.append(pdir)
+        stem, ext = os.path.splitext(m.file)
+        found = None
+        for d in folders:
+            if not os.path.isdir(d):
+                continue
+            if ext.lower() == ".ci":
+                found = find_ci(d, m.file)
+            else:
+                found = find_ci(d, stem + ".ctg")
+            if found:
+                break
+        if not found:
+            say(self, "%s was not found in project %s." % (m.file, m.project or "?"), "warning")
+            return False
+        if ext.lower() == ".ci":
+            from ..dialog.quick_open import open_cicode_file
+
+            open_cicode_file(self, found)
+            if m.line:
+                say(self, "The message is at line %d of %s." % (m.line, os.path.basename(found)))
+            return True
+        try:
+            doc = self.open_shown(found)
+        except Exception as e:  # noqa: BLE001 -- said
+            _note_exc("workspace._compile_go_to")
+            say(self, "%s could not be opened: %s" % (os.path.basename(found), e), "warning")
+            return False
+        hit = self._AN_RE.search(" ".join((m.context or "", m.message or "")))
+        if hit is None:
+            return True
+        an = int(hit.group(1))
+        at = [i for i, o in enumerate(doc.page.objects) if getattr(o, "an", -1) == an]
+        if not at:
+            say(self, "No object has AN %d on %s now." % (an, os.path.basename(found)), "warning")
+            return True
+        self._find_goto(doc, at[0])
+        return True

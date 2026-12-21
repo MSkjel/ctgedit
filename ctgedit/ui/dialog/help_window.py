@@ -842,9 +842,9 @@ CANVAS_KEYS = [
     ),
     (
         "Esc",
-        "Cancel the shape, go back to Select, then clear the selection",
+        "Finish the shape, go back to Select, leave a group, then clear the selection",
     ),
-    ("Enter, double-click, right-click", "Finish a polygon or pipe"),
+    ("Enter, Esc, double-click, right-click", "Finish a polygon or pipe"),
     ("Backspace (drawing)", "Take the last point of a polygon or pipe back"),
     (
         "Hold Space and drag",

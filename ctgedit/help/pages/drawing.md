@@ -2,7 +2,7 @@
 
 ## Drawing tools
 
-Pick a tool from the ribbon's Design tab, Tools > Draw, the floating toolbox ([[F3]]), or press
+Pick a tool from the ribbon's Design tab, the Objects menu, the floating toolbox ([[F3]]), or press
 its key over the canvas:
 
 | Tool | Key | Draws |
@@ -24,8 +24,8 @@ its key over the canvas:
 | Measure | [[M]] | nothing; shows a distance (see [Measure](#measure)) |
 
 The tool stays chosen, so you can draw several in a row; [[Esc]] goes back to selecting.
-Settings > Editing can return to Select after each object, and turns off opening the properties
-of a new object. Trends, Cicode objects, Web Content and ActiveX controls are under **More** on
+Settings > Editing can return to Select after each object, and can open the properties of each
+new object. Trends, Cicode objects, Web Content and ActiveX controls are under **More** on
 the ribbon (see [Trends, Cicode objects, web content and ActiveX](special-objects.md)).
 
 Modifier keys while drawing:
@@ -70,8 +70,8 @@ Drag the bounding box. An ellipse can also be a pie slice or an arc (Appearance 
 
 ## Polygons
 
-Click each corner. Finish with a double-click, [[Enter]] or a right-click. [[Backspace]] removes
-the last corner, [[Esc]] cancels. A polygon is closed and filled; Appearance > General > Open
+Click each corner. Finish with a double-click, [[Enter]], [[Esc]] or a right-click; Undo removes it.
+[[Backspace]] removes the last corner. Settings > Editing can make [[Esc]] cancel instead. A polygon is closed and filled; Appearance > General > Open
 (polyline) makes it open.
 
 ## Pipes
@@ -97,7 +97,7 @@ properties (Appearance > General and Input > Touch).
 ## Symbols and genies
 
 With the Symbol tool, click the page and pick a symbol. Drag a box to size it. Genies are placed
-at their own size.
+at their own size. While you place one, its outline follows the pointer.
 
 Quicker: drag from the [Library panel](library-panel.md), or use Edit > Paste Symbol… ([[F6]]),
 Paste Genie… ([[F11]]) or Paste Super Genie… ([[Ctrl+F11]]). See [Genies](genies.md).

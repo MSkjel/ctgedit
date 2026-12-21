@@ -770,6 +770,39 @@ def stale_symbol_links(ctg_path: str, current: "Current") -> Tuple[Set[Tuple[str
     return {k for n, k in rows if (b"", n) in live}, dead
 
 
+def stale_reason(ctg_path: str) -> str:
+    """Why the page is out of date ('' when it is current): the genies and symbols it places
+    that changed, its template, its super genie. Parses the page: a helper's work."""
+    from ..format.symbols import SymbolResolver
+
+    def names(keys) -> str:
+        out = sorted({"%s.%s" % (os.path.splitext(os.path.basename(str(lib)))[0], el) for lib, el in keys})
+        return ", ".join(out[:5]) + (" and %d more" % (len(out) - 5) if len(out) > 5 else "")
+
+    cur = Current(SymbolResolver.for_page(ctg_path))
+    shared = _SHARE_PARSE[0]
+    _SHARE_PARSE[0] = True
+    try:
+        parts = []
+        stale, dead = stale_genie_links(ctg_path, cur)
+        if stale:
+            parts.append("genies changed: %s" % names(stale))
+        sym, sym_dead = stale_symbol_links(ctg_path, cur)
+        if sym:
+            parts.append("symbols changed: %s" % names(sym))
+        if stale_template(ctg_path, cur):
+            parts.append("its template changed")
+        if stale_supergenie(ctg_path, cur):
+            parts.append("its super genie changed")
+        if (dead or sym_dead) and not parts:
+            parts.append("links to elements no longer on it")
+        return "; ".join(parts)
+    finally:
+        _SHARE_PARSE[0] = shared
+        if not shared:
+            _PARSE_SLOT[0] = None
+
+
 def page_needs_update(ctg_path: str) -> bool:
     """Does the page still quote an out-of-date genie, symbol, template or super genie?"""
     from ..format.symbols import SymbolResolver
@@ -1171,6 +1204,7 @@ def backup_page_for_delete(path: str) -> Optional[str]:
     if not backups.read_manifest(folder).get("entries"):
         return None
     with contextlib.suppress(Exception):
+        backups.seal(folder)
         backups.prune()
     return folder
 
@@ -1181,7 +1215,9 @@ class RestoreReport:
     failed: List[str] = field(default_factory=list)  # "page: why"
     rows: Dict[str, dict] = field(default_factory=dict)  # page -> table report
     libraries: List[str] = field(default_factory=list)  # library files put back
+    tables: List[str] = field(default_factory=list)  # project tables put back
     changed: List[str] = field(default_factory=list)  # pages saved again since: left
+    undo: str = ""  # the backup of what the restore replaced ('' none)
 
 
 def restore_backup(
@@ -1190,27 +1226,59 @@ def restore_backup(
     builder_open: Iterable[Tuple[str, str]] = (),
     libraries: bool = True,
     saved: Optional[Iterable[dict]] = None,
+    *,
+    entries: Optional[Iterable[int]] = None,
+    keep_current: bool = False,
 ) -> RestoreReport:
     """Tools > Restore Backup: put pages back as they were before an Update Pages run.
     ``saved`` (a batch answer's "saved"): only these pages, by project folder and name, each
-    only while its .ctg is still the one the run saved (else it is left: ``changed``)."""
-    from ..format.fileio import content_tag
+    only while its .ctg is still the one the run saved (else it is left: ``changed``).
+    ``entries``: only the manifest entries of these indices. ``keep_current``: the files it
+    replaces are backed up first (a "restore" backup, ``rep.undo``), so a restore can be
+    restored."""
+    from ..format.fileio import LIBRARY_EXTS, content_tag
     from ..infra import backups
 
     rep = RestoreReport()
+    only = set(entries) if entries is not None else None
+    undo = backups.new_folder("restore") if keep_current else ""
+
+    def keep(e: dict) -> None:
+        """Back up what ``e`` replaces (keep_current)."""
+        if not undo:
+            return
+        if e.get("original"):
+            if os.path.exists(e["original"]):
+                backups.backup_file(undo, "restore", e["original"], once=True, what=e.get("what", ""))
+        else:
+            page = os.path.join(e.get("project", ""), e.get("page", "") + ".ctg")
+            if os.path.exists(page):
+                _backup_page(page, undo, kind="restore")
+        rep.undo = undo
+
     want = {p.lower() for p in pages} if pages is not None else None
     tags = None
     if saved is not None:
         tags = {(path_key(s["project"]), s["page"].lower()): s.get("tag") or "" for s in saved}
     in_builder = {(str(p).strip().lower(), str(n).strip().lower()) for p, n in builder_open}
-    for e in backups.read_manifest(folder).get("entries") or []:
+    for k, e in enumerate(backups.read_manifest(folder).get("entries") or []):
+        if only is not None and k not in only:
+            continue
         if e.get("original"):
-            # a library file a run saved (genieusage.run_update, the chain, Replace Genie)
+            # a library file a run saved (genieusage.run_update, the chain, Replace Genie), a
+            # project table or a Cicode file (Replace References, Rename Pages)
             lib = e["original"]
             if libraries:
                 try:
+                    keep(e)
                     backups.restore_file(folder, e)
-                    rep.libraries.append(lib)
+                    if e.get("what") == "table":
+                        rep.tables.append(lib)
+                        from . import pgregister
+
+                        pgregister.mark_uncompiled(os.path.dirname(lib))
+                    elif lib.lower().endswith(LIBRARY_EXTS):
+                        rep.libraries.append(lib)
                     rep.restored.append(os.path.basename(lib))
                 except Exception as ex:  # noqa: BLE001
                     _note_exc("updatepages.restore_backup", lib=lib)
@@ -1234,6 +1302,10 @@ def restore_backup(
             from ..format import projectlock
 
             page = os.path.join(pdir, name + ".ctg")
+            if tags is not None and content_tag(page) != tags[(path_key(pdir), name.lower())]:
+                rep.changed.append(name)
+                continue
+            keep(e)
             with projectlock.page(page), projectlock.project(pdir):
                 if tags is not None and content_tag(page) != tags[(path_key(pdir), name.lower())]:
                     rep.changed.append(name)
@@ -1243,6 +1315,9 @@ def restore_backup(
         except Exception as ex:  # noqa: BLE001 -- one page never stops the rest
             _note_exc("updatepages.restore_backup", project=pdir, page=name)
             rep.failed.append("%s: %s" % (name, getattr(ex, "strerror", None) or ex))
+    if undo and rep.undo:
+        with contextlib.suppress(Exception):
+            backups.seal(undo)
     return rep
 
 

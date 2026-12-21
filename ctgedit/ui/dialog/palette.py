@@ -4,6 +4,7 @@ from __future__ import annotations
 from ...format.cnum import is_digits
 from ..style.theme import sp as _sp
 
+import os
 import re
 from typing import Dict, List, Optional, Sequence
 
@@ -170,6 +171,10 @@ DRAWING_TOOLS = (
 )
 #: the commands 'Suggested' lists after the drawing tools
 SUGGESTED = ("act_obj_props", "act_page_props", "act_compile", "act_run", "act_simulate")
+#: 'Suggested' with no page open (after the recent pages): how to begin
+SUGGESTED_NO_PAGE = ("act_open", "act_new", "act_quick_open", "act_getting_started", "act_differences")
+#: the recent pages the empty palette lists with no page open
+RECENT_PAGES_SHOWN = 5
 #: the tool box's pins (command ids; unset = the drawing tools)
 PINS_SETTING = "ui/palette_pins"
 #: the recent commands the empty palette shows
@@ -1250,9 +1255,39 @@ class CommandPalette(QtWidgets.QFrame):
             [by_action.get(id(a)) or self._extra_command(a) for a in self._selection_actions()],
         )
         tiles = set(pins()) if self._toolbox_mode else set()
-        section("Suggested", [by_id.get(i) for i in DRAWING_TOOLS + SUGGESTED if i not in tiles])
+        if getattr(self._window, "doc", None) is None and not self._toolbox_mode:
+            # no page: the recent pages and how to begin, not tools that cannot run
+            pages = self._recent_page_rows()
+            if pages:
+                rows.append(SR.header("Recent pages"))
+                rows.extend(pages)
+            section("Suggested", [by_id.get(i) for i in SUGGESTED_NO_PAGE])
+        else:
+            section("Suggested", [by_id.get(i) for i in DRAWING_TOOLS + SUGGESTED if i not in tiles])
         section("All commands", self._commands, enabled_only=True)
         return rows
+
+    def _recent_page_rows(self) -> List[SR.Row]:
+        """The newest recent pages as rows (Enter opens one)."""
+        from . import quick_open as QO
+
+        fn = getattr(self._window, "recent_pages", None)
+        if not callable(fn):
+            return []
+        try:
+            paths = list(fn())[:RECENT_PAGES_SHOWN]
+        except Exception:  # noqa: BLE001
+            logsetup.note_exception("palette.recent_page_rows")
+            return []
+        return [
+            QO.hit_row(
+                self._window,
+                QO.Hit(
+                    "page", os.path.splitext(os.path.basename(p))[0], os.path.basename(os.path.dirname(p)), p
+                ),
+            )
+            for p in paths
+        ]
 
     def _extra_command(self, a):
         return next((c for c in self._commands if c.action is a), None)

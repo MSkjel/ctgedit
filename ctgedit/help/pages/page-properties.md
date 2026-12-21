@@ -7,8 +7,8 @@ File > Page Properties… (or right-click the empty page) opens the page's prope
 with the page. Compile the project for the runtime to use them.
 
 > **Coming from the Graphics Builder:** the tabs and fields are the same. Templates are chosen from
-> thumbnails. The Previous and Next page lists leave out system pages (!) unless Settings > Pages
-> and libraries > "List system pages in Page Properties" is on.
+> thumbnails. The Previous and Next page lists leave out system pages (!) unless Settings > Pages >
+> "List system pages in Page Properties" is on.
 
 ## General
 

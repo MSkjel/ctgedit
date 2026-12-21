@@ -18,8 +18,8 @@ from ..style.theme import COLORS, note_label, section_heading
 
 
 def max_cards() -> int:
-    """The recent pages shown: as many as File > Recent Pages keeps (Settings > Pages and
-    libraries > Recent pages kept)."""
+    """The recent pages shown: as many as File > Recent Pages keeps (Settings > Pages >
+    Recent pages kept)."""
     return whole("opt/mru_max", MRU_RANGE)
 
 
@@ -76,6 +76,31 @@ def remove_recent(path: str) -> None:
     st.sync()
 
 
+def install_line() -> tuple:
+    """``(text, found, folder)``: the install ctgedit works on and its number of projects
+    ('AVEVA Plant SCADA 2023 R2 · 12 projects'), or that none was found and what to do."""
+    try:
+        from ...io.catalog import catalog_for
+
+        cat = catalog_for()
+        live = cat.live_install
+        n = sum(1 for p in cat.projects() if not p.is_folder and p.exists) if live is not None else 0
+    except Exception:  # noqa: BLE001
+        _note_exc("start_page.install_line")
+        live, n = None, 0
+    if live is None:
+        return "No Plant SCADA install was found. Open Page can open a page from any folder.", False, ""
+    return "%s · %d project%s" % (live.label, n, "" if n == 1 else "s"), True, live.user_dir
+
+
+#: the start page's links: (command attribute, text); the palette's key is added when shown
+LINKS = (
+    ("act_getting_started", "Getting started"),
+    ("act_differences", "Coming from the Graphics Builder"),
+    ("act_palette", "Search commands"),
+)
+
+
 def _thumb_for(path: str) -> QtGui.QPixmap:
     try:
         from ...format.pagesummary import read_page_summary
@@ -107,6 +132,10 @@ class StartPage(QtWidgets.QWidget):
     openRequested = QtCore.Signal(str)  # a recent page's path
     browseRequested = QtCore.Signal()
     newRequested = QtCore.Signal()
+    #: a link: the window's command of this attribute ('act_getting_started')
+    commandRequested = QtCore.Signal(str)
+    #: the no-install note's link: the help topic
+    helpRequested = QtCore.Signal(str)
 
     def __init__(self, viewport: QtWidgets.QWidget):
         super().__init__(viewport)
@@ -137,6 +166,20 @@ class StartPage(QtWidgets.QWidget):
         row.addWidget(b_new)
         row.addStretch(1)
         outer.addLayout(row)
+        # where ctgedit looks (the install and its projects), then where to learn
+        self._where = note_label("")
+        self._where.setTextFormat(QtCore.Qt.RichText)
+        self._where.setTextInteractionFlags(QtCore.Qt.TextBrowserInteraction)
+        self._where.setOpenExternalLinks(False)
+        self._where.linkActivated.connect(self.helpRequested)
+        outer.addWidget(self._where)
+        self._links = QtWidgets.QLabel()
+        self._links.setTextFormat(QtCore.Qt.RichText)
+        self._links.setTextInteractionFlags(QtCore.Qt.TextBrowserInteraction)
+        self._links.setOpenExternalLinks(False)
+        self._links.linkActivated.connect(self.commandRequested)
+        outer.addWidget(self._links)
+        self._set_links("")
         self._recent_label = section_heading("Recent pages")
         outer.addSpacing(10)
         outer.addWidget(self._recent_label)
@@ -167,6 +210,22 @@ class StartPage(QtWidgets.QWidget):
                 _note_exc("start_page.showEvent")
                 key = ""
             b.setText("%s  (%s)" % (base, key) if key else base)
+        try:
+            key = key_text("act_palette", self.window())
+        except Exception:  # noqa: BLE001
+            _note_exc("start_page.showEvent")
+            key = ""
+        self._set_links(key)
+
+    def _set_links(self, palette_key: str) -> None:
+        import html
+
+        parts = []
+        for attr, text in LINKS:
+            if attr == "act_palette" and palette_key:
+                text = "%s (%s)" % (text, palette_key)
+            parts.append('<a href="%s">%s</a>' % (attr, html.escape(text)))
+        self._links.setText("&nbsp;&nbsp;·&nbsp;&nbsp;".join(parts))
 
     def _theme_changed(self) -> None:
         # ui/style/theme calls this on a theme change: the colours are COLORS tokens
@@ -187,6 +246,16 @@ class StartPage(QtWidgets.QWidget):
             it = self._grid.takeAt(0)
             if it.widget() is not None:
                 it.widget().deleteLater()
+        import html
+
+        text, found, folder = install_line()
+        self._where.setToolTip(folder)
+        self._where.setText(
+            html.escape(text)
+            if found
+            else '%s <a href="index#which-projects-ctgedit-edits">Which projects ctgedit edits</a>'
+            % html.escape(text)
+        )
         paths = recent_pages()
         self._recent_label.setVisible(bool(paths))
         self._cards = []

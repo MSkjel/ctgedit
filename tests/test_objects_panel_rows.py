@@ -293,3 +293,19 @@ def test_selection_order_is_the_order_the_rows_were_clicked(win, page):
     sm.select(tree.indexFromItem(dock._items[second]), QtCore.QItemSelectionModel.Deselect | flags)
     _pump()
     assert win._sel == [first, third]
+
+
+def test_a_row_says_its_name_once(fx_page):
+    """A rectangle named as its class: 'FxRect  Rectangle', not 'FxRect  Rectangle FxRect'."""
+    from ctgedit.editing import EditableDocument
+    from ctgedit.ui.names import row_info
+
+    doc = EditableDocument.open(fx_page("FxShapes"))
+    seen = 0
+    for i in doc.page.roots():
+        obj = doc.page.objects[i]
+        info = row_info(doc.page, i, obj)
+        if info.name and info.name == info.primary:
+            seen += 1
+            assert info.name.lower() not in info.secondary.lower(), (info.primary, info.secondary)
+    assert seen

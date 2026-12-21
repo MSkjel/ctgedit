@@ -547,11 +547,12 @@ def test_tree_rows_of_a_repeated_project_and_a_view_switch(fx_install):
 def test_cards_name_the_project_where_projects_mix(proj):
     p = _panel(proj, "genie")
     e = p.find_entry("fxmixer", "fx_agitator_mixer")
-    assert p.card_subtitle(e) == "fxmixer"  # grouped by library
+    assert p.card_subtitle(e) == ""  # grouped by library: the header names it
+    assert not p.cards_name_library()
     p.set_grouped(False)
-    assert p.card_subtitle(e) == "FxMain · fxmixer"
+    assert p.card_subtitle(e) == "FxMain · fxmixer" and p.cards_name_library()
     p.set_scope(p.library_scope("fxmixer"))
-    assert p.card_subtitle(e) == "fxmixer"
+    assert p.card_subtitle(e) == ""  # the scope bar names it
     p.set_scope(("favourites",))
     assert p.card_subtitle(e) == "FxMain · fxmixer"
 

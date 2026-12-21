@@ -5,7 +5,7 @@ that is green when it runs and grey when it stops, a valve in four positions.
 
 ## Place a symbol set
 
-Choose Tools > Draw > Symbol Set and click the page. Its properties open at once.
+Choose Objects > Symbol Set and click the page. Its properties open at once.
 
 ## Choose the type and the symbols
 
@@ -36,7 +36,7 @@ A symbol set can't be ungrouped: its states would become loose symbols the runti
 To change the symbols, use its properties.
 
 > **Coming from the Graphics Builder:** this is its Symbol Set tool and Appearance > General page.
-> With Settings > Editing > "Show the old V3 and V4 tools", Tools > V3/V4 Objects > Animated
+> With Settings > Editing > "Show the old V3 and V4 tools", Objects > V3/V4 Objects > Animated
 > Symbol places the old animated symbol.
 
 See [Add a Symbol Set](aveva:1172137) in the AVEVA help.

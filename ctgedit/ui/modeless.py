@@ -9,7 +9,7 @@ from ..infra.paths import path_key
 import contextlib
 from typing import Callable, List, Optional
 
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from .names import plural
 
@@ -77,6 +77,43 @@ def _rebind(fn, old, new):
         except ValueError:  # swallow-ok: an empty cell (not bound yet)
             continue
     return fn
+
+
+#: the editor window's commands whose keys also work in its object and page windows (a
+#: window's own Save applies its typed values first)
+WINDOW_KEYS = ("act_save", "act_save_all", "act_undo", "act_redo", "act_simulate")
+
+
+def field_has_undo(w) -> bool:
+    """``w`` (the focused widget) has typing of its own to undo or redo."""
+    if isinstance(w, QtWidgets.QAbstractSpinBox):
+        w = w.findChild(QtWidgets.QLineEdit)
+    if isinstance(w, QtWidgets.QLineEdit):
+        return not w.isReadOnly() and (w.isUndoAvailable() or w.isRedoAvailable())
+    if isinstance(w, (QtWidgets.QPlainTextEdit, QtWidgets.QTextEdit)):
+        d = w.document()
+        return not w.isReadOnly() and (d.isUndoAvailable() or d.isRedoAvailable())
+    return False
+
+
+class WindowKeysFilter(QtCore.QObject):
+    """Installed on the application once an object or page window opens: in such a window,
+    Undo / Redo go to the page when the focused field has no typing of its own to undo
+    (the field otherwise takes the keys)."""
+
+    def eventFilter(self, obj, ev):  # noqa: N802 (Qt API)
+        if ev.type() != QtCore.QEvent.ShortcutOverride or not isinstance(obj, QtWidgets.QWidget):
+            return False
+        if not (ev.matches(QtGui.QKeySequence.Undo) or ev.matches(QtGui.QKeySequence.Redo)):
+            return False
+        try:
+            win = obj.window()
+            if getattr(win, "_ctg_scope", "") not in ("object", "page") or field_has_undo(obj):
+                return False
+        except RuntimeError:  # swallow-ok: a widget going away
+            return False
+        ev.ignore()  # (the window's Undo / Redo shortcut runs)
+        return True
 
 
 class ModelessWindows(dict):
@@ -221,6 +258,10 @@ class ModelessMixin:
             k = getattr(d, "_ctg_wkey", k)
             if dict.get(host._dialogs, k) is d:
                 dict.pop(host._dialogs, k, None)
+            if getattr(d, "_ctg_kind", "") == "objprops":
+                marks = getattr(host, "_update_sheet_marks", None)
+                if marks is not None:
+                    QtCore.QTimer.singleShot(0, host, marks)
             fn = getattr(d, "_ctg_on_accept", None)
             try:
                 if (
@@ -234,6 +275,8 @@ class ModelessMixin:
 
         dlg.finished.connect(_finished)
         dict.__setitem__(self._dialogs, key, dlg)
+        if scope in ("object", "page"):
+            self._forward_window_keys(dlg)
         if not dlg.testAttribute(QtCore.Qt.WA_Moved):
             self._place_modeless(dlg)
         if not activate:
@@ -245,6 +288,34 @@ class ModelessMixin:
         if activate:
             dlg.activateWindow()
         return dlg
+
+    def _forward_window_keys(self, dlg) -> None:
+        """Save, Save All, Undo, Redo and Simulate keep their keys in ``dlg`` (an object or
+        page window): Save applies the window's typed values first."""
+        app = QtWidgets.QApplication.instance()
+        if app is not None and getattr(app, "_ctg_window_keys", None) is None:
+            app._ctg_window_keys = WindowKeysFilter(app)
+            app.installEventFilter(app._ctg_window_keys)
+        for name in WINDOW_KEYS:
+            act = getattr(self, name, None)
+            keys = act.shortcuts() if act is not None else []
+            if not keys:
+                continue
+            fwd = QtGui.QAction(dlg)
+            fwd.setShortcuts(keys)
+            fwd.setShortcutContext(QtCore.Qt.WindowShortcut)
+            fwd.triggered.connect(lambda _=False, d=dlg, n=name: self._window_key(d, n))
+            dlg.addAction(fwd)
+
+    def _window_key(self, dlg, name: str) -> None:
+        """A key of the editor window pressed in ``dlg`` (:meth:`_forward_window_keys`)."""
+        host = getattr(dlg, "_ctg_host", self)
+        if name in ("act_save", "act_save_all") and has_pending(dlg):
+            if not host._apply_pending_windows([(dlg, "")]):
+                return  # (the window says what is wrong)
+        act = getattr(host, name, None)
+        if act is not None and act.isEnabled():
+            act.trigger()
 
     def _place_modeless(self, dlg) -> None:
         """The first window of a kind opens at the right of the canvas, the
@@ -691,7 +762,12 @@ class ModelessMixin:
 
     # -- selection and window windows ----------------------------------------------------
     def _sync_selection_windows(self) -> None:
-        """The selection windows show the current selection of the page shown."""
+        """The selection windows show the current selection of the page shown; so does the
+        Object Properties sheet that is not pinned."""
+        for name in ("_follow_selection_sheet", "_update_sheet_marks"):
+            fn = getattr(self, name, None)
+            if fn is not None:
+                fn()
         doc = getattr(self, "doc", None)
         sel = list(getattr(self, "_sel", []) or [])
         for dlg in list(self._dialogs.values()):

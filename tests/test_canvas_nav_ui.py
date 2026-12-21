@@ -166,7 +166,10 @@ def test_a_narrow_canvas_puts_the_less_used_buttons_in_the_overflow(win):
     nav.reposition()
     narrow = nav.overflow_ids()
     assert len(narrow) > len(wide)
-    assert "show_zoom" in narrow  # the least used goes first
+    from ctgedit.ui.editor.navbar import BUTTONS
+
+    shown = sorted((r, b) for b, _s, _l, r in BUTTONS if r and b in nav.chosen())
+    assert shown[0][1] in narrow  # the least used goes first
     for keep in ("pan", "zoom_out", "zoom", "zoom_in", "fit_page"):
         assert keep not in narrow
     assert nav._more.isVisibleTo(nav) and nav._more_menu.actions()
@@ -200,8 +203,13 @@ def test_customise_and_position(win):
     dlg = NavBarCustomiseDialog(nav, win)
     assert not dlg._boxes["grid"].isChecked() and dlg._boxes["pan"].isChecked()
     dlg.close()
-    nav.set_chosen([b for b in nav._buttons])
+    nav.set_chosen(nav.default_buttons())
     assert app_settings().value("ui/navbar_buttons", [], type=list) in ([], None)
+    # the status bar's toggles and the rarely used ones are off the bar until Customise
+    assert not nav._buttons["snap"].isVisibleTo(nav) and nav._buttons["grid"].isVisibleTo(nav)
+    nav.set_chosen([b for b in nav._buttons])
+    assert nav._buttons["snap"].isVisibleTo(nav) or "snap" in nav.overflow_ids()
+    nav.set_chosen(nav.default_buttons())
     vp = win.view.viewport()
     for pos in ("top_centre", "bottom_left", "bottom_right", "bottom_centre"):
         nav._store_position(pos)
@@ -264,21 +272,18 @@ def test_the_surface_follows_the_theme_and_the_opacity_setting():
 def test_the_view_menu_has_the_navigation_commands(win):
     view_menu = next(m for m in win.menuBar().findChildren(QtWidgets.QMenu) if m.title() == "&View")
     acts = view_menu.actions()
-    for a in (
-        win.act_prev_view,
-        win.act_next_view,
-        win.act_rulers,
-        win.act_navigator,
-        win.tool_actions["zoom"],
-        win.tool_actions["pan"],
-    ):
+    zoom = next(m for m in view_menu.findChildren(QtWidgets.QMenu) if m.title() == "Zoom")
+    for a in (win.act_rulers, win.act_navigator):
         assert a in acts, a.text()
+    for a in (win.act_prev_view, win.act_next_view, win.tool_actions["zoom"], win.tool_actions["pan"]):
+        assert a in zoom.actions(), a.text()
     assert win.saved_views_menu.menuAction() in acts
     assert win.act_rulers.shortcut().toString() == "Ctrl+R"
     assert win.act_navigator.shortcut().toString() == "Ctrl+Shift+N"
     assert win.tool_actions["zoom"].shortcut().toString() == "Z"
     assert win.tool_actions["pan"].shortcut().toString() == "H"
-    draw = next(m for m in win.menuBar().findChildren(QtWidgets.QMenu) if m.title() == "Draw")
+    draw = next(m for m in win.menuBar().findChildren(QtWidgets.QMenu) if m.title() == "&Objects")
+    assert win.tool_actions["line"] in draw.actions()
     assert win.tool_actions["zoom"] not in draw.actions()
     panels = next(m for m in view_menu.findChildren(QtWidgets.QMenu) if m.title() == "Panels")
     assert win.dock_navigator.toggleViewAction() in panels.actions()

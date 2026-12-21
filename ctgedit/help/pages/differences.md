@@ -14,20 +14,20 @@ maps its commands, lists what works differently, and what isn't supported yet.
 | File > Properties, Defaults | File > Page Properties…, File > Page Defaults… |
 | File > Compile ([[Alt+F10]]), Run ([[F5]]) | File > Compile Project, File > Run in Plant SCADA (the same keys) |
 | File > Print, Print Setup | the same |
-| Edit > Insert ActiveX Control, Process Analyst | Edit > Insert |
+| Edit > Insert ActiveX Control, Process Analyst | Objects > Insert |
 | Edit > Paste Symbol ([[F6]]), Paste Symbol As Flashing, Paste Genie ([[F11]]), Paste Super Genie ([[Ctrl+F11]]) | the same, in Edit |
 | Edit > Cut Link, Copy to Library, Paste Composite Genie, Attach Super Genies | Edit > Library |
-| Edit > Lock object, Unlock Object, Break Lock Mode | the same |
+| Edit > Lock object, Unlock Object, Break Lock Mode | Edit > Lock |
 | Edit > Properties, Genie Parameters | Edit > Object Properties…, Edit > Genie Parameters… |
 | Edit > Edit Composite Genie | right-click the composite genie > Edit Composite Genie… |
 | View > Refresh, Show Tools ([[F3]]), Show Status Bar, Cross Hair Cursor | the same, in View |
-| View > Show Zoom ([[F10]]) | View > Magnifier ([[F10]]) |
+| View > Show Zoom ([[F10]]) | View > Zoom > Magnifier ([[F10]]) |
 | View > Grid Setup, Snap to Grid ([[F8]]) | View > Grid |
 | View > Guidelines Setup, Snap to Guidelines ([[F7]]) | View > Guidelines |
 | View > Show Tool Bar, Show Scroll Bars | always there (View > Focus Mode hides the menu bar) |
 | View > Cursor Keys Slow Speed | Tools > Advanced > Cursor Keys Slow Speed |
-| Objects menu (the drawing tools) | Tools > Draw, the ribbon's Create group, the toolbox ([[F3]]) |
-| Objects > Trend, Cicode Object, Web Content, Scheduler | Edit > Insert (and More on the ribbon) |
+| Objects menu (the drawing tools) | the same, the ribbon's Create group, the toolbox ([[F3]]) |
+| Objects > Trend, Cicode Object, Web Content, Scheduler | Objects and Objects > Insert (and More on the ribbon) |
 | Text menu | the same |
 | Arrange > Adjust Position and Size, Align | the same, with the same keys |
 | Arrange > Rotate… ([[Ctrl+Shift+R]]), Mirror… ([[Ctrl+Shift+M]]) | Rotate 90° Clockwise / Anticlockwise, Flip Horizontal / Vertical (no dialog) |
@@ -35,10 +35,10 @@ maps its commands, lists what works differently, and what isn't supported yet.
 | Tools > Goto Object ([[Ctrl+G]]) | Edit > Goto Object… |
 | Tools > Swap Colors, Adjust Colors, Edit Favorite Colors | Tools > Colours |
 | Tools > Convert to Bitmap, Bitmap Editor ([[F9]]) | the same |
-| Tools > Update Pages in Active and Included Projects | Tools > Update Pages… |
-| Tools > Pack Libraries in Active (and Included) Projects | Tools > Pack Libraries… |
+| Tools > Update Pages in Active and Included Projects | Project > Update Pages… |
+| Tools > Pack Libraries in Active (and Included) Projects | Project > Pack Libraries… |
 | Tools > Plant SCADA Studio ([[F12]]), Cicode Editor, Computer Setup Wizard / Editor, Runtime Manager | Tools > External Tools |
-| Tools > Options | Tools > Settings… > Graphics Builder |
+| Tools > Options | Tools > Settings… ([[Ctrl+,]]): search for the option's name |
 | Variable Tags ([[Ctrl+T]]) | Tools > Tags Panel |
 | Window > Cascade, Tile | the same; pages are tabs, Window > New Window opens another window |
 | Window > Arrange Icons | none: pages are tabs |
@@ -85,7 +85,7 @@ maps its commands, lists what works differently, and what isn't supported yet.
 
 - **ActiveX controls** are drawn from a picture of each one, not run on the page. A control
   that isn't registered on this computer shows as a box. <!-- limit:WP26 -->
-- **Database Exchange and Pelco camera controls** already used in the project can be placed from Edit > Insert > ActiveX Control…. <!-- limit:WP26 -->
+- **Database Exchange and Pelco camera controls** already used in the project can be placed from Objects > Insert > ActiveX Control…. <!-- limit:WP26 -->
 - **Industrial Graphics symbols** are edited in the Industrial Graphics Editor. Display a published
   Industrial Graphics page in a [Web Content object](special-objects.md#web-content). <!-- limit:WP31 -->
 

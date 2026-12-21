@@ -383,6 +383,10 @@ class NavigatorPanel(QtWidgets.QFrame):
         view.zoomChanged.connect(self.refresh)
         view.horizontalScrollBar().valueChanged.connect(self.refresh)
         view.verticalScrollBar().valueChanged.connect(self.refresh)
+        # (the Navigator panel shows the same map: the overlay stands back while it is open)
+        dock = getattr(window, "dock_navigator", None) if window is not None else None
+        if dock is not None:
+            dock.visibilityChanged.connect(self.refresh)
         self.hide()
 
     def _style(self) -> None:
@@ -429,8 +433,16 @@ class NavigatorPanel(QtWidgets.QFrame):
         """The panel shows as its button only: collapsed, or on a small canvas."""
         return self._collapsed or (self.squeezed() and not self._force_open)
 
+    def dock_open(self) -> bool:
+        """The Navigator panel (View > Panels > Navigator) shows the map."""
+        dock = getattr(self._window, "dock_navigator", None) if self._window is not None else None
+        try:
+            return dock is not None and dock.isVisible()
+        except RuntimeError:  # swallow-ok: the window is being destroyed
+            return False
+
     def should_show(self) -> bool:
-        if not self._wanted or not self._has_page():
+        if not self._wanted or not self._has_page() or self.dock_open():
             return False
         if self.shown_collapsed():
             return True

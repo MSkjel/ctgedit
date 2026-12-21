@@ -76,7 +76,7 @@ def _search_dirs(project_dir: str) -> List[str]:
     return dirs
 
 
-def _template_libraries(dirs: List[str]) -> List[Tuple[str, int, int]]:
+def template_libraries(dirs: List[str]) -> List[Tuple[str, int, int]]:
     """(path, mtime, size) of every template library (.ctt) in ``dirs``, in search order."""
     out = []
     for d in dirs:
@@ -104,7 +104,7 @@ class TemplateCatalog:
 
         self.project_dir = os.path.abspath(project_dir) if project_dir else ""
         if libraries is None:
-            libraries = _template_libraries(_search_dirs(self.project_dir))
+            libraries = template_libraries(_search_dirs(self.project_dir))
         #: what the catalog was read from (for_project compares it)
         self.libraries = list(libraries)
         self._styles: dict = {}  # style lower -> [display name, [(lib path, summary)]]
@@ -126,7 +126,7 @@ class TemplateCatalog:
         (the same paths, times and sizes)."""
         pdir = os.path.abspath(project_dir) if project_dir else ""
         key = (os.path.normcase(pdir), os.environ.get("CTG_LIB_PATH", ""))
-        libraries = _template_libraries(_search_dirs(pdir))
+        libraries = template_libraries(_search_dirs(pdir))
         hit = _TEMPLATE_CATALOGS.get(key)
         if hit is not None and hit[0] == libraries:
             return hit[1]

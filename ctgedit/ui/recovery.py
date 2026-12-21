@@ -281,17 +281,22 @@ class RecoveryDialog(QtWidgets.QDialog):
 
 
 class RestoreBackupDialog(QtWidgets.QDialog):
-    """Tools > Restore Backup: pick a backup Update Pages / Pack Libraries
-    took and restore what it holds."""
+    """Tools > Restore Backup: pick a backup a run took and the files of it to restore. A file
+    edited since the run is marked and left unticked; the files a restore replaces are
+    backed up first (a "Restore Backup" backup), so a restore can be undone."""
+
+    #: what a row of a file edited after the run says
+    EDITED = "edited since"
 
     def __init__(self, backups_list, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Restore Backup")
         self.backups = list(backups_list)
         lay = QtWidgets.QVBoxLayout(self)
+        from ..infra.backups import kept_text
+
         msg = QtWidgets.QLabel(
-            "Put back the pages or libraries that Update Pages or Pack Libraries changed. "
-            "Compile the project afterwards."
+            "Put back the files a run changed. The files you replace are backed up first. %s" % kept_text()
         )
         msg.setWordWrap(True)
         lay.addWidget(msg)
@@ -305,7 +310,9 @@ class RestoreBackupDialog(QtWidgets.QDialog):
             self.list.addItem(it)
         empty_overlay(self.list, "No backup was taken yet.")
         self.contents = QtWidgets.QListWidget()
-        for head, w in (("Backups", self.list), ("What it holds", self.contents)):
+        self.contents.setAccessibleName("Files to restore")
+        self.contents.itemChanged.connect(lambda *_a: self._sync())
+        for head, w in (("Backups", self.list), ("Files to restore", self.contents)):
             col = QtWidgets.QVBoxLayout()
             col.addWidget(section_heading(head))
             col.addWidget(w, 1)
@@ -327,24 +334,47 @@ class RestoreBackupDialog(QtWidgets.QDialog):
         self.setMinimumSize(px(640), px(360))
         if self.backups:
             self.list.setCurrentRow(0)
-        self.btn_restore.setEnabled(bool(self.backups))
+        self._sync()
 
     def current(self):
         k = self.list.currentRow()
         return self.backups[k] if 0 <= k < len(self.backups) else None
 
+    @staticmethod
+    def entry_text(e: dict) -> str:
+        if e.get("page"):
+            proj = os.path.basename(e.get("project", ""))
+            return "%s  (%s)" % (e.get("page", "?"), proj) if proj else e.get("page", "?")
+        return os.path.basename(e.get("original", "")) or "?"
+
     def _show(self, _k: int) -> None:
+        self.contents.blockSignals(True)
         self.contents.clear()
         b = self.current()
-        if b is None:
-            return
-        for e in b.entries:
-            if e.get("page"):
-                proj = os.path.basename(e.get("project", ""))
-                text = "%s  (%s)" % (e.get("page", "?"), proj) if proj else e.get("page", "?")
-            else:
-                text = os.path.basename(e.get("original", "")) or "?"
-            self.contents.addItem(text)
+        if b is not None:
+            for k, e in enumerate(b.entries):
+                edited = b.edited_since(e)
+                text = self.entry_text(e) + ("  (%s)" % self.EDITED if edited else "")
+                it = QtWidgets.QListWidgetItem(text)
+                it.setData(QtCore.Qt.UserRole, k)
+                it.setFlags(it.flags() | QtCore.Qt.ItemIsUserCheckable)
+                it.setCheckState(QtCore.Qt.Unchecked if edited else QtCore.Qt.Checked)
+                if edited:
+                    it.setToolTip("Changed after the run. Restoring it loses those changes.")
+                self.contents.addItem(it)
+        self.contents.blockSignals(False)
+        self._sync()
+
+    def picked(self) -> List[int]:
+        """The indices of the backup's entries ticked."""
+        return [
+            int(self.contents.item(r).data(QtCore.Qt.UserRole))
+            for r in range(self.contents.count())
+            if self.contents.item(r).checkState() == QtCore.Qt.Checked
+        ]
+
+    def _sync(self) -> None:
+        self.btn_restore.setEnabled(bool(self.current() is not None and self.picked()))
 
     def _open_folder(self) -> None:
         from .messages import open_folder
@@ -355,29 +385,34 @@ class RestoreBackupDialog(QtWidgets.QDialog):
 
     def _restore(self) -> None:
         b = self.current()
-        if b is None:
+        picked = self.picked()
+        if b is None or not picked:
             return
-        n = len(b.entries)
+        n = len(picked)
         from ..infra.backups import KINDS
 
-        what = b.noun
+        what = b.noun if n == len(b.entries) else ("file" if n == 1 else "files")
+        edited = sum(1 for k in picked if b.edited_since(b.entries[k]))
+        lost = (
+            " %d of them %s edited since. Those changes are lost."
+            % (edited, "was" if edited == 1 else "were")
+            if edited
+            else ""
+        )
         from .messages import confirm_destructive
 
         if confirm_destructive(
             self,
             "Restore Backup",
-            "Put the %d %s of this backup back as %s before %s ran? Changes made "
-            "to %s since are lost."
-            % (
-                n,
-                what,
-                "it was" if n == 1 else "they were",
-                KINDS.get(b.kind, b.kind),
-                "it" if n == 1 else "them",
-            ),
+            "Put the %d %s back as %s before %s ran?%s"
+            % (n, what, "it was" if n == 1 else "they were", KINDS.get(b.kind, b.kind), lost),
             "Restore",
+            detail="The current files are backed up first.",
         ):
             self.chosen = b
+            self.chosen_entries = picked
             self.accept()
 
     chosen: Optional[object] = None
+    #: the entries of :attr:`chosen` to restore (indices)
+    chosen_entries: Optional[List[int]] = None

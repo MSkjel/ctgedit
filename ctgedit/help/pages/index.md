@@ -12,6 +12,10 @@ Plant SCADA ([[F5]]) compile and run from ctgedit. See [Compile and run](compile
 ctgedit works on the active install: the one Studio, the Graphics Builder and the runtime use.
 Pages from another install show their project in amber.
 
+The start page names the install and how many projects it has. When no install is found,
+File > Open's **Browse…** opens a page from any project folder, and Settings > Libraries >
+"Shared install" reads another computer's install.
+
 ## Finding your way
 
 | To | Read |

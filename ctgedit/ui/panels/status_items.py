@@ -186,7 +186,7 @@ def _qss_action() -> str:
         "QToolButton#StatusMessageAction:disabled { color: %(d)s; }"
         'QToolButton#StatusMessageAction[kbdFocus="true"] { border: 2px solid %(a)s; '
         "padding: 0px 5px; }"
-        % {"a": DARK["accent"], "e": DARK["border"], "d": DARK["text_dim"], "rc": radius_qss("control")}
+        % {"a": DARK["accent"], "e": DARK["border"], "d": DARK["disabled"], "rc": radius_qss("control")}
     )
 
 
@@ -703,6 +703,83 @@ def _hidden_factory(window):
     return chip
 
 
+class ModeChip(QtWidgets.QToolButton):
+    """A mode that makes a click on the canvas act differently (Select Filter, Break Lock
+    Mode): shown only while the mode is on, so a click that selects nothing or moves a locked
+    object has a visible cause; a click on the chip turns the mode off."""
+
+    def __init__(self, window, name: str):
+        super().__init__(window)
+        self._win = window
+        self.setObjectName("StatusModeChip_" + name)
+        self.setAutoRaise(True)
+        self.setToolButtonStyle(QtCore.Qt.ToolButtonTextOnly)
+        self.setVisible(False)
+
+    def refresh(self, window) -> None:
+        text, tip = self.state(window)
+        if text:
+            self.setText(text)
+            self.setToolTip(tip)
+            self.setAccessibleName(text)
+        self.setVisible(bool(text))
+
+    def state(self, window) -> tuple:
+        """(the text, the tool tip) while the mode is on; ("", "") while it is off."""
+        return "", ""
+
+
+class SelectFilterChip(ModeChip):
+    """'Select: shapes  [all]' while the ribbon's Select Filter is not Everything."""
+
+    def __init__(self, window):
+        super().__init__(window, "select_filter")
+        combo = getattr(window, "sel_filter", None)
+        if combo is not None:
+            combo.currentIndexChanged.connect(lambda _i: self.refresh(window))
+        self.clicked.connect(self._clear)
+
+    def state(self, window) -> tuple:
+        combo = getattr(window, "sel_filter", None)
+        if combo is None or combo.currentIndex() <= 0:
+            return "", ""
+        what = combo.currentText().lower()
+        return (
+            "Select: %s  [all]" % what,
+            "Only %s can be selected. Click to select everything again" % what,
+        )
+
+    def _clear(self) -> None:
+        combo = getattr(self._win, "sel_filter", None)
+        if combo is not None:
+            combo.setCurrentIndex(0)
+
+
+class BreakLockChip(ModeChip):
+    """'Break Lock Mode  [off]' while Edit > Break Lock Mode is on."""
+
+    def __init__(self, window):
+        super().__init__(window, "break_lock")
+        act = getattr(window, "act_break_lock", None)
+        if act is not None:
+            act.toggled.connect(lambda _on: self.refresh(window))
+        self.clicked.connect(self._off)
+
+    def state(self, window) -> tuple:
+        act = getattr(window, "act_break_lock", None)
+        if act is None or not act.isChecked():
+            return "", ""
+        return (
+            "Break Lock Mode  [off]",
+            "Locked objects can be selected and edited. Click to turn Break Lock Mode off",
+        )
+
+    def _off(self) -> None:
+        act = getattr(self._win, "act_break_lock", None)
+        if act is not None and act.isChecked():
+            act.trigger()
+
+
 def _changes_factory(window):
     """'5 changed' while View > Mark Changes Since Save is on (ui/panels/changes_dock: the chip
     shows itself while the marks show; a click goes to the next change)."""
@@ -1105,7 +1182,8 @@ def _zoom_factory(window):
 
 class ChipButton(QtWidgets.QToolButton):
     """A toggle chip on the status bar for a menu command (its own QAction), with a short
-    name; in the accent colour while it is on."""
+    name: plain dim text while off, the text colour over a thin accent line while on (no fill:
+    a setting that is merely on must not be the loudest thing in the window)."""
 
     def __init__(self, action: QtGui.QAction, short: str, parent=None):
         super().__init__(parent)
@@ -1124,15 +1202,24 @@ class ChipButton(QtWidgets.QToolButton):
 
 
 def _chip_qss() -> str:
-    """The status bar's toggles: the one toggle look (theme.toggle_qss), dim text until on."""
-    from ..style.theme import DARK, toggle_qss
+    """The status bar's toggles: dim text while off; the text colour with a 2 px accent line
+    under it while on; a hover tint; no edge and no fill."""
+    from ..style.theme import DARK
 
     sel = "QToolButton#StatusChip"
     return (
-        toggle_qss(sel) + "%(s)s { padding: 0px 6px; color: %(dim)s; }"
-        "%(s)s:checked { color: %(a)s; }"
-        '%(s)s[kbdFocus="true"] { border: 2px solid %(a)s; padding: 0px 5px; }'
-        % {"s": sel, "dim": DARK["text_dim"], "a": DARK["accent"]}
+        "%(s)s { background: transparent; border: none; border-bottom: 2px solid transparent; "
+        "border-top: 2px solid transparent; padding: 0px 6px; color: %(dim)s; }"
+        "%(s)s:hover { background: %(hover)s; color: %(text)s; }"
+        "%(s)s:checked { color: %(text)s; border-bottom-color: %(a)s; }"
+        '%(s)s[kbdFocus="true"] { border: 2px solid %(a)s; padding: 0px 4px; }'
+        % {
+            "s": sel,
+            "dim": DARK["text_dim"],
+            "text": DARK["text"],
+            "hover": DARK["hover"],
+            "a": DARK["accent"],
+        }
     )
 
 
@@ -1208,11 +1295,15 @@ register("bell", _bell_factory, 20, label="Messages", priority=100)
 register("project", _project_factory, 30, label="Project", needs_doc=True, priority=55)
 register("ans", _ans_factory, 40, label="Animation points", needs_doc=True, priority=20)
 register("hidden", _hidden_factory, 50, label="Hidden objects", needs_doc=True, priority=85)
-register("changes", _changes_factory, 55, label="Changes since save", needs_doc=True, priority=60)
+register(
+    "select_filter", lambda w: SelectFilterChip(w), 51, label="Select filter", needs_doc=True, priority=86
+)
+register("break_lock", lambda w: BreakLockChip(w), 52, label="Break Lock Mode", needs_doc=True, priority=87)
+register("changes", _changes_factory, 55, label="Changes since save", needs_doc=True, priority=84)
 register("problems", lambda w: ProblemChips(w), 60, label="Problems", needs_doc=True, priority=90)
 register("doc_state", _doc_state_factory, 70, label="Document state", needs_doc=True, priority=65)
 register("selection", _selection_factory, 80, label="Selection", needs_doc=True, priority=70)
 register("position", _position_factory, 90, label="Pointer position", needs_doc=True, priority=45)
 register("zoom", _zoom_factory, 100, label="Zoom", needs_doc=True, priority=80)
-register("snap", lambda w: SnapChips(w), 110, label="Snap", needs_doc=True, priority=30)
+register("snap", lambda w: SnapChips(w), 110, label="Snap", needs_doc=True, priority=75)
 register("labels", lambda w: LabelsButton(w), 120, label="Labels", needs_doc=True, priority=40)

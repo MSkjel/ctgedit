@@ -48,6 +48,8 @@ DARK = {
     "sel_text_dim": "#c3d3e6",
     "scroll_handle": "#727a85",
     "danger_bg": "#3a2427",
+    "disabled": "#70767f",
+    "field_edge": "#4b5159",
 }
 #: the same design in light colours, as Fluent layers: the window (bg) under white panels
 #: and cards, a darker desk around the page, a light selection with dark text. No value is
@@ -73,7 +75,7 @@ LIGHT = {
     "deep": "#fdfdfd",
     "popup": "#fafafa",
     "card": "#fcfcfd",
-    "desk": "#d4d7dc",
+    "desk": "#b9bdc4",
     "scroll_hover": "#6b7079",
     "banner_bg": "#fff4ce",
     "banner_text": "#5c4300",
@@ -91,15 +93,15 @@ LIGHT = {
     "sel_text_dim": "#3e5270",
     "scroll_handle": "#858a92",
     "danger_bg": "#fdeceb",
+    "disabled": "#868a91",
+    "field_edge": "#b8bcc2",
 }
 SCHEMES = ("dark", "light", "contrast")
 
 #: the ACTIVE scheme's colours (updated in place by :func:`apply_theme`, so a
 #: module that reads ``COLORS[...]`` when it paints follows the theme); also
-#: the derived roles 'field', 'sel_text', 'disabled' and 'on_accent' (_scheme_colours)
-COLORS: Dict[str, str] = dict(
-    DARK, field=DARK["bg"], sel_text=DARK["text"], disabled=DARK["text_dim"], on_accent=DARK["deep"]
-)
+#: the derived roles 'field', 'sel_text' and 'on_accent' (_scheme_colours)
+COLORS: Dict[str, str] = dict(DARK, field=DARK["bg"], sel_text=DARK["text"], on_accent=DARK["deep"])
 
 #: design colours of the dark UI that are not a DARK value themselves -> the
 #: role they play (notes, card edges, alarm-ish ambers and reds ...)
@@ -942,7 +944,7 @@ QMenuBar::item:selected { background: %(selection)s; color: %(sel_text)s; }
 QMenu { background: %(panel)s; border: 1px solid %(border)s; padding: 4px 0px; }
 QMenu::item { padding: %(menu_pad)dpx 24px; }
 QMenu::item:selected { background: %(selection)s; color: %(sel_text)s; }
-QMenu::item:disabled { color: %(text_dim)s; }
+QMenu::item:disabled { color: %(disabled)s; }
 QMenu::separator { height: 1px; background: %(border)s; margin: 4px 8px; }
 
 QToolBar { background: %(bg)s; border: none; padding: 2px; spacing: 2px; }
@@ -959,7 +961,7 @@ QToolButton[popupMode="1"]::menu-button:hover { border-left: 1px solid %(border)
     background: %(hover)s; }
 QToolButton:pressed { background: %(selection)s; }
 QToolButton:checked { background: %(checked)s; border-color: %(accent)s; }
-QToolButton:disabled { color: %(text_dim)s; }
+QToolButton:disabled { color: %(disabled)s; }
 QToolButton[kbdFocus="true"] { border: 2px solid %(accent)s; padding: 1px; }
 
 QDockWidget { color: %(text)s; }
@@ -986,13 +988,16 @@ QHeaderView::section { background: %(panel)s; color: %(text_dim)s; border: none;
     padding: 3px 6px; }
 
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {
-    background: %(field)s; border: 1px solid %(control_edge)s; border-radius: %(r_control)dpx;
+    background: %(field)s; border: 1px solid %(field_edge)s;
+    border-bottom-color: %(control_edge)s; border-radius: %(r_control)dpx;
     padding: 2px 6px; selection-background-color: %(selection)s;
     selection-color: %(sel_text)s; }
+QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QComboBox:hover,
+QPlainTextEdit:hover, QTextEdit:hover { border-color: %(control_edge)s; }
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus,
 QPlainTextEdit:focus, QTextEdit:focus { border-color: %(accent)s; }
 QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled,
-QPlainTextEdit:disabled, QTextEdit:disabled { color: %(text_dim)s; background: %(panel)s;
+QPlainTextEdit:disabled, QTextEdit:disabled { color: %(disabled)s; background: %(panel)s;
     border-color: %(border)s; }
 QLineEdit[ctgInvalid="true"], QSpinBox[ctgInvalid="true"], QComboBox[ctgInvalid="true"],
 QPlainTextEdit[ctgInvalid="true"] { border: 1px solid %(danger)s; }
@@ -1003,13 +1008,16 @@ QPushButton { background: %(hover)s; border: 1px solid %(control_edge)s;
               border-radius: %(r_control)dpx; padding: %(btn_pad_v)dpx %(btn_pad_h)dpx; }
 QPushButton:hover { background: %(raised)s; }
 QPushButton:pressed { background: %(selection)s; color: %(sel_text)s; }
-QPushButton:default { border-color: %(accent)s; }
+QPushButton:default { background: %(accent)s; color: %(on_accent)s; border-color: %(accent)s; }
+QPushButton:default:hover { background: %(accent_hover)s; border-color: %(accent_hover)s; }
+QPushButton:default:pressed { background: %(accent_pressed)s; color: %(on_accent)s; }
 QPushButton::menu-indicator { subcontrol-origin: padding; subcontrol-position: center right;
     right: 4px; width: 9px; height: 5px; }
 QPushButton[ctgMenu="true"] { padding-right: 18px; }
-QPushButton:disabled { color: %(text_dim)s; background: %(panel)s; border-color: %(border)s; }
+QPushButton:disabled { color: %(disabled)s; background: %(panel)s; border-color: %(border)s; }
 QPushButton[kbdFocus="true"] { border: 2px solid %(accent)s;
     padding: %(btn_kbd_v)dpx %(btn_kbd_h)dpx; }
+QPushButton:default[kbdFocus="true"] { border: 2px solid %(on_accent)s; }
 
 QScrollBar:vertical { background: transparent; width: 10px; margin: 0px; }
 QScrollBar::handle:vertical { background: %(scroll_handle)s; border-radius: %(r_control)dpx;
@@ -1080,8 +1088,7 @@ def _scheme_colours(scheme: str, accent: str = "blue") -> Dict[str, str]:
     c["sel_text"] = c["text"] if scheme == "dark" else c["on_selection"]
     if scheme == "dark":
         c["sel_text"] = readable_on(c["selection"], (c["text"], "#ffffff"))
-    c["disabled"] = c["text_dim"]
-    c["on_accent"] = readable_on(c["accent"], ("#ffffff", DARK["deep"]), 3.0)
+    c["on_accent"] = readable_on(c["accent"], ("#ffffff", DARK["deep"]))
     return c
 
 
@@ -1147,6 +1154,10 @@ def _alive_or_none(widget):
         return widget
 
 
+#: where a table's column titles sit (AppStyle.polish)
+HEADER_ALIGNMENT = QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter
+
+
 class AppStyle(QtWidgets.QProxyStyle):
     """Fusion with a few changes."""
 
@@ -1173,6 +1184,20 @@ class AppStyle(QtWidgets.QProxyStyle):
     INDICATOR_PX = 14
     #: small icons (a search box's '.*', item views, menus) at 100 %: they grow with the text
     SMALL_ICON_PX = 16
+
+    def polish(self, target):
+        # one header rule: a column title starts where its column's text starts (Qt centres
+        # it); a view that chose an alignment of its own keeps it
+        if isinstance(target, QtWidgets.QHeaderView):
+            try:
+                if (
+                    target.orientation() == QtCore.Qt.Horizontal
+                    and target.defaultAlignment() == QtCore.Qt.AlignCenter
+                ):
+                    target.setDefaultAlignment(HEADER_ALIGNMENT)
+            except RuntimeError:  # swallow-ok: a header being destroyed
+                pass
+        return QtWidgets.QProxyStyle.polish(self, target)
 
     def styleHint(self, hint, option=None, widget=None, returnData=None):  # noqa: N802
         if hint == self._GROWTH_HINT:
@@ -1240,9 +1265,9 @@ class AppStyle(QtWidgets.QProxyStyle):
         box = QtCore.QRectF(round(box.left()), round(box.top()), round(side), round(side))
         filled = on or part
         if not enabled:
-            edge, fill = color("text_dim"), color("panel")
+            edge, fill = color("disabled"), color("panel")
             if filled:
-                fill = color("text_dim")
+                fill = color("disabled")
             mark = color("panel")
         elif filled:
             edge = fill = color("accent")
@@ -1338,6 +1363,10 @@ def _tokens(c: Dict[str, str], scheme: str, scale: float) -> dict:
     gfs = tokens["fs_body_strong"]
     tokens["group_top"] = max(10, int(round(gfs * 0.85)))
     tokens["group_pad"] = max(4, int(round(gfs * 0.5)))
+    # the default button: the accent fill, a step toward the head colour on hover, toward
+    # the window colour when pressed
+    tokens["accent_hover"] = mix(c["head"], c["accent"], 0.15) if scheme != "contrast" else c["accent"]
+    tokens["accent_pressed"] = mix(c["bg"], c["accent"], 0.2) if scheme != "contrast" else c["accent"]
     tokens["r_control"] = RADIUS["control"]
     tokens["r_surface"] = RADIUS["surface"]
     d = DENSITY.get(_state.get("density")) or DENSITY["comfortable"]
@@ -1435,8 +1464,12 @@ def _watch_windows(app) -> None:
 
 
 # --------------------------------------------------------------------------- arrows
-#: the arrow images of combo and spin boxes: (logical width, height, up?)
+#: the arrow images of combo and spin boxes: (logical width, height, up?) at 100 %; they grow
+#: with the text size (arrow_qss)
 _ARROWS = {"down": (9, 5, False), "spin_up": (7, 4, True), "spin_down": (7, 4, False)}
+#: a spin box's up / down button and a combo box's drop-down button: width at 100 %
+SPIN_BUTTON_PX = 14
+COMBO_BUTTON_PX = 18
 #: device pixels per logical pixel of the arrow images (crisp at 200 %)
 _ARROW_SCALE = 2
 
@@ -1537,17 +1570,23 @@ def arrow_qss(c: Optional[Dict[str, str]] = None) -> str:
     disabled or at the limit). '' when the images cannot be made: the
     style's own arrows show then."""
     c = c or COLORS
+    sizes = {key: (max(w, px(w)), max(h, px(h)), up) for key, (w, h, up) in _ARROWS.items()}
     files = {}
-    for key, (w, h, up) in _ARROWS.items():
+    for key, (w, h, up) in sizes.items():
         for state, role in (("", "text"), ("_dim", "disabled")):
             f = _arrow_file(c.get(role) or DARK["text"], w, h, up)
             if f is None:
                 return ""
             files[key + state] = f
     rules = []
-    w, h, _up = _ARROWS["down"]
+    w, h, _up = sizes["down"]
     rules.append(
         'QComboBox::down-arrow { image: url("%s"); width: %dpx; height: %dpx; }' % (files["down"], w, h)
+    )
+    rules.append("QComboBox::drop-down { width: %dpx; border: none; }" % px(COMBO_BUTTON_PX))
+    rules.append(
+        "QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: %dpx; border: none; }"
+        % px(SPIN_BUTTON_PX)
     )
     rules.append('QComboBox::down-arrow:disabled { image: url("%s"); }' % files["down_dim"])
     # the menu arrow of a text button with a menu: centred at its right end, beside the text
@@ -1559,11 +1598,11 @@ def arrow_qss(c: Optional[Dict[str, str]] = None) -> str:
     rules.append('%s { image: url("%s"); }' % (", ".join(menus), files["down"]))
     rules.append('%s { image: url("%s"); }' % (", ".join(m + ":disabled" for m in menus), files["down_dim"]))
     rules.append(
-        'QToolButton[popupMode="1"]::menu-arrow { image: url("%s"); width: 9px; height: 5px; }'
-        % files["down"]
+        'QToolButton[popupMode="1"]::menu-arrow { image: url("%s"); width: %dpx; height: %dpx; }'
+        % (files["down"], w, h)
     )
     for key, sub in (("spin_up", "up-arrow"), ("spin_down", "down-arrow")):
-        w, h, _up = _ARROWS[key]
+        w, h, _up = sizes[key]
         rules.append(
             'QAbstractSpinBox::%s { image: url("%s"); width: %dpx; height: %dpx; }' % (sub, files[key], w, h)
         )
@@ -1597,7 +1636,7 @@ def surface_qss(name: str) -> str:
         "padding: 2px 6px; color: %(accent)s; background: transparent; }"
         "QFrame#%(n)s QToolButton:hover { background: %(hover)s; border-color: %(edge)s; }"
         "QFrame#%(n)s QToolButton:checked { background: %(tint)s; border-color: %(accent)s; }"
-        "QFrame#%(n)s QToolButton:disabled { color: %(dim)s; }"
+        "QFrame#%(n)s QToolButton:disabled { color: %(disabled)s; }"
         'QFrame#%(n)s QToolButton[kbdFocus="true"] { border: 2px solid %(accent)s; '
         "padding: 1px 5px; }"
         "QFrame#%(n)s QScrollArea { background: transparent; border: none; }"
@@ -1608,7 +1647,7 @@ def surface_qss(name: str) -> str:
             "edge": DARK["border"],
             "accent": DARK["accent"],
             "hover": DARK["hover"],
-            "dim": DARK["text_dim"],
+            "disabled": DARK["disabled"],
             "tint": accent_rgba("tint"),
             "title": type_qss("body_strong"),
             "rs": radius_qss("surface"),
@@ -1666,7 +1705,7 @@ def chip_qss(selector: str) -> str:
             "hover": DARK["hover"],
             "tint": accent_rgba("tint"),
             "accent": DARK["accent"],
-            "dim": DARK["text_dim"],
+            "dim": DARK["disabled"],
             "border": DARK["border"],
             "cap": type_qss("caption"),
         }
@@ -1700,7 +1739,7 @@ def segmented_qss(name: str) -> str:
             "hover": DARK["raised"],
             "tint": accent_rgba("strong"),
             "head": DARK["head"],
-            "dim": DARK["text_dim"],
+            "dim": DARK["disabled"],
             "accent": DARK["accent"],
         }
     )
@@ -2481,13 +2520,10 @@ def _g_search(p, fg):
 
 
 def _g_zoom_fit(p, fg):
-    for seg in (
-        ((4.0, 7.5), (4.0, 4.0), (7.5, 4.0)),
-        ((12.5, 4.0), (16.0, 4.0), (16.0, 7.5)),
-        ((16.0, 12.5), (16.0, 16.0), (12.5, 16.0)),
-        ((7.5, 16.0), (4.0, 16.0), (4.0, 12.5)),
-    ):
-        _polyline(p, seg)
+    """Fit Page: a landscape page with a folded corner (Fit All Objects has the fit corners,
+    Zoom to Selection a selected box)."""
+    _polyline(p, ((3.0, 4.5), (13.0, 4.5), (17.0, 8.5), (17.0, 15.5), (3.0, 15.5), (3.0, 4.5)))
+    _polyline(p, ((13.0, 4.5), (13.0, 8.5), (17.0, 8.5)))
 
 
 def _g_grid(p, fg):

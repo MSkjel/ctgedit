@@ -1129,6 +1129,31 @@ def user_pages_part(req: dict) -> dict:
     }
 
 
+def stale_pages(req: dict, progress=None, skip_now=None) -> dict:
+    """Update Pages' preview: which of ``req['pages']`` are out of date, and why. Answers
+    {pages: [[path, why]], failed: ["page: why"], stopped}."""
+    from ..io import updatepages
+
+    out: dict = {"format": FORMAT, "pages": [], "failed": [], "stopped": False}
+    paths = list(req.get("pages") or ())
+    for i, path in enumerate(paths):
+        name = os.path.splitext(os.path.basename(path))[0]
+        if progress is not None and progress(i, len(paths), name) is False:
+            out["stopped"] = True
+            break
+        try:
+            why = updatepages.stale_reason(path)
+        except Exception as e:  # noqa: BLE001 -- one page never stops the rest
+            from ..infra import logsetup
+
+            logsetup.note_exception("genie_worker.stale_pages", page=path)
+            out["failed"].append("%s: %s" % (name, e))
+            continue
+        if why:
+            out["pages"].append([path, why])
+    return out
+
+
 def users_command(request: str, answer: str) -> List[str]:
     from ..infra import workers
 
@@ -1141,7 +1166,9 @@ def users_main(argv=None) -> int:
     """``ctgedit --update-closed-pages <request.json> <answer.json>``."""
     from .batchjob import helper_main
 
-    def dispatch(req, _progress, _skip_now):
+    def dispatch(req, progress, skip_now):
+        if req.get("mode") == "stale":
+            return stale_pages(req, progress, skip_now)
         if req.get("mode") == "pages":
             return update_pages_job(req)
         if req.get("mode") == "user_pages":

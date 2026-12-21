@@ -11,6 +11,37 @@ from ..progress_text import SteadyProgressLabel
 from .run_stats import RunStats
 
 
+class CloseGuard(QtCore.QObject):
+    """While a job runs behind a window that is not modal, its editor window does not close
+    (the job's end needs it): a close is refused and said."""
+
+    def __init__(self, window, title: str):
+        super().__init__(window)
+        self._window = window
+        self._title = title
+        window.installEventFilter(self)
+
+    def eventFilter(self, obj, ev) -> bool:  # noqa: N802 (Qt API)
+        if obj is self._window and ev.type() == QtCore.QEvent.Close:
+            ev.ignore()
+            from ..notify import say
+
+            say(
+                obj,
+                "%s is running. Stop it or let it finish, then close the window." % self._title,
+                "warning",
+            )
+            return True
+        return False
+
+    def release(self) -> None:
+        try:
+            self._window.removeEventFilter(self)
+            self.deleteLater()
+        except RuntimeError:  # swallow-ok: the window is gone
+            pass
+
+
 class JobProgress:
     """The progress window of a long job."""
 
@@ -26,7 +57,10 @@ class JobProgress:
         show_after_ms: int = 0,
         lets_tabs_update: bool = False,
         status_bar=None,
+        modal: bool = True,
     ):
+        """``modal`` False: the editor stays usable while the job runs (its window cannot
+        close until the job ends: :class:`CloseGuard`)."""
         self.stats = stats if stats is not None else RunStats.from_settings()
         self.phase = phase
         self.head = head
@@ -35,7 +69,11 @@ class JobProgress:
         prog = QtWidgets.QProgressDialog(head, cancel, 0, max(1, int(total)) if total else 0, parent)
         prog.setAttribute(QtCore.Qt.WA_DeleteOnClose)  # (gone once closed)
         prog.setWindowTitle(title)
-        prog.setWindowModality(QtCore.Qt.WindowModal)
+        prog.setWindowModality(QtCore.Qt.WindowModal if modal else QtCore.Qt.NonModal)
+        self.modal = bool(modal)
+        self._guard = None
+        if not modal and parent is not None:
+            self._guard = CloseGuard(parent.window(), title)
         self._show_at = time.monotonic() + max(0, int(show_after_ms)) / 1000.0
         self._shown = int(show_after_ms) <= 0
         self._bar = status_bar
@@ -215,6 +253,9 @@ class JobProgress:
             return
         self._cancelled = self.cancelled
         self._closed = True
+        if self._guard is not None:
+            self._guard.release()
+            self._guard = None
         self._clear_bar_line()
         try:
             self.prog.canceled.disconnect(self._on_cancel)

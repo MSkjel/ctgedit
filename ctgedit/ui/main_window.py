@@ -366,6 +366,8 @@ class MainWindow(
         self.start_page.openRequested.connect(self.open_page)
         self.start_page.browseRequested.connect(self.open_dialog)
         self.start_page.newRequested.connect(self.new_blank_dialog)
+        self.start_page.commandRequested.connect(lambda name: getattr(self, name).trigger())
+        self.start_page.helpRequested.connect(self.show_help)
         # hidden until _update_start_page shows it (so isHidden() tells which it is)
         self.start_page.hide()
 
@@ -588,6 +590,7 @@ class MainWindow(
             _a.setProperty(_keymap.KEYWORDS_PROP, ["select same", "similar"])
         self.act_select_tag = self._act("Select Objects Using Tag…", lambda: self.select_using_tag())
         self.act_select_previous = self._act("Select Previous", self.select_previous, "Ctrl+Alt+Shift+A")
+        self._build_selection_choices()
 
         # keyboard / menu zoom keeps the view centre (the wheel anchors under
         # the mouse); they step through round levels and glide (ui/editor/viewnav.py)
@@ -658,6 +661,36 @@ class MainWindow(
         self._build_file_and_drawing_actions()
         self._build_picture_and_library_actions()
         self._build_object_actions()
+
+    def _build_selection_choices(self) -> None:
+        """Edit > Select > Select Only and Selection Box (the ribbon's Filter menu too): what
+        a click or a box can select."""
+        from .ribbon import ChoiceMenu
+
+        self.sel_filter = ChoiceMenu(
+            "Select Only",
+            [
+                "Everything",
+                "Lines and pipes",
+                "Shapes",
+                "Text and numbers",
+                "Buttons",
+                "Symbols",
+                "Genies and groups",
+            ],
+            "sel.filter",
+            self,
+            icon_name="filter",
+        )
+        self.sel_filter.currentIndexChanged.connect(self._apply_sel_filter)
+        self.sel_marquee = ChoiceMenu(
+            "Selection Box", ["Auto", "Enclose", "Touch"], "sel.box", self, icon_name="select_all"
+        )
+        self.sel_marquee.actions[1].setStatusTip("The selection box selects the objects inside it.")
+        self.sel_marquee.actions[2].setStatusTip("The selection box selects the objects it crosses too.")
+        self.sel_marquee.currentIndexChanged.connect(
+            lambda i: self.view.set_marquee_mode(("auto", "enclose", "touch")[i])
+        )
 
     def _build_view_actions(self) -> None:
         from .prefs import keymap as _keymap
@@ -1353,15 +1386,17 @@ class MainWindow(
             )
 
     def _build_menus(self) -> None:
-        """The lean default surface: every command once,
-        grouped by task; rarely-needed CtDraw-parity commands under Tools >
-        Advanced; V3/V4 creation tools only with 'Show version 3.xx/4.xx
-        tools'; diagnostics only with 'Developer / diagnostic tools'."""
+        """The lean default surface: every command once, grouped by task. The Graphics
+        Builder's Objects and Arrange menus; the project jobs in Project; checking and
+        testing in Tools; V3/V4 creation tools only with 'Show version 3.xx/4.xx tools';
+        diagnostics only with 'Developer / diagnostic tools'."""
         self._build_file_menu()
         self._build_edit_menu()
         self._build_view_menu()
-        self._build_text_menu()
+        self._build_objects_menu()
         self._build_arrange_menu()
+        self._build_text_menu()
+        self._build_project_menu()
         self._build_tools_menu()
         self._build_window_menu()
         self._build_help_menu()
@@ -1441,6 +1476,11 @@ class MainWindow(
             same.addAction(a)
         sel.addAction(self.act_select_tag)
         sel.addAction(self.act_select_previous)
+        sel.addSeparator()
+        for choice in (self.sel_filter, self.sel_marquee):
+            # (a child of the menu bar's menus: the palette and the keymap walk those)
+            choice.menu.setParent(sel, choice.menu.windowFlags())
+            sel.addMenu(choice.menu)
         e.addSeparator()
         e.addAction(self.act_copy_appearance)
         e.addAction(self.act_paste_appearance)
@@ -1454,24 +1494,19 @@ class MainWindow(
         e.addAction(self.act_rename)
         e.addAction(self.act_rename_objects)
         e.addSeparator()
+        lock = e.addMenu("Lock")
         for a in (
             self.act_lock_toggle,
             self.act_lock,
             self.act_unlock,
             self.act_unlock_all,
             self.act_break_lock,
-            self.act_hide_toggle,
         ):
-            e.addAction(a)
+            lock.addAction(a)
+        e.addAction(self.act_hide_toggle)
         e.addSeparator()
         e.addAction(self.act_genie_params)
         e.addAction(self.act_obj_props)
-        ins = e.addMenu("Insert")
-        for a in self.modern_v34_actions:  # Trend, Cicode Object
-            ins.addAction(a)
-        ins.addSeparator()
-        for a in self.insert_actions:
-            ins.addAction(a)
         lib = e.addMenu("Library")
         for a in (
             self.act_copy_to_lib,
@@ -1498,6 +1533,7 @@ class MainWindow(
         v.addAction(self.act_palette)
         v.addAction(self.act_palette_here)
         v.addSeparator()
+        zoom = v.addMenu("Zoom")
         for a in (
             self.act_zoom_in,
             self.act_zoom_out,
@@ -1511,7 +1547,7 @@ class MainWindow(
             self.act_next_view,
             self.act_zoom_window,
         ):
-            v.addAction(a)
+            zoom.addAction(a)
         self.saved_views_menu = v.addMenu("Saved Views")
         self.saved_views_menu.addAction(self.act_save_view)
         self.saved_views_menu.addSeparator()
@@ -1546,13 +1582,9 @@ class MainWindow(
         v.addSeparator()
         v.addAction(self.act_isolate)
         v.addAction(self.act_show_all_roots)
-        v.addAction(self.act_mark_changes)
-        v.addAction(self.act_next_change)
-        v.addAction(self.act_prev_change)
-        v.addAction(self.act_select_changed)
-        v.addSeparator()
-        v.addAction(self.act_preview_states)
-        v.addAction(self.act_click_map)
+        changes = v.addMenu("Changes")
+        for a in (self.act_mark_changes, self.act_next_change, self.act_prev_change, self.act_select_changed):
+            changes.addAction(a)
         v.addSeparator()
         v.addAction(self.act_drawing_room)
         v.addAction(self.act_focus_mode)
@@ -1644,12 +1676,36 @@ class MainWindow(
         ar.addAction(self.act_arrange_grid)
         ar.addAction(self.act_same_size)
 
+    def _build_objects_menu(self) -> None:
+        """Objects (the Graphics Builder's menu): the drawing tools, the objects to insert
+        and, with the setting, the V3/V4 objects."""
+        o = self.menuBar().addMenu("&Objects")
+        for tool, _label, _ic, _key in TOOLS:
+            if tool not in ("measure", "zoom", "pan"):  # (the view tools: View > Zoom)
+                o.addAction(self.tool_actions[tool])
+        o.addSeparator()
+        for a in self.modern_v34_actions:  # Trend, Cicode Object
+            o.addAction(a)
+        ins = o.addMenu("Insert")
+        for a in self.insert_actions:
+            ins.addAction(a)
+        # CtDraw shows these only with 'Show version 3.xx/4.xx tools'
+        self._legacy_menu = o.addMenu("V3/V4 Objects")
+        for a in self.legacy_actions:
+            self._legacy_menu.addAction(a)
+
+    def _build_project_menu(self) -> None:
+        """Project: the jobs over a whole project."""
+        p = self.menuBar().addMenu("&Project")
+        p.addAction(self.act_check_project)
+        p.addSeparator()
+        for a in (self.act_update_pages, self.act_rename_pages, self.act_pack_libs, self.act_pack_db):
+            p.addAction(a)
+        p.addSeparator()
+        p.addAction(self.act_restore_backup)
+
     def _build_tools_menu(self) -> None:
         t = self.menuBar().addMenu("&Tools")
-        draw = t.addMenu("Draw")
-        for tool, _label, _ic, _key in TOOLS:
-            if tool not in ("measure", "zoom", "pan"):  # (the view tools: View menu)
-                draw.addAction(self.tool_actions[tool])
         t.addAction(self.tool_actions["measure"])
         t.addSeparator()
         colours = t.addMenu("Colours")
@@ -1686,29 +1742,24 @@ class MainWindow(
         t.addSeparator()
         t.addAction(self.act_var_tags)
         t.addSeparator()
-        t.addAction(self.act_check_page)
-        t.addAction(self.act_check_project)
-        t.addAction(self.act_check_workspace)
-        t.addAction(self.act_check_display)
-        t.addAction(self.act_simulate)
+        # check and test a page without running it, then in the simulator
+        for a in (
+            self.act_check_page,
+            self.act_check_workspace,
+            self.act_check_display,
+            self.act_preview_states,
+            self.act_click_map,
+            self.act_simulate,
+        ):
+            t.addAction(a)
         t.addSeparator()
         t.addAction(self.act_edit_template)
         t.addAction(self.act_update_page_template)
         t.addSeparator()
-        t.addAction(self.act_update_pages)
-        t.addAction(self.act_rename_pages)
-        t.addAction(self.act_pack_libs)
-        t.addAction(self.act_pack_db)
-        t.addAction(self.act_close_builder)
-        t.addAction(self.act_restore_backup)
-        t.addSeparator()
         ext = t.addMenu("External Tools")
         for a in self.external_actions:
             ext.addAction(a)
-        # CtDraw shows these only with 'Show version 3.xx/4.xx tools'
-        self._legacy_menu = t.addMenu("V3/V4 Objects")
-        for a in self.legacy_actions:
-            self._legacy_menu.addAction(a)
+        t.addAction(self.act_close_builder)
         adv = t.addMenu("Advanced")
         for a in (self.act_slow_keys, self.act_slow_mouse):
             adv.addAction(a)
@@ -1876,10 +1927,10 @@ class MainWindow(
         self.header_search.set_companions(utility)
 
     def _build_select_group(self, design) -> None:
-        """Design > Select: the Select tool, Go To, Find, Lock, the selection filter and the
-        box's mode."""
-        # (priority 2: its Filter / Box boxes collapse before Modify / Arrange at 1024 px)
-        g = self.ribbon.add_group(design, "Select", priority=2)
+        """Design > Select: the Select tool, Go To, Find, Lock and the Filter menu (what a
+        click or a box selects: set rarely, so a menu and not two labelled fields)."""
+        # (keeps its labels with Place and Properties; folds after Styles and Properties)
+        g = self.ribbon.add_group(design, "Select", priority=1, fold_priority=2)
         # (collapsed, it sits beside the pinned Select tool: not a second 'Select')
         g.fold_caption = "Selection Options"
         g.add_big(self.tool_actions["select"], pinned=True)  # (never behind a pop-up)
@@ -1890,52 +1941,57 @@ class MainWindow(
             [self.act_lock_toggle, self.act_lock, self.act_unlock, self.act_unlock_all, self.act_break_lock],
             icon_name="lock",
         )
-        # selection modes: kind filter + marquee behaviour
-        self.sel_filter = QtWidgets.QComboBox(self)
-        self.sel_filter.addItems(
-            [
-                "Everything",
-                "Lines and pipes",
-                "Shapes",
-                "Text and numbers",
-                "Buttons",
-                "Symbols",
-                "Genies and groups",
-            ]
+        b = g.add_small_menu(
+            "Filter",
+            [self.sel_filter.menu.menuAction(), self.sel_marquee.menu.menuAction()],
+            icon_name="filter",
         )
-        self.sel_filter.setMinimumWidth(120)
-        self.sel_filter.setToolTip("Select only this kind of object")
-        self.sel_filter.currentIndexChanged.connect(self._apply_sel_filter)
-        g.add_field("Filter", self.sel_filter)
-        self.sel_marquee = QtWidgets.QComboBox(self)
-        self.sel_marquee.addItems(["Auto", "Enclose", "Touch"])
-        self.sel_marquee.setMinimumWidth(120)
-        self.sel_marquee.setToolTip("Enclose: objects inside the box. Touch: objects it crosses too")
-        self.sel_marquee.currentIndexChanged.connect(
-            lambda i: self.view.set_marquee_mode(("auto", "enclose", "touch")[i])
-        )
-        g.add_field("Box", self.sel_marquee)
+        # (the button's own menu: both choices in sections, one click each)
+        menu = QtWidgets.QMenu(b)
+        b.setMenu(menu)
+        for title, choice in (("Select only", self.sel_filter), ("Selection box", self.sel_marquee)):
+            menu.addSection(title)
+            for a in choice.actions:
+                menu.addAction(a)
+        self._sel_filter_btn = b
+
+        def show_filter(_k=0, measure: bool = True) -> None:
+            on = self.sel_filter.currentIndex() > 0
+            b.setText("Filter: %s" % self.sel_filter.currentText() if on else "Filter")
+            b.setToolTip("Select only: %s" % self.sel_filter.currentText().lower())
+            if measure:  # (the new name's width; not while the ribbon is being built)
+                g.contents_changed()
+
+        self.sel_filter.currentIndexChanged.connect(show_filter)
+        show_filter(measure=False)
 
     def _build_place_group(self, design) -> None:
         g = self.ribbon.add_group(
             design,
             "Place",
-            priority=2,
-            extras=[self.act_paste_symbol, self.act_paste_flash, self.act_paste_super],
+            priority=1,
+            extras=[
+                self.act_paste_symbol,
+                self.act_paste_flash,
+                self.act_paste_super,
+                self.act_paste_special,
+                self.act_paste_composite,
+                self.act_paste_linked,
+            ],
         )
+        # (one column: the group keeps its labels down to 1366 px)
         g.add_big(self.tool_actions["symbol"], pinned=True)
         g.add_small(self.act_paste_genie)
         g.add_small(self.tool_actions["symbol_set"])
         g.add_small(self.act_import)
-        g.add_small(self.act_paste_special)
-        g.add_small(self.act_paste_composite)
 
     def _build_create_group(self, design):
         """Design > Create: the drawing tools (the colours of new objects come later). The
         group."""
         from .ribbon import VariantButton
 
-        create = self.ribbon.add_group(design, "Create", priority=1)
+        # (its tools' icons say what they draw: it drops its labels early but folds last)
+        create = self.ribbon.add_group(design, "Create", priority=3, fold_priority=1)
         create.add_big(self.tool_actions["text"])
         create.add_big_widget(
             VariantButton([self.tool_actions[k] for k in ("line", "freehand", "pipe")], "line")
@@ -1981,11 +2037,15 @@ class MainWindow(
         self._styles_group.extras.append(self.act_style_default)
 
     def _build_edit_groups(self, design) -> None:
-        """Design > Modify, Arrange and Data."""
+        """Design > Modify, Arrange and Properties."""
         from .ribbon import VariantButton
 
         g = self.ribbon.add_group(
-            design, "Modify", priority=1, extras=[self.act_rot_ccw, self.act_flip_v, self.act_ungroup]
+            design,
+            "Modify",
+            priority=3,
+            fold_priority=2,
+            extras=[self.act_rot_ccw, self.act_flip_v, self.act_ungroup],
         )
         g.add_big(self.act_dup)
         # (both directions: the face is the one used last)
@@ -1997,21 +2057,26 @@ class MainWindow(
         g.add_small(self.act_del)
 
         g = self.ribbon.add_group(
-            design, "Arrange", priority=1, extras=list(self.align_actions) + [self.act_fwd, self.act_bwd]
+            design,
+            "Arrange",
+            priority=2,
+            # (the rarer ones in the group's menu: two columns keep their names longer)
+            extras=list(self.align_actions)
+            + [self.act_fwd, self.act_bwd, self.act_same_size, self.act_space_equally, self.act_arrange_grid],
         )
         g.add_big_widget(VariantButton(self.align_actions, "align"))
         g.add_small(self.act_align_dialog)
         g.add_small(self.act_dist_h)
         g.add_small(self.act_dist_v)
-        g.add_small(self.act_same_size)
         g.add_small(self.act_group)
         g.add_small(self.act_ungroup)
         g.add_small_menu(
             "Order", [self.act_front, self.act_fwd, self.act_bwd, self.act_back], icon_name="front"
         )
-        g.add_small_menu("Space", [self.act_space_equally, self.act_arrange_grid], icon_name="space_equally")
 
-        g = self.ribbon.add_group(design, "Data", priority=3)
+        # (priority 1 with Select and Place: the commands a Graphics Builder user looks for
+        # first keep their names longest)
+        g = self.ribbon.add_group(design, "Properties", priority=1, fold_priority=3)
         g.add_big(self.act_genie_params)
         g.add_small(self.act_obj_props)
         g.add_small(self.act_page_props)
@@ -2051,19 +2116,21 @@ class MainWindow(
         g.add_small(self.act_adjust_colors)
         g.add_small(self.act_fav_colors)
 
-        g = self.ribbon.add_group(util, "Library", priority=1)
-        g.add_big(self.act_copy_to_lib)
-        g.add_small(self.act_pack_libs)
-        g.add_small(self.act_pack_db)
+        g = self.ribbon.add_group(util, "Project", priority=1)
+        g.add_big(self.act_check_project)
         g.add_small(self.act_update_pages)
         g.add_small(self.act_rename_pages)
-        g.add_small(self.act_close_builder)
+        g.add_small(self.act_restore_backup)
+        g.add_small(self.act_pack_libs)
+        g.add_small(self.act_pack_db)
+
+        g = self.ribbon.add_group(util, "Library", priority=1)
+        g.add_big(self.act_copy_to_lib)
         g.add_small(self.act_attach_super)
         g.add_small(self.act_genie_form)
         g.add_small(self.act_used_by)
         g.add_small(self.act_update_users)
         g.add_small(self.act_hotspot)
-        g.add_small(self.act_paste_linked)
 
         g = self.ribbon.add_group(util, "Pictures", priority=2)
         g.add_big(self.act_bitmap_editor)
@@ -2076,6 +2143,7 @@ class MainWindow(
         g = self.ribbon.add_group(util, "External Tools", priority=3)
         for a in self.external_actions:
             g.add_small(a)
+        g.add_small(self.act_close_builder)
 
     def _build_context_tabs(self) -> None:
         """The contextual tabs (Text, Shape, Genie): in the tab bar only on demand."""

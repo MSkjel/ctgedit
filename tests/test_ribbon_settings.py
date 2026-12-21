@@ -30,17 +30,17 @@ def _group(win, title, caption):
 
 def test_group_names_list_every_tab_and_group(win):
     names = win.ribbon.group_names()
-    assert ("Design", "Select") in names and ("Design", "Data") in names
+    assert ("Design", "Select") in names and ("Design", "Properties") in names
     assert ("Tools", "Library") in names and ("Text", "Font") in names
     assert win.ribbon.tab_titles()[:2] == ["Design", "Tools"]
 
 
 def test_hidden_groups_and_the_custom_group_follow_the_settings(win):
     st = app_settings()
-    st.setValue("ui/ribbon_hidden_groups", ["Design/Data", "Tools/External Tools"])
+    st.setValue("ui/ribbon_hidden_groups", ["Design/Properties", "Tools/External Tools"])
     st.setValue("ui/ribbon_custom", ["act_check_page", "act_quick_open", "no_such_command"])
     win.apply_ribbon_layout()
-    data = _group(win, "Design", "Data")
+    data = _group(win, "Design", "Properties")
     assert data is not None and data.hidden_by_user and data.isHidden()
     ext = _group(win, "Tools", "External Tools")
     assert ext is not None and ext.hidden_by_user
@@ -74,8 +74,8 @@ def test_settings_page_edits_the_ribbon_choices(win, monkeypatch):
     assert dlg._tabs.indexOf("Ribbon") >= 0
     boxes = dlg._row_widgets["ui/ribbon_hidden_groups"].boxes
     field = dlg._row_widgets["ui/ribbon_custom"]
-    assert "Design/Data" in boxes and boxes["Design/Data"].isChecked()
-    boxes["Design/Data"].setChecked(False)
+    assert "Design/Properties" in boxes and boxes["Design/Properties"].isChecked()
+    boxes["Design/Properties"].setChecked(False)
     monkeypatch.setattr(QtWidgets.QInputDialog, "getItem", staticmethod(lambda *a, **k: ("Check Page", True)))
     field.add_command()
     monkeypatch.setattr(
@@ -85,12 +85,12 @@ def test_settings_page_edits_the_ribbon_choices(win, monkeypatch):
     field.list.setCurrentRow(1)
     field.move(-1)
     c = dlg._choices()
-    assert c["ui/ribbon_hidden_groups"] == ["Design/Data"]
+    assert c["ui/ribbon_hidden_groups"] == ["Design/Properties"]
     # (stored by command id: ui/prefs/keymap; the list shows the names)
     assert c["ui/ribbon_custom"] == ["act_quick_open", "act_check_page"]
     assert [field.list.item(k).text() for k in range(2)] == ["Quick Open…", "Check Page"]
-    assert "Design/Data" not in [x for x in dlg._choices().get("ui/ribbon_custom", [])]
-    assert dlg._choices()["ui/ribbon_hidden_groups"] == ["Design/Data"]
+    assert "Design/Properties" not in [x for x in dlg._choices().get("ui/ribbon_custom", [])]
+    assert dlg._choices()["ui/ribbon_hidden_groups"] == ["Design/Properties"]
     labels = type(win).ribbon_command_labels(win)
     assert "Check Page" in labels and labels == sorted(labels, key=str.lower)
     field.remove_command()
