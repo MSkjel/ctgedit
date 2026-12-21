@@ -743,7 +743,7 @@ class MainWindow(
         self.act_page_history = self._act("Page History…", self.page_history, None, "page_history")
         self.act_focus_mode = self._act("Focus Mode", self._toggle_focus_mode, checkable=True)
         self.act_reset_ui = self._act("Reset UI Layout", self._reset_ui_layout)
-        # View > More Room for Drawing (window/drawing_room): beside Collapse the Ribbon's Ctrl+F1
+        # View > Layout > More Room for Drawing (window/drawing_room): beside Collapse the Ribbon's Ctrl+F1
         self.act_drawing_room = self._act(
             "More Room for Drawing", self._toggle_drawing_room, "Ctrl+Shift+F1", checkable=True
         )
@@ -1178,7 +1178,7 @@ class MainWindow(
             self.tool_group.addAction(a)
             self.tool_actions[tool] = a
         self.tool_actions["select"].setChecked(True)
-        # View > Collapse the Ribbon (Ctrl+F1): the ribbon's chevron hosts it (_build_ribbon)
+        # View > Layout > Collapse the Ribbon (Ctrl+F1): the ribbon's chevron hosts it (_build_ribbon)
         self.act_collapse_ribbon = self._act("Collapse the Ribbon", lambda: None, "Ctrl+F1", checkable=True)
         # View > Underlay (ui/editor/underlay.py)
         self._build_underlay_actions()
@@ -1425,14 +1425,14 @@ class MainWindow(
         ):
             m.addAction(a)
         m.addSeparator()
+        page = m.addMenu("Page")
         for a in (
             self.act_copy_page_path,
             self.act_copy_page_name,
             self.act_reveal_page,
             self.act_show_in_browser,
         ):
-            m.addAction(a)
-        m.addSeparator()
+            page.addAction(a)
         m.addAction(self.act_page_props)
         m.addAction(self.act_page_defaults)
         m.addSeparator()
@@ -1484,9 +1484,6 @@ class MainWindow(
             # (a child of the menu bar's menus: the palette and the keymap walk those)
             choice.menu.setParent(sel, choice.menu.windowFlags())
             sel.addMenu(choice.menu)
-        e.addSeparator()
-        e.addAction(self.act_copy_appearance)
-        e.addAction(self.act_paste_appearance)
         self.styles_menu = e.addMenu("Styles")
         self.styles_menu.aboutToShow.connect(self._rebuild_styles_menu)
         self._rebuild_styles_menu()
@@ -1496,7 +1493,6 @@ class MainWindow(
         e.addSeparator()
         e.addAction(self.act_rename)
         e.addAction(self.act_rename_objects)
-        e.addSeparator()
         lock = e.addMenu("Lock")
         for a in (
             self.act_lock_toggle,
@@ -1506,7 +1502,6 @@ class MainWindow(
             self.act_break_lock,
         ):
             lock.addAction(a)
-        e.addAction(self.act_hide_toggle)
         e.addSeparator()
         e.addAction(self.act_genie_params)
         e.addAction(self.act_obj_props)
@@ -1580,19 +1575,24 @@ class MainWindow(
         self._rebuild_labels_menu()
         self._build_panels_menu(v)
         v.addAction(self.act_show_tools)
-        v.addAction(self.act_status_bar)
         v.addAction(self.act_messages)
         v.addSeparator()
+        v.addAction(self.act_hide_toggle)
         v.addAction(self.act_isolate)
         v.addAction(self.act_show_all_roots)
         changes = v.addMenu("Changes")
         for a in (self.act_mark_changes, self.act_next_change, self.act_prev_change, self.act_select_changed):
             changes.addAction(a)
         v.addSeparator()
-        v.addAction(self.act_drawing_room)
-        v.addAction(self.act_focus_mode)
-        v.addAction(self.act_collapse_ribbon)
-        v.addAction(self.act_reset_ui)
+        layout = v.addMenu("Layout")
+        for a in (
+            self.act_drawing_room,
+            self.act_focus_mode,
+            self.act_collapse_ribbon,
+            self.act_status_bar,
+            self.act_reset_ui,
+        ):
+            layout.addAction(a)
         v.addAction(self.act_refresh)
         self._dev_sep = v.addSeparator()
         v.addAction(self.act_thumb)  # developer tool (gated)
@@ -2341,7 +2341,7 @@ class MainWindow(
         self.view.set_member_filter(self._member_reachable)
         self.view.drawCommitted.connect(self._on_draw_committed)
         self.view.textEditFinished.connect(self._on_text_edit_finished)
-        # (the pointer position and the zoom fields follow the canvas: ui/panels/status_items.py)
+        # (the pointer position field follows the canvas: ui/panels/status_items.py)
         self.view.contextRequested.connect(self._context_menu)
         self.view.toolResetRequested.connect(lambda: self._set_tool("select"))
         self.view.tagDropped.connect(self._on_tag_dropped)

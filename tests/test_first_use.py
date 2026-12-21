@@ -126,3 +126,51 @@ def test_settings_advanced_is_not_column_tuning():
     adv = [r for r in ROWS if r.page == "Advanced"]
     assert not [r.key for r in adv if r.key.startswith(("tables/", "tags/"))]
     assert {r.section for r in ROWS if r.key.startswith("tables/")} == {"Table columns"}
+
+
+def test_the_recent_cards_fill_the_width_when_the_window_is_first_shown(fx_install):
+    """The start-up order: the start page is filled before the window has its size."""
+    from ctgedit.ui.main_window import MainWindow
+    from ctgedit.ui.prefs.settings import app_settings
+
+    pages = ["FxShapes", "FxHd1080", "FxGenies", "FxThumb", "FxColours"]
+    app_settings().setValue("mru", [fx_install.page(n) for n in pages])
+    w = MainWindow()
+    try:
+        w.resize(1900, 1000)
+        w._update_start_page()
+        w.start_page.refresh()
+        w.show()
+        _pump()
+        cards = w.start_page._cards
+        assert len(cards) == len(pages)
+        assert len({c.y() for c in cards}) == 1 and len({c.x() for c in cards}) == len(cards)
+        w.resize(900, 900)
+        _pump()
+        assert len({c.y() for c in cards}) > 1
+    finally:
+        MainWindow.instances.remove(w)
+        w.hide()
+        w.deleteLater()
+
+
+def test_the_start_page_is_one_colour_and_a_card_without_a_thumbnail_says_so(win, fx_install):
+    from ctgedit.ui.panels import start_page as SP
+    from ctgedit.ui.prefs.settings import app_settings
+    from ctgedit.ui.style import theme
+
+    app_settings().setValue("mru", [fx_install.page("FxShapes")])
+    try:
+        theme.apply_theme(_app(), "light", 1.0)
+        win.start_page.refresh()
+        _pump()
+        img = win.start_page.grab().toImage()
+        for y in (4, img.height() - 60):
+            assert img.pixelColor(img.width() - 60, y) == theme.color("bg")
+        box = SP._thumb_for("no such page.ctg", 1.5)
+        assert box.devicePixelRatio() == 1.5 and box.width() == SP.CARD_SIZE.width() * 1.5
+        shown = box.toImage()
+        colours = {shown.pixel(x, y) for x in range(shown.width()) for y in range(shown.height())}
+        assert len(colours) > 2  # (its words)
+    finally:
+        theme.apply_theme(_app(), "dark", 1.0)

@@ -206,6 +206,9 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         bar.setContentsMargins(_sp(1), _sp(1), _sp(1), _sp(0))
         bar.addWidget(self.search)
         self._search_bar.setVisible(self._doc is not None)  # (shown once a page is)
+        # (the scroll bar starts under the search, which does not scroll)
+        self._bar_gap = QtWidgets.QWidget()
+        self.addScrollBarWidget(self._bar_gap, QtCore.Qt.AlignTop)
         self._place_search()
         # (Last used: the look of the object changed here is the next one's)
         self.changed.connect(self._record_last_edit)
@@ -216,9 +219,11 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         no page is open: there is nothing to search, and the start page has New and Open)."""
         if self._search_bar.isHidden():
             self.setViewportMargins(0, 0, 0, 0)
+            self._bar_gap.setFixedHeight(0)
             return
         h = self._search_bar.sizeHint().height()
         self.setViewportMargins(0, h, 0, 0)
+        self._bar_gap.setFixedHeight(h)
         fw = self.frameWidth()
         self._search_bar.setGeometry(fw, fw, max(1, self.width() - 2 * fw), h)
 

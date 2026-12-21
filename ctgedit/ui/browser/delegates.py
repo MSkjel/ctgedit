@@ -7,6 +7,7 @@ from typing import Callable, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from .. import pixmaps
 from .. import cards
 from ..style import theme as _theme
 from ..style.theme import color as theme_color
@@ -72,22 +73,18 @@ class CardDelegate(QtWidgets.QStyledItemDelegate):
     def sizeHint(self, option, index) -> QtCore.QSize:  # noqa: N802 (Qt API)
         return cell_size(self._width())
 
-    def _fit(self, pm: QtGui.QPixmap, box: QtCore.QSize) -> QtGui.QPixmap:
+    def _fit(self, pm: QtGui.QPixmap, box: QtCore.QSize, dpr: float) -> QtGui.QPixmap:
         """``pm`` fitted into ``box`` (down, or up at most 1.6 times), cached."""
-        f = min(box.width() / float(pm.width()), box.height() / float(pm.height()), 1.6)
-        if abs(f - 1.0) < 0.02:
+        have = pixmaps.layout_size(pm)
+        f = min(box.width() / have.width(), box.height() / have.height(), 1.6)
+        if abs(f - 1.0) < 0.02 and pm.devicePixelRatio() == dpr:
             return pm
-        k = (pm.cacheKey(), box.width(), box.height())
+        k = (pm.cacheKey(), box.width(), box.height(), dpr)
         hit = self._scaled.get(k)
         if hit is not None:
             self._scaled.move_to_end(k)
             return hit
-        out = pm.scaled(
-            max(1, int(pm.width() * f)),
-            max(1, int(pm.height() * f)),
-            QtCore.Qt.IgnoreAspectRatio,
-            QtCore.Qt.SmoothTransformation,
-        )
+        out = pixmaps.fit(pm, box, dpr, 1.6)
         self._scaled[k] = out
         while len(self._scaled) > 600:
             self._scaled.popitem(last=False)
@@ -114,7 +111,7 @@ class CardDelegate(QtWidgets.QStyledItemDelegate):
         ground = _ELEMENT_WELL if kind in ("symbol", "genie", "supergenie") else None
         pm = index.data(CardPixmapRole)
         if isinstance(pm, QtGui.QPixmap) and not pm.isNull():
-            cards.paint_well(p, well, self._fit(pm, well.size()), ground)
+            cards.paint_well(p, well, self._fit(pm, well.size(), pixmaps.ratio(opt.widget)), ground)
         elif index.data(ThumbStateRole) == "none":
             # (no preview: the well shows the whole name, the one thing left to compare by)
             cards.paint_well(p, well, None, ground)

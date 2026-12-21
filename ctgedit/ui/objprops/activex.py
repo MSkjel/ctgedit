@@ -40,6 +40,7 @@ def build_general(sheet, page):
         lab = QtWidgets.QLabel(text or "")
         lab.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         lab.setWordWrap(True)
+        lab.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Preferred)
         return lab
 
     form.addRow("Control:", value(info.label if info else "(not registered on this computer)"))

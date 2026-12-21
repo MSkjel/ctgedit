@@ -1195,6 +1195,9 @@ class StyleCommands:
             from ..style.theme import icon
 
             m.clear()
+            m.addAction(self.act_copy_appearance)
+            m.addAction(self.act_paste_appearance)
+            m.addSeparator()
             m.addAction(self.act_save_style)
             styles = store().all()
             has_sel = self.doc is not None and bool(self._sel)

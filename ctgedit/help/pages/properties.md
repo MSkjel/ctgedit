@@ -261,7 +261,7 @@ direction, with a colour for the unfilled part.
 ### Touch commands
 
 Input > **Touch** runs Cicode on **Up**, **Down**, **Repeat** (at a rate) or **Double-click**,
-each with an optional log message.
+each with an optional log message. Tick an event to write its command.
 
 ### Keyboard commands
 

@@ -14,7 +14,7 @@ from PySide6 import QtCore, QtWidgets
 from ..number_field import NumberField
 
 from ...format import inputs as IN
-from .scroll import FitTabWidget, LinesMixin, scroll_page
+from .scroll import FitTabWidget, LinesMixin, ensure_visible, scroll_page
 from ..style.theme import note_label, px, set_note_role
 from ...infra.logsetup import note_exception as _note_exc
 
@@ -211,8 +211,9 @@ class CommandEdit(LinesMixin, QtWidgets.QPlainTextEdit):
         return self.changed() and len(self.value()) > self._limit
 
     def _update_counter(self) -> None:
+        # (blank until the text comes near the limit)
         n = len(self.value())
-        self.counter.setText("%d / %d" % (n, self._limit))
+        self.counter.setText("%d / %d" % (n, self._limit) if n >= self._limit * 4 // 5 else "")
         set_note_role(self.counter, "danger" if n > self._limit else "")
 
 
@@ -342,8 +343,8 @@ class InputCommandsTab(FitTabWidget):
         w = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(w)
         self._banner(lay)
-        # one row per action; the command boxes share the extra height of a
-        # larger window
+        # one row per action, with its editor while it is ticked; the open editors share the
+        # extra height of a larger window
         grid = QtWidgets.QGridLayout()
         grid.setColumnStretch(1, 1)
         lay.addLayout(grid, 1)
@@ -351,6 +352,8 @@ class InputCommandsTab(FitTabWidget):
         self.action_checks = {}
         self.command_edits = {}
         self.log_edits = {}
+        self._grid = grid
+        self._cells = {}
         none_set = not any(t.get(c) or t.get(g) for _n, c, g in self._actions)
         for row, (name, ckey, lkey) in enumerate(self._actions):
             chk = QtWidgets.QCheckBox(name)
@@ -381,10 +384,9 @@ class InputCommandsTab(FitTabWidget):
                 log_label.setVisible(False)
             grid.addWidget(chk, row, 0, QtCore.Qt.AlignTop)
             grid.addWidget(cell, row, 1)
-            grid.setRowStretch(row, 1)
-            chk.toggled.connect(lambda on, e=ed, g=log: (e.setEnabled(on), g.setEnabled(on)))
-            ed.setEnabled(chk.isChecked())
-            log.setEnabled(chk.isChecked())
+            chk.toggled.connect(self._show_ticked)
+            chk.clicked.connect(lambda on, c=cell: self._reveal(c) if on else None)
+            self._cells[ckey] = cell
             self.action_checks[ckey] = chk
             self.command_edits[ckey] = ed
             self.log_edits[lkey] = log
@@ -400,24 +402,42 @@ class InputCommandsTab(FitTabWidget):
         self.rate.setToolTip("Delay before the first repeat and between repeats")
         rate_label = QtWidgets.QLabel("Repeat rate:")
         rate_label.setBuddy(self.rate)
-        grid.addWidget(rate_label, row, 0)
         rrow = QtWidgets.QHBoxLayout()
+        rrow.addWidget(rate_label)
         rrow.addWidget(self.rate)
         rrow.addStretch(1)
-        grid.addLayout(rrow, row, 1)
+        rate_cell = self._cells["REPEAT_CMD"].layout()
+        rate_cell.addSpacing(_sp(1))
+        rate_cell.addLayout(rrow)
         clear = QtWidgets.QPushButton("Clear Property")
         clear.setToolTip("Remove every touch command of this object")
         clear.clicked.connect(self._clear_touch)
         crow = QtWidgets.QHBoxLayout()
         crow.addWidget(clear)
         crow.addStretch(1)
-        grid.addLayout(crow, row + 1, 1)
+        grid.addLayout(crow, row, 1)
+        self._show_ticked()
         if not self._editable:
             for wdg in list(self.command_edits.values()) + list(self.log_edits.values()):
                 wdg.setReadOnly(True)
             for wdg in list(self.action_checks.values()) + [self.rate, clear]:
                 wdg.setEnabled(False)
         self.addTab(scroll_page(w), "Touch")
+
+    def _show_ticked(self, _on: bool = False) -> None:
+        """An action that is off is one row: its editor shows while it is ticked."""
+        some = False
+        for row, (_name, ckey, _lkey) in enumerate(self._actions):
+            on = self.action_checks[ckey].isChecked()
+            self._cells[ckey].setVisible(on)
+            self._grid.setRowStretch(row, 1 if on else 0)
+            some = some or on
+        # (none ticked: the rows stay together at the top)
+        self._grid.setRowStretch(len(self._actions) + 1, 0 if some else 1)
+
+    def _reveal(self, cell: QtWidgets.QWidget) -> None:
+        """The editor a tick opened, scrolled into view (once the page is laid out)."""
+        QtCore.QTimer.singleShot(0, cell, lambda: ensure_visible(cell))
 
     def _counter_row(self, ed: "CommandEdit") -> QtWidgets.QHBoxLayout:
         """A command field's Wizard button (Insert Tag / Insert Function at the

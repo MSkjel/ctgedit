@@ -284,6 +284,8 @@ def test_touch_command_boxes_take_the_extra_height(fx_page):
     tab = dlg._input
     dlg._tabs.setCurrentWidget(tab)
     tab.setCurrentIndex(0)  # Touch
+    for chk in tab.action_checks.values():
+        chk.setChecked(True)
     app.processEvents()
     dlg.resize(dlg.width() + 100, 700)
     app.processEvents()

@@ -439,3 +439,22 @@ def test_the_panels_first_widths_are_no_longer_fixed_in_code():
         path = os.path.join(REPO, "ctgedit", "ui", rel)
         src = open(path, encoding="utf-8").read()
         assert not re.search(r"\.(setColumnWidth|resizeSection)\(\s*\d+\s*,\s*\d+\s*\)", src), rel
+
+
+def test_the_insert_lists_open_wide_enough_for_their_columns(fx_install):
+    from ctgedit.ui.objprops.expression import (
+        ExpressionContext,
+        FunctionPickerDialog,
+        TagPickerDialog,
+    )
+
+    _app()
+    ctx = ExpressionContext(project_dir=fx_install.project("FxMain"))
+    for cls in (FunctionPickerDialog, TagPickerDialog):
+        dlg = cls(None, ctx)
+        dlg.show()
+        for _ in range(5):
+            QtWidgets.QApplication.processEvents()
+        assert dlg.width() >= 560, cls.__name__
+        assert dlg.view.horizontalScrollBar().maximum() == 0, cls.__name__
+        dlg.close()

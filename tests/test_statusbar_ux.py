@@ -8,7 +8,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
-from PySide6 import QtCore, QtGui, QtTest, QtWidgets  # noqa: E402
+from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
 from qtkit import app as _app
 
 #: the project folder the test's pages go in (tmp_path/FxStatus)
@@ -62,15 +62,15 @@ def _visible(win, name):
 
 
 def test_no_page_shows_no_page_fields(win):
-    """No page: no '0, 0', 'No selection' or '100%'."""
+    """No page: no '0, 0' and no 'No selection'."""
     from ctgedit.ui.panels import status_items
 
-    for name in ("project", "selection", "position", "zoom", "snap", "doc_state", "ans"):
+    for name in ("project", "selection", "position", "snap"):
         assert not _visible(win, name), name
     assert _visible(win, "bell")
     texts = [w.text() for w in win.statusBar().findChildren(QtWidgets.QLabel) if w.isVisible()]
     texts += [w.text() for w in win.statusBar().findChildren(QtWidgets.QToolButton) if w.isVisible()]
-    assert not any(t in ("0, 0", "100%", "100 %", "No selection") for t in texts), texts
+    assert not any(t in ("0, 0", "No selection") for t in texts), texts
     assert isinstance(win.statusBar(), status_items.StatusBar)
 
 
@@ -78,14 +78,17 @@ def test_the_fields_show_with_a_page_in_order_with_separators(win, tmp_path, sma
     from ctgedit.ui.panels import status_items
 
     _open(win, tmp_path, small)
-    for name in ("project", "doc_state", "selection", "position", "zoom", "snap"):
-        assert _visible(win, name), name
-    xs = [
-        status_items.field(win, n).x()
-        for n in ("bell", "project", "doc_state", "selection", "position", "zoom", "snap")
+    shown = [n for n, f in status_items.fields(win).items() if f.isVisible()]
+    # the selection beside the messages, the fixed fields at the right, the bell last
+    assert sorted(shown, key=lambda n: status_items.field(win, n).x()) == [
+        "selection",
+        "position",
+        "snap",
+        "project",
+        "bell",
     ]
-    assert xs == sorted(xs)
-    f = status_items.field(win, "zoom")
+    assert status_items.field(win, "selection").x() < win.statusBar().field.x()
+    f = status_items.field(win, "snap")
     m = f.layout().contentsMargins()
     from ctgedit.ui.style.theme import sp
 
@@ -134,37 +137,25 @@ def test_selection_click_shows_properties_and_double_click_adjusts(win, tmp_path
     assert ran
 
 
-def test_the_zoom_menu_fit_and_typed_zoom(win, tmp_path, small):
+@pytest.mark.parametrize("width", (1000, 1400))
+def test_a_selection_moves_no_other_field(win, tmp_path, small, width):
+    from ctgedit.ui.panels import status_items
+
+    win.resize(width, 800)
     _open(win, tmp_path, small)
-    z = win.lbl_zoom
-    assert z.button.text().endswith("%")
-    m = z.button.open_menu()
-    _pump()
-    assert m.isVisible()
-    labels = [a.text() for a in m.actions()]
-    assert "100 %" in labels and "200 %" in labels
-    assert win.act_zoom_fit in m.actions()
-    # a second press on the button while the menu it opened shows: a double-click (Fit Page)
-    fits = []
-    win.act_zoom_fit.triggered.connect(lambda *_: fits.append(1))
-    g = z.button.mapToGlobal(z.button.rect().center())
-    assert z.button.menu_press(g) and fits and not m.isVisible()
-    # Ctrl+click types a zoom: Enter applies it
-    QtTest.QTest.mouseClick(z.button, QtCore.Qt.LeftButton, QtCore.Qt.ControlModifier)
-    _pump()
-    assert not z.entry.isHidden() and z.button.isHidden()
-    z.entry.setText("250 %")
-    QtTest.QTest.keyClick(z.entry, QtCore.Qt.Key_Return)
-    _pump()
-    assert z.entry.isHidden() and not z.button.isHidden()
-    win.view.finish_view_animation()
-    assert abs(win.view.zoom() - 2.5) < 0.01
-    # Esc goes back without a change
-    z.edit()
-    z.entry.setText("50 %")
-    QtTest.QTest.keyClick(z.entry, QtCore.Qt.Key_Escape)
-    win.view.finish_view_animation()
-    assert abs(win.view.zoom() - 2.5) < 0.01
+
+    def places():
+        fs = {n: f for n, f in status_items.fields(win).items() if n != "selection" and f.isVisible()}
+        return {n: f.geometry() for n, f in fs.items()}
+
+    before = places()
+    assert "bell" in before
+    objs = win.doc.page.objects
+    roots = [k for k, o in enumerate(objs) if o.parent is None and not o.raw.get("_from_template")]
+    for sel in (roots[:1], roots, []):
+        win._set_selection(sel)
+        _pump()
+        assert places() == before, sel
 
 
 def test_snap_chips_are_the_menu_commands(win, tmp_path, small):
@@ -209,12 +200,12 @@ def test_the_select_filter_and_break_lock_chips(win, tmp_path, small):
 
 
 def test_the_snap_chips_outlast_the_less_needed_fields(win, tmp_path, small):
-    """A narrow window drops the pointer position and the AN count before the snap chips."""
+    """A narrow window drops the pointer position and the project before the snap chips."""
     from ctgedit.ui.panels import status_items
 
     _open(win, tmp_path, small)
     pri = {it.name: it.priority for it in status_items.items()}
-    assert pri["snap"] > max(pri["position"], pri["ans"], pri["project"])
+    assert pri["snap"] > max(pri["position"], pri["project"])
     assert pri["select_filter"] > pri["snap"] and pri["break_lock"] > pri["snap"]
 
 
@@ -259,38 +250,6 @@ def test_the_project_menu(win, tmp_path, small, monkeypatch):
     assert opened and opened[0].endswith("Another.ctg")
 
 
-def test_the_document_state(win, tmp_path, small, monkeypatch):
-    """'Saved'; one nudge: '1 unsaved change'; Save: 'Saved'; a read-only page: 'Read-only';
-    the tool tip says when the recovery copy was written."""
-    from ctgedit.ui.panels import status_items
-
-    _open(win, tmp_path, small)
-    chip = win.status_doc_state
-    assert chip.text() == "Saved"
-    objs = win.doc.page.objects
-    i = next(k for k, o in enumerate(objs) if o.parent is None and not o.raw.get("_from_template"))
-    win._set_selection([i])
-    win._move_key(1, 0, "Right")
-    win.commit_nudge()
-    status_items.refresh(win)
-    assert chip.text() == "1 unsaved change", chip.text()
-    import time
-
-    win.doc.ui.recovery_at = time.time()
-    chip.refresh(win)
-    assert "Recovery copy written at" in chip.toolTip()
-    shown = []
-    monkeypatch.setattr(win.dock_history, "show", lambda: shown.append(1))
-    chip.click()
-    assert shown
-    assert win.save()
-    _pump()
-    assert chip.text() == "Saved"
-    win.doc.read_only = True
-    chip.refresh(win)
-    assert chip.text() == "Read-only"
-
-
 def test_right_click_lists_the_fields_and_the_choice_is_kept(win):
     from ctgedit.ui.panels import status_items
     from ctgedit.ui.main_window import MainWindow
@@ -299,14 +258,11 @@ def test_right_click_lists_the_fields_and_the_choice_is_kept(win):
     labels = [a.text() for a in m.actions() if a.isCheckable()]
     for want in (
         "Project",
-        "Animation points",
         "Selection",
         "Pointer position",
-        "Zoom",
         "Snap",
         "Labels",
         "Problems",
-        "Document state",
         "Background tasks",
         "Messages",
     ):
@@ -339,8 +295,7 @@ def test_a_field_registered_later_joins_open_windows(win):
     try:
         f = status_items.field(win, "test_later")
         assert f is not None and f.isVisible()
-        xs = (status_items.field(win, "bell").x(), f.x())
-        assert xs[0] < xs[1]
+        assert f.x() < status_items.field(win, "bell").x()  # (by its order: 65 of 100)
     finally:
         status_items._ITEMS.pop("test_later", None)
         f = status_items.fields(win).pop("test_later", None)

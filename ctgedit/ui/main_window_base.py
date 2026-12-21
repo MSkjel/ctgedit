@@ -380,6 +380,7 @@ DESCRIPTIONS = {
 #: the status bar line of each submenu of the menu bar, by its title
 SUBMENU_DESCRIPTIONS = {
     "Recent Pages": "The pages opened last.",
+    "Page": "Copy the page's path or name, or show its file.",
     "Import Recent": "The pictures imported last, to put on the page again.",
     "Select": "Select objects by what they are, or change the selection.",
     "Select Same": "Select every object that shares a property with the selected one.",
@@ -388,7 +389,7 @@ SUBMENU_DESCRIPTIONS = {
     "Lock": "Lock objects so that they do not move, and unlock them.",
     "Zoom": "Zoom, fit, pan and go back to an earlier view.",
     "Changes": "Mark and step through what changed since the save.",
-    "Styles": "Keep an object's look as a named style and give it to other objects.",
+    "Styles": "Copy an object's look to others, or keep it as a named style.",
     "Update Style from Selection": "Give a style the look of the selected object.",
     "Rename Style": "Give a style another name.",
     "Select Objects with This Style": "Select every object drawn with a style.",
@@ -402,6 +403,7 @@ SUBMENU_DESCRIPTIONS = {
     "Underlay": "A page, picture or earlier version drawn faded, to place objects by.",
     "Labels": "How the page's @( ) language labels are shown.",
     "Panels": "Show or hide the panels, and move the keyboard to one.",
+    "Layout": "What surrounds the canvas: more room, Focus Mode, the ribbon and the status bar.",
     "Colours": "Swap, adjust and choose colours, and the colours of new objects.",
     "Colours of New Objects": "The fill, line and text colours new objects get.",
     "Pictures": "Replace, export and resample the selected picture; find duplicates.",

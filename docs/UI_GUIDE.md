@@ -47,7 +47,8 @@
   Apply) or `close_buttons` (Close only: a dialog that shows something or applies as you
   go). The dialog's own actions (`extra=`) sit left (ResetRole); OK / Cancel / Apply / Close
   and Help together right. `safe_default=True` makes Cancel the Enter default when OK
-  deletes, discards or overwrites. No two controls share an Alt letter.
+  deletes, discards or overwrites. The accent fill marks the dialog's one action, always the
+  same button (`theme.set_primary`; `dialog_buttons` sets it on OK), never Cancel or Close. No two controls share an Alt letter.
 - OK / Cancel when the dialog's changes apply on OK; Close when they apply as made, or the
   dialog only shows. Never both models for the same kind of window.
 - A widget class never hides one of Qt's getters (`style()`, `rect()`, `font()` ...) with a
@@ -72,7 +73,11 @@ Use these; tests/test_ui_unified.py lists the files that still go around them.
   6 px); `theme.accent_colour(level)` / `accent_rgba(level)` ('wash', 'tint', 'strong').
 - Surfaces: `theme.surface_qss` (every popup), `ui/banner.Banner` (info, warning, error,
   read-only), `theme.chip_qss`, `theme.toggle_qss` (a toggle is a tint with an accent edge,
-  never a solid fill), `ui/segmented.SegmentedControl` (two to five views of one content).
+  never a solid fill), `ui/segmented.SegmentedControl` (two to five views of one
+  content; the chosen one is raised with a line under it, no accent).
+- Menus: a checkable item has no icon (it takes the check mark's place). A button of dots with
+  a menu sets the `bareMenu` property: no arrow beside the dots.
+- Pictures: `ui/pixmaps` makes and scales every pixmap at the screen's ratio.
 - Empty lists: `theme.empty_state` in a panel or dialog, `theme.empty_overlay(view, text)`
   over a list, tree or table. Never a label above or below the list.
 - Search: `theme.SearchField` with `theme.search_placeholder("things")` ('Search tags': no

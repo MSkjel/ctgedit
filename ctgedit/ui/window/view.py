@@ -268,7 +268,6 @@ class ViewState:
 
     def _update_title(self) -> None:
         self._update_breadcrumb()
-        self._update_an_count()
         bar = getattr(self, "_auto_bar", None)
         if bar is not None and bar.isVisible():
             bar.show_for(self.doc)  # (gone once the page is saved)
@@ -299,54 +298,7 @@ class ViewState:
             project += " (other install)"
         return "%s - %s - %s" % (name, project, TITLE_APP)
 
-    #: help 1172254: 'keep the number of objects (and hence ANs) to less than 3000' (the
-    #: default of Settings > Appearance > Status bar: ui/prefs/window_options.AN_WARN)
-    AN_ADVICE_LIMIT = 3000
-
-    def _update_an_count(self) -> None:
-        """The status bar's animation-point count; amber with advice above about 3000 (the
-        Graphics Builder help's rule of thumb; Settings > Appearance > Status bar 'Warn about
-        pages with more animation points than:')."""
-        lbl = getattr(self, "lbl_ans", None)
-        if lbl is None:
-            return
-        doc = self.doc
-        if doc is None or not hasattr(doc, "animation_point_count"):
-            lbl.setText("")
-            return
-        key = (id(doc), getattr(doc, "derive_serial", 0))
-        if getattr(self, "_an_count_key", None) != key:
-            try:
-                self._an_count = doc.animation_point_count()
-            except Exception:  # noqa: BLE001  # swallow-ok: a hint only
-                self._an_count = 0
-            self._an_count_key = key
-        n = self._an_count
-        from ..prefs import window_options
-
-        limit = window_options.AN_WARN
-        own = (
-            ""
-            if limit == self.AN_ADVICE_LIMIT
-            else " You chose to be warned above %d (Settings > Appearance)." % limit
-        )
-        if n > limit:
-            lbl.setText("⚠ %d animation points" % n)
-            set_note_role(lbl, "warn", "padding:0 6px;")
-            lbl.setToolTip(
-                "This page has %d animation points, more than the advised %d.%s Split it "
-                "or use fewer objects." % (n, self.AN_ADVICE_LIMIT, own)
-            )
-        else:
-            lbl.setText("%d animation points" % n)
-            set_note_role(lbl, "text_dim", "padding:0 6px;")
-            lbl.setToolTip(
-                "The page's animation points: fewer than %d a page is advised.%s"
-                % (self.AN_ADVICE_LIMIT, own)
-            )
-
     def _update_sel_label(self) -> None:
-        self._update_an_count()
         if getattr(self, "preview_states", None) is not None:
             self.preview_states.set_selection(self._sel)
         if not self._sel:
@@ -967,7 +919,7 @@ class ViewState:
 
     # ------------------------------------------------ focus mode / reset UI
     def _toggle_focus_mode(self) -> None:
-        """View > Focus Mode (default off): the menu bar drops
+        """View > Layout > Focus Mode (default off): the menu bar drops
         to height 0 (not hide(), so shortcut routing survives); a tap of Alt
         reveals it. The QMenuBar and its actions stay alive (parity untouched)."""
         on = self.act_focus_mode.isChecked()
@@ -1004,7 +956,7 @@ class ViewState:
         super().keyPressEvent(e)
 
     def _reset_ui_layout(self) -> None:
-        """View > Reset UI Layout: back to the default surfaces."""
+        """View > Layout > Reset UI Layout: back to the default surfaces."""
         self._drop_drawing_room()  # (More Room for Drawing ends; its old layout is not put back)
         self.act_focus_mode.setChecked(False)
         self._toggle_focus_mode()

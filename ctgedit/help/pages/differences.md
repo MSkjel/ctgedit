@@ -20,11 +20,12 @@ maps its commands, lists what works differently, and what isn't supported yet.
 | Edit > Lock object, Unlock Object, Break Lock Mode | Edit > Lock |
 | Edit > Properties, Genie Parameters | Edit > Object Properties…, Edit > Genie Parameters… |
 | Edit > Edit Composite Genie | right-click the composite genie > Edit Composite Genie… |
-| View > Refresh, Show Tools ([[F3]]), Show Status Bar, Cross Hair Cursor | the same, in View |
+| View > Refresh, Show Tools ([[F3]]), Cross Hair Cursor | the same, in View |
+| View > Show Status Bar | View > Layout > Show Status Bar |
 | View > Show Zoom ([[F10]]) | View > Zoom > Magnifier ([[F10]]) |
 | View > Grid Setup, Snap to Grid ([[F8]]) | View > Grid |
 | View > Guidelines Setup, Snap to Guidelines ([[F7]]) | View > Guidelines |
-| View > Show Tool Bar, Show Scroll Bars | always there (View > Focus Mode hides the menu bar) |
+| View > Show Tool Bar, Show Scroll Bars | always there (View > Layout > Focus Mode hides the menu bar) |
 | View > Cursor Keys Slow Speed | Tools > Advanced > Cursor Keys Slow Speed |
 | Objects menu (the drawing tools) | the same, the ribbon's Create group, the toolbox ([[F3]]) |
 | Objects > Trend, Cicode Object, Web Content, Scheduler | Objects and Objects > Insert (and More on the ribbon) |

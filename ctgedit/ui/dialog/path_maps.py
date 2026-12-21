@@ -108,7 +108,7 @@ class PathMappingsDialog(QtWidgets.QDialog):
         self.table.clearSelection()
         self._selection_changed()
         self._validate()
-        self.resize(self.sizeHint().expandedTo(QtCore.QSize(theme.sp(640), theme.sp(480))))
+        self.resize(self.sizeHint().expandedTo(QtCore.QSize(theme.px(640), theme.px(480))))
 
     # -- the rules -----------------------------------------------------------------------------
     def _add(self, src: str, dst: str) -> None:

@@ -30,7 +30,6 @@ KEYS = (
     "opt/compile_results",
     "opt/single_instance",
     "opt/explorer_session",
-    "opt/an_warn",
 )
 
 
@@ -187,12 +186,11 @@ def test_every_new_setting_is_declared_with_todays_default_and_has_one_row(win):
     assert SETTINGS_KEYS["ui/quick_open_scope"] == "project"
     assert SETTINGS_KEYS["opt/new_page_name"] == "NewPage"
     assert SETTINGS_KEYS["opt/compile_results"] == "errors"
-    assert SETTINGS_KEYS["opt/an_warn"] == 3000 == win.AN_ADVICE_LIMIT
     assert OPTION_DEFAULTS["single_instance"] is True
     assert OPTION_DEFAULTS["explorer_session"] is False
     # the module values at their defaults: the tab bar's 12 characters and 240 px
     assert (doc_tabs.MIN_CHARS, doc_tabs.MAX_TAB_WIDTH) == (12, 240)
-    assert WO.CONTEXT_TABS_OPEN is False and WO.AN_WARN == 3000
+    assert WO.CONTEXT_TABS_OPEN is False
     for k in ("ui/qat", "ui/menu_quick_row", "ui/hud_buttons"):
         assert key_group(k) == "Ribbon and Quick Access"
     # the rows offer the choices the code reads (one table each)
@@ -207,7 +205,6 @@ def test_every_new_setting_is_declared_with_todays_default_and_has_one_row(win):
         ("opt/compile_results", WO.COMPILE_RESULTS),
     ):
         assert tuple(spec[key].choices) == table, key
-    assert spec["opt/an_warn"].span == WO.AN_WARN_RANGE
     dlg = _dialog(win)
     try:
         where = {}
@@ -220,7 +217,6 @@ def test_every_new_setting_is_declared_with_todays_default_and_has_one_row(win):
                         assert not r.modified, r.key
         assert set(where) == set(KEYS)
         assert where["ui/tab_width"] == ("Appearance", "Document tabs")
-        assert where["opt/an_warn"] == ("Editing", "Objects")
         assert where["ui/qat"] == ("Ribbon", "Quick Access")
         assert where["opt/compile_results"] == ("Jobs", "Compile and run")
         assert where["opt/single_instance"] == ("Pages", "Starting and switching pages")
@@ -685,22 +681,6 @@ def test_a_page_opened_from_explorer_also_reopens_the_last_pages(win, fx_install
 
 
 # ------------------------------------------------------------------- Appearance
-def test_warn_about_pages_with_more_animation_points_than(win, fx_install):
-    _open(win, [_large(fx_install)])
-    win._update_an_count()
-    n = win._an_count
-    assert 500 < n <= 3000, n  # (FxLarge: 1,161)
-    lbl = win.lbl_ans
-    assert not lbl.text().startswith("⚠")  # default: under 3000
-    dlg = _dialog(win)
-    spin = dlg._row_widgets["opt/an_warn"]
-    assert spin.singleStep() == 500 and (spin.minimum(), spin.maximum()) == (500, 20000)
-    _set(dlg, "opt/an_warn", 500, cond=lambda: lbl.text().startswith("⚠"))
-    dlg.close_live()
-    assert lbl.text() == "⚠ %d animation points" % n
-    assert "500" in lbl.toolTip() and "3000" in lbl.toolTip()
-
-
 def test_a_longer_quick_access_row_fits_the_header_again(win):
     """A Quick Access row changed in Settings fits the header's Search field and utility
     buttons again at once."""

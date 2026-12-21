@@ -125,9 +125,6 @@ class DocumentTabs:
                 sync=False,
             )
         bar.sync_buttons()
-        from ..panels import status_items
-
-        status_items.refresh_doc_state(self)  # (saved, unsaved changes, read-only)
 
     def _tab_texts(self, entry: dict) -> tuple:
         """(name, kind, project, tool tip without the unsaved / read-only lines) of a tab,
@@ -703,11 +700,9 @@ class DocumentTabs:
             self.objects_dock.set_page(None, [])
             self.tags_dock.set_project_dir(None)  # (a tags read going on ends too)
             self.props.set_target(None, [])
-            # (the selection label, the context tab and the zoom of the closed page go too)
+            # (the selection label and the context tab of the closed page go too)
             with contextlib.suppress(Exception):
                 self._on_canvas_selection([])
-            with contextlib.suppress(Exception):
-                self.lbl_zoom.setText("")
             self._update_title()
             self._update_actions()
             self._update_diag_chips()

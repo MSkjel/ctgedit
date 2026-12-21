@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .. import pixmaps
 from ..dialog_buttons import dialog_buttons
 
 from ...infra.paths import path_key
@@ -29,13 +30,11 @@ def _thumb_icon(t: dict) -> QtGui.QIcon:
         img = QtGui.QImage(raw, t["w"], t["h"], t["w"] * 4, QtGui.QImage.Format_RGBA8888).copy()
     except Exception:  # noqa: BLE001 -- swallow-ok: a row without a thumbnail
         return QtGui.QIcon()
-    canvas = QtGui.QPixmap(48, 48)
-    canvas.fill(QtCore.Qt.transparent)
-    p = QtGui.QPainter(canvas)
-    scaled = img.scaled(48, 48, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
-    p.drawImage((48 - scaled.width()) // 2, (48 - scaled.height()) // 2, scaled)
-    p.end()
-    return QtGui.QIcon(canvas)
+    scaled = pixmaps.fit(img, QtCore.QSize(48, 48), pixmaps.ratio())
+    size = pixmaps.layout_size(scaled)
+    return pixmaps.painted_icon(
+        lambda p: p.drawImage((48 - size.width()) // 2, (48 - size.height()) // 2, scaled), 48, 48
+    )
 
 
 class _SymbolNameDialog(QtWidgets.QDialog):

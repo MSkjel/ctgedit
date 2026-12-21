@@ -1,6 +1,7 @@
 """The Inputs dock's Alarms and Equipment tabs."""
 
 from __future__ import annotations
+from .. import pixmaps
 from ..style.theme import sp as _sp
 from ...infra.logsetup import note_exception as _note_exc
 
@@ -43,15 +44,12 @@ def _call(fn, *args, regex: bool = False):
 
 
 def _badge(colour: str) -> QtGui.QIcon:
-    pm = QtGui.QPixmap(12, 12)
-    pm.fill(QtCore.Qt.transparent)
-    p = QtGui.QPainter(pm)
-    p.setRenderHint(QtGui.QPainter.Antialiasing)
-    p.setBrush(theme.fixed(colour))
-    p.setPen(QtGui.QPen(theme.fixed("mark_edge"), 1))
-    p.drawEllipse(1, 1, 10, 10)
-    p.end()
-    return QtGui.QIcon(pm)
+    def draw(p):
+        p.setBrush(theme.fixed(colour))
+        p.setPen(QtGui.QPen(theme.fixed("mark_edge"), 1))
+        p.drawEllipse(1, 1, 10, 10)
+
+    return pixmaps.painted_icon(draw, 12, 12)
 
 
 _BADGES: Dict[str, QtGui.QIcon] = {}

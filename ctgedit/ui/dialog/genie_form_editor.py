@@ -218,7 +218,7 @@ class _Box(QtWidgets.QGraphicsRectItem):
             painter.drawRect(r)
             name = it.field.name if it.field is not None else ""
             text = name or "(no parameter)"
-            painter.setPen(pal.color(QtGui.QPalette.Text if name else QtGui.QPalette.Mid))
+            painter.setPen(theme.color("text" if name else "text_dim"))
         else:
             if sel:
                 painter.setBrush(QtCore.Qt.NoBrush)
@@ -332,6 +332,8 @@ class GenieFormEditor(QtWidgets.QDialog):
         head.addRow("Title:", self.title)
         self.file_note = Q.QLabel()
         self.file_note.setWordWrap(True)
+        # (a form row's field grows only when it asks to: the path takes the window's width)
+        self.file_note.setSizePolicy(Q.QSizePolicy.Expanding, Q.QSizePolicy.Preferred)
         self.file_note.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         head.addRow("Saved in:", self.file_note)
         lay.addLayout(head)
@@ -360,7 +362,7 @@ class GenieFormEditor(QtWidgets.QDialog):
         split.addWidget(self.design)
         side = Q.QWidget()
         sl = Q.QVBoxLayout(side)
-        sl.setContentsMargins(0, 0, 0, 0)
+        sl.setContentsMargins(theme.sp(2), 0, 0, 0)  # (clear of the form's edge)
         self.props = Q.QStackedWidget()
         self.props.addWidget(self._build_none())
         self.props.addWidget(self._build_prompt())
@@ -412,7 +414,7 @@ class GenieFormEditor(QtWidgets.QDialog):
         self.btn_close = box.button(Q.QDialogButtonBox.Close)
         self.btn_close.setAutoDefault(False)
         self.btn_close.setDefault(False)
-        self.btn_save.setDefault(True)
+        theme.set_primary(self.btn_save).setDefault(True)
         lay.addWidget(box)
         sc = QtGui.QShortcut(QtGui.QKeySequence.Save, self)
         sc.activated.connect(self.save)
@@ -649,7 +651,7 @@ class GenieFormEditor(QtWidgets.QDialog):
             item = QtWidgets.QListWidgetItem(name + ("   (on the form)" if name.lower() in on else ""))
             item.setData(QtCore.Qt.UserRole, name)
             if name.lower() in on:
-                item.setForeground(self.palette().color(QtGui.QPalette.Mid))
+                item.setForeground(theme.color("text_dim"))
             self.param_list.addItem(item)
             if name == cur:
                 self.param_list.setCurrentItem(item)

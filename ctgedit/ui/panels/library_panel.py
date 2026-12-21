@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .. import pixmaps
 from ...infra.logsetup import note_exception as _note_exc
 
 from ...infra.paths import path_key
@@ -218,21 +219,17 @@ def _spread_runs(m, white):
     return hit[ids] & white
 
 
-def fit_pixmap(pm: QtGui.QPixmap, w: int, h: int, max_up: int = 6) -> QtGui.QPixmap:
-    """Fit ``pm`` into w x h: whole-multiple nearest upscaling for small
-    thumbnails (crisp icons), smooth downscaling for big ones."""
-    iw, ih = pm.width(), pm.height()
-    if iw <= 0 or ih <= 0 or w <= 0 or h <= 0:
+def fit_pixmap(pm: QtGui.QPixmap, w: int, h: int, dpr: float, max_up: int = 6) -> QtGui.QPixmap:
+    """Fit ``pm`` into w x h layout pixels at the screen's ratio: whole-multiple nearest
+    upscaling for small thumbnails (crisp icons), smooth downscaling for big ones; one that
+    fits as it is keeps its size."""
+    if pm.isNull() or w <= 0 or h <= 0:
         return pm
-    f = min(w / iw, h / ih)
-    if f >= 2:
-        k = min(int(f), max_up)
-        return pm.scaled(iw * k, ih * k, QtCore.Qt.IgnoreAspectRatio, QtCore.Qt.FastTransformation)
-    if f >= 1:
-        return pm
-    return pm.scaled(
-        max(1, int(iw * f)), max(1, int(ih * f)), QtCore.Qt.IgnoreAspectRatio, QtCore.Qt.SmoothTransformation
-    )
+    f = min(w / pm.width(), h / pm.height())
+    k = (min(int(f), max_up) if f >= 1 else f) * dpr
+    # (on a screen of 150 % the next whole multiple that fits is as big and keeps the edges)
+    whole = int(min(f, max_up) * dpr)
+    return pixmaps.zoomed(pm, whole if whole >= k else k, dpr)
 
 
 class _PixLru:
@@ -585,23 +582,6 @@ class _CardDelegate(QtWidgets.QStyledItemDelegate):
 
 
 # --------------------------------------------------------------------------- view
-def faint_card(pm: QtGui.QPixmap) -> QtGui.QPixmap:
-    """The drag picture of a card: two thirds of its size, half transparent."""
-    if pm is None or pm.isNull():
-        return pm
-    small = pm.scaled(pm.size() * 2 / 3, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
-    out = QtGui.QPixmap(small.size())
-    out.setDevicePixelRatio(small.devicePixelRatio())
-    out.fill(QtCore.Qt.transparent)
-    p = QtGui.QPainter(out)
-    try:
-        p.setOpacity(0.6)
-        p.drawPixmap(0, 0, small)
-    finally:
-        p.end()
-    return out
-
-
 class _GridView(QtWidgets.QListView):
     """Wrapping flow of cards (or a list) with headers that span the row."""
 
@@ -834,10 +814,9 @@ class _GridView(QtWidgets.QListView):
         self._panel.hide_preview()
         drag = QtGui.QDrag(self)
         drag.setMimeData(self._panel.mime_for(e))
-        pm = self._panel.drag_pixmap(e)
-        # (a small faint card beside the pointer: over the page the element's true-size
-        # outline shows where it lands, canvas.show_place_ghost)
-        drag.setPixmap(faint_card(pm))
+        # (a small card beside the pointer: over the page the element's true-size outline
+        # shows where it lands, canvas.show_place_ghost)
+        drag.setPixmap(self._panel.drag_pixmap(e))
         drag.setHotSpot(QtCore.QPoint(-12, -12))
         if drag.exec(QtCore.Qt.CopyAction, QtCore.Qt.CopyAction) != QtCore.Qt.IgnoreAction:
             self._panel.note_placed(e.library, e.name, KIND_EXT.get(e.kind, "ctl"))
@@ -1164,8 +1143,7 @@ class LibraryPanel(QtWidgets.QWidget):
         self._search.attach(self._grid, self._tree)
 
     def _build_top_row(self, lay: QtWidgets.QVBoxLayout) -> None:
-        """The row under the search: Symbols or Genies, Linked, the library tree and the
-        view options."""
+        """The row under the search: Symbols or Genies and the options menu."""
         row = QtWidgets.QHBoxLayout()
         row.setSpacing(_sp(1))
         self._seg_kind = SegmentedControl(self, "Symbols or genies")
@@ -1176,29 +1154,10 @@ class LibraryPanel(QtWidgets.QWidget):
             k: self._seg_kind.button(k) for k in self._seg_kind.keys()
         }
         row.addWidget(self._seg_kind)
-        # CtDraw's Paste Symbol 'Linked' check box: a placed symbol follows its
-        # library (linked) or is an unlinked copy of it -- a toggle, so the panel
-        # stays narrow
-        # (the icon alone: the row fits the dock's narrowest width)
-        self._btn_linked = panel_button(
-            icon_name="link",
-            tip="Linked: paste symbols linked to their library. Genies are always linked.",
-            parent=self,
-        )
-        self._btn_linked.setAccessibleName("Paste symbols linked")
-        self._btn_linked.setCheckable(True)
-        self._btn_linked.setChecked(paste_linked())
-        self._btn_linked.toggled.connect(self._linked_toggled)
-        row.addWidget(self._btn_linked)
         row.addStretch(1)
-        self._btn_tree = panel_button(icon_name="sidebar", tip="Show or hide the library tree", parent=self)
-        self._btn_tree.setAccessibleName("Library tree")
-        self._btn_tree.setCheckable(True)
-        self._btn_tree.setChecked(self._tree_visible)
-        self._btn_tree.toggled.connect(self.set_tree_visible)
-        row.addWidget(self._btn_tree)
-        self._btn_more = panel_button(icon_name="more", tip="View options", parent=self)
-        self._btn_more.setAccessibleName("View options")
+        self._btn_more = panel_button(icon_name="more", tip="Library options", parent=self)
+        self._btn_more.setAccessibleName("Library options")
+        self._btn_more.setProperty("bareMenu", True)  # (the dots say it: no arrow beside them)
         self._btn_more.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         self._btn_more.setMenu(self._build_menu())
         row.addWidget(self._btn_more)
@@ -1274,20 +1233,13 @@ class LibraryPanel(QtWidgets.QWidget):
         rl.addWidget(self._grid, 1)
 
     def _build_footer(self, lay: QtWidgets.QVBoxLayout) -> None:
-        """The footer: the status line, the grid or list view and the card size."""
+        """The footer: the status line and the card size."""
         foot = QtWidgets.QHBoxLayout()
         foot.setSpacing(_sp(1))
         self._status = status_line(self)
         self._status.setWordWrap(False)
         self._status.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
         foot.addWidget(self._status, 1)
-        self._seg_view = SegmentedControl(self, "Cards or list")
-        self._seg_view.add_segment("grid", icon=icon("grid_view"), tip="Thumbnail grid")
-        self._seg_view.add_segment("list", icon=icon("list_view"), tip="List")
-        self._seg_view.changed.connect(self.set_view_mode)
-        self._btn_grid = self._seg_view.button("grid")
-        self._btn_list = self._seg_view.button("list")
-        foot.addWidget(self._seg_view)
         self._slider = QtWidgets.QSlider(QtCore.Qt.Horizontal, self)
         self._slider.setRange(CARD_MIN, CARD_MAX)
         self._slider.setSingleStep(8)
@@ -1303,13 +1255,20 @@ class LibraryPanel(QtWidgets.QWidget):
 
     def _build_menu(self) -> QtWidgets.QMenu:
         m = QtWidgets.QMenu(self)
+        m.setToolTipsVisible(True)
+        # (CtDraw's Paste Symbol 'Linked' check box. No icons on the checkable items: an icon
+        # takes the check mark's place)
+        self._act_linked = m.addAction("Paste Symbols Linked")
+        self._act_linked.setToolTip("Placed symbols follow their library. Genies are always linked.")
+        self._act_linked.setCheckable(True)
+        self._act_linked.setChecked(paste_linked())
+        self._act_linked.toggled.connect(self._linked_toggled)
+        m.addSeparator()
         grp = QtGui.QActionGroup(m)
         # the keys work while the panel has the focus (eventFilter): shown as
         # text only, so they never compete with the window's own shortcuts
-        self._act_grid = m.addAction(
-            icon("grid_view"), "Thumbnail Grid\tCtrl+1", lambda: self.set_view_mode("grid")
-        )
-        self._act_list = m.addAction(icon("list_view"), "List\tCtrl+2", lambda: self.set_view_mode("list"))
+        self._act_grid = m.addAction("Thumbnail Grid\tCtrl+1", lambda: self.set_view_mode("grid"))
+        self._act_list = m.addAction("List\tCtrl+2", lambda: self.set_view_mode("list"))
         for a in (self._act_grid, self._act_list):
             a.setCheckable(True)
             grp.addAction(a)
@@ -1381,18 +1340,18 @@ class LibraryPanel(QtWidgets.QWidget):
         self.linkedToggled.emit(bool(on))
 
     def linked(self) -> bool:
-        return self._btn_linked.isChecked()
+        return self._act_linked.isChecked()
 
     def set_linked(self, on: bool) -> None:
-        self._btn_linked.setChecked(bool(on))
+        self._act_linked.setChecked(bool(on))
 
     def sync_linked(self) -> None:
         """Follow the setting (changed from Edit > Library)."""
         on = paste_linked()
-        if self._btn_linked.isChecked() != on:
-            self._btn_linked.blockSignals(True)
-            self._btn_linked.setChecked(on)
-            self._btn_linked.blockSignals(False)
+        if self._act_linked.isChecked() != on:
+            self._act_linked.blockSignals(True)
+            self._act_linked.setChecked(on)
+            self._act_linked.blockSignals(False)
 
     def card_subtitle(self, e: Entry) -> str:
         """A card's second line: the library, with the project in front where
@@ -1900,11 +1859,7 @@ class LibraryPanel(QtWidgets.QWidget):
     def set_tree_visible(self, on: bool) -> None:
         on = bool(on)
         self._tree_visible = on
-        for w in (self._btn_tree, self._act_tree):
-            if w.isChecked() != on:
-                w.blockSignals(True)
-                w.setChecked(on)
-                w.blockSignals(False)
+        self._act_tree.setChecked(on)
         self._tree.setVisible(on)
         self._save("tree_visible", on)
         if getattr(self, "_scope_bar", None) is not None:
@@ -2636,13 +2591,14 @@ class LibraryPanel(QtWidgets.QWidget):
             text = "%s in %s" % (count_text(n, total, _KIND_NOUN[self._kind][0]), plural(libs, "library"))
         fm = QtGui.QFontMetrics(self._status.font())
         self._status.setToolTip(text)
+        if e is None and fm.horizontalAdvance(text) > self._status.width():
+            text = text.partition(" in ")[0]  # (narrow: the count alone, whole)
         self._status.setText(elided(fm, text, QtCore.Qt.ElideRight, max(60, self._status.width())))
 
     def _sync_kind_buttons(self, kind: Optional[str] = None) -> None:
         self._seg_kind.set_current(kind or self._kind, emit=False)
 
     def _sync_view_buttons(self) -> None:
-        self._seg_view.set_current(self._view_mode, emit=False)
         self._act_grid.setChecked(self._view_mode == "grid")
         self._act_list.setChecked(self._view_mode == "list")
         self._slider.setEnabled(self._view_mode == "grid")
@@ -2652,7 +2608,8 @@ class LibraryPanel(QtWidgets.QWidget):
     # ------------------------------------------------------------------ thumbnails
     def card_pixmap(self, e: Entry, w: int, h: int) -> Optional[QtGui.QPixmap]:
         """The element thumbnail fitted into w x h (None while loading)."""
-        k = (e.key, w, h)
+        dpr = pixmaps.ratio(self)
+        k = (e.key, w, h, dpr)
         pm = self._scaled.get(k)
         if pm is not None:
             return pm
@@ -2665,7 +2622,7 @@ class LibraryPanel(QtWidgets.QWidget):
                 return None
             base = key_background(full)
             self._keyed.put(e.key, base)
-        pm = fit_pixmap(base, w, h)
+        pm = fit_pixmap(base, w, h, dpr)
         self._scaled.put(k, pm)
         return pm
 
@@ -2677,19 +2634,22 @@ class LibraryPanel(QtWidgets.QWidget):
         return self._thumbs.wait_idle(timeout_ms)
 
     def drag_pixmap(self, e: Entry) -> QtGui.QPixmap:
-        pm = self.card_pixmap(e, 72, 56)
-        out = QtGui.QPixmap(84, 68)
-        out.fill(QtCore.Qt.transparent)
+        """The small card beside the pointer while ``e`` is dragged."""
+        w, h, pad = _theme.px(56), _theme.px(45), _theme.px(4)
+        pm = self.card_pixmap(e, w - 2 * pad, h - 2 * pad)
+        out = pixmaps.blank(w, h, pixmaps.ratio(self))
         p = QtGui.QPainter(out)
         p.setRenderHint(QtGui.QPainter.Antialiasing, True)
-        p.setOpacity(0.9)
+        p.setOpacity(0.85)
         p.setPen(QtGui.QPen(_theme.color("accent"), 1.5))
         p.setBrush(_WELL)
-        p.drawRoundedRect(QtCore.QRectF(1, 1, 82, 66), 6, 6)
+        p.drawRoundedRect(QtCore.QRectF(1, 1, w - 2, h - 2), 4, 4)
         if pm is not None and not pm.isNull():
-            p.drawPixmap((84 - pm.width()) // 2, (68 - pm.height()) // 2, pm)
+            size = pixmaps.layout_size(pm)
+            p.drawPixmap((w - size.width()) // 2, (h - size.height()) // 2, pm)
         else:
-            icon("library").paint(p, QtCore.QRect(26, 18, 32, 32))
+            s = _theme.px(24)
+            icon("library").paint(p, QtCore.QRect((w - s) // 2, (h - s) // 2, s, s))
         p.end()
         return out
 

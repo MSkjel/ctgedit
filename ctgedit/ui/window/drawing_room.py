@@ -1,4 +1,4 @@
-"""View > More Room for Drawing: one reversible step that gives the canvas the room.
+"""View > Layout > More Room for Drawing: one reversible step that gives the canvas the room.
 
 On: the Objects, Library and Tags panels hide, the ribbon collapses to its tabs and the page
 is fitted again; Properties stays as it is. Off: the panels, their widths and floating state
@@ -24,7 +24,7 @@ ROOM_DOCKS = ("dock_objects", "dock_library", "dock_tags")
 
 
 class DrawingRoom:
-    """MainWindow's View > More Room for Drawing."""
+    """MainWindow's View > Layout > More Room for Drawing."""
 
     _room_state = None  # the saveState from before the mode (None: the mode is off)
     _room_ribbon = False  # the ribbon was collapsed before the mode

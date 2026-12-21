@@ -10,7 +10,8 @@ place: from its project, its includes, and Plant SCADA's Include and System proj
   matches both. Letters in order also match (`mtr` finds `motor`).
 - The tree narrows the list to one library, Favourites or Recent.
 - Rest the pointer on a card for a large preview. A diamond marks a flashing symbol.
-- **View options** (the dots) rescans libraries ([[F5]]).
+- The dots menu has the grid or the list, the card size, the library tree and **Rescan
+  Libraries** ([[F5]]).
 
 ## Place an element
 
@@ -18,8 +19,8 @@ place: from its project, its includes, and Plant SCADA's Include and System proj
 - Or **double-click** it (or press [[Enter]]) and click the page. Drag a box to size a symbol.
 - Genies with parameters ask for them first (see [Place a genie](genies.md#place-a-genie)).
 
-**Linked**, the link button beside Symbols and Genies, decides whether symbols follow later
-library changes. Genies are always linked.
+**Paste Symbols Linked** in the dots menu decides whether symbols follow later library changes.
+Genies are always linked.
 
 ## Favourites and recent elements
 

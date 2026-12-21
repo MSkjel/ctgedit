@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from .. import pixmaps
 from ..style.theme import sp as _sp
 import contextlib
 import weakref
@@ -476,20 +477,6 @@ def panel_fold_key(title: str) -> str:
 
 
 # --------------------------------------------------------------------------- small icons
-def paint_icon(draw, w: int = 16, h: int = 16) -> QtGui.QIcon:
-    ic = QtGui.QIcon()
-    for scale in (1, 2):
-        pm = QtGui.QPixmap(w * scale, h * scale)
-        pm.setDevicePixelRatio(scale)
-        pm.fill(QtCore.Qt.transparent)
-        p = QtGui.QPainter(pm)
-        p.setRenderHint(QtGui.QPainter.Antialiasing)
-        draw(p)
-        p.end()
-        ic.addPixmap(pm)
-    return ic
-
-
 #: (icon name, colours) -> QIcon: the panel's painted icons, painted once per theme colour
 #: (every section header has one)
 ICON_CACHE: dict = {}
@@ -519,7 +506,7 @@ def paint_dots(colour: str) -> QtGui.QIcon:
         for x in (3.5, 8.0, 12.5):
             p.drawEllipse(QtCore.QPointF(x, 8.0), 1.4, 1.4)
 
-    return paint_icon(draw)
+    return pixmaps.painted_icon(draw, 16, 16)
 
 
 def chain_icon() -> QtGui.QIcon:
@@ -534,22 +521,19 @@ def paint_chain(off_colour: str, on_colour: str) -> QtGui.QIcon:
     on = QtGui.QColor(on_colour)
     ic = QtGui.QIcon()
     for state, col in ((QtGui.QIcon.Off, off), (QtGui.QIcon.On, on)):
-        for scale in (1, 2):
-            pm = QtGui.QPixmap(14 * scale, 14 * scale)
-            pm.setDevicePixelRatio(scale)
-            pm.fill(QtCore.Qt.transparent)
-            p = QtGui.QPainter(pm)
-            p.setRenderHint(QtGui.QPainter.Antialiasing)
-            p.setPen(QtGui.QPen(col, 1.4))
-            p.setBrush(QtCore.Qt.NoBrush)
-            # two chain links, joined (on) or apart (off), turned 45 degrees
-            p.translate(7.0, 7.0)
-            p.rotate(-45.0)
-            gap = 0.0 if state == QtGui.QIcon.On else 1.6
-            p.drawRoundedRect(QtCore.QRectF(-6.0 - gap, -2.2, 6.6, 4.4), 2.2, 2.2)
-            p.drawRoundedRect(QtCore.QRectF(-0.6 + gap, -2.2, 6.6, 4.4), 2.2, 2.2)
-            p.end()
-            ic.addPixmap(pm, QtGui.QIcon.Normal, state)
+        pm = pixmaps.blank(14, 14, pixmaps.ratio())
+        p = QtGui.QPainter(pm)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        p.setPen(QtGui.QPen(col, 1.4))
+        p.setBrush(QtCore.Qt.NoBrush)
+        # two chain links, joined (on) or apart (off), turned 45 degrees
+        p.translate(7.0, 7.0)
+        p.rotate(-45.0)
+        gap = 0.0 if state == QtGui.QIcon.On else 1.6
+        p.drawRoundedRect(QtCore.QRectF(-6.0 - gap, -2.2, 6.6, 4.4), 2.2, 2.2)
+        p.drawRoundedRect(QtCore.QRectF(-0.6 + gap, -2.2, 6.6, 4.4), 2.2, 2.2)
+        p.end()
+        ic.addPixmap(pm, QtGui.QIcon.Normal, state)
     return ic
 
 
@@ -557,8 +541,7 @@ def hatched_pixmap(w: int = 40, h: int = 14) -> QtGui.QPixmap:
     """The swatch of a colour the objects do not share ('Mixed'): diagonal hatching."""
     from ..style.theme import color
 
-    pm = QtGui.QPixmap(w, h)
-    pm.fill(color("bg"))
+    pm = pixmaps.blank(w, h, pixmaps.ratio(), color("bg"))
     p = QtGui.QPainter(pm)
     p.setRenderHint(QtGui.QPainter.Antialiasing)
     p.setPen(QtGui.QPen(color("text_dim"), 1))

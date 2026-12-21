@@ -715,17 +715,6 @@ class PropertyEdits:
             hits = FR.find_hits(self, opts)
         return FR.replace_hits(self, hits, opts, replacement)
 
-    def animation_point_count(self) -> int:
-        """The page's animation points: its distinct ANs (a touch / keyboard
-        command shares its owner's). Help 1172254's rule of thumb: keep the number of
-        objects (and so ANs) under 3000."""
-        seen = set()
-        for po in self.parsed.page.objects:
-            h = geom.get_handle(po)
-            if h is not None:
-                seen.add(h)
-        return len(seen)
-
     # -- Modify AN (Settings > Modify AN field; CtDraw's ModifyAN option) -------
     #: the ANs an object can be given: CtDraw's Goto Object finds AN 1..31999
     #: and a paste keeps a handle only below that (_renumber)

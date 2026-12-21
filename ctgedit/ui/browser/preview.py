@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .. import pixmaps
 from ..style.theme import DARK, icon, set_note_role, type_qss
 
 from ...infra import logsetup
@@ -579,7 +580,7 @@ class _ImageLabel(QtWidgets.QLabel):
         avail = self.contentsRect().size() - QtCore.QSize(6, 6)
         if avail.width() < 8 or avail.height() < 8:
             return
-        self.setPixmap(self._src.scaled(avail, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation))
+        self.setPixmap(pixmaps.fit(self._src, avail, pixmaps.ratio(self)))
 
     def resizeEvent(self, ev) -> None:  # noqa: N802 (Qt API)
         super().resizeEvent(ev)

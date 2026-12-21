@@ -262,3 +262,23 @@ def test_the_editor_will_not_save_a_form_with_a_problem(tmp_path, monkeypatch):
     assert not ed.save() and not (tmp_path / "mylib.frm").exists()
     ed._saved_state = ed._state()  # (no question on close)
     ed.close()
+
+
+def test_a_parameter_on_the_form_reads_and_the_panel_is_clear_of_the_form(tmp_path):
+    from ctgedit.ui.style import theme
+
+    lib = os.path.join(fxinstall.install_copy(tmp_path).root, "User", "FxLib", "fxgenie.ctm")
+    try:
+        for scheme in ("light", "dark"):
+            theme.apply_theme(_app(), scheme, 1.0)
+            ed = _editor(lib, "fx_pump", {"Tag": "", "Label": "", "Other": ""})
+            ed.show()
+            _app().processEvents()
+            shown = [ed.param_list.item(k) for k in range(ed.param_list.count())]
+            on = [i for i in shown if "on the form" in i.text()]
+            assert on and all(theme.contrast(i.foreground().color(), theme.color("panel")) >= 4.5 for i in on)
+            assert ed.param_list.x() >= 8
+            ed.close()
+            ed.deleteLater()
+    finally:
+        theme.apply_theme(_app(), "dark", 1.0)

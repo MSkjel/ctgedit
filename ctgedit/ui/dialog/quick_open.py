@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .. import pixmaps
 from ...infra.paths import path_key
 
 from ..names import plural
@@ -1110,9 +1111,7 @@ class QuickOpen(QtWidgets.QFrame):
             except Exception:  # noqa: BLE001  # swallow-ok: the preview is decoration
                 pm = None
         if pm is not None and not pm.isNull():
-            self._thumb.setPixmap(
-                pm.scaled(self._thumb.size(), QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
-            )
+            self._thumb.setPixmap(pixmaps.fit(pm, self._thumb.size(), pixmaps.ratio(self)))
             self._thumb.setText("")
         else:
             self._thumb.setPixmap(QtGui.QPixmap())

@@ -285,6 +285,13 @@ def _builders() -> Dict[str, Callable]:
 
         return ObjectPropertiesDialog(c.doc, _index_of_kind(c.doc, "rectangle"), c.w)
 
+    @add("ActiveX Properties")
+    def _(c):
+        from ctgedit.ui.objprops.sheet import ObjectPropertiesDialog
+
+        c.w.open_document(c.page("FxActiveX"))
+        return ObjectPropertiesDialog(c.doc, 0, c.w)
+
     @add("Equipment Picker")
     def _(c):
         from ctgedit.ui.objprops.expression import ExpressionContext
@@ -439,9 +446,11 @@ def _shown_text(text: str) -> str:
 
 def _text_clipped(w: QtWidgets.QWidget) -> bool:
     if isinstance(w, QtWidgets.QLabel):
-        if w.wordWrap() or not w.text() or w.textFormat() == QtCore.Qt.RichText or "<" in w.text():
+        if not w.text() or (w.pixmap() is not None and not w.pixmap().isNull()):
             return False
-        if w.pixmap() is not None and not w.pixmap().isNull():
+        if w.wordWrap():
+            return w.heightForWidth(w.width()) > w.height() + 1
+        if w.textFormat() == QtCore.Qt.RichText or "<" in w.text():
             return False
         if "Elided" in type(w).__name__:
             return False  # (made to elide)
@@ -474,10 +483,12 @@ def layout_problems(dlg: QtWidgets.QWidget) -> List[str]:
     for w in dlg.findChildren(QtWidgets.QWidget):
         if not isinstance(w, _LEAF_TYPES) or not _visible_in(w, dlg) or w.window() is not dlg:
             continue
-        # (inside a scroll area: what it shows scrolls)
-        if any(isinstance(p, QtWidgets.QAbstractScrollArea) for p in _parents(w, dlg)):
-            continue
         name = _name(w)
+        # (inside a scroll area: what it shows scrolls, but its lines are never cut)
+        if any(isinstance(p, QtWidgets.QAbstractScrollArea) for p in _parents(w, dlg)):
+            if isinstance(w, QtWidgets.QLabel) and w.wordWrap() and _text_clipped(w):
+                out.append("text cut off: %s" % name)
+            continue
         if isinstance(w, _TEXT_TYPES) and _text_clipped(w):
             out.append("text cut off: %s" % name)
         r = QtCore.QRect(w.mapTo(dlg, QtCore.QPoint(0, 0)), w.size())
@@ -564,6 +575,23 @@ def keyboard_problems(dlg: QtWidgets.QWidget) -> List[str]:
     for letter, names in sorted(letters.items()):
         if len(names) > 1:
             out.append("Alt+%s for %s" % (letter.upper(), " and ".join(repr(n) for n in names)))
+    return out
+
+
+def primary_problems(dlg: QtWidgets.QWidget) -> List[str]:
+    """The filled button (theme.set_primary) is the dialog's action, never Cancel or Close."""
+    out = []
+    B = QtWidgets.QDialogButtonBox
+    for box in dlg.findChildren(B):
+        if box.window() is not dlg or not box.isVisibleTo(dlg):
+            continue
+        shown = [b for b in box.buttons() if b.isVisibleTo(dlg)]
+        filled = [b for b in shown if b.property("primary")]
+        out += ["%r is filled" % b.text() for b in filled if box.buttonRole(b) == B.RejectRole]
+        if not filled and any(box.buttonRole(b) == B.AcceptRole for b in shown):
+            out.append("no filled button")
+        if len(filled) > 1:
+            out.append("%d filled buttons" % len(filled))
     return out
 
 

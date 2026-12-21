@@ -179,15 +179,18 @@ def test_ribbon_overflow_and_collapse(mixer):
         assert all(not g.collapsed for g in p1)
         # two-state heights (force a known expanded start -- the collapse
         # state persists in QSettings across runs)
-        from ctgedit.ui.ribbon import COLLAPSED_H, EXPANDED_H
+        from ctgedit.ui.ribbon import COLLAPSED_H
+        from ctgedit.ui.style.theme import DENSITY
+
+        expanded = DENSITY["comfortable"]["ribbon_h"]
 
         if w.ribbon._collapsed:
             w.ribbon.toggle_collapsed()
-        assert w.ribbon.height() == EXPANDED_H
+        assert w.ribbon.height() == expanded
         w.ribbon.toggle_collapsed()
         assert w.ribbon.height() == COLLAPSED_H
         w.ribbon.toggle_collapsed()
-        assert w.ribbon.height() == EXPANDED_H
+        assert w.ribbon.height() == expanded
     finally:
         _drop(w)
 

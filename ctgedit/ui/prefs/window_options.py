@@ -27,13 +27,9 @@ COMPILE_RESULTS = (
     ("problems", "With errors or warnings"),
     ("errors", "With errors only"),
 )
-#: Appearance > Status bar: 'Warn about pages with more animation points than:'
-AN_WARN_RANGE = (500, 20000)
-AN_WARN_DEFAULT = 3000
 
 #: the module values (see the module docstring)
 CONTEXT_TABS_OPEN = False
-AN_WARN = AN_WARN_DEFAULT
 
 
 #: the on / off settings of this module (read strictly: :func:`flag`); the Settings window
@@ -136,16 +132,6 @@ def compile_results() -> str:
     return choice("opt/compile_results", COMPILE_RESULTS, "errors")
 
 
-def an_warn() -> int:
-    lo, hi = AN_WARN_RANGE
-    try:
-        # (as text: Qt reads a garbled number as 0, not as an error)
-        v = int(str(app_settings().value("opt/an_warn", 3000)).strip())
-    except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as its default
-        return AN_WARN_DEFAULT
-    return max(lo, min(hi, v))
-
-
 def new_page_name() -> str:
     """The name a new page starts with: the setting when it is a name a page may have, else
     'NewPage' (a free _2, _3 ... is added where it is used when it is taken)."""
@@ -170,12 +156,11 @@ def explorer_session() -> bool:
 def load() -> None:
     """The module values from the settings: a window's start and every change in
     Settings."""
-    global CONTEXT_TABS_OPEN, AN_WARN
+    global CONTEXT_TABS_OPEN
     from ..panels import doc_tabs
 
     doc_tabs.MIN_CHARS, doc_tabs.MAX_TAB_WIDTH = TAB_WIDTH_SIZES[tab_width()]
     CONTEXT_TABS_OPEN = flag("ui/context_tabs_open")
-    AN_WARN = an_warn()
 
 
 # --------------------------------------------------------------------------- the commands
@@ -258,13 +243,6 @@ def _apply_values(_win) -> None:
     load()
 
 
-def _apply_an_warn(win) -> None:
-    load()
-    fn = getattr(win, "_update_an_count", None)
-    if callable(fn):
-        fn()
-
-
 def _apply_hud(win) -> None:
     hud = getattr(win, "hud", None)
     if hud is not None:
@@ -286,7 +264,6 @@ def _register() -> None:
     for key, fn in (
         ("ui/tab_width", _apply_tabs),
         ("ui/context_tabs_open", _apply_values),
-        ("opt/an_warn", _apply_an_warn),
         ("ui/qat", build_quick_access),
         ("ui/hud_buttons", _apply_hud),
         ("ui/quick_open_scope", _apply_quick_open),

@@ -18,6 +18,8 @@ from typing import Iterable, Optional
 
 from PySide6 import QtCore, QtWidgets
 
+from .style.theme import set_primary
+
 #: the log lines the details show
 LOG_LINES = 12
 
@@ -266,7 +268,10 @@ def choose(
     cancel = box.addButton(M.Cancel)
     if default == destructive:
         default = None
-    box.setDefaultButton(next((b for b, a in buttons.items() if a == default), cancel))
+    act = next((b for b, a in buttons.items() if a == default), None)
+    if act is not None:
+        set_primary(act)
+    box.setDefaultButton(act or cancel)
     box.setEscapeButton(cancel)
     box.exec()
     return buttons.get(box.clickedButton())
@@ -302,7 +307,10 @@ def ask_with_again(
     buttons = {box.addButton(a, M.AcceptRole if i == 0 else M.ActionRole): a for i, a in enumerate(actions)}
     later = box.addButton(dismiss, M.RejectRole)
     box.setEscapeButton(later)
-    box.setDefaultButton(next((b for b, a in buttons.items() if a == default), later))
+    act = next((b for b, a in buttons.items() if a == default), None)
+    if act is not None:
+        set_primary(act)
+    box.setDefaultButton(act or later)
     tick = None
     if again:
         tick = QtWidgets.QCheckBox("Don't ask again", box)  # (owned by the box)
@@ -392,7 +400,7 @@ def ask_save(
     box = M(M.Warning, title, text, M.NoButton, parent)
     if detail:
         box.setInformativeText(detail)
-    b_save = box.addButton(save, M.AcceptRole)
+    b_save = set_primary(box.addButton(save, M.AcceptRole))
     b_discard = box.addButton(discard, M.DestructiveRole)
     b_cancel = box.addButton(M.Cancel)
     box.setDefaultButton(b_save if default == SAVE else b_cancel)

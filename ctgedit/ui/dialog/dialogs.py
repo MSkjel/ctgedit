@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from .. import pixmaps
 from ..dialog_buttons import dialog_buttons
 
 from ...infra.logsetup import note_exception as _note_exc
 from ...infra.paths import path_key
-from ..style.theme import sp as _sp
+from ..style.theme import set_primary, sp as _sp
 
 import os
 
@@ -310,7 +311,7 @@ class GotoObjectDialog(QtWidgets.QDialog):
             (self._btn_props,) = buttons.extra
             self._btn_go = buttons.addButton("Go To", QtWidgets.QDialogButtonBox.AcceptRole)
             self._btn_go.setToolTip("Select the object on the page and bring it into view")
-            self._btn_go.setDefault(True)
+            set_primary(self._btn_go).setDefault(True)
             self._btn_go.clicked.connect(self._go_to)
         else:
             buttons = dialog_buttons(self, accept=self._ok)
@@ -480,9 +481,7 @@ class GotoObjectDialog(QtWidgets.QDialog):
 
                 q = qcolour(colour)
                 if q is not None:
-                    pm = QtGui.QPixmap(12, 12)
-                    pm.fill(q)
-                    item.setIcon(c, QtGui.QIcon(pm))
+                    item.setIcon(c, QtGui.QIcon(pixmaps.blank(12, 12, pixmaps.ratio(self), q)))
 
     def _cell(self, key: str, i: int, o):
         """(text, colour or None) of column ``key`` for object ``o`` (record ``i``)."""
@@ -1524,15 +1523,17 @@ class ZoomWindow(QtWidgets.QDialog):
         # skip when nothing changed; the key includes the SIZE (so a resize re-renders crisply at
         # the new size) and the SELECTION (so selecting/deselecting updates the overlay at rest).
         # A scene EDIT sets _dirty (above) so it re-renders even when the key is unchanged.
-        key = (round(sp.x()), round(sp.y()), self._factor, self._label.width(), self._label.height(), sel)
+        size, dpr = self._label.size(), pixmaps.ratio(self._label)
+        key = (round(sp.x()), round(sp.y()), self._factor, size.width(), size.height(), dpr, sel)
         if key == self._last_key and not self._dirty:
             return
         self._last_key = key
         self._dirty = False
-        w = self._label.width() / self._factor
-        h = self._label.height() / self._factor
+        w = size.width() / self._factor
+        h = size.height() / self._factor
         src = QtCore.QRectF(sp.x() - w / 2, sp.y() - h / 2, w, h)
-        img = QtGui.QImage(self._label.width(), self._label.height(), QtGui.QImage.Format_RGB32)
+        img = QtGui.QImage(round(size.width() * dpr), round(size.height() * dpr), QtGui.QImage.Format_RGB32)
+        img.setDevicePixelRatio(dpr)
         surround = getattr(scene, "surround_colour", None)
         from ..style.theme import color
 
@@ -1550,9 +1551,9 @@ class ZoomWindow(QtWidgets.QDialog):
         chrome = getattr(scene, "editor_chrome", None)
         if chrome is not None:
             with chrome():
-                scene.render(painter, QtCore.QRectF(0, 0, img.width(), img.height()), src)
+                scene.render(painter, QtCore.QRectF(0, 0, size.width(), size.height()), src)
         else:
-            scene.render(painter, QtCore.QRectF(0, 0, img.width(), img.height()), src)
+            scene.render(painter, QtCore.QRectF(0, 0, size.width(), size.height()), src)
         self._draw_overlay(painter, src)
         painter.end()
         self._label.setPixmap(QtGui.QPixmap.fromImage(img))

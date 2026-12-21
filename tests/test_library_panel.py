@@ -126,13 +126,18 @@ def test_background_keying_keeps_enclosed_white_and_icons_upscale_crisp():
     # 16 px icon in a 100x72 box -> whole-multiple nearest upscale (4x)
     icon16 = QtGui.QPixmap(16, 16)
     icon16.fill(QtCore.Qt.red)
-    assert fit_pixmap(icon16, 100, 72).size() == QtCore.QSize(64, 64)
+    assert fit_pixmap(icon16, 100, 72, 1.0).size() == QtCore.QSize(64, 64)
     big = QtGui.QPixmap(200, 140)
     big.fill(QtCore.Qt.red)
-    s = fit_pixmap(big, 100, 72).size()
+    s = fit_pixmap(big, 100, 72, 1.0).size()
     assert s.width() <= 100 and s.height() <= 72 and s.width() >= 98
     mid = QtGui.QPixmap(60, 40)
-    assert fit_pixmap(mid, 100, 72).size() == QtCore.QSize(60, 40)  # no blurry 1.x zoom
+    assert fit_pixmap(mid, 100, 72, 1.0).size() == QtCore.QSize(60, 40)  # no blurry 1.x zoom
+    # at 150 %: never smaller on the screen than at 100 %, whole multiples where one fits
+    wide = fit_pixmap(icon16, 100, 72, 1.5)
+    assert wide.width() % 16 == 0 and wide.width() / 1.5 >= 64
+    assert wide.height() <= 72 * 1.5 and wide.devicePixelRatio() == 1.5
+    assert fit_pixmap(mid, 70, 50, 1.5).size() == QtCore.QSize(90, 60)
 
 
 # --------------------------------------------------------------------------- the panel
@@ -205,18 +210,18 @@ def test_kind_toggle_is_segmented_and_remembered(proj):
 
 
 def test_the_panel_takes_the_shared_pieces(proj):
-    """Symbols / Genies and Grid / List are segmented controls; the status line counts the
+    """Symbols / Genies is a segmented control, the grid or the list is in the menu; the status line counts the
     cards ('3 of 40 symbols'); the empty note lies over the cards; no glyphs of its own."""
     from ctgedit.ui.panels import library_panel as L
     from ctgedit.ui.segmented import SegmentedControl
 
     assert not hasattr(L, "glyph")
     p = _panel(proj, "symbol", show=True)
-    assert isinstance(p._seg_kind, SegmentedControl) and isinstance(p._seg_view, SegmentedControl)
+    assert isinstance(p._seg_kind, SegmentedControl)
     assert p._seg_kind.current() == "symbol"
-    p._seg_view.set_current("list")
-    assert p.view_mode() == "list" and p._seg_view.current() == "list"
-    p._seg_view.set_current("grid")
+    p._act_list.trigger()
+    assert p.view_mode() == "list" and p._act_list.isChecked()
+    p._act_grid.trigger()
     p.grid_view().setCurrentIndex(p.grid_view().model().index(-1, 0))
     p._update_status()
     total = sum(1 for e in p.all_entries() if not e.shadowed_by)
@@ -423,8 +428,9 @@ def test_view_menu_wording_and_panel_keys(proj):
     assert rescans == [1]
     # (the placeholder names the things: no count, no key)
     assert p.search_field().placeholderText() == "Search symbols"
-    tip = p._btn_linked.toolTip()
-    assert tip == "Linked: paste symbols linked to their library. Genies are always linked."
+    # (an icon takes the check mark's place)
+    assert all(a.icon().isNull() for a in menu.actions() if a.isCheckable())
+    assert "Paste Symbols Linked" in top and "Genies are always linked" in p._act_linked.toolTip()
     p.close()
 
 
@@ -829,3 +835,31 @@ def test_copy_to_library_refuses_a_library_it_cannot_read(proj, tmp_path):
         assert dlg._empty.state.label.text() == "This library cannot be read." and not dlg._list.count()
     finally:
         dlg.deleteLater()
+
+
+def test_one_accent_over_the_cards_and_the_whole_count(proj):
+    """Over the first card only the tree's row has the accent: Linked and the tree are in
+    the one menu (the dots, without an arrow), and the count is never cut."""
+    from PySide6 import QtWidgets
+
+    from ctgedit.ui.style import theme as T
+
+    p = _panel(proj, "symbol", show=True)
+    p.resize(280, 600)
+    _app().processEvents()
+    checked = [
+        b.accessibleName()
+        for b in p.findChildren(QtWidgets.QToolButton)
+        if b.isChecked() and b.isVisible() and b.parent() is not p._seg_kind
+    ]
+    assert checked == []
+    accent = T.accent_rgba("strong").split("(")[1].rsplit(",", 1)[0]
+    chosen = [r for r in T.segmented_qss("S").split("}") if ":checked" in r]
+    assert chosen and all(accent not in r and T.DARK["accent"] not in r for r in chosen)
+    for width in (280, 200):
+        p.resize(width, 600)
+        p.grid_view().setCurrentIndex(p.grid_view().model().index(-1, 0))
+        _app().processEvents()
+        p._update_status()
+        assert "symbols" in p._status.text() and "…" not in p._status.text(), width
+    p.close()

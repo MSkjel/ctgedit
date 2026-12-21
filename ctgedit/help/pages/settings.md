@@ -94,8 +94,7 @@ The preview at the top shows your choices before they apply.
   [Named styles](colours.md#named-styles)), whether new objects open their properties, and
   where a placed symbol lands.
 - **Objects**: allow changing an object's AN, which tab Object Properties opens on (see
-  [The property sheet](properties.md#the-property-sheet)), confirm deletes, and the animation
-  point count that turns the status bar amber (see [The status bar](the-window.md#the-status-bar)).
+  [The property sheet](properties.md#the-property-sheet)), and confirm deletes.
 - **Genie forms**: skip the genie form, and add a Group button to it.
 - **Arrange**: what Align aligns to (see [Align objects](selecting-and-arranging.md#align-objects)),
   and turning gradients with the shape.

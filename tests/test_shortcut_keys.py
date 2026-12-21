@@ -555,3 +555,26 @@ def test_f1_is_recorded_in_a_key_field_and_by_record_keys(bare, monkeypatch):
     assert not shown
     assert ed.keySequence().toString() == "F1"
     ed.deleteLater()
+
+
+def test_the_keyboard_pictures_letters_read_on_a_used_key():
+    from ctgedit.ui.dialog.shortcuts_window import KeyboardPicture
+    from ctgedit.ui.style import theme
+
+    try:
+        for scheme in ("light", "dark"):
+            theme.apply_theme(_app(), scheme, 1.0)
+            kb = KeyboardPicture()
+            kb.resize(1400, 400)
+            kb.set_keys(["Ctrl+M"])
+            img = kb.grab().toImage()
+            rect = next(r for name, r in kb._rects if name == "M").toRect().adjusted(6, 6, -6, -6)
+            best = max(
+                theme.contrast(img.pixelColor(x, y), theme.color("accent"))
+                for x in range(rect.left(), rect.right())
+                for y in range(rect.top(), rect.bottom())
+            )
+            assert best >= 4.5, (scheme, best)
+            kb.deleteLater()
+    finally:
+        theme.apply_theme(_app(), "dark", 1.0)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from typing import Callable, List, Optional, Tuple
 
+from .. import pixmaps
 from .section import section
 from PySide6 import QtCore, QtGui, QtWidgets
 
@@ -497,7 +498,10 @@ class SymbolSetDialog(QtWidgets.QDialog):
                     from ..panels.library_panel import fit_pixmap, key_background
 
                     pm = fit_pixmap(
-                        key_background(QtGui.QPixmap.fromImage(img)), _THUMB.width(), _THUMB.height()
+                        key_background(QtGui.QPixmap.fromImage(img)),
+                        _THUMB.width(),
+                        _THUMB.height(),
+                        pixmaps.ratio(self),
                     )
                     icon = QtGui.QIcon(pm)
         except Exception:  # noqa: BLE001 -- a missing thumbnail is not an error

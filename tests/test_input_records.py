@@ -707,6 +707,48 @@ def test_button_sheet_applies_without_touching_the_up_command(tmp_path):
     assert doc.touch_child(b) is None  # a button keeps them itself
 
 
+def test_an_event_that_is_off_is_one_row(tmp_path):
+    from ctgedit.ui.objprops import ObjectPropertiesDialog
+
+    app = _app()
+    doc = _open(tmp_path)
+    dlg = ObjectPropertiesDialog(doc, _new_rect(doc))
+    inp = dlg._input
+    dlg.show()
+    dlg._tabs.setCurrentWidget(inp)
+    app.processEvents()
+
+    def open_events():
+        return [k for k, ed in inp.command_edits.items() if ed.isVisible()]
+
+    assert open_events() == ["CMD"] and not inp.rate.isVisible()
+    checks = list(inp.action_checks.values())
+    gaps = [b.y() - a.y() for a, b in zip(checks[1:], checks[2:])]
+    assert all(g < 2 * checks[1].height() for g in gaps), gaps
+    inp.action_checks["REPEAT_CMD"].click()
+    app.processEvents()
+    assert open_events() == ["CMD", "REPEAT_CMD"] and inp.rate.isVisible()
+    # the text of an event turned off and on again is still there
+    inp.command_edits["REPEAT_CMD"].setPlainText("Y = 2")
+    inp.action_checks["REPEAT_CMD"].click()
+    assert open_events() == ["CMD"] and inp.touch_values()["REPEAT_CMD"] == ""
+    inp.action_checks["REPEAT_CMD"].click()
+    assert inp.touch_values()["REPEAT_CMD"] == "Y = 2"
+    dlg.close()
+
+
+def test_the_character_count_shows_near_the_limit():
+    from ctgedit.ui.objprops.input import CommandEdit
+
+    _app()
+    ed = CommandEdit("X = 1", limit=100)
+    assert ed.counter.text() == ""
+    ed.setPlainText("x" * 85)
+    assert ed.counter.text() == "85 / 100"
+    ed.setPlainText("x" * 101)
+    assert ed.counter.text() == "101 / 100"
+
+
 def _chain(objs, index):
     from ctgedit.format import placement as P
 

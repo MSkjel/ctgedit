@@ -13,6 +13,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from .rename_dialog import NamingPanel
+from ..style.theme import set_primary
 
 #: the fields a page pattern can use
 PAGE_FIELDS = ("n", "name", "title")
@@ -174,7 +175,7 @@ class RenamePagesDialog(QtWidgets.QDialog):
         self._buttons = close_buttons(self)
         self._ok = self._buttons.addButton("Rename", B.AcceptRole)
         self._buttons.button(B.Close).setDefault(False)
-        self._ok.setDefault(True)
+        set_primary(self._ok).setDefault(True)
         self._buttons.accepted.connect(self.rename)
         lay.addWidget(self._buttons)
 

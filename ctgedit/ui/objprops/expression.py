@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .. import pixmaps
 from ...infra.paths import path_key
 
 import bisect
@@ -556,19 +557,16 @@ _EXTRA_ENTRIES: List[tuple] = []
 def _wizard_icon() -> QtGui.QIcon:
     from ..style.theme import color
 
-    fg = color("text")
-    pm = QtGui.QPixmap(16, 16)
-    pm.fill(QtCore.Qt.transparent)
-    p = QtGui.QPainter(pm)
-    p.setRenderHint(QtGui.QPainter.Antialiasing, True)
-    pen = QtGui.QPen(fg, 1.6)
+    pen = QtGui.QPen(color("text"), 1.6)
     pen.setCapStyle(QtCore.Qt.RoundCap)
-    p.setPen(pen)
-    p.drawLine(QtCore.QPointF(3, 13), QtCore.QPointF(10, 6))  # the wand
-    for dx, dy in ((0, -3), (0, 3), (-3, 0), (3, 0)):  # the sparkle
-        p.drawLine(QtCore.QPointF(12, 4), QtCore.QPointF(12 + dx * 0.7, 4 + dy * 0.7))
-    p.end()
-    return QtGui.QIcon(pm)
+
+    def draw(p):
+        p.setPen(pen)
+        p.drawLine(QtCore.QPointF(3, 13), QtCore.QPointF(10, 6))  # the wand
+        for dx, dy in ((0, -3), (0, 3), (-3, 0), (3, 0)):  # the sparkle
+            p.drawLine(QtCore.QPointF(12, 4), QtCore.QPointF(12 + dx * 0.7, 4 + dy * 0.7))
+
+    return pixmaps.painted_icon(draw, 16, 16)
 
 
 def _insert_into(widget, text: str, where=None) -> None:
@@ -1201,9 +1199,7 @@ class ListPickerDialog(QtWidgets.QDialog):
 
         self._context = context if context is not None else ExpressionContext()
         self.setWindowTitle(self.TITLE)
-        from ..style.theme import sp
-
-        self.resize(sp(640), sp(460))
+        self.resize(px(640), px(460))
         lay = QtWidgets.QVBoxLayout(self)
         top = QtWidgets.QHBoxLayout()
         self.search = search_field(

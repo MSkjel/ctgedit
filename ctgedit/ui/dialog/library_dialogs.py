@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 
+from .. import pixmaps
 from ..dialog_buttons import dialog_buttons
 
 from ...infra.logsetup import note_exception as _note_exc
@@ -17,7 +18,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..browser.thumbs import PREVIEW_SIZE, ROW_SIZE
 from ..prefs.settings import app_settings
-from ..style.theme import COLORS, DARK, note_label, px
+from ..style.theme import COLORS, DARK, note_label, px, set_primary
 
 _PREVIEW = PREVIEW_SIZE
 _ICON = ROW_SIZE
@@ -31,10 +32,7 @@ def _pixmap_from_summary(s, size: QtCore.QSize):
         return None
     w, h, data = rgba
     img = QtGui.QImage(data, w, h, 4 * w, QtGui.QImage.Format_RGBA8888).copy()
-    pm = QtGui.QPixmap.fromImage(img)
-    if pm.width() > size.width() or pm.height() > size.height():
-        pm = pm.scaled(size, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
-    return pm
+    return QtGui.QPixmap.fromImage(pixmaps.fit(img, size, pixmaps.ratio(), 1.0))
 
 
 def shipped_library(path: str) -> Optional[str]:
@@ -486,7 +484,7 @@ class UsedByDialog(QtWidgets.QDialog):
         for b in (self._btn_update, self._btn_refresh, buttons.button(QtWidgets.QDialogButtonBox.Close)):
             b.setAutoDefault(False)
             b.setDefault(False)
-        self._btn_open.setDefault(True)
+        set_primary(self._btn_open).setDefault(True)
         lay.addWidget(buttons)
         self.set_usage(usage)
         self._tree.setFocus(QtCore.Qt.OtherFocusReason)

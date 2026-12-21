@@ -36,7 +36,7 @@ Place keeps its Symbol tool and shows its other commands as icons.
 
 ### Collapse the ribbon
 
-View > Collapse the Ribbon ([[Ctrl+F1]]), or double-click a tab, leaves only the tab row. Click
+View > Layout > Collapse the Ribbon ([[Ctrl+F1]]), or double-click a tab, leaves only the tab row. Click
 a tab to show its commands.
 
 ### Tool tips
@@ -166,16 +166,15 @@ The open tabs come back next time (see
 
 From left to right:
 
+- **Selection**: click for the Properties panel, double-click to set its position and size.
 - **Messages** and **background tasks**. See [Messages and tasks](#messages-and-tasks).
-- **The bell**: the message history.
-- **Project**: click for its pages and includes. Amber when it isn't the active install.
-- **Animation points**: amber above 3000.
 - **Hidden objects**: click to show them.
 - **Underlay**: click to show or hide the [underlay](underlay.md).
 - **Problems**, such as missing symbols.
-- **Document state**: click for the History panel.
-- **Selection**, **pointer position** and **zoom**.
+- **Pointer position**.
 - **Snap**, **Guidelines** and **Smart Guides** toggles.
+- **Project**: click for its pages and includes. Amber when it isn't the active install.
+- **The bell**: the message history.
 
 Right-click the status bar to choose its fields.
 
@@ -290,14 +289,14 @@ Double-click a row to go to the object.
 
 ## More room for drawing
 
-View > More Room for Drawing ([[Ctrl+Shift+F1]]) hides the Objects, Library and Tags panels,
+View > Layout > More Room for Drawing ([[Ctrl+Shift+F1]]) hides the Objects, Library and Tags panels,
 collapses the ribbon and fits the page. [[Alt+1]] to [[Alt+3]] still show those panels. Turn it
 off to get the layout back.
 
 ## Focus Mode and resetting the layout
 
-View > Focus Mode hides the menu bar ([[Alt]] shows it). View > Reset UI Layout restores the
-default panels and ribbon. View > Refresh rereads the page's libraries and redraws.
+View > Layout > Focus Mode hides the menu bar ([[Alt]] shows it). View > Layout > Reset UI Layout
+restores the default panels and ribbon. View > Refresh rereads the page's libraries and redraws.
 
 > **Coming from the Graphics Builder:** the toolbox is the ribbon's Design tab (the floating one
 > is on [[F3]]); Tools > Options is Tools > Settings. For its look, set Outside the Page to Page

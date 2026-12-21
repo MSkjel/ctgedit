@@ -185,7 +185,9 @@ class KeyboardPicture(QtWidgets.QWidget):
         self._rects: List[tuple] = []
 
     def sizeHint(self):  # noqa: N802 -- Qt naming
-        return QtCore.QSize(560, 150)
+        from ..style.theme import px
+
+        return QtCore.QSize(px(560), px(150))
 
     def set_keys(self, keys) -> None:
         lit: Dict[str, int] = {}
@@ -226,16 +228,17 @@ class KeyboardPicture(QtWidgets.QWidget):
         return out
 
     def paintEvent(self, _e):  # noqa: N802 -- Qt naming
-        from ..style.theme import color, radius
+        from ..style.theme import color, radius, type_px
 
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.Antialiasing, True)
         self._rects = self._layout()
         edge, face, accent = color("border"), color("panel"), color("accent")
-        text, on_text = color("text_dim"), color("on_selection")
+        text, on_text = color("text_dim"), color("on_accent")
         r = radius("control")
         f = QtGui.QFont(self.font())
-        f.setPointSizeF(max(5.0, f.pointSizeF() * 0.72))
+        side = self._rects[0][1].height()
+        f.setPixelSize(max(8, min(type_px("caption"), int(side * 0.42))))
         p.setFont(f)
         for name, rect in self._rects:
             lit = name in self._lit

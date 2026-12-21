@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .. import pixmaps
 from ...infra.paths import path_key
 
 from ..names import plural
@@ -668,18 +669,16 @@ def _install_overlay() -> None:
 
 def kind_icon(kind: str, size: int = 12) -> QtGui.QIcon:
     """The dot of a kind (its canvas mark's colour)."""
-    pm = QtGui.QPixmap(size, size)
-    pm.fill(QtCore.Qt.transparent)
-    p = QtGui.QPainter(pm)
-    p.setRenderHint(QtGui.QPainter.Antialiasing, True)
     c = theme.fixed(KIND_COLOUR.get(kind, "change_edit"))
-    p.setPen(QtGui.QPen(c, 1.5, QtCore.Qt.DashLine if kind == "removed" else QtCore.Qt.SolidLine))
     fill = QtGui.QColor(c)
     fill.setAlpha(255 if kind == "new" else 90 if kind != "removed" else 40)
-    p.setBrush(fill)
-    p.drawEllipse(QtCore.QRectF(1.5, 1.5, size - 3, size - 3))
-    p.end()
-    return QtGui.QIcon(pm)
+
+    def draw(p):
+        p.setPen(QtGui.QPen(c, 1.5, QtCore.Qt.DashLine if kind == "removed" else QtCore.Qt.SolidLine))
+        p.setBrush(fill)
+        p.drawEllipse(QtCore.QRectF(1.5, 1.5, size - 3, size - 3))
+
+    return pixmaps.painted_icon(draw, size, size)
 
 
 # --------------------------------------------------------------------------- the panel

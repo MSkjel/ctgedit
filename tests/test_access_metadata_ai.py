@@ -8,7 +8,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
-from PySide6 import QtWidgets  # noqa: E402
+from PySide6 import QtCore, QtWidgets  # noqa: E402
 
 from ctgedit.format import alarmind as AI  # noqa: E402
 from ctgedit.format import genie_place as GP  # noqa: E402
@@ -1149,27 +1149,19 @@ def test_goto_finds_by_full_name(page):
     assert member not in dlg.matches()
 
 
-def test_animation_point_count_in_the_status_bar(fx_page, monkeypatch):
-    """FxPerf's FxLarge: 1,161 animation points (its pump and pipe genies, styled shapes,
-    texts and numbers)."""
-    from ctgedit.ui.main_window import MainWindow
-
-    _app()
-    win = MainWindow()
-    try:
-        win.open_document(fx_page("FxLarge", "FxPerf"))
-        n = win.doc.animation_point_count()
-        assert 1000 < n < 3000
-        assert win.lbl_ans.text() == "%d animation points" % n
-        # (the limit is Settings > Appearance > Status bar's, ui/prefs/window_options.AN_WARN)
-        from ctgedit.ui.prefs import window_options
-
-        monkeypatch.setattr(window_options, "AN_WARN", 100)
-        win._an_count_key = None
-        win._update_an_count()
-        tip = win.lbl_ans.toolTip()
-        assert win.lbl_ans.text().startswith("\u26a0") and "above 100" in tip and "3000" in tip
-    finally:
-        if win in MainWindow.instances:
-            MainWindow.instances.remove(win)
-        win.close()
+def test_the_menu_arrows_are_inside_their_fields(page):
+    doc = _doc(page)
+    dlg = _sheet(doc, doc.create_object("rectangle", rect=(5, 5, 50, 40), colour=0x336699))
+    dlg.show()
+    assert dlg.show_page("access")
+    ed = dlg.access_editor
+    ed.same_area.setChecked(False)
+    QtWidgets.QApplication.processEvents()
+    for field, button in ((ed.area, ed.area_btn), (ed.priv, ed.priv_btn), (ed.device, ed.device_btn)):
+        at = QtCore.QRect(button.mapTo(ed.widget, QtCore.QPoint(0, 0)), button.size())
+        box = QtCore.QRect(field.mapTo(ed.widget, QtCore.QPoint(0, 0)), field.size())
+        assert box.contains(at) and at.center().x() > box.right() - box.width() // 3
+        assert field.textMargins().right() >= button.width()  # (the text ends before the arrow)
+    # the two fields side by side are as wide as each other
+    assert abs(ed.area.width() - ed.priv.width()) <= 2
+    dlg.close()

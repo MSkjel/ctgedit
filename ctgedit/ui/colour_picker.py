@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from . import pixmaps
 from ..infra.paths import path_key
 from .style.theme import sp as _sp
 
@@ -211,8 +212,7 @@ def paint_colour(
 
 def swatch_pixmap(on: Optional[int], off: Optional[int] = None, w: int = 36, h: int = 16) -> QtGui.QPixmap:
     """A swatch picture of a colour (None = 'not set': an empty frame)."""
-    pm = QtGui.QPixmap(w, h)
-    pm.fill(QtCore.Qt.transparent)
+    pm = pixmaps.blank(w, h, pixmaps.ratio())
     p = QtGui.QPainter(pm)
     r = QtCore.QRect(0, 0, w, h)
     if on is None:

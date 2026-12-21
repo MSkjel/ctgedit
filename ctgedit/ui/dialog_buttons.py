@@ -7,6 +7,8 @@ default button, and the safe one when the action discards or overwrites.
 - :func:`dialog_buttons`: OK (named for its action) and Cancel, with Apply.
 - :func:`close_buttons`: Close only (a window that shows, or applies as you go).
 - ``extra``: the dialog's own buttons, placed left (``ResetRole``).
+- OK is filled with the accent (:func:`..style.theme.set_primary`) whatever Enter picks;
+  Cancel and Close never are.
 - ``help``: a Help button (``HelpRole``) that runs the given slot.
 - :func:`page_buttons`: the buttons a simulated page's own form names.
 """
@@ -16,6 +18,8 @@ from __future__ import annotations
 from typing import Callable, Iterable, List, Optional
 
 from PySide6 import QtWidgets
+
+from .style.theme import set_primary
 
 B = QtWidgets.QDialogButtonBox
 
@@ -72,7 +76,7 @@ def dialog_buttons(
         box.button(B.Apply).clicked.connect(apply)
     box.extra = _add_extra(box, extra)
     _add_help(box, help)
-    okb, cancel = box.button(B.Ok), box.button(B.Cancel)
+    okb, cancel = set_primary(box.button(B.Ok)), box.button(B.Cancel)
     if safe_default:
         okb.setAutoDefault(False)
         okb.setDefault(False)

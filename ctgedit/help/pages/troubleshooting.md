@@ -167,8 +167,8 @@ Every failure message has **Open Log**, and **Copy Details** for a report.
 
 ## Large pages feel slow
 
-The animation point count in the status bar turns amber above 3000, the Graphics Builder help's
-rule of thumb. Split the page if it gets that large.
+Keep a page under about 3000 animation points, the Graphics Builder help's rule of thumb. Split
+the page if it gets larger.
 
 ## Report a problem
 

@@ -1626,17 +1626,6 @@ ROWS: List[SettingRow] = [
     ),
     SettingRow(
         "Editing",
-        "Objects",
-        "opt/an_warn",
-        "Warn about pages with more animation points than:",
-        kind="int",
-        span=(500, 20000),
-        suffix=" points",
-        tip="The count in the status bar turns amber",
-        step=500,
-    ),
-    SettingRow(
-        "Editing",
         "Genie forms",
         "opt/disable_genie_forms",
         "Skip the genie form and open the object properties",

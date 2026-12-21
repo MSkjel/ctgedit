@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-from PySide6 import QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..style.theme import px, set_note_role
 from .fields import (
@@ -68,6 +68,37 @@ def _project_dir(doc) -> str:
     return os.path.dirname(os.path.abspath(path)) if path else ""
 
 
+class FieldMenuButton(QtWidgets.QToolButton):
+    """The arrow inside the right end of ``field`` that opens a menu of its values
+    (``fill(menu)`` writes them each time)."""
+
+    WIDTH = 22
+
+    def __init__(self, field: QtWidgets.QLineEdit, tip: str, fill):
+        super().__init__(field)
+        # (no text: the theme draws the menu arrow)
+        self.setToolTip(tip)
+        self.setAccessibleName(tip)
+        self.setCursor(QtCore.Qt.ArrowCursor)
+        self.setPopupMode(QtWidgets.QToolButton.InstantPopup)
+        m = QtWidgets.QMenu(self)
+        m.aboutToShow.connect(lambda: fill(m))
+        self.setMenu(m)
+        field.setTextMargins(0, 0, px(self.WIDTH), 0)
+        field.installEventFilter(self)
+        self._place()
+
+    def _place(self) -> None:
+        r = self.parentWidget().rect().adjusted(0, 1, -1, -1)
+        w = px(self.WIDTH)
+        self.setGeometry(r.right() + 1 - w, r.top(), w, r.height())
+
+    def eventFilter(self, obj, ev) -> bool:  # noqa: N802 -- Qt naming
+        if ev.type() == QtCore.QEvent.Resize:
+            self._place()
+        return False
+
+
 class AccessEditor:
     """Access > General: the six fields are sheet fields (their keys are
     written by the sheet); this page adds the AN, the 'Same area as page' /
@@ -101,17 +132,6 @@ class AccessEditor:
             pass
 
     # -- layout ------------------------------------------------------------------------
-    def _menu_button(self, tip: str, fill) -> QtWidgets.QToolButton:
-        b = QtWidgets.QToolButton()
-        # (no text: the theme draws the menu arrow, centred in the button)
-        b.setToolTip(tip)
-        b.setAccessibleName(tip)
-        b.setPopupMode(QtWidgets.QToolButton.InstantPopup)
-        m = QtWidgets.QMenu(b)
-        m.aboutToShow.connect(lambda m=m: fill(m))
-        b.setMenu(m)
-        return b
-
     def _build(self) -> QtWidgets.QWidget:
         s = self.sheet
         w = QtWidgets.QWidget()
@@ -165,29 +185,28 @@ class AccessEditor:
         self.same_area.setToolTip("The object uses the area of its page")
         self.no_priv = QtWidgets.QCheckBox("No privilege restrictions")
         self.no_priv.setToolTip("Any operator with access to the object's area can use it")
-        self.area_btn = self._menu_button("Choose an area", self._fill_areas)
-        self.priv_btn = self._menu_button("Choose a privilege level", self._fill_privileges)
-        g.addWidget(self.same_area, 0, 0, 1, 3)
+        self.area_btn = FieldMenuButton(self.area, "Choose an area", self._fill_areas)
+        self.priv_btn = FieldMenuButton(self.priv, "Choose a privilege level", self._fill_privileges)
+        g.addWidget(self.same_area, 0, 0, 1, 2)
         g.addWidget(QtWidgets.QLabel("Object area:"), 1, 0)
         g.addWidget(self.area, 1, 1)
-        g.addWidget(self.area_btn, 1, 2)
-        g.addWidget(self.no_priv, 0, 3, 1, 3)
-        g.addWidget(QtWidgets.QLabel("Privilege level:"), 1, 3)
-        g.addWidget(self.priv, 1, 4)
-        g.addWidget(self.priv_btn, 1, 5)
+        g.addWidget(self.no_priv, 0, 2, 1, 2)
+        g.addWidget(QtWidgets.QLabel("Privilege level:"), 1, 2)
+        g.addWidget(self.priv, 1, 3)
+        g.setColumnStretch(1, 1)
+        g.setColumnStretch(3, 1)
         lay.addWidget(sec)
         # Logging
         log = QtWidgets.QGroupBox("Logging")
         g = QtWidgets.QGridLayout(log)
-        self.device_btn = self._menu_button("Choose a log device", self._fill_devices)
+        self.device_btn = FieldMenuButton(self.device, "Choose a log device", self._fill_devices)
         g.addWidget(QtWidgets.QLabel("Log device:"), 0, 0)
         g.addWidget(self.device, 0, 1)
-        g.addWidget(self.device_btn, 0, 2)
         self.device_hint = QtWidgets.QLabel()
         self.device_hint.setWordWrap(True)
         set_note_role(self.device_hint, "warn")
         self.device_hint.hide()
-        g.addWidget(self.device_hint, 1, 0, 1, 3)
+        g.addWidget(self.device_hint, 1, 0, 1, 2)
         g.setColumnStretch(1, 1)
         lay.addWidget(log)
         if s._partial:

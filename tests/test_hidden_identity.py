@@ -250,26 +250,24 @@ def test_hiding_is_an_undo_step_that_leaves_the_page_saved(win, page):
 
 
 def test_hiding_alone_leaves_nothing_to_save(win, page):
-    from ctgedit.ui.panels.status_items import unsaved_steps
-
     a = _ans(page)
     win.open_document(page)
     doc = win.doc
     i, j = _an(doc, a[HIDDEN]), _an(doc, a[OTHER])
     serial = doc.edit_serial
     win._on_hide_toggled(i, True)
-    assert not doc.dirty and unsaved_steps(doc) == 0 and doc.edit_serial == serial
+    assert not doc.dirty and not doc.steps_from_saved() and doc.edit_serial == serial
     doc.move_objects([j], 5, 0)
     win._refresh()
     win._on_hide_toggled(i, False)
-    assert doc.dirty and unsaved_steps(doc) == 1
+    assert doc.dirty and len(doc.steps_from_saved()) == 1
     # saved with a hide step on top: undoing it, or hiding more, changes nothing to save
     doc.mark_saved()
     doc.dirty = False
     win.undo()
     assert not doc.dirty
     win._on_hide_toggled(j, True)
-    assert not doc.dirty and unsaved_steps(doc) == 0
+    assert not doc.dirty and not doc.steps_from_saved()
     win.undo()
     win.undo()
     assert doc.dirty

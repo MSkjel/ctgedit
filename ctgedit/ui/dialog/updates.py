@@ -17,7 +17,7 @@ from ... import __version__
 from ...infra import updates
 from ...infra.logsetup import note_exception
 from ..messages import warn
-from ..style.theme import px
+from ..style.theme import px, set_primary
 
 #: the check when ctgedit starts: at most once in this many seconds, this long after the start
 STARTUP_INTERVAL_S = 20 * 3600
@@ -137,6 +137,8 @@ class UpdateDialog(QtWidgets.QDialog):
         self._install = self._buttons.addButton("Install", B.AcceptRole)
         self._retry = self._buttons.addButton("Try Again", B.AcceptRole)
         self._close = self._buttons.button(B.Close)
+        for b in (self._install, self._retry):
+            set_primary(b)
         for b in (self._install, self._skip, self._retry, self._stop, self._close):
             b.setAutoDefault(False)
         # (each button has its own slot: the box's accepted signal is not used)

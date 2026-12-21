@@ -161,7 +161,7 @@ def test_a_narrow_canvas_puts_the_less_used_buttons_in_the_overflow(win):
     _pump()
     nav.reposition()
     wide = nav.overflow_ids()
-    win.resize(1000, 700)
+    win.resize(940, 700)
     _pump()
     nav.reposition()
     narrow = nav.overflow_ids()

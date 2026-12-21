@@ -228,7 +228,7 @@ class WindowPrefs:
                 with contextlib.suppress(Exception):
                     dock.setFloating(False)
                     dock.setVisible(shown)
-        # (View > More Room for Drawing stays on, with the layout from before it to go back to)
+        # (View > Layout > More Room for Drawing stays on, with the layout from before it to go back to)
         self._resume_drawing_room()
         # (the grid, snap, guideline and smart guide toggles: every window reads them when it
         # is made too)

@@ -57,7 +57,7 @@ def test_the_retuned_values():
     assert T.DARK["text_dim"] == "#969ca5"
     assert T.LIGHT["caution"] == "#9a4c00"
     assert T.contrast(T.LIGHT["caution"], T.LIGHT["caution_bg"]) >= 4.5
-    assert T.LIGHT["bg"] == "#eef0f3" and T.LIGHT["desk"] == "#b9bdc4"
+    assert T.LIGHT["bg"] == "#eef0f3" and T.LIGHT["desk"] == "#9aa0a8"
     assert T.LIGHT["selection"] == "#cfe0f7" and T.LIGHT["on_selection"] == "#0b1f3a"
     assert T._scheme_colours("light")["sel_text"] == "#0b1f3a"
 
@@ -136,5 +136,6 @@ def test_a_field_edge_is_soft_beside_its_bottom_edge(scheme):
 
 
 def test_the_light_desk_sets_the_page_off():
-    """The light desk is darker than a grey page (#d8d8d8 is common), so the page's edge shows."""
-    assert T.contrast(T.LIGHT["desk"], "#d8d8d8") >= 1.3
+    """The light desk is darker than a grey page, so the page's edge shows."""
+    for page in ("#d8d8d8", "#c6c9cc"):
+        assert T.contrast(T.LIGHT["desk"], page) >= 1.5, page

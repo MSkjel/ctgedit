@@ -119,7 +119,7 @@ Paste Special… asks which to paste.
 
 ## Copy an appearance, and styles
 
-Edit > Copy Appearance ([[Ctrl+Alt+C]]) copies an object's look; Paste Appearance
+Edit > Styles > Copy Appearance ([[Ctrl+Alt+C]]) copies an object's look; Paste Appearance
 ([[Ctrl+Alt+V]]) applies it to the selection.
 
 Edit > Styles keeps named looks: see [Named styles](colours.md#named-styles).
@@ -149,7 +149,7 @@ An object's name is how Cicode finds it. Edit > Rename… renames one in the Obj
 
 Invalid or clashing names show in red.
 
-Edit > Hide or Show Selection ([[Ctrl+Shift+H]]) hides objects in the editor only. View > Show All
+View > Hide or Show Selection ([[Ctrl+Shift+H]]) hides objects in the editor only. View > Show All
 Hidden Objects or [[Ctrl+Z]] brings them back.
 
 ## Group and ungroup

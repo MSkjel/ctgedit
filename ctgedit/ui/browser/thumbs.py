@@ -9,12 +9,15 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...format import pagesummary
 from ...infra.logsetup import note_exception as _note_exc
+from .. import pixmaps
 
 #: the thumbnail sizes of every picker and list (use these, not own sizes):
 #: grid cards, list rows, preview panes
 CARD_SIZE = QtCore.QSize(168, 104)
 ROW_SIZE = QtCore.QSize(48, 28)
 PREVIEW_SIZE = QtCore.QSize(240, 150)
+#: a tiny picture (a 16 px icon) grows at most this many times in a card or a row
+MAX_UPSCALE = 3.0
 
 
 def card_wheel_delta(ev) -> Optional[int]:
@@ -58,21 +61,6 @@ def load_summary(entry, want_thumbnail: bool = True):
         return None
 
 
-def fit_image(img: QtGui.QImage, box: QtCore.QSize, max_upscale: float = 3.0) -> QtGui.QImage:
-    """Scale ``img`` to fit ``box`` (aspect kept), enlarging tiny images (16 px
-    icons) at most ``max_upscale`` times so they don't turn to mush."""
-    if img.isNull() or img.width() <= 0 or img.height() <= 0:
-        return img
-    f = min(box.width() / img.width(), box.height() / img.height(), max_upscale)
-    w, h = max(1, int(img.width() * f)), max(1, int(img.height() * f))
-    if (w, h) == (img.width(), img.height()):
-        return img
-    mode = (
-        QtCore.Qt.FastTransformation if f >= 2.0 and float(f).is_integer() else QtCore.Qt.SmoothTransformation
-    )
-    return img.scaled(w, h, QtCore.Qt.IgnoreAspectRatio, mode)
-
-
 def bmp_to_qimage(bmp: bytes) -> QtGui.QImage:
     """BMP bytes -> QImage (null image when absent / undecodable)."""
     if not bmp:
@@ -86,16 +74,18 @@ class _Signals(QtCore.QObject):
 
 
 class _Job(QtCore.QRunnable):
-    def __init__(self, key: str, what: str, entry, sig: _Signals, generation: int):
+    def __init__(self, key: str, what: str, entry, sig: _Signals, generation: int, dpr: float):
         super().__init__()
         self.setAutoDelete(True)
         self.key, self.what, self.entry, self.sig, self.gen = key, what, entry, sig, generation
+        self.dpr = dpr
 
     def run(self) -> None:  # worker thread
         res = {
             "key": self.key,
             "what": self.what,
             "gen": self.gen,
+            "dpr": self.dpr,
             "summary": None,
             "card": None,
             "row": None,
@@ -110,8 +100,8 @@ class _Job(QtCore.QRunnable):
                     if self.what == _FULL:
                         res["full"] = img
                     else:
-                        res["card"] = fit_image(img, CARD_SIZE)
-                        res["row"] = fit_image(img, ROW_SIZE)
+                        res["card"] = pixmaps.fit(img, CARD_SIZE, self.dpr, MAX_UPSCALE)
+                        res["row"] = pixmaps.fit(img, ROW_SIZE, self.dpr, MAX_UPSCALE)
                 s = s.without_thumbnail()
             res["summary"] = s
         try:
@@ -166,7 +156,10 @@ class ThumbnailService(QtCore.QObject):
         self._sig = _Signals(self)
         self._sig.done.connect(self._on_done)
         self._cache_limit = int(cache_bytes)
-        self._pix: "collections.OrderedDict[Tuple[str, str], QtGui.QPixmap]" = collections.OrderedDict()
+        #: (entry, 'card' / 'row' / 'full', the screen's ratio) -> its pixmap
+        self._pix: "collections.OrderedDict[Tuple[str, str, float], QtGui.QPixmap]" = (
+            collections.OrderedDict()
+        )
         self._pix_bytes = 0
         self._summaries: "collections.OrderedDict[str, object]" = collections.OrderedDict()
         self._max_summaries = max_summaries
@@ -184,10 +177,16 @@ class ThumbnailService(QtCore.QObject):
     # -- queries --------------------------------------------------------------
     def pixmap(self, entry, which: str = "card") -> Optional[QtGui.QPixmap]:
         """Cached pixmap (``card`` / ``row`` / ``full``) or None -- no request."""
-        pm = self._pix.get((entry.key, which))
+        k = self._pix_key(entry.key, which)
+        pm = self._pix.get(k)
         if pm is not None:
-            self._pix.move_to_end((entry.key, which))
+            self._pix.move_to_end(k)
         return pm
+
+    @staticmethod
+    def _pix_key(key: str, which: str, dpr: float = 0.0) -> Tuple[str, str, float]:
+        """(the whole thumbnail has its own pixels, on every screen)"""
+        return (key, which, 1.0 if which == "full" else dpr or pixmaps.ratio())
 
     def summary(self, entry):
         """Cached PageSummary / ElementSummary (without BMP bytes) or None."""
@@ -196,7 +195,7 @@ class ThumbnailService(QtCore.QObject):
     def state(self, entry) -> str:
         """``ready`` / ``loading`` / ``none`` (no embedded thumbnail) / ``idle``."""
         k = entry.key
-        if (k, "card") in self._pix:
+        if self._pix_key(k, "card") in self._pix:
             return "ready"
         if k in self._no_thumb:
             return "none"
@@ -216,7 +215,7 @@ class ThumbnailService(QtCore.QObject):
         if pk in self._pending:
             return
         self._pending[pk] = self._generation
-        self._pool.start(_Job(entry.key, what, entry, self._sig, self._generation), priority)
+        self._pool.start(_Job(entry.key, what, entry, self._sig, self._generation, pixmaps.ratio()), priority)
 
     def request(self, entry, which: str = "card", priority: int = _PRIO_VISIBLE) -> Optional[QtGui.QPixmap]:
         """The ``card`` / ``row`` pixmap if cached, else queue a load and
@@ -304,17 +303,18 @@ class ThumbnailService(QtCore.QObject):
             pass
 
     # -- results (GUI thread) --------------------------------------------------
-    def _store(self, key: str, which: str, img: Optional[QtGui.QImage]) -> None:
+    def _store(self, key: str, which: str, img: Optional[QtGui.QImage], dpr: float) -> None:
         if img is None or img.isNull():
             return
         pm = QtGui.QPixmap.fromImage(img)
-        old = self._pix.pop((key, which), None)
+        k = self._pix_key(key, which, dpr)
+        old = self._pix.pop(k, None)
         if old is not None:
             self._pix_bytes -= old.width() * old.height() * 4
-        self._pix[(key, which)] = pm
+        self._pix[k] = pm
         self._pix_bytes += pm.width() * pm.height() * 4
         while self._pix_bytes > self._cache_limit and len(self._pix) > 1:
-            (_k, _w), ev = self._pix.popitem(last=False)
+            _k, ev = self._pix.popitem(last=False)
             self._pix_bytes -= ev.width() * ev.height() * 4
 
     def _on_done(self, res: dict) -> None:
@@ -330,12 +330,12 @@ class ThumbnailService(QtCore.QObject):
         if what == _STD:
             if res["card"] is None:
                 self._no_thumb.add(key)
-            self._store(key, "card", res["card"])
-            self._store(key, "row", res["row"])
+            self._store(key, "card", res["card"], res["dpr"])
+            self._store(key, "row", res["row"], res["dpr"])
         elif what == _FULL:
             if res["full"] is None:
                 self._no_thumb.add(key)
-            self._store(key, "full", res["full"])
+            self._store(key, "full", res["full"], res["dpr"])
         if s is not None:
             self.summaryReady.emit(key, s)
         if what != _META:

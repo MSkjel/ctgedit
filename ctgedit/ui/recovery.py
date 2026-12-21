@@ -137,8 +137,6 @@ class AutosaveController(QtCore.QObject):
             doc.ui.autosave_key = snap.key
             doc.ui.as_saved_sig = sig
             doc.ui.as_saved_at = now
-            # (the status bar's document state tells when: ui/panels/status_items.DocStateButton)
-            doc.ui.recovery_at = time.time()
             written.append(doc.path)
         if written:
             logsetup.get("autosave").info(
@@ -185,7 +183,6 @@ class AutosaveController(QtCore.QObject):
             pass
         doc.ui.autosave_key = None
         doc.ui.as_saved_sig = None
-        doc.ui.recovery_at = None
 
 
 _controller: List[AutosaveController] = []

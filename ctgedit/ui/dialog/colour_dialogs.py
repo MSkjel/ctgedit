@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .. import pixmaps
 from ..dialog_buttons import dialog_buttons
 
 from ..names import plural
@@ -73,8 +74,10 @@ class ColourWheel(QtWidgets.QWidget):
         return min(self.width(), self.height()) / 2.0 - 4
 
     def _image(self) -> QtGui.QImage:
-        if self._img is None:
-            img = QtGui.QImage(self.size(), QtGui.QImage.Format_ARGB32_Premultiplied)
+        dpr = pixmaps.ratio(self)
+        if self._img is None or self._img.devicePixelRatio() != dpr:
+            img = QtGui.QImage(self.size() * dpr, QtGui.QImage.Format_ARGB32_Premultiplied)
+            img.setDevicePixelRatio(dpr)
             img.fill(QtCore.Qt.transparent)
             p = QtGui.QPainter(img)
             p.setRenderHint(QtGui.QPainter.Antialiasing)

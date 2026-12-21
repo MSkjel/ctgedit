@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .. import pixmaps
 from ...infra.logsetup import note_exception as _note_exc
 
 import math
@@ -48,8 +49,7 @@ _caches.register("ui.canvas.cursors", _CURSORS, on=())
 def _cursor_pixmap(paint) -> QtGui.QPixmap:
     """A 32 x 32 cursor drawn by ``paint(p)`` in black with a white outline (a cursor's
     colours: the same on every theme and page)."""
-    pm = QtGui.QPixmap(32, 32)
-    pm.fill(QtCore.Qt.transparent)
+    pm = pixmaps.blank(32, 32, pixmaps.ratio())
     p = QtGui.QPainter(pm)
     p.setRenderHint(QtGui.QPainter.Antialiasing, True)
     for colour, width in ((QtCore.Qt.white, 4.2), (QtCore.Qt.black, 1.8)):

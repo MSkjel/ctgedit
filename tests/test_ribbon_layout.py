@@ -246,6 +246,36 @@ def test_every_menu_command_has_an_icon_and_checkables_show_a_check():
         _close(w)
 
 
+def test_the_menus_fit_a_small_laptop_and_their_icons_stand_clear_of_the_edge():
+    """1920x1080 at 150 % leaves 680 px above the taskbar."""
+    from ctgedit.ui.style import theme
+
+    theme.apply_theme(_app(), "dark", 1.0)
+    w = _window(page=False)
+    try:
+        for a in w.menuBar().actions():
+            if a.menu():
+                a.menu().ensurePolished()
+                assert a.menu().sizeHint().height() <= 680, a.text()
+        m = w.menuBar().actions()[0].menu()
+        m.popup(QtCore.QPoint(0, 0))
+        _pump(2)
+        img = m.grab().toImage()
+        row = m.actionGeometry(w.act_open)
+        m.close()
+        ground = theme.color("panel").rgb()
+        used = [
+            x
+            for x in range(2, 120)
+            if any(img.pixel(x, y) != ground for y in range(row.top() + 2, row.bottom() - 1))
+        ]
+        gaps = [b - a for a, b in zip(used, used[1:]) if b - a > 6]
+        assert used[0] >= 8, "the icon touches the menu's edge"
+        assert gaps and gaps[0] <= 14, "the text stands far from its icon"
+    finally:
+        _close(w)
+
+
 def test_widths_are_measured_once_and_again_after_a_text_size_change(fx_page):
     from ctgedit.ui.style import theme
 
@@ -434,8 +464,60 @@ def test_a_small_split_button_keeps_its_width_when_its_face_changes():
     host.deleteLater()
 
 
-def test_compact_density_hides_the_captions(monkeypatch):
-    _app()
+def _cut(group):
+    """The group's buttons and fields that stick out of it."""
+    from ctgedit.ui.ribbon import _layout_widgets
+
+    box = group.contentsRect()
+    return [
+        (w.accessibleName() or type(w).__name__, w.geometry().getRect())
+        for w in _layout_widgets(group.layout())
+        if w.isVisible() and (w.y() < box.top() or w.geometry().bottom() > box.bottom())
+    ]
+
+
+def test_no_density_or_text_size_cuts_the_ribbon(fx_page):
+    """Every command of every tab lies inside its group, and two fields of a column never
+    touch."""
+    from ctgedit.ui.prefs.settings import app_settings
+    from ctgedit.ui.ribbon import big_height, small_height
+    from ctgedit.ui.style import theme
+
+    app = _app()
+    w = _window(fx_page)
+    try:
+        w.resize(1920, 1000)
+        rb = w.ribbon
+        rb.set_context_tabs(["Text", "Shape", "Genie"])
+        for name, table in theme.DENSITY.items():
+            app_settings().setValue("ui/density", name)
+            for scale in (1.0, 1.5):
+                theme.apply_theme(app, "dark", scale)
+                _pump()
+                assert (big_height(), small_height()) == (
+                    theme.px(table["big_h"]),
+                    theme.px(table["small_h"]),
+                )
+                for k in range(rb._tabs.count()):
+                    rb._tabs.setCurrentIndex(k)
+                    _pump(2)
+                    for g in rb._groups[rb._stack.currentIndex()]:
+                        if not g.isVisible():
+                            continue
+                        assert not _cut(g), (name, scale, g.caption)
+                        ys = [f.geometry() for _lb, f in g._fields if f.isVisible()]
+                        assert not any(a.intersects(b) for a in ys for b in ys if a is not b)
+                        for _lb, f in g._fields:
+                            assert f.height() >= f.sizeHint().height(), (name, scale, g.caption)
+    finally:
+        app_settings().setValue("ui/density", "comfortable")
+        theme.apply_theme(app, "dark", 1.0)
+        _close(w)
+
+
+def test_compact_density_hides_the_captions():
+    app = _app()
+    from ctgedit.ui.prefs.settings import app_settings
     from ctgedit.ui.style import theme
     from ctgedit.ui.ribbon import RibbonGroup
 
@@ -447,11 +529,16 @@ def test_compact_density_hides_the_captions(monkeypatch):
     host.show()
     _pump()
     assert g._caption_btn.isVisible()
-    monkeypatch.setattr(theme, "density", lambda key: False if key == "captions" else None, raising=False)
-    g.apply_metrics()
-    _pump()
-    assert not g._caption_btn.isVisible()
-    host.deleteLater()
+    app_settings().setValue("ui/density", "compact")
+    try:
+        theme.apply_theme(app, "dark", 1.0)
+        g.apply_metrics()
+        _pump()
+        assert not g._caption_btn.isVisible()
+    finally:
+        app_settings().setValue("ui/density", "comfortable")
+        theme.apply_theme(app, "dark", 1.0)
+        host.deleteLater()
 
 
 def _header(w):

@@ -27,7 +27,7 @@ class FormatPainter:
     # ------------------------------------------------ page find / print / view
     # -- the format painter and named styles ---------------------------------------------
     def copy_appearance(self) -> None:
-        """Edit > Copy Appearance: the selected object's look (line, fill, 3D, font, colours)
+        """Edit > Styles > Copy Appearance: the selected object's look (line, fill, 3D, font, colours)
         kept for Paste Appearance; the first selected object when several are."""
         if self.doc is None or not self._sel:
             return
@@ -43,7 +43,7 @@ class FormatPainter:
         self._update_actions()
 
     def paste_appearance(self) -> None:
-        """Edit > Paste Appearance: the copied look onto every selected object, one undo step."""
+        """Edit > Styles > Paste Appearance: the copied look onto every selected object, one undo step."""
         app = getattr(self, "_appearance", None)
         if self.doc is None or not self._sel or not app:
             return
@@ -364,7 +364,7 @@ class FormatPainter:
             self._toolbox.hide()
 
     def _toggle_status_bar(self) -> None:
-        """View > Show Status Bar (help 1172084)."""
+        """View > Layout > Show Status Bar (help 1172084)."""
         self.statusBar().setVisible(self.act_status_bar.isChecked())
 
     def _refresh_view(self) -> None:

@@ -428,3 +428,32 @@ def test_56_undo_leaves_a_page_whose_tab_was_closed(fx_install, monkeypatch):
     assert _comment(doc, i) == "FxRenamed"
     assert "undone in 0 pages" in dlg._status.text() and "FxParts" in dlg._status.text()
     dlg.close()
+
+
+def test_the_buttons_are_beside_their_fields_and_the_empty_list_says_what_to_do(fx_install):
+    from PySide6 import QtCore, QtWidgets
+
+    from ctgedit.ui.dialog.find_dialog import FindReplaceDialog
+
+    _app()
+    dlg = FindReplaceDialog(_doc(fx_install, "FxShapes"), replace_mode=True)
+    dlg.show()
+    QtWidgets.QApplication.processEvents()
+
+    def box(w):
+        return QtCore.QRect(w.mapTo(dlg, QtCore.QPoint(0, 0)), w.size())
+
+    for field, buttons in (
+        (dlg._ed_find, (dlg._b_next, dlg._b_all)),
+        (dlg._ed_repl, (dlg._b_rep, dlg._b_repall)),
+    ):
+        for b in buttons:
+            assert abs(box(b).center().y() - box(field).center().y()) <= 2, b.text()
+            assert box(b).left() > box(field).right()
+    assert box(dlg._b_next).left() == box(dlg._b_rep).left()
+    assert dlg._list_note.is_shown() and "Find All" in dlg._list_note.state.label.text()
+    dlg._ed_find.setText("no field holds this text")
+    dlg.find_all()
+    QtWidgets.QApplication.processEvents()
+    assert dlg._list_note.is_shown() and dlg._list_note.state.label.text() == "No matches."
+    dlg.close()

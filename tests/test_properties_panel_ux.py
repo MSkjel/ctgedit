@@ -1250,3 +1250,16 @@ def test_a_group_shows_no_appearance_and_no_stray_section(tmp_path, fx_page):
     # every section is in the form's layout (one made in the form but left out would show
     # over its top left corner)
     assert all(s.isVisibleTo(root) and s.y() > 0 for s in secs)
+
+
+def test_the_scroll_bar_starts_under_the_search(tmp_path, fx_page):
+    doc = _doc(tmp_path, fx_page("FxShapes"))
+    panel = _panel()
+    panel.resize(300, 200)  # (too low for the rows: it scrolls)
+    _show(panel, doc, [0])
+    panel.show()
+    QtWidgets.QApplication.processEvents()
+    bar = panel.verticalScrollBar()
+    assert bar.isVisible() and panel.search.isVisible()
+    top = bar.mapTo(panel, QtCore.QPoint(0, 0)).y()
+    assert top >= panel.search.mapTo(panel, QtCore.QPoint(0, panel.search.height())).y() - 1

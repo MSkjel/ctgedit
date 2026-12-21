@@ -7,6 +7,7 @@ from typing import Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from .. import pixmaps
 from ..number_field import DecimalField, NumberField
 
 from . import underlay as U
@@ -432,7 +433,7 @@ class VersionPickerDialog(QtWidgets.QDialog):
 
     def __init__(self, versions, page: str, parent=None):
         super().__init__(parent)
-        from ..browser.thumbs import ROW_SIZE, bmp_to_qimage, fit_image
+        from ..browser.thumbs import ROW_SIZE, bmp_to_qimage
         from ..dialog.history_versions import size_text
         from ..tables import make_resizable
 
@@ -459,7 +460,12 @@ class VersionPickerDialog(QtWidgets.QDialog):
             except Exception:  # noqa: BLE001  # swallow-ok: a version without a picture
                 img = QtGui.QImage()
             if not img.isNull():
-                it.setIcon(0, QtGui.QIcon(QtGui.QPixmap.fromImage(fit_image(img, ROW_SIZE))))
+                it.setIcon(
+                    0,
+                    QtGui.QIcon(
+                        QtGui.QPixmap.fromImage(pixmaps.fit(img, ROW_SIZE, pixmaps.ratio(self), 3.0))
+                    ),
+                )
             it.setTextAlignment(1, QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
             it.setTextAlignment(2, QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
             self.tree.addTopLevelItem(it)

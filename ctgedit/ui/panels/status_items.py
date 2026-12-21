@@ -27,6 +27,9 @@ class Item:
     #: a narrow window drops the fields of the lowest priority first (the message area keeps
     #: its room)
     priority: int = 50
+    #: left of the messages (the selection: its text grows and shrinks, and so must not push
+    #: the other fields)
+    left: bool = False
 
 
 _ITEMS: Dict[str, Item] = {}
@@ -42,10 +45,12 @@ def register(
     label: str = "",
     needs_doc: bool = False,
     priority: int = 50,
+    left: bool = False,
 ) -> None:
     """Add the status bar field ``name`` (see the module notes); registering a name again
     replaces it in windows built later. ``priority``: when the window is too narrow for every
-    field, the lowest go first."""
+    field, the lowest go first. ``left``: beside the messages, not with the fields at the right
+    (there one that comes and goes has a low ``order``: it moves none of those after it)."""
     _ITEMS[name] = Item(
         name,
         factory,
@@ -54,6 +59,7 @@ def register(
         label or name.replace("_", " ").capitalize(),
         bool(needs_doc),
         int(priority),
+        bool(left),
     )
     for w in list(_WINDOWS):
         try:
@@ -66,7 +72,7 @@ def register(
 
 def items() -> List[Item]:
     """The registered fields, left to right."""
-    return sorted(_ITEMS.values(), key=lambda i: (i.order, i.name))
+    return sorted(_ITEMS.values(), key=lambda i: (not i.left, i.order, i.name))
 
 
 # --------------------------------------------------------------------------- choices
@@ -317,8 +323,9 @@ class StatusBar(QtWidgets.QStatusBar):
         self.field.sync_actions(self._actions)
 
     # -- room for the fields --------------------------------------------------------------
-    #: px the message area keeps at least (at 100 %)
-    MESSAGE_MIN = 300
+    #: px the message area keeps at least, and the selection beside it (at 100 %)
+    MESSAGE_MIN = 200
+    SELECTION_ROOM = 240
 
     def fit_fields(self) -> None:
         """Show the fields that fit: when the window is too narrow for every field, the ones
@@ -328,7 +335,8 @@ class StatusBar(QtWidgets.QStatusBar):
         fs = list(fields(self._win).values())
         if not fs:
             return
-        asked = [f for f in fs if f.asked()]
+        # (the left field takes a fixed room, so a selection never drops or moves the others)
+        asked = [f for f in fs if f.asked() and not f.item.left]
         others = 0  # (widgets other code put in the bar)
         for w in self.findChildren(QtWidgets.QWidget, options=QtCore.Qt.FindDirectChildrenOnly):
             if (
@@ -340,7 +348,7 @@ class StatusBar(QtWidgets.QStatusBar):
             ):
                 continue
             others += w.sizeHint().width()
-        avail = self.width() - px(self.MESSAGE_MIN) - others - px(24)
+        avail = self.width() - px(self.MESSAGE_MIN + self.SELECTION_ROOM) - others - px(24)
         total = sum(f.sizeHint().width() for f in asked)
         drop = set()
         for f in sorted(asked, key=lambda f: (f.item.priority, -f.item.order)):
@@ -388,7 +396,7 @@ def _record_ms() -> int:
 
 
 class Field(QtWidgets.QWidget):
-    """One status bar field: its widget with 8 px padding and a 1 px separator at its left.
+    """One status bar field: its widget with 8 px padding and a 1 px separator toward the message area.
     It shows while :meth:`wanted` (the user's choice, the page, the widget's own wish)."""
 
     def __init__(self, item: Item, inner: QtWidgets.QWidget, parent=None):
@@ -447,7 +455,8 @@ class Field(QtWidgets.QWidget):
         p = QtGui.QPainter(self)
         p.setPen(QtGui.QPen(theme.color("border"), 1))
         m = max(3, self.height() // 5)
-        p.drawLine(0, m, 0, self.height() - m)
+        x = self.width() - 1 if self.item.left else 0
+        p.drawLine(x, m, x, self.height() - m)
         p.end()
 
 
@@ -472,10 +481,15 @@ def _add_field(window, it: Item) -> Optional[Field]:
         return None
     f = Field(it, inner, sb)
     have = fields(window)
-    before = [x for x in have.values() if (x.item.order, x.item.name) < (it.order, it.name)]
-    # (normal widgets come first in the bar's index: the message area)
-    index = 1 + len(before)
-    sb.insertPermanentWidget(index, f)
+    if it.left:
+        sb.insertWidget(0, f)
+    else:
+        before = [
+            x for x in have.values() if not x.item.left and (x.item.order, x.item.name) < (it.order, it.name)
+        ]
+        # (the bar's index counts the message area and the left fields first)
+        index = 1 + sum(1 for x in have.values() if x.item.left) + len(before)
+        sb.insertPermanentWidget(index, f)
     have[it.name] = f
     return f
 
@@ -496,7 +510,7 @@ def build(window) -> StatusBar:
 
 def refresh(window) -> None:
     """Every field after a change: shown or hidden (the user's choices, a page open) and the
-    fields that follow the page (the document state, the zoom, the snap chips)."""
+    fields that follow the page (the project, the snap chips)."""
     if not fields(window):
         return  # (not built yet: _build_statusbar does it)
     has_doc = getattr(window, "doc", None) is not None
@@ -537,13 +551,6 @@ def _compile_tips(window, has_doc: bool) -> None:
         tip = "%s %s" % (verb, os.path.basename(target[0])) if target else own
         if a.toolTip() != tip:
             a.setToolTip(tip)
-
-
-def refresh_doc_state(window) -> None:
-    """Only the document state field (a save, an undo: the window's title changed)."""
-    f = fields(window).get("doc_state")
-    if f is not None and f.user_on and f.doc_ok:
-        f.inner.refresh(window)
 
 
 # --------------------------------------------------------------------------- the fields
@@ -699,15 +706,6 @@ def project_pages(pdir: str) -> list:
     return [os.path.join(pdir, n) for n in sorted(names, key=lambda n: natural_key(n.lower()))]
 
 
-def _ans_factory(window):
-    from ..style.theme import set_note_role
-
-    lbl = QtWidgets.QLabel("")
-    set_note_role(lbl, "text_dim", "padding:0 6px;")
-    window.lbl_ans = lbl
-    return lbl
-
-
 def _hidden_factory(window):
     chip = QtWidgets.QToolButton(window)
     chip.setAutoRaise(True)
@@ -816,113 +814,6 @@ class ProblemChips(QtWidgets.QWidget):
 
     def watched(self) -> list:
         return list(self.chips)
-
-
-class DocStateButton(QtWidgets.QToolButton):
-    """'Saved', '4 unsaved changes' or 'Read-only'; the tool tip says when the last recovery
-    copy was written. A click shows the History panel (read-only: Save As…)."""
-
-    def __init__(self, window):
-        super().__init__(window)
-        self._win = window
-        self.setAutoRaise(True)
-        self.setToolButtonStyle(QtCore.Qt.ToolButtonTextOnly)
-        self.setAccessibleName("Document state")
-        self.state = ""
-        self.clicked.connect(self._clicked)
-        # (a look twice a second while shown: steps land from many places, a nudge after
-        # its pause, a background genie update, a recovery copy)
-        self._poll = QtCore.QTimer(self)
-        self._poll.setInterval(self.POLL_MS)
-        self._poll.timeout.connect(self._tick)
-
-    POLL_MS = 500
-
-    def showEvent(self, e) -> None:  # noqa: N802 -- Qt naming
-        super().showEvent(e)
-        self._poll.start()
-
-    def hideEvent(self, e) -> None:  # noqa: N802 -- Qt naming
-        super().hideEvent(e)
-        self._poll.stop()
-
-    def _tick(self) -> None:
-        try:
-            self.refresh(self._win)
-        except RuntimeError:  # swallow-ok: the window is being destroyed
-            self._poll.stop()
-
-    def _clicked(self) -> None:
-        w = self._win
-        if self.state == "read_only":
-            w.act_save_as.trigger()
-            return
-        d = getattr(w, "dock_history", None)
-        if d is not None:
-            d.show()
-            d.raise_()
-            hd = getattr(w, "history_dock", None)
-            if hd is not None:
-                hd.show_document(w.doc)
-
-    def refresh(self, window) -> None:
-        from ..names import plural
-        from ..style.theme import set_note_role
-
-        doc = getattr(window, "doc", None)
-        if doc is None:
-            self.state = ""
-            return
-        n = unsaved_steps(doc)  # (also notes the saved point it sees)
-        if getattr(doc, "read_only", False):
-            state, text, role = "read_only", "Read-only", "warn"
-            tip = "The page is read-only. Click to save a copy with Save As"
-        elif getattr(doc, "dirty", False):
-            state, role = "unsaved", ""
-            text = plural(n, "unsaved change") if n else "Unsaved changes"
-            tip = "Changes not saved yet. Click to see them in the History panel"
-        else:
-            state, text, role = "saved", "Saved", "text_dim"
-            tip = "Every change is saved. Click to see the History panel"
-        at = getattr(getattr(doc, "ui", None), "recovery_at", None)
-        if at and state != "saved":
-            tip += ".\nRecovery copy written at %s." % time.strftime("%H:%M", time.localtime(at))
-        else:
-            tip += "."
-        if text != self.text():
-            self.setText(text)
-        if state != self.state:
-            set_note_role(self, role, "padding:0 6px;") if role else set_note_role(self, "", "padding:0 6px;")
-        self.state = state
-        if tip != self.toolTip():
-            self.setToolTip(tip)
-
-
-def unsaved_steps(doc) -> int:
-    """How many undo steps the page is away from its saved version (0 when not known):
-    ``doc.steps_from_saved()`` when the document keeps it, else the steps since the window last saw
-    it saved."""
-    depth = len(getattr(doc, "_undo", None) or []) + int(getattr(doc, "undo_trimmed", 0) or 0)
-    if hasattr(doc, "steps_from_saved"):
-        return len(doc.steps_from_saved() or ())
-    st = getattr(doc, "ui", None)
-    if st is None:
-        return 0
-    if not getattr(doc, "dirty", False):
-        st.status_saved_depth = depth
-        return 0
-    mark = getattr(st, "status_saved_depth", None)
-    if mark is None:
-        st.status_saved_depth = mark = 0 if not getattr(doc, "_undo", None) else None
-    if mark is None or depth <= mark:
-        return 0
-    return depth - mark
-
-
-def _doc_state_factory(window):
-    b = DocStateButton(window)
-    window.status_doc_state = b
-    return b
 
 
 class SelectionButton(ClickButton):
@@ -1035,165 +926,6 @@ class _LeaveFilter(QtCore.QObject):
         return False
 
 
-class ZoomField(QtWidgets.QWidget):
-    """The zoom: a click lists the zoom levels and fits (the navigation bar's menu), a
-    double-click fits the page, Ctrl+click types a zoom."""
-
-    def __init__(self, window):
-        super().__init__(window)
-        self._win = window
-        lay = QtWidgets.QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        self.button = ZoomButton(window, self)
-        lay.addWidget(self.button)
-        from ..editor.navbar import ZoomField as ZoomEntry
-
-        # (the navigation bar's field: the same zoom typing, Up / Down through the levels)
-        self.entry = ZoomEntry(window.view, self)
-        self.entry.setAccessibleName("Zoom")
-        self.entry.setToolTip("Type a zoom and press Enter. Esc goes back")
-        self.entry.hide()
-        self.entry.returnPressed.connect(self._entry_done)
-        self.entry.installEventFilter(self)
-        lay.addWidget(self.entry)
-
-    def watched(self) -> list:
-        return [self.button, self.entry]
-
-    def setText(self, text: str) -> None:  # noqa: N802 -- (tabs.py blanks it on close)
-        self.button.setText(text)
-
-    def text(self) -> str:
-        return self.button.text()
-
-    def show_zoom(self, z: float) -> None:
-        from ..editor.navbar import zoom_text
-
-        self.button.setText(zoom_text(z))
-        self.button.setAccessibleName("Zoom %d percent" % round(z * 100))
-
-    def refresh(self, window) -> None:
-        if not self.button.text() and getattr(window, "doc", None) is not None:
-            self.show_zoom(window.view.zoom())
-
-    def edit(self) -> None:
-        """Ctrl+click: type a zoom in place."""
-        from ..editor.navbar import zoom_text
-
-        self.entry.setText(zoom_text(self._win.view.zoom()))
-        self.button.hide()
-        self.entry.show()
-        self.entry.setFocus(QtCore.Qt.OtherFocusReason)
-        self.entry.selectAll()
-
-    def _entry_done(self) -> None:
-        # (the field applied it: a zoom it could not read stays, marked, to be corrected)
-        if not self.entry.invalid():
-            self._close_entry()
-
-    def _close_entry(self) -> None:
-        self.entry.hide()
-        self.button.show()
-        self._win.view.setFocus(QtCore.Qt.OtherFocusReason)
-
-    def eventFilter(self, obj, ev) -> bool:  # noqa: N802 -- Qt naming
-        if obj is self.entry and ev.type() == QtCore.QEvent.KeyPress and ev.key() == QtCore.Qt.Key_Escape:
-            self._close_entry()
-            return True
-        if obj is self.entry and ev.type() == QtCore.QEvent.FocusOut and not self.entry.isHidden():
-            QtCore.QTimer.singleShot(0, self, self._close_entry)
-        return False
-
-
-class ZoomButton(QtWidgets.QToolButton):
-    def __init__(self, window, holder: ZoomField):
-        super().__init__(holder)
-        self._win = window
-        self._holder = holder
-        self.setAutoRaise(True)
-        self.setToolButtonStyle(QtCore.Qt.ToolButtonTextOnly)
-        self.setToolTip("Click for zoom levels, double-click to fit, Ctrl+click to type one")
-        self.setAccessibleName("Zoom")
-        self._opened_at = 0.0
-        self._menu = None
-
-    def mouseReleaseEvent(self, e) -> None:  # noqa: N802 -- Qt naming
-        if e.button() != QtCore.Qt.LeftButton or not self.rect().contains(e.position().toPoint()):
-            super().mouseReleaseEvent(e)
-            return
-        self.setDown(False)
-        e.accept()
-        if e.modifiers() & QtCore.Qt.ControlModifier:
-            self._holder.edit()
-            return
-        self.open_menu()
-
-    def mouseDoubleClickEvent(self, e) -> None:  # noqa: N802 -- Qt naming
-        if e.button() == QtCore.Qt.LeftButton:
-            self.fit()
-            e.accept()
-            return
-        super().mouseDoubleClickEvent(e)
-
-    def keyPressEvent(self, e) -> None:  # noqa: N802 -- Qt naming
-        if e.key() in (QtCore.Qt.Key_Space, QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter, QtCore.Qt.Key_Down):
-            self.open_menu()
-            e.accept()
-            return
-        super().keyPressEvent(e)
-
-    def fit(self) -> None:
-        m = self._menu
-        if m is not None and m.isVisible():
-            m.hide()
-        a = getattr(self._win, "act_zoom_fit", None)
-        if a is not None:
-            a.trigger()
-
-    def open_menu(self) -> QtWidgets.QMenu:
-        from ..editor.navbar import zoom_menu
-
-        m = self._menu = zoom_menu(self._win)
-        self._opened_at = time.monotonic()
-        m.installEventFilter(self)
-        m.aboutToHide.connect(self._menu_hidden)
-        size = m.sizeHint()
-        g = self.mapToGlobal(QtCore.QPoint(self.width() - size.width(), -size.height() - 2))
-        m.popup(g)
-        return m
-
-    def _menu_hidden(self) -> None:
-        m = self._menu
-        if m is not None:
-            m.removeEventFilter(self)
-            try:
-                m.aboutToHide.disconnect(self._menu_hidden)
-            except RuntimeError, TypeError:  # swallow-ok: already disconnected
-                pass
-
-    def menu_press(self, global_pos: QtCore.QPoint) -> bool:
-        """A press while the zoom menu is open: on this button soon after it opened the menu
-        it is the second click of a double-click (Fit Page)."""
-        quick = time.monotonic() - self._opened_at <= QtWidgets.QApplication.doubleClickInterval() / 1000.0
-        on_me = self.rect().contains(self.mapFromGlobal(global_pos))
-        if quick and on_me:
-            self.fit()
-            return True
-        return False
-
-    def eventFilter(self, obj, ev) -> bool:  # noqa: N802 -- Qt naming
-        if obj is self._menu and ev.type() == QtCore.QEvent.MouseButtonPress:
-            return self.menu_press(ev.globalPosition().toPoint())
-        return False
-
-
-def _zoom_factory(window):
-    f = ZoomField(window)
-    window.lbl_zoom = f
-    window.view.zoomChanged.connect(f.show_zoom)
-    return f
-
-
 class ChipButton(QtWidgets.QToolButton):
     """A toggle chip on the status bar for a menu command (its own QAction), with a short
     name: plain dim text while off, the text colour over a thin accent line while on (no fill:
@@ -1304,10 +1036,9 @@ def _bell_factory(window):
     return b
 
 
+register("selection", _selection_factory, 0, label="Selection", needs_doc=True, priority=70, left=True)
+# (the ones that come and go first: they never move the ones after them; the bell is last)
 register("tasks", _tasks_factory, 10, label="Background tasks", priority=95)
-register("bell", _bell_factory, 20, label="Messages", priority=100)
-register("project", _project_factory, 30, label="Project", needs_doc=True, priority=55)
-register("ans", _ans_factory, 40, label="Animation points", needs_doc=True, priority=20)
 register("hidden", _hidden_factory, 50, label="Hidden objects", needs_doc=True, priority=85)
 register(
     "select_filter", lambda w: SelectFilterChip(w), 51, label="Select filter", needs_doc=True, priority=86
@@ -1315,9 +1046,8 @@ register(
 register("break_lock", lambda w: BreakLockChip(w), 52, label="Break Lock Mode", needs_doc=True, priority=87)
 register("changes", _changes_factory, 55, label="Changes since save", needs_doc=True, priority=84)
 register("problems", lambda w: ProblemChips(w), 60, label="Problems", needs_doc=True, priority=90)
-register("doc_state", _doc_state_factory, 70, label="Document state", needs_doc=True, priority=65)
-register("selection", _selection_factory, 80, label="Selection", needs_doc=True, priority=70)
-register("position", _position_factory, 90, label="Pointer position", needs_doc=True, priority=45)
-register("zoom", _zoom_factory, 100, label="Zoom", needs_doc=True, priority=80)
-register("snap", lambda w: SnapChips(w), 110, label="Snap", needs_doc=True, priority=75)
-register("labels", lambda w: LabelsButton(w), 120, label="Labels", needs_doc=True, priority=40)
+register("labels", lambda w: LabelsButton(w), 65, label="Labels", needs_doc=True, priority=40)
+register("position", _position_factory, 70, label="Pointer position", needs_doc=True, priority=45)
+register("snap", lambda w: SnapChips(w), 80, label="Snap", needs_doc=True, priority=75)
+register("project", _project_factory, 90, label="Project", needs_doc=True, priority=55)
+register("bell", _bell_factory, 100, label="Messages", priority=100)

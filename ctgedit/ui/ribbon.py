@@ -10,9 +10,9 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from .style import tips
 from .style.accessibility import spoken
 from .prefs.settings import app_settings
-from .style.theme import COLORS, arrow_image, color, px, type_qss
+from .style.theme import COLORS, arrow_image, color, density, px, type_qss
 
-EXPANDED_H = 104  # at 100 % text size (see RibbonBar.expanded_height)
+#: the collapsed ribbon's height (px at 100 %; the expanded one is the density's ribbon_h)
 COLLAPSED_H = 30
 _OVERFLOW_HYSTERESIS = 24
 #: the gap between two groups on a tab page (the page layout's spacing)
@@ -20,38 +20,13 @@ GROUP_GAP = 4
 #: the states of a group, from the widest to the narrowest
 STATES = ("full", "compact", "collapsed")
 
-#: the design sizes (px at 100 %) the density can change (theme.density)
-_DENSITY_DEFAULTS = {
-    "ribbon_h": EXPANDED_H,
-    "ribbon_big_h": 64,
-    "ribbon_small_h": 20,
-    "qat_icon": 16,
-    "captions": True,
-}
-
-
-def density(key: str):
-    """A ribbon size of the density chosen in Settings > Appearance (theme.density), or the
-    comfortable design value while there is no density setting."""
-    from .style import theme
-
-    fn = getattr(theme, "density", None)
-    if callable(fn):
-        try:
-            v = fn(key)
-            if v is not None:
-                return v
-        except KeyError, TypeError, ValueError:  # swallow-ok: a key the theme lacks
-            pass
-    return _DENSITY_DEFAULTS[key]
-
 
 def big_height() -> int:
-    return px(density("ribbon_big_h"))
+    return px(density("big_h"))
 
 
 def small_height() -> int:
-    return px(density("ribbon_small_h"))
+    return px(density("small_h"))
 
 
 def ribbon_qss() -> str:
@@ -87,6 +62,8 @@ QWidget#RibbonQat QToolButton { border: 1px solid transparent; padding: 2px; }
 QWidget#RibbonQat QToolButton:hover { background: %(hover)s; border-color: %(border)s; }
 QWidget#RibbonQat QToolButton[kbdFocus="true"] { border: 2px solid %(accent)s;
     padding: 1px; }
+QToolButton[ribbonSmall="true"] { padding: 0px 2px; }
+QToolButton[ribbonSmall="true"][ctgMenu="true"] { padding-right: 14px; }
 QToolButton#QatArrow { padding: 0px; }
 QToolButton#QatArrow::menu-indicator { image: none; width: 0px; }
 QToolButton#RibbonChevron:checked { background: transparent; border-color: transparent; }
@@ -409,11 +386,9 @@ class RibbonGroup(QtWidgets.QFrame):
             else QtCore.Qt.ToolButtonTextBesideIcon
         )
         b.setIconSize(QtCore.QSize(px(14), px(14)))
-        h = small_height()
-        if b.toolButtonStyle() != QtCore.Qt.ToolButtonIconOnly:
-            # (a large text size: the label's line is taller than the row)
-            h = max(h, b.sizeHint().height())
-        b.setFixedHeight(h)
+        # (never less than the label's line and the border: ribbon_qss gives it no padding)
+        b.setProperty("ribbonSmall", True)
+        b.setFixedHeight(max(small_height(), b.fontMetrics().height() + 2))
         if isinstance(b, VariantButton):
             b.fit_width()
 
@@ -499,15 +474,14 @@ class RibbonGroup(QtWidgets.QFrame):
 
     def add_field(self, label: str, widget: QtWidgets.QWidget) -> None:
         """Labelled inline control (combo/spinbox/checkbox) for the contextual
-        SHAPE/TEXT/Select editors. Up to 3 stack in one column: a dim label
-        beside a 20px control, matching the small-button rows."""
-        if self._field_col is None or self._field_count >= 3:
+        SHAPE/TEXT/Select editors: a dim label beside the control, two rows to a column (a
+        third would not fit above the caption at a field's own height)."""
+        if self._field_col is None or self._field_count >= 2:
             self._field_col = QtWidgets.QVBoxLayout()
             self._field_col.setSpacing(_sp(0))
             self._field_col.setContentsMargins(_sp(0), _sp(0), _sp(0), 0)
             self._row.addLayout(self._field_col)
             self._field_count = 0
-        widget.setFixedHeight(small_height())
         row = QtWidgets.QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(_sp(1))
@@ -767,8 +741,6 @@ class RibbonGroup(QtWidgets.QFrame):
         self._restyle()
         for b in self._toggles:
             self._style_toggle(b)
-        for _lb, w in self._fields:
-            w.setFixedHeight(small_height())
         for b in self._swatches:
             self._size_swatch(b)
         self._style_fold()
@@ -1418,6 +1390,8 @@ class RibbonBar(QtWidgets.QWidget):
             self._stack.setVisible(not self._collapsed)
         self.setFixedHeight(self.collapsed_height() if self._collapsed else self.expanded_height())
         self._header.setFixedHeight(self.collapsed_height())
+        for field in self._header.findChildren(QtWidgets.QLineEdit):
+            field.setMaximumHeight(self.collapsed_height() - px(6))  # (a Touch field is taller)
         self._chevron.setIconSize(QtCore.QSize(px(14), px(14)))
         ic = chevron_icon(self._collapsed is False)
         a = self._collapse_action

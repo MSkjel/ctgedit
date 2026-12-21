@@ -396,7 +396,7 @@ SETTINGS_KEYS = {
     "view/zoom_window_factor": 4,
     "win/geometry": None,
     "win/state": None,
-    # View > More Room for Drawing (ui/window/drawing_room): on, the layout and the ribbon's
+    # View > Layout > More Room for Drawing (ui/window/drawing_room): on, the layout and the ribbon's
     # collapsed state from before it
     "win/drawing_room": False,
     "win/drawing_room_state": None,
@@ -552,7 +552,6 @@ SETTINGS_KEYS = {
     "ui/quick_open_last": "project",
     "opt/new_page_name": "NewPage",
     "opt/compile_results": "errors",
-    "opt/an_warn": 3000,
     # ui/panels/panel_options.py reads them when a window is made and when
     # the Settings window changes one; the Objects panel's in ObjectsDock._read_view_settings.
     # The Properties panel's label drag speed ('slow' / 'normal' / 'fast': 1 per 4, 2 or 1 px);

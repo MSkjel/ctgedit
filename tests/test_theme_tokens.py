@@ -335,12 +335,66 @@ def test_density_changes_rows_and_menus_live(theme):
         heights[name] = (tree.visualItemRect(tree.topLevelItem(1)).height(), menu.sizeHint().height())
     assert heights["compact"][0] < heights["comfortable"][0] < heights["touch"][0]
     assert heights["compact"][1] < heights["comfortable"][1] < heights["touch"][1]
-    assert T.density("ribbon_h", "compact") == 84 and T.density("captions", "compact") is False
+    assert T.density("ribbon_h", "compact") == 92 and T.density("captions", "compact") is False
     assert T.density("big_h", "touch") == 76 and T.density("qat_icon", "comfortable") == 16
     _set("ui/density", "comfortable")
     T.apply_theme(app, "dark", 1.0)
     tree.deleteLater()
     menu.deleteLater()
+
+
+def test_every_one_line_field_has_the_density_s_height(theme):
+    """A line edit, a combo and a spin box in a row are as high as each other."""
+    T = theme
+    app = _app()
+    from ctgedit.ui.number_field import DecimalField, NumberField
+
+    host = QtWidgets.QWidget()
+    col = QtWidgets.QVBoxLayout(host)
+    editable = QtWidgets.QComboBox()
+    editable.setEditable(True)
+    fields = [
+        QtWidgets.QLineEdit(),
+        QtWidgets.QComboBox(),
+        editable,
+        NumberField(host, value=12),
+        DecimalField(host, value=1.5),
+        QtWidgets.QSpinBox(),
+    ]
+    for f in fields:
+        col.addWidget(f)
+    host.show()
+    at_150 = {}
+    for name in ("compact", "comfortable", "touch"):
+        _set("ui/density", name)
+        for scale in (1.5, 1.0):
+            T.apply_theme(app, "dark", scale)
+            _pump()
+            heights = {f.sizeHint().height() for f in fields}
+            assert len(heights) == 1, (name, scale, [f.sizeHint().height() for f in fields])
+            at_150.setdefault(name, heights.pop())
+        assert fields[0].sizeHint().height() == T.density("field_h")
+    assert at_150["compact"] < at_150["comfortable"] < at_150["touch"]
+
+
+def test_a_spin_box_s_text_starts_where_a_line_edit_s_does(theme):
+    T = theme
+    T.apply_theme(_app(), "dark", 1.0)
+    from ctgedit.ui.number_field import NumberField
+
+    host = QtWidgets.QWidget()
+    col = QtWidgets.QVBoxLayout(host)
+    line, spin = QtWidgets.QLineEdit("12"), NumberField(host, value=12)
+    col.addWidget(line)
+    col.addWidget(spin)
+    host.show()
+    _pump()
+
+    def text_x(edit):
+        edit.setCursorPosition(0)
+        return edit.mapTo(host, edit.cursorRect().center()).x()
+
+    assert abs(text_x(spin.lineEdit()) - text_x(line)) <= 1
 
 
 def test_objects_tree_rows_follow_the_density(theme, win):
@@ -366,7 +420,7 @@ def test_comfortable_keeps_todays_paddings(theme):
     T.apply_theme(_app(), "dark", 1.0)
     sheet = _app().styleSheet()
     for frag in (
-        "QMenu::item { padding: 4px 24px; }",
+        "QMenu::item { padding: 4px 24px 4px 14px; }",
         "QListView::item, QTreeView::item { padding: 2px 4px; }",
         "padding: 5px 12px;",
         "padding: 4px 12px; }",
@@ -852,12 +906,14 @@ def test_a_widget_deleted_with_the_ring_leaves_nothing(theme, ring, monkeypatch,
         T.apply_theme(_app(), "dark", 1.0)
 
 
-def test_the_default_button_is_filled(theme):
+def test_the_primary_button_is_filled_and_the_default_one_is_not(theme):
     T = theme
     for scheme in ("dark", "light", "contrast"):
         T.apply_theme(_app(), scheme, 1.0)
         sheet = _app().styleSheet()
         rule = sheet[sheet.index("QPushButton:default {") :]
+        assert "background" not in rule[: rule.index("}")], scheme
+        rule = sheet[sheet.index('QPushButton[primary="true"]:enabled {') :]
         rule = rule[: rule.index("}")]
         assert "background: %s" % T.COLORS["accent"] in rule, scheme
         assert "color: %s" % T.COLORS["on_accent"] in rule, scheme

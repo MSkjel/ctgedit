@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ...infra.paths import path_key
-from ..style.theme import sp as _sp  # (the spacing scale)
+from ..style.theme import set_primary, sp as _sp  # (the spacing scale)
 
 import hashlib
 import json
@@ -116,7 +116,7 @@ class SaveViewPopover(QtWidgets.QFrame):
         self.field.selectAll()
         lay.addWidget(self.field, 1)
         ok = QtWidgets.QPushButton("Save")
-        ok.setDefault(True)
+        set_primary(ok).setDefault(True)
         ok.clicked.connect(self._save)
         self.field.returnPressed.connect(self._save)
         lay.addWidget(ok)

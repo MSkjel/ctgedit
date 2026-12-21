@@ -78,10 +78,10 @@ def test_named_styles_are_kept_in_the_settings(win, monkeypatch):
     win.apply_style("Thick")
     assert doc.appearance_of(b)["line_width"] == 4
     assert doc._undo[-1].label == "style Thick"
-    # the menu lists it between Save and Manage
+    # the menu (after Copy and Paste Appearance) lists it between Save and Manage
     win._rebuild_styles_menu()
     texts = [x.text() for x in win.styles_menu.actions() if not x.isSeparator()]
-    assert texts[0] == "Save Appearance as Style…" and texts[-1] == "Manage Styles…"
+    assert texts[2] == "Save Appearance as Style…" and texts[-1] == "Manage Styles…"
     assert "Thick" in texts and "Update Style from Selection" in texts
     win._put_styles([])
     assert win._styles() == []

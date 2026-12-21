@@ -7,6 +7,7 @@ from typing import Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from .. import pixmaps
 from ...infra import history as H
 from ..style.theme import note_label, set_note_role
 from ..messages import warn
@@ -258,9 +259,14 @@ class PageHistoryDialog(QtWidgets.QDialog):
             it = QtWidgets.QTreeWidgetItem([v.when, str(v.objects) if v.objects else "", size_text(v.size)])
             img = _thumbnail(v)
             if not img.isNull():
-                from ..browser.thumbs import ROW_SIZE, fit_image
+                from ..browser.thumbs import ROW_SIZE
 
-                it.setIcon(0, QtGui.QIcon(QtGui.QPixmap.fromImage(fit_image(img, ROW_SIZE))))
+                it.setIcon(
+                    0,
+                    QtGui.QIcon(
+                        QtGui.QPixmap.fromImage(pixmaps.fit(img, ROW_SIZE, pixmaps.ratio(self), 3.0))
+                    ),
+                )
             it.setToolTip(0, "Saved at %s. A save replaced it at %s" % (v.when, _when(v.replaced_at)))
             it.setTextAlignment(1, QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
             it.setTextAlignment(2, QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
@@ -347,9 +353,11 @@ class PageHistoryDialog(QtWidgets.QDialog):
             self.preview.setPixmap(QtGui.QPixmap())
             self.preview.setText("No picture")
         else:
-            from ..browser.thumbs import PREVIEW_SIZE, fit_image
+            from ..browser.thumbs import PREVIEW_SIZE
 
-            self.preview.setPixmap(QtGui.QPixmap.fromImage(fit_image(img, PREVIEW_SIZE)))
+            self.preview.setPixmap(
+                QtGui.QPixmap.fromImage(pixmaps.fit(img, PREVIEW_SIZE, pixmaps.ratio(self), 3.0))
+            )
         self.detail.setText(
             "%d objects, %s." % (v.objects, size_text(v.size)) if v.objects else "%s." % size_text(v.size)
         )

@@ -49,7 +49,7 @@ class CheckProjectDialog(QtWidgets.QDialog):
         #: the last replace's summary, shown before the next check's
         self._after_check = ""
         from ..pick_fields import ProjectScopeField
-        from ..style.theme import SearchField, note_label, search_placeholder
+        from ..style.theme import SearchField, note_label, search_placeholder, set_primary
 
         lay = QtWidgets.QVBoxLayout(self)
         top = QtWidgets.QFormLayout()
@@ -136,7 +136,7 @@ class CheckProjectDialog(QtWidgets.QDialog):
         box.button(QtWidgets.QDialogButtonBox.Close).setAutoDefault(False)
         self._b_goto.setAutoDefault(False)
         self._b_replace.setAutoDefault(False)
-        self._b_check.setDefault(True)
+        set_primary(self._b_check).setDefault(True)
         lay.addWidget(box)
 
         self._filter.searchChanged.connect(lambda _t: self._fill())

@@ -1,4 +1,4 @@
-"""View > More Room for Drawing: the panels and the ribbon give the page the room, and come
+"""View > Layout > More Room for Drawing: the panels and the ribbon give the page the room, and come
 back as they were in one step (ui/window/drawing_room.py)."""
 
 import os

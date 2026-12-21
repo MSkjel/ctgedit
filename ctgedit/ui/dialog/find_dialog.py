@@ -7,7 +7,7 @@ from ...infra.paths import folder_key, path_key
 from ...infra.logsetup import note_exception as _note_exc
 
 from ..names import plural
-from ..style.theme import sp as _sp
+from ..style.theme import set_primary, sp as _sp
 
 import json
 import os
@@ -265,7 +265,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
         from ..style.theme import RegexToggle
 
         self._find_regex = RegexToggle(self._ed_find, "Find what")
-        form.addRow("Find what:", self._ed_find)
+        self._find_buttons()
+        form.addRow("Find what:", self._with_buttons(self._ed_find, self._b_next, self._b_all))
         self._ed_repl = QtWidgets.QLineEdit()
         self._ed_repl.setPlaceholderText(self._repl_placeholder(self._find_regex.on))
         # (the group syntax stays readable once something is typed)
@@ -276,8 +277,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
             RegexToggle.TIP_ON + ". In Replace with, \\1 or \\g<name> inserts a group of the match"
         )
         self._find_regex._show()
-        form.addRow("Replace with:", self._ed_repl)
-        self._lbl_repl = form.labelForField(self._ed_repl)
+        self._repl_row = self._with_buttons(self._ed_repl, self._b_rep, self._b_repall)
+        form.addRow("Replace with:", self._repl_row)
+        self._lbl_repl = form.labelForField(self._repl_row)
         lay.addLayout(form)
 
         # Look in; the Project row shows with 'All pages of a project'
@@ -411,6 +413,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
         enable_row_copy(self._list)
         self._list.itemDoubleClicked.connect(lambda *_a: self.go_to())
         self._list.currentItemChanged.connect(self._on_row)
+        from ..style.theme import empty_overlay
+
+        self._list_note = empty_overlay(self._list, self.LIST_HINT, "find")
         lay.addWidget(self._list, 1)
         from ..style.theme import note_label
 
@@ -427,6 +432,49 @@ class FindReplaceDialog(QtWidgets.QDialog):
     def _filters_resized(self) -> None:
         if self.isVisible() and self._opt_toggle.isChecked():
             self._fit_height()
+
+    LIST_HINT = "Type the text and click Find All to list every match here."
+
+    def _sync_list_note(self) -> None:
+        """The words over the empty list: what fills it, or that nothing matched."""
+        searched = self._key is not None and self._following and not self._helper.running()
+        self._list_note.set_text("No matches." if searched else self.LIST_HINT)
+
+    def _find_buttons(self) -> None:
+        """The buttons beside the two fields: Find Next and Find All, Replace and Replace All
+        under them, one width for each pair."""
+
+        def button(text: str, tip: str, slot) -> QtWidgets.QPushButton:
+            b = QtWidgets.QPushButton(text)
+            b.setToolTip(tip)
+            b.clicked.connect(slot)
+            return b
+
+        self._b_next = button(
+            "Find Next", "Go to the next match in the chosen direction (F3 in this window)", self.find_next
+        )
+        self._b_all = button("Find All", "List every field that contains the text", self.find_all)
+        self._b_rep = button(
+            "Replace", "Replace the text in the selected row, then go to the next match", self.replace_one
+        )
+        self._b_repall = button(
+            "Replace All", "Replace every match (one undo step per page)", self.replace_all
+        )
+        for pair in ((self._b_next, self._b_rep), (self._b_all, self._b_repall)):
+            w = max(b.sizeHint().width() for b in pair)
+            for b in pair:
+                b.setMinimumWidth(w)
+
+    @staticmethod
+    def _with_buttons(field, *buttons) -> QtWidgets.QWidget:
+        row = QtWidgets.QWidget()
+        lay = QtWidgets.QHBoxLayout(row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(_sp(2))
+        lay.addWidget(field, 1)
+        for b in buttons:
+            lay.addWidget(b)
+        return row
 
     def _build_buttons(self, lay, doc, replace_mode):
         self._status.setWordWrap(True)
@@ -457,19 +505,6 @@ class FindReplaceDialog(QtWidgets.QDialog):
         srow.addWidget(self._helper.stop_button)
         lay.addLayout(srow)
 
-        self._b_all = QtWidgets.QPushButton("Find All")
-        self._b_all.setToolTip("List every field that contains the text")
-        self._b_all.clicked.connect(self.find_all)
-        self._b_next = QtWidgets.QPushButton("Find Next")
-        self._b_next.setToolTip("Go to the next match in the chosen direction (F3 in this window)")
-        self._b_next.setDefault(True)
-        self._b_next.clicked.connect(self.find_next)
-        self._b_rep = QtWidgets.QPushButton("Replace")
-        self._b_rep.setToolTip("Replace the text in the selected row, then go to the next match")
-        self._b_rep.clicked.connect(self.replace_one)
-        self._b_repall = QtWidgets.QPushButton("Replace All")
-        self._b_repall.setToolTip("Replace every match (one undo step per page)")
-        self._b_repall.clicked.connect(self.replace_all)
         self._b_goto = QtWidgets.QPushButton("Go To")
         self._b_goto.setToolTip("Select the object of the selected row on its page")
         self._b_goto.clicked.connect(self.go_to)
@@ -478,16 +513,14 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._b_props.clicked.connect(self.open_properties)
         from ..dialog_buttons import close_buttons
 
-        # (the window's own buttons left, Close right; the help system adds its Help button
+        # (the selected row's buttons left, Close right; the help system adds its Help button
         # to the box)
-        box = close_buttons(
-            self, extra=(self._b_all, self._b_next, self._b_rep, self._b_repall, self._b_goto, self._b_props)
-        )
+        box = close_buttons(self, extra=(self._b_goto, self._b_props))
         close = box.button(QtWidgets.QDialogButtonBox.Close)
         close.setAutoDefault(False)
         close.setDefault(False)
         # (Enter finds the next match)
-        self._b_next.setDefault(True)
+        set_primary(self._b_next).setDefault(True)
         lay.addWidget(box)
         sc = QtGui.QShortcut(QtGui.QKeySequence("F3"), self)
         sc.activated.connect(self.find_next)
@@ -525,7 +558,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         """Show (Replace, Ctrl+H) or hide (Find, Ctrl+F) the replace fields."""
         self._replace_mode = bool(on)
         self.setWindowTitle("Replace" if on else "Find")
-        for w in (self._ed_repl, self._lbl_repl, self._b_rep, self._b_repall):
+        for w in (self._repl_row, self._lbl_repl):
             if w is not None:
                 w.setVisible(self._replace_mode)
         self._list.setColumnHidden(BECOMES, not self._replace_mode)
@@ -1041,6 +1074,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._pos = -1
         self._preview_rows.clear()
         lst.clear()
+        self._sync_list_note()
         self._set_closed_note("")
         if self._replacing:
             return  # (its progress stays on the status line)
@@ -1179,6 +1213,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         return True
 
     def _fill(self) -> None:
+        self._sync_list_note()
         self._list.blockSignals(True)
         try:
             self._preview_rows.clear()
@@ -1890,7 +1925,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             want += self._opt_scroll.sizeHint().height() - self._opt_scroll.minimumSizeHint().height()
         screen = self.screen()
         if screen is not None:
-            want = min(want, screen.availableGeometry().height() - _sp(10))
+            want = min(want, screen.availableGeometry().height() - _sp(5))
         if self.height() < want:
             self.resize(self.width(), want)
 
@@ -1919,7 +1954,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         if self._filter_list.conditions and notes and not self._opt_toggle.isChecked():
             self._opt_toggle.setText(
                 elided(
-                    self._opt_toggle.fontMetrics(), text, QtCore.Qt.ElideRight, self.minimumWidth() - _sp(18)
+                    self._opt_toggle.fontMetrics(), text, QtCore.Qt.ElideRight, self.minimumWidth() - _sp(5)
                 )
             )
             self._opt_toggle.setToolTip(text)

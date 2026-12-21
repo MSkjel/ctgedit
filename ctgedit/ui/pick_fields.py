@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from . import pixmaps
 from ..infra.logsetup import note_exception as _note_exc
 
 from ..infra.paths import lib_path_dirs
@@ -187,19 +188,20 @@ def thumbnail_pixmap(summary, box: QtCore.QSize, background=None) -> QtGui.QPixm
     """A template's embedded thumbnail fitted into ``box`` over the page
     colour (an empty frame when the element has none)."""
     from .style import theme
-    from .browser.thumbs import bmp_to_qimage, fit_image
+    from .browser.thumbs import MAX_UPSCALE, bmp_to_qimage
 
-    pm = QtGui.QPixmap(box)
     fill = theme.color("panel")
     if background is not None and (int(background) >> 24) & 0xFF != 0xFF:
         b = int(background)
         fill = QtGui.QColor((b >> 16) & 0xFF, (b >> 8) & 0xFF, b & 0xFF)
-    pm.fill(fill)
+    dpr = pixmaps.ratio()
+    pm = pixmaps.blank(box.width(), box.height(), dpr, fill)
     img = bmp_to_qimage(template_thumbnail(summary)) if summary is not None else QtGui.QImage()
     if not img.isNull():
-        img = fit_image(img, box)
+        img = pixmaps.fit(img, box, dpr, MAX_UPSCALE)
+        size = pixmaps.layout_size(img)
         p = QtGui.QPainter(pm)
-        p.drawImage((box.width() - img.width()) // 2, (box.height() - img.height()) // 2, img)
+        p.drawImage((box.width() - size.width()) // 2, (box.height() - size.height()) // 2, img)
         p.end()
     return pm
 
@@ -223,10 +225,7 @@ def element_thumbnail(
         return None
     w, h, data = rgba
     img = QtGui.QImage(data, w, h, 4 * w, QtGui.QImage.Format_RGBA8888).copy()
-    pm = QtGui.QPixmap.fromImage(img)
-    if pm.width() > size.width() or pm.height() > size.height():
-        pm = pm.scaled(size, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
-    return pm
+    return QtGui.QPixmap.fromImage(pixmaps.fit(img, size, pixmaps.ratio(), 1.0))
 
 
 # ------------------------------------------------------------------ TemplatePicker
@@ -269,11 +268,7 @@ class TemplateCardDelegate(QtWidgets.QStyledItemDelegate):
             sizes = ic.availableSizes()
             src = ic.pixmap(sizes[0]) if sizes else ic.pixmap(well.size())
             if not src.isNull():
-                pm = src.scaled(
-                    well.size() - QtCore.QSize(2, 2),
-                    QtCore.Qt.KeepAspectRatio,
-                    QtCore.Qt.SmoothTransformation,
-                )
+                pm = pixmaps.fit(src, well.size() - QtCore.QSize(2, 2), pixmaps.ratio(opt.widget))
         cards.paint_well(p, well, pm, empty_text="No preview")
         name, _nl, sub = str(index.data(QtCore.Qt.DisplayRole) or "").partition("\n")
         tr = QtCore.QRect(
@@ -1318,8 +1313,7 @@ class LibraryElementField(QtWidgets.QWidget):
         if pm is None and not self._value:
             pm = self._default_pm
         if pm is not None and not pm.isNull():
-            if pm.width() > self._thumb.width() or pm.height() > self._thumb.height():
-                pm = pm.scaled(self._thumb, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
+            pm = pixmaps.fit(pm, self._thumb, pixmaps.ratio(self), 1.0)
             self.picture.setText("")
             self.picture.setPixmap(pm)
         else:

@@ -75,7 +75,7 @@ LIGHT = {
     "deep": "#fdfdfd",
     "popup": "#fafafa",
     "card": "#fcfcfd",
-    "desk": "#b9bdc4",
+    "desk": "#9aa0a8",
     "scroll_hover": "#6b7079",
     "banner_bg": "#fff4ce",
     "banner_text": "#5c4300",
@@ -213,7 +213,8 @@ DENSITY = {
         "menubar_pad": 3,
         "tab_pad": (3, 10),
         "button_pad": (2, 10),
-        "ribbon_h": 84,
+        "field_h": 22,
+        "ribbon_h": 92,
         "big_h": 52,
         "small_h": 18,
         "qat_icon": 14,
@@ -226,6 +227,7 @@ DENSITY = {
         "menubar_pad": 4,
         "tab_pad": (5, 12),
         "button_pad": (4, 12),
+        "field_h": 24,
         "ribbon_h": 104,
         "big_h": 64,
         "small_h": 20,
@@ -239,6 +241,7 @@ DENSITY = {
         "menubar_pad": 8,
         "tab_pad": (8, 16),
         "button_pad": (8, 16),
+        "field_h": 34,
         "ribbon_h": 128,
         "big_h": 76,
         "small_h": 28,
@@ -257,8 +260,8 @@ RADIUS = {"control": 3, "surface": 6}
 
 #: how strongly the accent tints a ground (alpha 0..255 of the dark scheme; the light
 #: scheme takes LIGHT_ALPHA_FACTOR of it): 'wash' = a fill over the page or a list (the
-#: marquee, a drop target, the click map), 'tint' = a checked button, a chosen segment or
-#: chip, 'strong' = a mark that must read at a glance (a ruler's guide, a pressed segment)
+#: marquee, a drop target, the click map), 'tint' = a checked button or a chosen
+#: chip, 'strong' = a mark that must read at a glance (a ruler's guide, a pressed chip)
 ACCENT_ALPHA = {"wash": 40, "tint": 56, "strong": 128}
 LIGHT_ALPHA_FACTOR = 0.82
 
@@ -674,7 +677,6 @@ def type_qss(role: str = "body") -> str:
 
 def sp(n: int) -> int:
     """Spacing step ``n`` (0 to 5: :data:`SPACE`) at the current text size."""
-    n = max(0, min(len(SPACE) - 1, int(n)))
     return px(SPACE[n])
 
 
@@ -685,8 +687,8 @@ def current_density() -> str:
 
 def density(key: str, name: Optional[str] = None):
     """A value of the density table (:data:`DENSITY`) for the active density (or
-    ``name``): row_pad, menu_pad, menubar_pad, tab_pad, button_pad, ribbon_h, big_h,
-    small_h, qat_icon, dock_title_pad, captions."""
+    ``name``): row_pad, menu_pad, menubar_pad, tab_pad, button_pad, field_h (the height of a
+    line edit, a combo or a spin box), ribbon_h, big_h, small_h, qat_icon, dock_title_pad, captions."""
     table = DENSITY.get(name or current_density()) or DENSITY["comfortable"]
     return table[key]
 
@@ -942,7 +944,8 @@ QMenuBar { background: %(panel)s; border-bottom: 1px solid %(border)s; padding: 
 QMenuBar::item { background: transparent; padding: %(menubar_pad)dpx 9px; border-radius: %(r_control)dpx; }
 QMenuBar::item:selected { background: %(selection)s; color: %(sel_text)s; }
 QMenu { background: %(panel)s; border: 1px solid %(border)s; padding: 4px 0px; }
-QMenu::item { padding: %(menu_pad)dpx 24px; }
+QMenu::item { padding: %(menu_pad)dpx 24px %(menu_pad)dpx 14px; }
+QMenu::icon, QMenu::indicator { left: 9px; }
 QMenu::item:selected { background: %(selection)s; color: %(sel_text)s; }
 QMenu::item:disabled { color: %(disabled)s; }
 QMenu::separator { height: 1px; background: %(border)s; margin: 4px 8px; }
@@ -992,6 +995,8 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {
     border-bottom-color: %(control_edge)s; border-radius: %(r_control)dpx;
     padding: 2px 6px; selection-background-color: %(selection)s;
     selection-color: %(sel_text)s; }
+QLineEdit, QComboBox { height: %(field_in)dpx; }
+QSpinBox, QDoubleSpinBox { height: %(spin_in)dpx; }
 QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QComboBox:hover,
 QPlainTextEdit:hover, QTextEdit:hover { border-color: %(control_edge)s; }
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus,
@@ -1008,16 +1013,20 @@ QPushButton { background: %(hover)s; border: 1px solid %(control_edge)s;
               border-radius: %(r_control)dpx; padding: %(btn_pad_v)dpx %(btn_pad_h)dpx; }
 QPushButton:hover { background: %(raised)s; }
 QPushButton:pressed { background: %(selection)s; color: %(sel_text)s; }
-QPushButton:default { background: %(accent)s; color: %(on_accent)s; border-color: %(accent)s; }
-QPushButton:default:hover { background: %(accent_hover)s; border-color: %(accent_hover)s; }
-QPushButton:default:pressed { background: %(accent_pressed)s; color: %(on_accent)s; }
+QPushButton:default { border-color: %(accent)s; }
+QPushButton[primary="true"]:enabled { background: %(accent)s; color: %(on_accent)s;
+    border-color: %(accent)s; }
+QPushButton[primary="true"]:enabled:hover { background: %(accent_hover)s;
+    border-color: %(accent_hover)s; }
+QPushButton[primary="true"]:enabled:pressed { background: %(accent_pressed)s;
+    color: %(on_accent)s; }
 QPushButton::menu-indicator { subcontrol-origin: padding; subcontrol-position: center right;
     right: 4px; width: 9px; height: 5px; }
 QPushButton[ctgMenu="true"] { padding-right: 18px; }
 QPushButton:disabled { color: %(disabled)s; background: %(panel)s; border-color: %(border)s; }
 QPushButton[kbdFocus="true"] { border: 2px solid %(accent)s;
     padding: %(btn_kbd_v)dpx %(btn_kbd_h)dpx; }
-QPushButton:default[kbdFocus="true"] { border: 2px solid %(on_accent)s; }
+QPushButton[primary="true"][kbdFocus="true"]:enabled { border: 2px solid %(on_accent)s; }
 
 QScrollBar:vertical { background: transparent; width: 10px; margin: 0px; }
 QScrollBar::handle:vertical { background: %(scroll_handle)s; border-radius: %(r_control)dpx;
@@ -1184,6 +1193,8 @@ class AppStyle(QtWidgets.QProxyStyle):
     INDICATOR_PX = 14
     #: small icons (a search box's '.*', item views, menus) at 100 %: they grow with the text
     SMALL_ICON_PX = 16
+    #: a spin box's text starts where a line edit's does (its border and padding)
+    SPIN_TEXT_INSET = 7
 
     def polish(self, target):
         # one header rule: a column title starts where its column's text starts (Qt centres
@@ -1197,6 +1208,9 @@ class AppStyle(QtWidgets.QProxyStyle):
                     target.setDefaultAlignment(HEADER_ALIGNMENT)
             except RuntimeError:  # swallow-ok: a header being destroyed
                 pass
+        elif isinstance(target, QtWidgets.QAbstractSpinBox):
+            # (the stylesheet's padding does not reach the text of a spin box)
+            target.lineEdit().setTextMargins(self.SPIN_TEXT_INSET, 0, 0, 0)
         return QtWidgets.QProxyStyle.polish(self, target)
 
     def styleHint(self, hint, option=None, widget=None, returnData=None):  # noqa: N802
@@ -1340,6 +1354,12 @@ def _install_style(app: QtWidgets.QApplication) -> None:
     _state["style"] = style
 
 
+def _line_height(font_px: int) -> int:
+    f = QtGui.QFont("Segoe UI")
+    f.setPixelSize(font_px)
+    return QtGui.QFontMetrics(f).height()
+
+
 def _tokens(c: Dict[str, str], scheme: str, scale: float) -> dict:
     """The application stylesheet's tokens: the colours, the type scale (fs_<role>,
     fw_<role>), the density's paddings and the checked-button tint."""
@@ -1363,7 +1383,7 @@ def _tokens(c: Dict[str, str], scheme: str, scale: float) -> dict:
     gfs = tokens["fs_body_strong"]
     tokens["group_top"] = max(10, int(round(gfs * 0.85)))
     tokens["group_pad"] = max(4, int(round(gfs * 0.5)))
-    # the default button: the accent fill, a step toward the head colour on hover, toward
+    # the primary button (set_primary): the accent fill, a step toward the head colour on hover, toward
     # the window colour when pressed
     tokens["accent_hover"] = mix(c["head"], c["accent"], 0.15) if scheme != "contrast" else c["accent"]
     tokens["accent_pressed"] = mix(c["bg"], c["accent"], 0.2) if scheme != "contrast" else c["accent"]
@@ -1372,10 +1392,15 @@ def _tokens(c: Dict[str, str], scheme: str, scale: float) -> dict:
     d = DENSITY.get(_state.get("density")) or DENSITY["comfortable"]
     bv, bh = d["button_pad"]
     tv, th = d["tab_pad"]
+    field_in = d["field_h"] - 6 + _line_height(tokens["font_px"]) - _line_height(BASE_FONT_PX)
     tokens.update(
         row_pad=d["row_pad"],
         menu_pad=d["menu_pad"],
         menubar_pad=d["menubar_pad"],
+        # (inside the border and the 2 px padding; like a button, a larger text adds only the
+        # height of its line)
+        field_in=field_in,
+        spin_in=field_in - 3,  # (Qt adds 3 px to a spin box)
         dock_pad=d["dock_title_pad"] + 3,
         btn_pad_v=bv,
         btn_pad_h=bh,
@@ -1597,6 +1622,9 @@ def arrow_qss(c: Optional[Dict[str, str]] = None) -> str:
     )
     rules.append('%s { image: url("%s"); }' % (", ".join(menus), files["down"]))
     rules.append('%s { image: url("%s"); }' % (", ".join(m + ":disabled" for m in menus), files["down_dim"]))
+    # (a button whose icon is the dots says 'menu' by itself)
+    rules.append('QToolButton[bareMenu="true"] { padding: 2px; }')
+    rules.append('QToolButton[bareMenu="true"]::menu-indicator { image: none; width: 0px; }')
     rules.append(
         'QToolButton[popupMode="1"]::menu-arrow { image: url("%s"); width: %dpx; height: %dpx; }'
         % (files["down"], w, h)
@@ -1714,11 +1742,12 @@ def chip_qss(selector: str) -> str:
 
 def segmented_qss(name: str) -> str:
     """The segments of a ui/segmented.SegmentedControl (#<name>): joined buttons in one
-    control edge, the outer corners rounded, the chosen one in the toggle tint."""
+    control edge, the outer corners rounded. The chosen one is raised, with a line under it:
+    no accent, which is for the row or the command in use."""
     r = RADIUS["control"]
     return (
         "QWidget#%(n)s QToolButton { background: %(bg)s; border: 1px solid %(edge)s; "
-        "border-radius: 0px; padding: 2px 10px; margin: 0px; }"
+        "border-radius: 0px; padding: 2px 10px; margin: 0px; color: %(label)s; }"
         'QWidget#%(n)s QToolButton[segPos="middle"], QWidget#%(n)s QToolButton[segPos="last"] '
         "{ border-left: none; }"
         'QWidget#%(n)s QToolButton[segPos="first"] { border-top-left-radius: %(r)dpx; '
@@ -1727,7 +1756,8 @@ def segmented_qss(name: str) -> str:
         "border-bottom-right-radius: %(r)dpx; }"
         'QWidget#%(n)s QToolButton[segPos="only"] { border-radius: %(r)dpx; }'
         "QWidget#%(n)s QToolButton:hover { background: %(hover)s; }"
-        "QWidget#%(n)s QToolButton:checked { background: %(tint)s; color: %(head)s; }"
+        "QWidget#%(n)s QToolButton:checked { background: %(raised)s; color: %(head)s; "
+        "border-bottom: 2px solid %(head)s; padding-bottom: 1px; }"
         "QWidget#%(n)s QToolButton:disabled { color: %(dim)s; }"
         'QWidget#%(n)s QToolButton[kbdFocus="true"] { border: 2px solid %(accent)s; '
         "padding: 1px 9px; }"
@@ -1736,8 +1766,9 @@ def segmented_qss(name: str) -> str:
             "r": r,
             "bg": DARK["panel"],
             "edge": DARK["control_edge"],
-            "hover": DARK["raised"],
-            "tint": accent_rgba("strong"),
+            "hover": DARK["hover"],
+            "raised": DARK["raised"],
+            "label": DARK["label"],
             "head": DARK["head"],
             "dim": DARK["disabled"],
             "accent": DARK["accent"],
@@ -1771,6 +1802,16 @@ def enable(widget: QtWidgets.QWidget, on: bool, why: str = "") -> None:
         widget.setProperty("ownTip", tip)
     widget.setEnabled(on)
     widget.setToolTip(tip if on or not why else ("%s\n%s" % (tip, why) if tip else why))
+
+
+def set_primary(button: QtWidgets.QPushButton) -> QtWidgets.QPushButton:
+    """Fill ``button`` with the accent while it is on: the one action its dialog is for (OK,
+    Rename, Find Next), never Cancel or Close. It stays filled when the focus moves: Qt's
+    default button follows the focus and has only an accent edge."""
+    button.setProperty("primary", True)
+    button.style().unpolish(button)  # (Qt has read the rules of a button in a box already)
+    button.style().polish(button)
+    return button
 
 
 def set_note_role(label: QtWidgets.QWidget, role: str = "text_dim", extra: str = "") -> None:

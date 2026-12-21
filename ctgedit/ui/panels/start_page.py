@@ -12,9 +12,11 @@ from typing import List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from .. import pixmaps
 from ..browser.thumbs import CARD_SIZE
+from ..flow_layout import FlowLayout
 from ..prefs.settings import MRU_RANGE, app_settings, whole
-from ..style.theme import COLORS, note_label, section_heading
+from ..style.theme import COLORS, color, font, note_label, section_heading
 
 
 def max_cards() -> int:
@@ -101,7 +103,8 @@ LINKS = (
 )
 
 
-def _thumb_for(path: str) -> QtGui.QPixmap:
+def _thumb_for(path: str, dpr: float) -> QtGui.QPixmap:
+    """The page's saved thumbnail fitted into a card (every card the same size)."""
     try:
         from ...format.pagesummary import read_page_summary
 
@@ -111,18 +114,23 @@ def _thumb_for(path: str) -> QtGui.QPixmap:
     except Exception:  # noqa: BLE001
         _note_exc("start_page._thumb_for")
         png = b""
-    w, h = CARD_SIZE.width(), CARD_SIZE.height()
     img = QtGui.QImage.fromData(png, "PNG") if png else QtGui.QImage()
-    box = QtGui.QPixmap(w, h)
-    box.fill(QtGui.QColor(COLORS["deep"]))
+    box = pixmaps.blank(CARD_SIZE.width(), CARD_SIZE.height(), dpr, color("deep"))
+    pt = QtGui.QPainter(box)
     if not img.isNull():
-        # every card the same size: the page fitted into the card
-        pm = QtGui.QPixmap.fromImage(img).scaled(
-            w, h, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation
+        pm = pixmaps.fit(QtGui.QPixmap.fromImage(img), CARD_SIZE, dpr)
+        at = QtWidgets.QStyle.alignedRect(
+            QtCore.Qt.LeftToRight,
+            QtCore.Qt.AlignCenter,
+            pixmaps.layout_size(pm),
+            QtCore.QRect(QtCore.QPoint(0, 0), CARD_SIZE),
         )
-        pt = QtGui.QPainter(box)
-        pt.drawPixmap((w - pm.width()) // 2, (h - pm.height()) // 2, pm)
-        pt.end()
+        pt.drawPixmap(at.topLeft(), pm)
+    else:
+        pt.setFont(font("caption"))
+        pt.setPen(color("text_dim"))
+        pt.drawText(QtCore.QRect(QtCore.QPoint(0, 0), CARD_SIZE), QtCore.Qt.AlignCenter, "No saved thumbnail")
+    pt.end()
     return box
 
 
@@ -183,15 +191,14 @@ class StartPage(QtWidgets.QWidget):
         self._recent_label = section_heading("Recent pages")
         outer.addSpacing(10)
         outer.addWidget(self._recent_label)
-        self._grid_host = QtWidgets.QWidget(self)
-        self._grid = QtWidgets.QGridLayout(self._grid_host)
-        self._grid.setContentsMargins(0, 0, 0, 0)
-        self._grid.setSpacing(_sp(3))
+        self._card_host = QtWidgets.QWidget(self)
+        self._card_host.setObjectName("cards")
+        FlowLayout(self._card_host, _sp(3))
         scroll = QtWidgets.QScrollArea(self)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
-        scroll.setStyleSheet("QScrollArea { background: transparent; }")
-        scroll.setWidget(self._grid_host)
+        scroll.setStyleSheet("QScrollArea, QWidget#cards { background: transparent; }")
+        scroll.setWidget(self._card_host)
         outer.addWidget(scroll, 1)
         self._cards: List[QtWidgets.QToolButton] = []
         viewport.installEventFilter(self)
@@ -230,6 +237,7 @@ class StartPage(QtWidgets.QWidget):
     def _theme_changed(self) -> None:
         # ui/style/theme calls this on a theme change: the colours are COLORS tokens
         self.setStyleSheet(_qss())
+        self._draw_thumbs()
 
     def contextMenuEvent(self, ev) -> None:  # noqa: N802 (Qt API)
         ev.accept()  # (not the canvas's menu)
@@ -237,16 +245,14 @@ class StartPage(QtWidgets.QWidget):
     def eventFilter(self, obj, ev):
         if obj is self.parentWidget() and ev.type() == QtCore.QEvent.Resize:
             self.setGeometry(obj.rect())
-            if self.isVisible():
-                self._layout_cards()
         return False
 
     def refresh(self) -> None:
-        while self._grid.count():
-            it = self._grid.takeAt(0)
-            if it.widget() is not None:
-                it.widget().deleteLater()
         import html
+
+        flow = self._card_host.layout()
+        while flow.count():
+            flow.takeAt(0).widget().deleteLater()
 
         text, found, folder = install_line()
         self._where.setToolTip(folder)
@@ -260,12 +266,10 @@ class StartPage(QtWidgets.QWidget):
         self._recent_label.setVisible(bool(paths))
         self._cards = []
         for path in paths:
-            b = QtWidgets.QToolButton(self._grid_host)
+            b = QtWidgets.QToolButton(self._card_host)
             b.setObjectName("card")
             b.setToolButtonStyle(QtCore.Qt.ToolButtonTextUnderIcon)
-            pm = _thumb_for(path)
-            b.setIcon(QtGui.QIcon(pm))
-            b.setIconSize(pm.size())
+            b.setIconSize(CARD_SIZE)
             b.setText(
                 "%s\n%s"
                 % (os.path.splitext(os.path.basename(path))[0], os.path.basename(os.path.dirname(path)))
@@ -277,7 +281,12 @@ class StartPage(QtWidgets.QWidget):
             b.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
             b.customContextMenuRequested.connect(lambda pos, btn=b, p=path: self._card_menu(btn, p, pos))
             self._cards.append(b)
-        self._layout_cards()
+            flow.addWidget(b)
+        self._draw_thumbs()
+
+    def _draw_thumbs(self) -> None:
+        for b in self._cards:
+            b.setIcon(QtGui.QIcon(_thumb_for(b.property("page_path"), self.devicePixelRatioF())))
 
     def card_menu(self, path: str) -> QtWidgets.QMenu:
         """The right-click menu of a recent page's card."""
@@ -298,16 +307,3 @@ class StartPage(QtWidgets.QWidget):
     def _remove(self, path: str) -> None:
         remove_recent(path)
         self.refresh()
-
-    def _layout_cards(self) -> None:
-        cards = self._cards
-        for b in cards:
-            self._grid.removeWidget(b)
-        w = max(self.width(), self.parentWidget().width() if self.parentWidget() else 0)
-        cols = max(1, (w - 110) // (CARD_SIZE.width() + 32))
-        for k, b in enumerate(cards):
-            self._grid.addWidget(b, k // cols, k % cols)
-        for c in range(max(cols, self._grid.columnCount())):
-            self._grid.setColumnStretch(c, 0)
-        self._grid.setColumnStretch(cols, 1)
-        self._grid.setRowStretch(len(cards) // cols + 1, 1)

@@ -206,6 +206,37 @@ def test_dialog_buttons_safe_default_extra_left_and_help():
 
 
 # ------------------------------------------------------------------ questions
+def test_the_filled_button_stays_the_action():
+    """Tab to Cancel, or OK off: the fill never goes to Cancel."""
+    app = _app()
+    from ctgedit.ui.dialog_buttons import dialog_buttons
+    from ctgedit.ui.style import theme
+
+    theme.apply_theme(app, "dark", 1.0)
+    B = QtWidgets.QDialogButtonBox
+
+    def filled(b):
+        return b.grab().toImage().pixelColor(5, b.height() // 2) == theme.color("accent")
+
+    for safe in (False, True):
+        dlg = QtWidgets.QDialog()
+        box = dialog_buttons(dlg, safe_default=safe)
+        QtWidgets.QVBoxLayout(dlg).addWidget(box)
+        dlg.show()
+        dlg.activateWindow()
+        app.processEvents()
+        ok, cancel = box.button(B.Ok), box.button(B.Cancel)
+        assert filled(ok) and not filled(cancel)
+        cancel.setFocus(QtCore.Qt.TabFocusReason)
+        app.processEvents()
+        assert cancel.isDefault() and filled(ok) and not filled(cancel)
+        ok.setEnabled(False)
+        app.processEvents()
+        assert not filled(ok) and not filled(cancel)
+        dlg.close()
+        dlg.deleteLater()
+
+
 def test_ask_save_answers_and_defaults():
     _app()
     from ctgedit.ui import messages as M

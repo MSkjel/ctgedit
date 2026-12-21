@@ -4,7 +4,7 @@
 |---|---|
 | Active install | The Plant SCADA install that Studio, the Graphics Builder and the runtime use. Pages of another install are marked in amber. |
 | AN (animation number) | The number Plant SCADA gives every object of a page. Cicode functions and compile messages refer to objects by it. |
-| Animation point | An object with an AN. Keep a page under about 3000; the status bar counts them. |
+| Animation point | An object with an AN. Keep a page under about 3000. |
 | Association | A `?name?` placeholder in a super genie page's expressions, filled with a tag when the page is opened at runtime. Listed in Page Properties > Associations. |
 | Command object | A touch or keyboard command of an object. The Objects panel shows them as `[touch, 2 keys]`. |
 | Compile | Plant SCADA's compiler turns the project into the files the runtime uses. File > Compile Project. |

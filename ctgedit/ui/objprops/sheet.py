@@ -6,6 +6,7 @@ from typing import Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from .. import pixmaps
 from ...format.cnum import c_atoi, is_digits
 from ...infra import caches as _caches
 from . import modules as M
@@ -98,18 +99,6 @@ def split_target(target: str) -> tuple:
     return page_id, key
 
 
-def _paint_icon(draw) -> QtGui.QIcon:
-    pm = QtGui.QPixmap(14, 14)
-    pm.fill(QtCore.Qt.transparent)
-    p = QtGui.QPainter(pm)
-    p.setRenderHint(QtGui.QPainter.Antialiasing, True)
-    try:
-        draw(p)
-    finally:
-        p.end()
-    return QtGui.QIcon(pm)
-
-
 def widget_state(w):
     """What the user can change in control ``w`` (None: nothing), to tell
     whether a page was touched since it was loaded."""
@@ -163,7 +152,7 @@ def check_icon() -> QtGui.QIcon:
         p.setBrush(color("text_dim"))
         p.drawEllipse(QtCore.QPointF(5.0, 7.0), 3.0, 3.0)  # (left: close to its title)
 
-    return _paint_icon(draw)
+    return pixmaps.painted_icon(draw, 14, 14)
 
 
 def blocked_icon() -> QtGui.QIcon:
@@ -175,7 +164,7 @@ def blocked_icon() -> QtGui.QIcon:
         p.drawEllipse(QtCore.QRectF(2, 2, 10, 10))
         p.drawLine(QtCore.QPointF(3.8, 10.2), QtCore.QPointF(10.2, 3.8))
 
-    return _paint_icon(draw)
+    return pixmaps.painted_icon(draw, 14, 14)
 
 
 class ObjectPropertiesDialog(QtWidgets.QDialog):
