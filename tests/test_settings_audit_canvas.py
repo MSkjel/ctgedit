@@ -644,14 +644,19 @@ def test_esc_while_drawing_point_by_point(win):
         assert len(v._nodes) >= 3
         _key(v, QtCore.Qt.Key_Escape)
 
-    draw_then_esc()
-    assert len(win.doc.page.objects) == n0 and not v._nodes  # thrown away
-    _setting("opt/esc_while_drawing", "finish")
-    draw_then_esc()
-    assert len(win.doc.page.objects) == n0 + 1  # kept, as Enter keeps it
+    said = []
+    v.statusMessage.connect(said.append)
+    draw_then_esc()  # the default: kept, as Enter keeps it
+    assert v.NODE_DRAW_HINT in said
+    assert len(win.doc.page.objects) == n0 + 1 and not v._nodes
     from ctgedit.model.document import ObjectKind
 
     assert win.doc.page.objects[-1].kind == ObjectKind.POLYGON
+    win.undo()  # one Undo takes it back
+    assert len(win.doc.page.objects) == n0
+    _setting("opt/esc_while_drawing", "cancel")
+    draw_then_esc()
+    assert len(win.doc.page.objects) == n0 and not v._nodes  # thrown away
 
 
 # ================================================================== view/slow_mouse_factor

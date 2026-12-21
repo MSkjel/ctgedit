@@ -844,8 +844,9 @@ class _GenieDialogBase(QtWidgets.QDialog):
             # the instance's AN in the header for every genie
             an_text = ""
             if an is not None and an >= 0:
-                an_text = "&nbsp;&nbsp;AN %d" % an
-            head = QtWidgets.QLabel("%s%s" % (_html.escape(ref), an_text))
+                an_text = "   AN %d" % an
+            head = QtWidgets.QLabel("%s%s" % (ref, an_text))
+            head.setTextFormat(QtCore.Qt.PlainText)
             head.setFont(font("body_strong"))
             head.setToolTip(AN_TIP if an_text else "")
             head.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)

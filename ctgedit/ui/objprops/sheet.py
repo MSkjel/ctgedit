@@ -14,6 +14,7 @@ from .expression import ExpressionContext, ExpressionField
 from .fields import GREY_STYLES, SL_CONTINUOUS, SL_ON, Field, OptionalSpin, RadioChoice, Sub
 from .range_field import RangeField
 from .scroll import FitTabWidget, ensure_visible, scroll_page, set_tab_mark, unwrap_page
+from .sections import flatten_page
 from ..panels import panel_options as _panels
 from ..style.theme import color, set_note_role
 from ...infra.logsetup import note_exception as _note_exc
@@ -184,6 +185,9 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
     applied = QtCore.Signal()
     #: 'Edit Definition' was clicked (read-only mode)
     editDefinitionRequested = QtCore.Signal()
+    #: the Pin button was turned on or off (pinned: the sheet stays on its object; not
+    #: pinned, it follows the selection)
+    pinToggled = QtCore.Signal(bool)
     # the pages take the extra room both ways
     RESIZE = "both"
 
@@ -274,11 +278,17 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         self._status.hide()
         lay.addWidget(self._status)
         from ..dialog_buttons import close_buttons, dialog_buttons
+        from ..style.theme import icon
 
+        self._pin = QtWidgets.QPushButton(icon("pin"), "Pin")
+        self._pin.setCheckable(True)
+        self._pin.setAutoDefault(False)
+        self._pin.setToolTip("Keep this window on its object. Unpinned, it follows the selection")
+        self._pin.toggled.connect(self.pinToggled.emit)
         if self.read_only_reason and not self._partial:
-            buttons = close_buttons(self)
+            buttons = close_buttons(self, extra=(self._pin,))
         else:
-            buttons = dialog_buttons(self, accept=self._ok, apply=self.apply)
+            buttons = dialog_buttons(self, accept=self._ok, apply=self.apply, extra=(self._pin,))
         self._buttons = buttons
         lay.addWidget(buttons)
         self._load_values()
@@ -300,6 +310,13 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         # the keyboard focus on the first field, not on OK (else Enter after a
         # double-click on an object would close the sheet)
         QtCore.QTimer.singleShot(0, self, self._focus_first_field)
+
+    def is_pinned(self) -> bool:
+        """The sheet stays on its object (else it follows the selection)."""
+        return self._pin.isChecked()
+
+    def set_pinned(self, on: bool) -> None:
+        self._pin.setChecked(bool(on))
 
     def _focus_first_field(self) -> None:
         """The focus on the first enabled field of the page shown."""
@@ -395,6 +412,7 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
                     # a module that builds the whole outer tab (Input): a placeholder tab
                     # with the inner tabs it will have, replaced when it is built
                     holder = FitTabWidget()
+                    holder.setDocumentMode(True)  # (no frame inside the outer tab's)
                     rank = len(self._pages)
                     for p in pages:
                         k = holder.addTab(QtWidgets.QWidget(), p.sub)
@@ -403,6 +421,7 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
                     self._plan(tmod, ("tab", holder, tab, pages, tb, rank))
                     continue
                 inner = FitTabWidget()
+                inner.setDocumentMode(True)  # (no frame inside the outer tab's)
                 for p in pages:
                     build = M.page_builder(p)
                     if build is None:
@@ -721,6 +740,7 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             if w is None:
                 return None
             self._note_editors(first, w)
+            flatten_page(w)  # (sections as headings, one label column)
             holder.setWidget(w)  # (the empty placeholder page goes)
             return w
         _kind, holder, title, pages, tb, rank = slot
@@ -730,6 +750,12 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         if w is None:
             return None
         self._note_editors(first, w)
+        if isinstance(w, QtWidgets.QTabWidget):
+            w.setDocumentMode(True)
+            for i in range(w.count()):
+                flatten_page(unwrap_page(w.widget(i)))
+        else:
+            flatten_page(w)
         k = self._tabs.indexOf(holder)
         current = self._tabs.currentIndex() == k
         self._tabs.blockSignals(True)

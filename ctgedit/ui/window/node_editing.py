@@ -729,13 +729,14 @@ class NodeEditing:
         def open_all(doc=self.doc):
             if self.doc is not doc:
                 return
-            for r in shown:
+            for k, r in enumerate(shown):
                 if 0 <= r < len(self.doc.page.objects):
                     obj = self.doc.page.objects[r]
                     if obj.is_genie:
                         self._edit_genie(r, obj)
                     else:
-                        self.object_properties(r)
+                        # (all but the last pinned: each copy keeps its sheet)
+                        self.object_properties(r, pin=k < len(shown) - 1)
 
         QtCore.QTimer.singleShot(0, open_all)
         if len(roots) > len(shown):

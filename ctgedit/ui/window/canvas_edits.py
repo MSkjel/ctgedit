@@ -201,7 +201,8 @@ class CanvasEdits:
                 if children:
                     members.extend(reversed(children))
                     continue
-            self.object_properties(member, activate=not members)
+            # (one sheet per member: all but the last are pinned, so they stay)
+            self.object_properties(member, activate=not members, pin=bool(members))
 
     def edit_input(self, index: int) -> None:
         """The Properties dialog of the object, on its Input tab."""
@@ -225,30 +226,114 @@ class CanvasEdits:
             show(page_id)
 
     def _props_after_new(self, index: int) -> None:
-        """Settings > Display properties on new."""
-        prev = getattr(self, "_new_sheet", None)
-        geom = None
-        try:
-            if prev is not None and prev.isVisible():
-                pending = getattr(prev, "has_pending_edits", None)
-                if pending is not None and pending():
-                    prev = None  # (the user is working in it: it stays)
-                else:
-                    geom = prev.geometry()
-                    prev.reject()
-        except RuntimeError:  # (closed meanwhile)
-            prev = None
+        """Settings > Display properties on new: the sheet that follows the selection shows
+        the new object (the canvas keeps the keyboard)."""
         self.object_properties(index, activate=False)
-        dlg = self._modeless_for("objprops", index)
-        if dlg is not None:
-            self._new_sheet = dlg
-            if geom is not None:
-                dlg.setGeometry(geom)
+
+    # -- the sheet that follows the selection ------------------------------------------------
+    def _following_sheet(self):
+        """The Object Properties sheet of the page shown that is not pinned (it follows the
+        selection), or None."""
+        doc = getattr(self, "doc", None)
+        if doc is None:
+            return None
+        out = None
+        for dlg in self._page_windows(doc):
+            if getattr(dlg, "_ctg_kind", "") != "objprops" or getattr(dlg, "_ctg_dropped", False):
+                continue
+            fn = getattr(dlg, "is_pinned", None)
+            if fn is not None and not fn():
+                out = dlg
+        return out
+
+    def _let_sheet_go(self, dlg) -> bool:
+        """Close the following sheet ``dlg`` for another object: its typed values are
+        applied first. False when they could not be (it is pinned then, and stays)."""
+        from ..modeless import has_pending
+
+        if has_pending(dlg):
+            if not self._apply_pending_windows([(dlg, "")]):
+                dlg.set_pinned(True)
+                say(
+                    self,
+                    "The values typed in %s could not be applied, so it stays." % dlg.windowTitle(),
+                    "warning",
+                )
+                return False
+            say(self, "Applied the values typed in %s." % dlg.windowTitle(), "success", undo=True)
+        self._drop_modeless(dlg)
+        return True
+
+    def _follow_selection_sheet(self) -> None:
+        """The selection changed: the following sheet shows the one selected object. A
+        sheet with typed values not applied stays on its object (marked on the canvas)
+        until they are applied or the sheet is closed."""
+        from ..modeless import has_pending
+
+        if self.__dict__.get("_following_now"):
+            return
+        f = self._following_sheet()
+        doc = getattr(self, "doc", None)
+        if f is None or doc is None or not f.isVisible() or has_pending(f):
+            return
+        sel = sorted(set(getattr(self, "_sel", None) or []))
+        n = len(doc.page.objects)
+        roots = {doc.root_of(i) for i in sel if 0 <= i < n}
+        if len(roots) != 1:
+            return
+        target = sel[0] if len(sel) == 1 else next(iter(roots))
+        if target == getattr(f, "_ctg_index", None) or self._modeless_for("objprops", target) is not None:
+            return
+        from ...format import inputs
+
+        reason = self._read_only_reason(target)
+        if doc.page.objects[target].raw.get("_type_code") in inputs.INPUT_TCS or (
+            not reason and (doc.is_symbol_set(target) or doc.is_animated_symbol(target))
+        ):
+            return  # (its sheet is another window)
+        self._following_now = True
+        try:
+            self.object_properties(target, activate=False)
+        finally:
+            self._following_now = False
+
+    def _pin_changed(self, dlg, on: bool) -> None:
+        """A sheet's Pin: unpinned, it follows the selection (the other following sheet of
+        the page goes); the canvas marks the pinned sheets' objects."""
+        if not on:
+            for other in self._page_windows(getattr(dlg, "_ctg_doc", None) or self.doc):
+                if other is dlg or getattr(other, "_ctg_kind", "") != "objprops":
+                    continue
+                fn = getattr(other, "is_pinned", None)
+                if fn is not None and not fn() and not getattr(other, "_ctg_dropped", False):
+                    self._let_sheet_go(other)
+        self._update_sheet_marks()
+
+    def _update_sheet_marks(self) -> None:
+        """The canvas marks the objects of the page's pinned sheets, and of the following
+        sheet while its object is not the one selected."""
+        view = getattr(self, "view", None)
+        doc = getattr(self, "doc", None)
+        if view is None:
+            return
+        marks = []
+        if doc is not None:
+            sel = set(getattr(self, "_sel", None) or ())
+            for dlg in self._page_windows(doc):
+                fn = getattr(dlg, "is_pinned", None)
+                i = getattr(dlg, "_ctg_index", None)
+                if fn is None or i is None or getattr(dlg, "_ctg_dropped", False) or dlg.isHidden():
+                    continue
+                if fn() or i not in sel:
+                    marks.append(i)
+        view.set_sheet_marks(marks)
 
     def object_properties(
-        self, index: int | None = None, generic: bool = False, activate: bool = True
+        self, index: int | None = None, generic: bool = False, activate: bool = True, pin: bool = False
     ) -> None:
-        """Open the property sheet for the selection."""
+        """Open the property sheet for the selection. One sheet follows the selection: it
+        shows this object instead of the one before (whose typed values are applied);
+        ``pin``: a sheet that stays on this object."""
         if self.doc is None:
             return
         if index is None:
@@ -269,8 +354,19 @@ class CanvasEdits:
             return
         if self._raise_modeless(self._modeless_for("objprops", index)):
             return  # one window per object
+        geom = None
+        follower = None if pin else self._following_sheet()
+        if follower is not None:
+            shown = follower.isVisible()
+            g = follower.geometry()
+            if self._let_sheet_go(follower):
+                geom = g if shown else None
         defn = self._owner_definition(index) if reason else None
         dlg = ObjectPropertiesDialog(self.doc, index, self, read_only=reason, definition=defn)
+        if geom is not None:
+            dlg.setGeometry(geom)  # (where the sheet it replaces was)
+        dlg.set_pinned(pin)
+        dlg.pinToggled.connect(lambda on, d=dlg: d._ctg_host._pin_changed(d, on))
         if defn is not None:
 
             def edit_definition(d=defn, sheet=dlg):

@@ -291,6 +291,7 @@ class CanvasPainting:
         ellipses / lines, the bbox for groups), the sizing handles, the nodes."""
         from ..style.theme import canvas_colour, fixed
 
+        self._paint_entered_group(painter)
         painter.save()
         self._draw_selection_outlines(painter, rect, z, accent)
         painter.restore()
@@ -353,6 +354,27 @@ class CanvasPainting:
             painter.setBrush(QtGui.QBrush(wash(mc)))
             painter.setRenderHint(QtGui.QPainter.Antialiasing, False)
             painter.drawRect(self._marquee)
+
+    def _paint_entered_group(self, painter) -> None:
+        """The box of the group a double-click entered: a dotted frame in the dim text
+        colour (its members are what a click picks)."""
+        g = self.entered_group()
+        if g is None:
+            return
+        outline = self._unit_outline(self._resolve_subtree(g))
+        if outline is None:
+            return
+        from ..style.theme import color
+
+        painter.save()
+        pen = QtGui.QPen(color("text_dim"))
+        pen.setCosmetic(True)
+        pen.setWidthF(1.0)
+        pen.setStyle(QtCore.Qt.DotLine)
+        painter.setPen(pen)
+        painter.setBrush(QtCore.Qt.NoBrush)
+        painter.drawRect(outline.boundingRect())
+        painter.restore()
 
     def _paint_handles(self, painter, box: QtCore.QRectF, z: float) -> None:
         """The sizing handles: white squares with a 1 px edge in the selection colour, the
@@ -456,11 +478,90 @@ class CanvasPainting:
             painter.setBrush(QtGui.QBrush(accent))
             painter.drawEllipse(QtCore.QPointF(*top), 3.0 / z, 3.0 / z)
 
+    #: the padlock badge of a locked object (px on screen)
+    LOCK_BADGE_PX = 16
+
+    def _lock_badge_roots(self) -> list:
+        """The locked units that show a padlock: the selected ones and the one under the
+        pointer."""
+        roots = list(self.locked_selection_roots())
+        hover = getattr(self, "_locked_hover", None)
+        if hover is not None and hover not in roots:
+            roots.append(hover)
+        return roots
+
+    def _paint_lock_badges(self, painter) -> None:
+        """A small padlock at the top-right corner of each locked unit that is selected or
+        under the pointer (viewport coordinates)."""
+        if self._moving or self._marquee is not None:
+            return
+        roots = self._lock_badge_roots()
+        if not roots:
+            return
+        from ..style.theme import color, icon
+
+        s = self.LOCK_BADGE_PX
+        pm = icon("lock").pixmap(s - 4, s - 4)
+        for root in roots[:200]:
+            outline = self._unit_outline(self._resolve_subtree(root))
+            if outline is None:
+                continue
+            r = self.mapFromScene(outline.boundingRect()).boundingRect()
+            box = QtCore.QRectF(r.right() - s / 2.0, r.top() - s / 2.0, s, s)
+            painter.save()
+            painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
+            painter.setPen(QtGui.QPen(color("text_dim"), 1.0))
+            painter.setBrush(color("panel"))
+            painter.drawRoundedRect(box, 3.0, 3.0)
+            painter.drawPixmap(box.adjusted(2, 2, -2, -2).toRect(), pm)
+            painter.restore()
+
+    def set_sheet_marks(self, indices) -> None:
+        """The objects whose pinned Object Properties sheets are open (each gets a frame and
+        a pin badge)."""
+        marks = tuple(sorted(set(indices or ())))
+        if marks != getattr(self, "_sheet_marks", ()):
+            self._sheet_marks = marks
+            self.viewport().update()
+
+    def _paint_sheet_marks(self, painter, accent) -> None:
+        """A pinned sheet's object: a dotted frame in the selection colour and a pin badge at
+        its top-left corner (viewport coordinates)."""
+        marks = getattr(self, "_sheet_marks", ())
+        if not marks or self._moving:
+            return
+        from ..style.theme import color, icon
+
+        n = len(self._page_objects())
+        s = self.LOCK_BADGE_PX
+        pm = icon("pin").pixmap(s - 4, s - 4)
+        for i in marks:
+            if not 0 <= i < n:
+                continue
+            outline = self._unit_outline(self._resolve_subtree(i))
+            if outline is None:
+                continue
+            r = self.mapFromScene(outline.boundingRect()).boundingRect().adjusted(-3, -3, 3, 3)
+            painter.save()
+            pen = QtGui.QPen(accent, 1.0, QtCore.Qt.DotLine)
+            painter.setPen(pen)
+            painter.setBrush(QtCore.Qt.NoBrush)
+            painter.drawRect(r)
+            box = QtCore.QRectF(r.left() - s / 2.0, r.top() - s / 2.0, s, s)
+            painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
+            painter.setPen(QtGui.QPen(accent, 1.0))
+            painter.setBrush(color("panel"))
+            painter.drawRoundedRect(box, 3.0, 3.0)
+            painter.drawPixmap(box.adjusted(2, 2, -2, -2).toRect(), pm)
+            painter.restore()
+
     def _paint_selection_chips(self, painter, accent) -> None:
         """Viewport marks of the selection: a multi-selection's count at the top-left of its
         box, and the '+' or '+/-' of a selection box that adds or toggles."""
         from ..style.theme import color
 
+        self._paint_lock_badges(painter)
+        self._paint_sheet_marks(painter, accent)
         multi = self._multi_box()
         if multi is not None and self._resizing is None and self._rotating is None and not self._moving:
             r = self.mapFromScene(multi).boundingRect()

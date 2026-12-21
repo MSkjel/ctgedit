@@ -19,8 +19,10 @@ With the Select tool ([[V]]):
   object. The button then names the kind, and the status bar says so; click that to select
   everything again.
 
-To select inside a group or genie, use the [Objects panel](objects-panel.md), or
-[[Ctrl]]+double-click to open the inner object's own properties.
+To work inside a group, double-click it: the object under the pointer is selected, and clicks pick
+the group's objects until you click outside it. [[Esc]] selects the whole group again. Inside a
+genie, use the [Objects panel](objects-panel.md), or [[Ctrl]]+double-click to open the inner
+object's own properties.
 
 ### Select Same, Invert Selection, Select Previous
 
@@ -40,7 +42,7 @@ These skip locked, template and hidden objects.
 - [[Tab]] and [[Shift+Tab]] step through objects in reading order (Settings > Canvas can use
   drawing order). [[Ctrl+F6]] goes to the panels.
 - [[Ctrl+Alt]] + an arrow selects the nearest object in that direction.
-- [[Enter]] does what a double-click does. [[Shift+Enter]] selects the parent group or genie,
+- [[Enter]] opens the properties (a genie's parameters). [[Shift+Enter]] selects the parent group or genie,
   [[Ctrl+Enter]] the first object inside it.
 - [[Shift+F10]] or the Menu key opens the context menu.
 
@@ -119,7 +121,9 @@ Edit > Styles keeps named looks: see [Named styles](colours.md#named-styles).
 
 ## Lock objects
 
-Locked objects can't be selected, moved or changed. Template objects are locked too.
+Locked objects can't be selected by clicking, moved or changed. Template objects are locked too.
+Objects you lock stay selected, with a padlock instead of handles; a padlock also shows on a locked
+object under the pointer.
 
 - Edit > Lock > Lock or Unlock Selection ([[Ctrl+L]]) toggles. With nothing selected it unlocks the
   object under the pointer.
