@@ -71,13 +71,13 @@ def style_projects(catalog) -> List[ProjectInfo]:
     """The projects whose own folder holds page templates (the style projects a project
     includes to get them), in natural order."""
     from ...io.catalog import natural_key
-    from ..pick_fields import TemplateCatalog, _template_libraries
+    from ..pick_fields import TemplateCatalog, template_libraries
 
     out = []
     for info in sorted(catalog.projects(), key=lambda p: natural_key(p.name)):
         if info.is_folder or not info.exists:
             continue
-        libs = _template_libraries([info.dir])
+        libs = template_libraries([info.dir])
         if libs and TemplateCatalog(info.dir, libs).styles():
             out.append(info)
     return out

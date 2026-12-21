@@ -1299,7 +1299,7 @@ register(
     "select_filter", lambda w: SelectFilterChip(w), 51, label="Select filter", needs_doc=True, priority=86
 )
 register("break_lock", lambda w: BreakLockChip(w), 52, label="Break Lock Mode", needs_doc=True, priority=87)
-register("changes", _changes_factory, 55, label="Changes since save", needs_doc=True, priority=60)
+register("changes", _changes_factory, 55, label="Changes since save", needs_doc=True, priority=84)
 register("problems", lambda w: ProblemChips(w), 60, label="Problems", needs_doc=True, priority=90)
 register("doc_state", _doc_state_factory, 70, label="Document state", needs_doc=True, priority=65)
 register("selection", _selection_factory, 80, label="Selection", needs_doc=True, priority=70)
