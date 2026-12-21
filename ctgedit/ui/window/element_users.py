@@ -500,10 +500,17 @@ class ElementUsers:
             "; failed: %s" % "; ".join(rep.failed) if rep.failed else "",
         )
         with contextlib.suppress(Exception):
+            if backup:
+                backups.seal(backup)  # (Restore Backup knows the pages edited since)
             backups.prune()
         changed = bool((pr is not None and pr.updated) or saved)
+        from ..jobs.run_results import page_rows
+
         self._report_users_update(
-            "\n".join(lines) or "Done.", backup=backup if changed else "", compile_offer=changed
+            "\n".join(lines) or "Done.",
+            backup=backup if changed else "",
+            compile_offer=changed,
+            pages=page_rows(getattr(pr, "records", None) or (), tabs),
         )
 
     def _users_update_lines(self, plan, rep, tabs, saved, closed_meanwhile) -> list:
@@ -630,11 +637,13 @@ class ElementUsers:
             if hold is not None:
                 hold.release(self)
 
-    def _report_users_update(self, text: str, backup: str = "", compile_offer: bool = False) -> None:
+    def _report_users_update(
+        self, text: str, backup: str = "", compile_offer: bool = False, pages=()
+    ) -> None:
         """The Update Users report (a seam: tests read it): the results window
-        (_show_run_results), a compile after it when asked."""
+        (_show_run_results, ``pages`` its page table), a compile after it when asked."""
         if self._show_run_results(
-            "Update Users", text.split("\n"), backup=backup, compile_offer=compile_offer
+            "Update Users", text.split("\n"), backup=backup, compile_offer=compile_offer, pages=pages
         ):
             QtCore.QTimer.singleShot(0, self, self.compile_project_command)
 
@@ -780,6 +789,30 @@ class ElementUsers:
         "symbol": "the library genies and closed pages that use it",
         "template": "the templates built on it and the closed pages that use it",
     }
+
+    def _users_left_note(self, lib_path: str, element: str, name: str, kind: str = "genie") -> None:
+        """Note that what uses the saved element was not updated (Settings: never)."""
+        from ..notify import Action, notify
+
+        left = self._LEFT_WORDS.get(kind, self._LEFT_WORDS["genie"])
+        text = "%s saved. %s were not updated (Settings > Libraries)." % (name, left[0].upper() + left[1:])
+
+        def update():
+            with contextlib.suppress(RuntimeError):
+                self._update_element_users(self._element_users(lib_path, element, title="Update Users"))
+
+        def show():
+            with contextlib.suppress(RuntimeError):
+                self._show_used_by(lib_path, element)
+
+        notify(
+            self,
+            text,
+            "warning",
+            actions=(Action("Update Users", update), Action("Show Users", show)),
+            detail=lib_path,
+            key="users:%s" % name,
+        )
 
     def _users_not_read_note(
         self, lib_path: str, element: str, name: str, kind: str = "genie", failed: bool = False
@@ -985,8 +1018,13 @@ class ElementUsers:
             "template": (S.template_save_pages, S.set_template_save_pages),
         }[kind]
         mode = get()
-        if mode == "never" or shipped_library(doc.path):
+        if shipped_library(doc.path):
             return  # (a shipped one: every project includes it)
+        if mode == "never":
+            # (Settings says never: the pages that use it are left out of date, and a
+            # message that stays says so, with the way to update them)
+            self._users_left_note(doc.path, doc.element_name, doc.display_name, kind=kind)
+            return
         if kind == "template" and mode == "ask" and not option("save_template_warning"):
             return  # (the Graphics Builder's warning is off: no question)
         title, with_elements, pages_only = self._SAVED_TEXT[kind]

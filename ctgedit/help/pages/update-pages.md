@@ -25,7 +25,11 @@ them all at once, across a project and the projects it includes.
 5. Leave **Back up each page before it is changed** ticked.
 6. Click **Update Pages**.
 
-A progress window shows how far it has got (see [Progress figures](#progress-figures)).
+To see the scope first, click **Find Out-of-Date Pages** under **Out of date**. It lists each
+page the run would update, and why. It changes nothing. Untick a page to leave it out of the run.
+
+A progress window shows how far it has got (see [Progress figures](#progress-figures)). You can
+keep working meanwhile: a page you open is left by the run and updated in its tab at the end.
 **Stop After This Page** stops the run; the pages already done stay updated.
 
 Only pages that use a changed element are rewritten. Compile the project afterwards to see the
@@ -39,11 +43,14 @@ changes in the runtime.
 
 ## The summary
 
-When the run ends, the summary opens in its own window:
+When the run ends, the summary opens in its own window. Its table lists each page the run
+touched: updated, left as it was, skipped or failed, and what changed. Double-click a page to
+open it.
 
-- **Copy** puts the text on the clipboard.
+- **Copy** puts the text and the table on the clipboard.
 - **Open Log** opens the activity log, which says what happened to each page.
-- **Open Backup Folder** shows the backup, if one was made. Tools > Restore Backup puts it back.
+- **Restore…** opens Restore Backup on this run's backup.
+- **Open Backup Folder** shows the backup, if one was made.
 - **Compile Project** compiles the project so the runtime shows the changes.
 
 ## The include tree

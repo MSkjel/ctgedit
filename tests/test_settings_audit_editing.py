@@ -487,8 +487,8 @@ def _old_backups(root, ages_days, tag="a"):
 
 
 def test_the_backups_kept(win, fx_install, tmp_path):
-    """Delete Page's backup prunes the folder: the newest 10, none older than 30 days (the
-    newest 3 always) by default; Settings changes both."""
+    """Delete Page's backup prunes the folder, each kind on its own: the newest 10, none
+    older than 30 days (the newest 3 always) by default; Settings changes both."""
     from ctgedit.infra import backups
     from ctgedit.io import updatepages
 
@@ -506,11 +506,13 @@ def test_the_backups_kept(win, fx_install, tmp_path):
     assert len(backups.list_backups()) == 14  # nothing removed
     _apply_setting(win, "opt/backup_days", 5)
     assert updatepages.backup_page_for_delete(str(page))
+    # (per kind: the 3 new Delete Page ones; of Update Pages' the newest 3 always stay)
     ages = sorted((time.time() - b.created) / 86400.0 for b in backups.list_backups())
-    assert len(ages) == 4 and ages[-1] < 5  # 3 new ones and the 3 days old
+    assert len(ages) == 6 and ages[2] < 1 and 2.9 < ages[3] and ages[-1] < 9.1
     _apply_setting(win, "opt/backup_keep", 3)
     assert updatepages.backup_page_for_delete(str(page))
-    assert len(backups.list_backups()) == 3
+    kinds = sorted(b.kind for b in backups.list_backups())
+    assert kinds == ["delete-page"] * 3 + ["update-pages"] * 3
 
 
 def test_keep_a_new_earlier_version_at_most_every(win):
@@ -786,7 +788,7 @@ def test_the_safety_rows_in_order_and_on_one_line(win):
         "Earlier versions use at most:",
         "New earlier version at most every:",
     ]
-    assert labels[k + 1 : k + 3] == ["Keep backups of batch changes:", "Remove backups older than:"]
+    assert labels[k + 1 : k + 3] == ["Keep backups of each kind:", "Remove backups older than:"]
     row = next(r for r in sec.rows if r.key == "opt/history_every_min")
     fm = row.label.fontMetrics()
     assert fm.horizontalAdvance(row.label.text()) <= settings_pages.LABEL_WIDTH - 12

@@ -249,8 +249,46 @@ def test_the_window_replaces_a_table_reference_in_place(fx_install):
             .startswith('Sleep(0);\r\nPageDisplay("FxNew");')
         )
         assert "1 reference given the new name." in dlg._status.text()
+        # (the table was backed up first: Restore Backup puts it back)
+        from ctgedit.infra import backups
+        from ctgedit.io import updatepages
+
+        m = backups.read_manifest(dlg._backup)
+        (e,) = m["entries"]
+        assert e["what"] == "table" and os.path.normcase(e["original"]) == os.path.normcase(f["table"])
+        rep = updatepages.restore_backup(dlg._backup)
+        assert rep.tables and not rep.libraries
+        assert Project(pdir).page_record("FxShapes")["ENTRY_FUNC"] == ENTRY
     finally:
         dlg.close()
+
+
+def test_closing_the_window_during_replace_references_tells_the_result(fx_install, monkeypatch):
+    """Closing Check Project while the closed pages are being changed waits for the
+    helper's answer, and the pages saved reach the window's messages."""
+    _app()
+    from ctgedit.ui import notify as N
+    from ctgedit.ui.dialog.check_project import CheckProjectDialog
+
+    told = []
+    monkeypatch.setattr(N, "notify", lambda w, text, level="info", **k: told.append((text, level, k)))
+    dlg = CheckProjectDialog(None, fx_install.project("FxMain"), renames={"FxOld": "FxNew"})
+    checked = []
+    dlg.check = lambda: checked.append(1) or False
+    waited = []
+
+    def close(wait=False):
+        waited.append(wait)
+        dlg._replace_done({"replaced": 2, "updated": ["FxGenies", "FxShapes"], "stopped": True})
+
+    dlg._replacing = True
+    monkeypatch.setattr(dlg._helper, "running", lambda: True)
+    monkeypatch.setattr(dlg._helper, "close", close)
+    dlg.reject()  # (Close)
+    assert waited == [True] and not checked
+    (text, level, k) = told[-1]
+    assert text.startswith("Replace References: 2 references") and level == "warning"
+    assert "Saved: FxGenies, FxShapes." in k["detail"]
 
 
 CI = 'FUNCTION GoOld()\r\n\t_PageDisplay("FxOld"); Message("FxOld", "FxOld", 0);\r\nEND\r\n'

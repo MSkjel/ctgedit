@@ -113,6 +113,23 @@ class ProjectTools:
         )
         dlg.show()
 
+    def _undo_rename_pages(self, pairs, opts) -> None:
+        """Undo Rename from the message of a rename (its window may be closed): Rename Pages
+        opens on the renamed pages and puts their old names back."""
+        if not pairs:
+            return
+        d, _old, new = pairs[0]
+        page = os.path.join(d, new + ".ctg")
+        if not os.path.exists(page):
+            say(self, "%s is no longer there. Nothing was put back." % new, "warning")
+            return
+        self._rename_pages_dialog(page)
+        dlg = getattr(self, "_rename_pages_dlg", None)
+        if dlg is None or dlg.renaming():
+            return
+        dlg.set_undo(pairs, opts)
+        dlg.undo_rename()
+
     def _windows(self) -> list:
         return [self] + [w for w in type(self).instances if w is not self]
 

@@ -17,6 +17,10 @@ A page outside the active install's projects can't be compiled or run from here.
 
 The results window lists one row per message (**Code**, **Project**, **File**, **Line**,
 **Message**, **Context**). Errors come first; messages about the current page are bold.
+**Go To** (or a double-click) opens the message's page and selects the object whose AN it
+names. A Cicode file opens in the program Windows uses for it.
+
+The editor stays usable while the project compiles.
 
 By default it opens only when the compile has errors or didn't finish. Settings > Pages and
 libraries can show it for warnings too, or always. See [Compile Messages](aveva:1096199) in the

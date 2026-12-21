@@ -152,10 +152,15 @@ pages to save again (**Open These Pages**).
 
 ## Restore a backup
 
-Update Pages, Pack Libraries, Replace All on closed pages, Delete Page and Duplicate Pictures back
-up every file they rewrite first. Their results have **Open Backup Folder**
-([The summary](update-pages.md#the-summary)). Tools > Restore Backup… lists the backups; **Restore** puts the
-files back, with the pages' database rows. ctgedit keeps the last 10 backups for up to 30 days
+Update Pages, Pack Libraries, Replace All on closed pages, Replace References, Rename Pages,
+Delete Page and Duplicate Pictures back up every file they rewrite first. Their results have
+**Restore…** ([The summary](update-pages.md#the-summary)). Tools > Restore Backup… lists the
+backups and the files each holds. A file edited since the run is marked and unticked. Untick
+any file to leave it as it is. **Restore** puts the ticked files back, with the pages' database
+rows.
+
+Before it does, Restore Backup backs up the files it replaces. To undo a restore, restore that
+"Restore Backup" backup. ctgedit keeps the last 10 backups of each kind for up to 30 days
 (Settings > Pages).
 
 Every failure message has **Open Log**, and **Copy Details** for a report.

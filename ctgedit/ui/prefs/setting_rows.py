@@ -2002,7 +2002,7 @@ ROWS: List[SettingRow] = [
         "Pages",
         "Recovery and history",
         "opt/backup_keep",
-        "Keep backups of batch changes:",
+        "Keep backups of each kind:",
         kind="int",
         span=(3, 100),
         suffix=" backups",

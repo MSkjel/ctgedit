@@ -1324,6 +1324,12 @@ class _ChainRun:
         label, lay, btn = self.label, self.lay, self.btn
         backup = str(res.get("backup") or "")
         backup_text = ("Backup: %s (%s)." % (backup, restore_hint(self.label))) if backup else ""
+        if backup:
+            from ...infra import backups
+
+            with contextlib.suppress(Exception):
+                backups.seal(backup)  # (Restore Backup knows the pages edited since)
+                backups.prune()
         label.setMinimumWidth(0)  # (the run's room: the result fits itself)
         label.setText(text)
         label.setToolTip("\n".join(x for x in (self.took, backup_text) if x))

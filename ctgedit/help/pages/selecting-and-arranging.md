@@ -234,10 +234,14 @@ Tools > Rename Pages… renames a project's pages, one or many at once.
    splash pages.
 
 Close the pages in the Graphics Builder first. Pages open here stay open and save under their new
-name. **Undo Rename** gives the old names back. **Check References** runs
-[Check Project](troubleshooting.md#check-project) to find Cicode that still opens a page by its
-old name, such as `PageDisplay("Overview")`; **Replace References** there changes them. Names in
-genie parameters are listed, not changed. Compile the project to use the new names.
+name. **Undo Rename** gives the old names back, also from the rename's message in the bell after
+the window is closed. The project tables a rename changes are backed up first.
+
+**Check References** runs [Check Project](troubleshooting.md#check-project) to find Cicode that
+still opens a page by its old name, such as `PageDisplay("Overview")`; **Replace References**
+there changes them, after a backup. Its result stays in the bell with the pages it saved, also
+when you close the window during the run. Names in genie parameters are listed, not changed.
+Compile the project to use the new names.
 
 > **Coming from the Graphics Builder:** Find and Replace is ctgedit's own, not Studio's. Align
 > moves nothing until Apply. Goto Object stays open after Go To.

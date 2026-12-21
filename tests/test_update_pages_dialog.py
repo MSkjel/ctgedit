@@ -532,10 +532,10 @@ def test_the_projects_come_first_and_the_count_and_backup_stay_by_the_action(app
         assert top(dlg._count) < top(dlg._ok) and abs(top(dlg._backup) - top(dlg._ok)) < 20
         assert dlg._count.text() and dlg._count.isVisible()
         chain, w = [], dlg._root
-        for _k in range(40):
+        for _k in range(80):
             w = w.nextInFocusChain()
             chain.append(w)
-        order = [chain.index(x) for x in (dlg._tree, dlg._backup, dlg._ok)]
+        order = [chain.index(x) for x in (dlg._tree, dlg._find_stale, dlg._backup, dlg._ok)]
         assert order == sorted(order)
     finally:
         dlg.deleteLater()

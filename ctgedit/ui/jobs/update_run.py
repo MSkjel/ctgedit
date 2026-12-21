@@ -145,21 +145,29 @@ class UpdatePagesRun(QtCore.QObject):
         #: the progress figures (the workers set when the helpers have started)
         self.stats = RunStats.from_settings(clock=clock)
 
+    def _page_list(self) -> None:
+        """The run's pages: the projects' registered pages but those open in an editor and
+        those unticked in the dialog's list of out-of-date pages (the job's 'leave')."""
+        from ...io import updatepages
+
+        skip = list(self._skip())
+        run = {path_key(d) for d in self._dirs}
+        self.open_at_start = [p for p in skip if folder_key(p) in run]
+        self.pages, self.unregistered = updatepages.run_page_list(self._dirs, skip=skip)
+        leave = {path_key(p) for p in self._job.get("leave") or ()}
+        self.pages = [p for p in self.pages if path_key(p) not in leave]
+
     def start(self) -> bool:
         """Start the run; False when another run is going on or the helpers could not
         start (logged)."""
         from ...workers import genie_worker as GW
         from ...infra.paths import data_dir
-        from ...io import updatepages
         from . import helper_budget
 
         if UpdatePagesRun.active is not None:
             return False
         try:
-            skip = list(self._skip())
-            run = {path_key(d) for d in self._dirs}
-            self.open_at_start = [p for p in skip if folder_key(p) in run]
-            self.pages, self.unregistered = updatepages.run_page_list(self._dirs, skip=skip)
+            self._page_list()
         except Exception:  # noqa: BLE001
             from ...infra import logsetup
 

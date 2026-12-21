@@ -343,11 +343,12 @@ def _offset(text: str, line: int, column: int):
     return at if at < len(text) else None
 
 
-def replace_in_tables(edits) -> tuple:
+def replace_in_tables(edits, backup: str = "") -> tuple:
     """Give the table references ``edits`` (table, record, field, line, column, old, new) their
-    new names, the last in a value first. Returns (replaced, problems)."""
+    new names, the last in a value first, each table backed up into ``backup`` first (Restore
+    Backup puts it back). Returns (replaced, problems)."""
     from ..format import journal, projectlock
-    from ..format.dbf import Dbf
+    from ..infra import backups
     from ..io import pgregister
 
     replaced, problems = 0, []
@@ -356,36 +357,45 @@ def replace_in_tables(edits) -> tuple:
         by_table.setdefault(e["table"], {}).setdefault(int(e["record"]), []).append(e)
     for path, records in by_table.items():
         d_dir = os.path.dirname(path)
-        changed = 0
-        with projectlock.project(d_dir), journal.transaction("replace references"), Dbf(path) as d:
-            for rec, es in records.items():
-                row = d.decode(d.read(rec))
-                n = 0
-                for e in sorted(es, key=lambda e: (e["field"], -int(e["line"]), -int(e["column"]))):
-                    text = row.get(e["field"], "")
-                    old, new = '"%s"' % e["old"], '"%s"' % e["new"]
-                    at = _offset(text, int(e["line"]), int(e["column"]))
-                    if at is None or text[at : at + len(old)] != old:
-                        problems.append(
-                            "%s, %s: it no longer holds %s there." % (e["name"], e["object"], old)
-                        )
-                        continue
-                    row[e["field"]] = text[:at] + new + text[at + len(old) :]
-                    n += 1
-                if not n:
-                    continue
-                encoded = d.encode(row)
-                if any(d.field(encoded, f) != row[f].rstrip(" ") for f in {e["field"] for e in es}):
-                    problems.append("%s, %s: the new name would not fit." % (es[0]["name"], es[0]["object"]))
-                    continue
-                d.write(rec, encoded)
-                replaced += n
-                changed += n
-            if changed:
-                d.touch()
+        with projectlock.project(d_dir), journal.transaction("replace references"):
+            if backup:
+                backups.backup_file(backup, "references", path, once=True, what="table")
+            changed = _replace_in_table(path, records, problems)
         if changed:
+            replaced += changed
             pgregister.mark_uncompiled(d_dir)
     return replaced, problems
+
+
+def _replace_in_table(path: str, records: dict, problems: list) -> int:
+    """replace_in_tables in one table (its locks held): the references replaced."""
+    from ..format.dbf import Dbf
+
+    changed = 0
+    with Dbf(path) as d:
+        for rec, es in records.items():
+            row = d.decode(d.read(rec))
+            n = 0
+            for e in sorted(es, key=lambda e: (e["field"], -int(e["line"]), -int(e["column"]))):
+                text = row.get(e["field"], "")
+                old, new = '"%s"' % e["old"], '"%s"' % e["new"]
+                at = _offset(text, int(e["line"]), int(e["column"]))
+                if at is None or text[at : at + len(old)] != old:
+                    problems.append("%s, %s: it no longer holds %s there." % (e["name"], e["object"], old))
+                    continue
+                row[e["field"]] = text[:at] + new + text[at + len(old) :]
+                n += 1
+            if not n:
+                continue
+            encoded = d.encode(row)
+            if any(d.field(encoded, f) != row[f].rstrip(" ") for f in {e["field"] for e in es}):
+                problems.append("%s, %s: the new name would not fit." % (es[0]["name"], es[0]["object"]))
+                continue
+            d.write(rec, encoded)
+            changed += n
+        if changed:
+            d.touch()
+    return changed
 
 
 def replace_in_files(edits, backup: str) -> tuple:
