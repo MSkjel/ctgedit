@@ -265,6 +265,7 @@ class PackCommands:
             )
             return
         with contextlib.suppress(Exception):
+            backups.seal(folder)
             backups.prune()
         self._show_run_results(
             "Pack Libraries",

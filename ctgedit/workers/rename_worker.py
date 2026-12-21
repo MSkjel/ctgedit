@@ -9,6 +9,36 @@ from typing import List
 FORMAT = "ctgedit-rename/1"
 
 
+def backup_tables(backup: str, project_dir: str, pairs, req: dict) -> None:
+    """Back up the project tables whose rows a rename of ``pairs`` [(old, new)] may change,
+    other than the renamed pages' own: the links of the other projects (pages.DBF) and the
+    tables that name pages (equipment, menus, alarm help, [Page] parameters). Only a table
+    that holds one of the old names is copied."""
+    from ..format.fileio import find_ci
+    from ..infra import backups
+    from ..io.project import PAGE_NAME_COLUMNS
+    from ..infra.paths import path_key
+
+    olds = [o.lower().encode("cp1252", "replace") for o, _n in pairs]
+    here = path_key(project_dir)
+    others = [d for d in req.get("link_dirs") or () if path_key(d) != here]
+    names = list(PAGE_NAME_COLUMNS) + ["param.dbf"] if req.get("names", True) else []
+    links = ["pages.DBF"] if req.get("links", True) else []
+    for d in [project_dir] + others:
+        for t in names + (links if d is not project_dir else []):
+            path = find_ci(d, t)
+            if path is None:
+                continue
+            try:
+                with open(path, "rb") as fh:
+                    data = fh.read()
+            except OSError:  # swallow-ok: an unreadable table is not renamed in either
+                continue
+            low = data.lower()
+            if any(o in low for o in olds):
+                backups.backup_file(backup, "rename", path, data, once=True, what="table")
+
+
 def rename(req: dict, progress=None, skip_now=None) -> dict:
     """Rename ``req['pairs']`` [(folder, old, new)], each project in one go
     (io.project.rename_pages). Answers the renames done, the projects that failed and the
@@ -28,6 +58,8 @@ def rename(req: dict, progress=None, skip_now=None) -> dict:
             return progress(j, len(by_dir), "%s: %s" % (project, what))
 
         try:
+            if req.get("backup"):
+                backup_tables(req["backup"], d, pairs, req)
             rep = rename_pages(
                 d,
                 pairs,

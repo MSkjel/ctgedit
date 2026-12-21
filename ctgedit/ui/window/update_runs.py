@@ -35,6 +35,7 @@ from ..main_window_base import (
     PendingPage,
 )
 from ..messages import inform, warn
+from ..notify import say
 from .texts import restore_hint
 
 
@@ -474,11 +475,13 @@ class UpdateRuns:
                 "page_properties": opts.get("page_properties", False),
                 "symbols": opts.get("symbols", opts["genies"]),
                 "force": bool(opts.get("force")),
+                "leave": list(opts.get("leave") or ()),
             },
         )
         if rep is None:
             self._update_pages_not_run(chain, backup, hold)
             return
+        rep.left_out = [os.path.splitext(os.path.basename(p))[0] for p in opts.get("leave") or ()]
         tabs = self._update_pages_tabs(rep, dirs, opts, clock, marks, chain, hold)
         self._note_pages_closed_meanwhile(rep, tabs)
         if getattr(rep, "composites", 0) or tabs.composites:
@@ -673,13 +676,18 @@ class UpdateRuns:
             if r.get("outcome") == "unchanged" or r.get("links_dropped") or r.get("labels_dropped"):
                 log.info("%s: %s: %s", r.get("path"), r.get("outcome"), r.get("detail") or "")
         with contextlib.suppress(Exception):
+            if backup:
+                backups.seal(backup)  # (Restore Backup knows the pages edited since)
             backups.prune()
         chain_saved = chain is not None and bool(chain.elements_saved or chain.elements_in_editor)
+        from ..jobs.run_results import page_rows
+
         compile_now = self._show_run_results(
             "Update Pages",
             lines,
             backup=backup if backup and (rep.updated or chain_saved) else "",
             compile_offer=bool(rep.updated),
+            pages=page_rows(rep.records, tabs),
         )
         # (the Used By windows read their users again)
         self._follow_used_by_windows()
@@ -691,8 +699,12 @@ class UpdateRuns:
             # (after this run's hold: CtDraw's cache notice first, then the compile window)
             QtCore.QTimer.singleShot(0, self, self.compile_project_command)
 
-    def _show_run_results(self, title: str, lines, backup: str = "", compile_offer: bool = False) -> bool:
-        """Show a run's result window."""
+    def _show_run_results(
+        self, title: str, lines, backup: str = "", compile_offer: bool = False, pages=()
+    ) -> bool:
+        """Show a run's result window (``pages``: its page table, run_results.page_rows);
+        True when Compile Project was clicked. Its Restore opens Restore Backup on
+        ``backup``."""
         from ..notify import notify
         from ..jobs.run_results import RunResultsDialog
 
@@ -712,11 +724,25 @@ class UpdateRuns:
             backup=backup,
             compile_offer=compile_offer,
             attention=[x for x in lines[1:] if self._run_level([x]) == "warning"],
+            pages=pages,
+            open_page=self._open_result_page,
+            restore_offer=bool(backup) and os.path.isdir(backup),
         )
         try:
-            return dlg.exec() == RunResultsDialog.COMPILE
+            r = dlg.exec()
         finally:
             dlg.deleteLater()
+        if r == RunResultsDialog.RESTORE:
+            QtCore.QTimer.singleShot(0, self, lambda b=backup: self._restore_backup_dialog(select=b))
+        return r == RunResultsDialog.COMPILE
+
+    def _open_result_page(self, path: str) -> None:
+        """A page of a run's result opened in a tab."""
+        try:
+            self.open_shown(path)
+        except Exception as e:  # noqa: BLE001 -- said
+            _note_exc("update_runs._open_result_page")
+            say(self, "%s could not be opened: %s" % (os.path.basename(path), e), "warning")
 
     #: the starts of the result lines that make a run's note a warning: what it could not
     #: do, and every page or element it left out of date
@@ -857,6 +883,8 @@ class UpdateRuns:
         lines.append(count)
         if rep.stopped:
             lines.append("Stopped before the end.")
+        if getattr(rep, "left_out", None):
+            lines.append("Left out, as unticked: %s" % names(rep.left_out))
         if getattr(rep, "closed_meanwhile", None):
             lines.append(
                 "Not updated because they were closed during the run. Run Update Pages "
@@ -1094,12 +1122,16 @@ class UpdateRuns:
         # window before the run, read as 'nothing changes')
         from ..jobs.job_progress import JobProgress
 
+        # (not modal: the editor stays usable while the helpers run. A page opened meanwhile
+        # is left by them (skip_paths) and updated in its tab after; the runs that write the
+        # same files wait, UpdatePagesRun.busy_text)
         prog = JobProgress(
             self,
             "Update Pages",
             "Finding the pages to check…",
             stats=run.stats,
             cancel="Stop After This Page",
+            modal=False,
         )
         loop = QtCore.QEventLoop(self)
         state = {"res": None, "stopping": False}
@@ -1197,14 +1229,19 @@ class UpdateRuns:
 
     # ------------------------------------------------------------------------ restore backup
 
-    def _restore_backup_dialog(self) -> None:
+    def _restore_backup_dialog(self, select: str = "") -> None:
         """Tools > Restore Backup: put back the pages (and their project
         database rows) or the libraries a run of Update Pages / Pack
         Libraries rewrote. Pages open here are reloaded afterwards; pages open
-        in the Graphics Builder are skipped."""
+        in the Graphics Builder are skipped. ``select``: the backup shown first."""
         from ...infra import backups, logsetup
+        from ..jobs.update_run import UpdatePagesRun
         from ..recovery import RestoreBackupDialog
 
+        busy = UpdatePagesRun.busy_text("Restore the backup")
+        if busy:
+            inform(self, "Restore Backup", busy)
+            return
         items = backups.list_backups()
         if not items:
             from ..messages import info_box, open_folder_action
@@ -1219,97 +1256,84 @@ class UpdateRuns:
             )
             return
         dlg = RestoreBackupDialog(items, self)
+        for k, it in enumerate(items):
+            if select and path_key(it.path) == path_key(select):
+                dlg.list.setCurrentRow(k)
         if dlg.exec() != QtWidgets.QDialog.Accepted or dlg.chosen is None:
             return
         b = dlg.chosen
-        if b.kind == "pack":
+        picked = list(dlg.chosen_entries if dlg.chosen_entries is not None else range(len(b.entries)))
+        chosen = [b.entries[k] for k in picked if 0 <= k < len(b.entries)]
+        from ...io import updatepages
+
+        if any(e.get("original", "").lower().endswith((".ctm", ".ctl", ".ctt")) for e in chosen):
+            # (library files: the Graphics Builder keeps its own copies of their elements)
             if self._refuse_while_builder_runs(
                 "Restore Backup",
                 "it would write its own copies of the library elements back",
                 "restore again",
             ):
                 return
-            from ...format.projects import restore_pack_backup
+        # tabs showing those pages: their Save would write over the restore
+        keys = {
+            path_key(os.path.join(e.get("project", ""), e.get("page", "") + ".ctg"))
+            for e in chosen
+            if e.get("page")
+        }
+        open_tabs = [
+            (w, x)
+            for w in editor_windows()
+            for x in w._docs
+            if not isinstance(x["doc"], ElementDocument) and path_key(x["doc"].path) in keys
+        ]
+        if any(x["doc"].dirty for _w, x in open_tabs) and not self._confirm(
+            "Restore Backup",
+            "Some of these pages are open here with unsaved changes.",
+            "Discard and Restore",
+            "Restoring reloads them from the backup; the unsaved changes are lost.",
+        ):
+            return
+        try:
+            from ...backend.graphics_builder import open_pages
 
-            res = restore_pack_backup(b.path)
+            in_builder = open_pages()
+        except Exception:  # noqa: BLE001
+            _note_exc("update_runs._restore_backup_dialog")
+            in_builder = []
+        rep = updatepages.restore_backup(b.path, builder_open=in_builder, entries=picked, keep_current=True)
+        if rep.libraries:
             from ...editing import libraries_changed
 
             libraries_changed()
-            if res.packed:
-                self._after_library_write(*res.packed)
-            done, failed = (
-                [os.path.basename(p) for p in res.packed],
-                ["%s: %s" % (os.path.basename(p), why) for p, why in res.failures],
-            )
-            logsetup.files_written("restored libraries from %s" % b.path, res.packed)
-        else:
-            from ...io import updatepages
-
-            if any(e.get("original") for e in b.entries):
-                # an Update Users backup also holds library files
-                if self._refuse_while_builder_runs(
-                    "Restore Backup",
-                    "it would write its own copies of the library elements back",
-                    "restore again",
-                ):
-                    return
-            names = [e.get("page", "") for e in b.entries if e.get("page")]
-            # tabs showing those pages: their Save would write over the restore
-            keys = {
-                os.path.normcase(os.path.join(e.get("project", ""), e.get("page", "") + ".ctg"))
-                for e in b.entries
-            }
-            open_tabs = [
-                (w, x)
-                for w in editor_windows()
-                for x in w._docs
-                if not isinstance(x["doc"], ElementDocument) and path_key(x["doc"].path) in keys
-            ]
-            if any(x["doc"].dirty for _w, x in open_tabs) and not self._confirm(
-                "Restore Backup",
-                "Some of these pages are open here with unsaved changes.",
-                "Discard and Restore",
-                "Restoring reloads them from the backup; the unsaved changes are lost.",
-            ):
-                return
-            try:
-                from ...backend.graphics_builder import open_pages
-
-                in_builder = open_pages()
-            except Exception:  # noqa: BLE001
-                _note_exc("update_runs._restore_backup_dialog")
-                in_builder = []
-            rep = updatepages.restore_backup(b.path, names, builder_open=in_builder)
-            if rep.libraries:
-                from ...editing import libraries_changed
-
-                libraries_changed()
-                self._after_library_write(*rep.libraries)
-                logsetup.files_written("restored libraries from %s" % b.path, rep.libraries)
-            restored = {n.lower() for n in rep.restored}
-            for w, x in open_tabs:
-                # a page that was not restored keeps its tab (and its edits)
-                if os.path.splitext(os.path.basename(x["doc"].path))[0].lower() not in restored:
-                    continue
-                x["doc"].dirty = False
-                with contextlib.suppress(Exception):
-                    w.revert_document(x["doc"], ask=False)
-            done, failed = rep.restored, rep.failed
-            logsetup.get("restore").info(
-                "restored pages from %s: %s%s",
-                b.path,
-                ", ".join(done) or "none",
-                "; failed: %s" % "; ".join(failed) if failed else "",
-            )
-        lines, offer = self._restore_result_lines(b, done, failed)
-        if self._show_run_results("Restore Backup", lines, backup=b.path, compile_offer=offer):
+            self._after_library_write(*rep.libraries)
+            logsetup.files_written("restored libraries from %s" % b.path, rep.libraries)
+        restored = {n.lower() for n in rep.restored}
+        for w, x in open_tabs:
+            # a page that was not restored keeps its tab (and its edits)
+            if os.path.splitext(os.path.basename(x["doc"].path))[0].lower() not in restored:
+                continue
+            x["doc"].dirty = False
+            with contextlib.suppress(Exception):
+                w.revert_document(x["doc"], ask=False)
+        done, failed = rep.restored, rep.failed
+        logsetup.get("restore").info(
+            "restored from %s: %s%s; the files replaced: %s",
+            b.path,
+            ", ".join(done) or "none",
+            "; failed: %s" % "; ".join(failed) if failed else "",
+            rep.undo or "none",
+        )
+        with contextlib.suppress(Exception):
+            backups.prune()
+        lines, offer = self._restore_result_lines(b, done, failed, rep.undo)
+        if self._show_run_results("Restore Backup", lines, backup=rep.undo or b.path, compile_offer=offer):
             QtCore.QTimer.singleShot(0, self, self.compile_project_command)
 
     @staticmethod
-    def _restore_result_lines(b, done, failed) -> tuple:
+    def _restore_result_lines(b, done, failed, undo: str = "") -> tuple:
         """(the lines, a compile is offered) of Restore Backup's result (the results window,
         _show_run_results): the items put back, "Compile the project" when pages came back,
-        the items not restored."""
+        where the files it replaced were backed up (``undo``), the items not restored."""
         from ..names import plural
         from ..recovery import when_text
 
@@ -1319,6 +1343,8 @@ class UpdateRuns:
         ]
         if b.kind != "pack" and done:
             lines.append("Compile the project to see them in the runtime.")
+        if undo:
+            lines.append("The files it replaced are in a new backup: %s" % undo)
         if failed:
             lines.append("")
             lines.append("Not restored:")

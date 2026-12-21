@@ -497,6 +497,12 @@ class RenamePagesDialog(QtWidgets.QDialog):
 
         if self._helper.running():
             return False
+        from ..jobs.update_run import UpdatePagesRun
+
+        running = UpdatePagesRun.busy_text("Rename the pages")
+        if running:
+            self._helper.say(running, failed=True, log=False)
+            return False
         busy = [o for d, o, _n in pairs if _in_builder(os.path.join(d, o + ".ctg"))]
         if busy:
             self._helper.say(
@@ -508,19 +514,22 @@ class RenamePagesDialog(QtWidgets.QDialog):
             return False
         held = [os.path.join(d, o + ".ctg") for d, o, _n in pairs]
         opts = dict(opts or self._options())
+        from ...infra import backups
+
         req = {
             "format": RW.FORMAT,
             "pairs": [list(p) for p in pairs],
             "links": opts["links"],
             "names": opts["names"],
             "link_dirs": list(opts["link_dirs"]),
+            "backup": backups.new_folder("rename"),
         }
         job = HelperJob(self, RW.command, req, data_dir("rename"), label="Rename Pages")
         if self._hold is not None:
             self._hold(held)
         if not self._helper.run(
             job,
-            finished=lambda res: self._renamed(res, pairs, held, undo, opts),
+            finished=lambda res: self._renamed(res, pairs, held, undo, opts, req["backup"]),
             failed="The pages could not be renamed.",
             progress=lambda _i, _n, what: "Renaming pages (%s)…" % what,
         ):
@@ -531,7 +540,9 @@ class RenamePagesDialog(QtWidgets.QDialog):
         self._sync_busy()
         return True
 
-    def _renamed(self, res: dict, pairs: List[Pair], held: List[str], undo: bool, opts: dict) -> None:
+    def _renamed(
+        self, res: dict, pairs: List[Pair], held: List[str], undo: bool, opts: dict, backup: str = ""
+    ) -> None:
         from .. import lifecycle
 
         done: List[Pair] = [(d, o, n) for d, o, n in res.get("done") or ()]
@@ -594,9 +605,69 @@ class RenamePagesDialog(QtWidgets.QDialog):
         if failed:
             parts.append("Not renamed: %s." % "; ".join(failed[:3]))
         self._helper.say(" ".join(parts) or "Nothing was renamed.", failed=bool(failed))
+        self._tell_renamed(done, undo, opts, backup, failed)
         self._b_undo.setVisible(bool(self._undo))
         self._b_refs.setVisible(bool(self._last_names) and self._check_references is not None)
         self._sync_busy()
+
+    def _tell_renamed(self, done: List[Pair], undo: bool, opts: dict, backup: str, failed) -> None:
+        """The rename in the window's messages, with Undo Rename: it stays after this window
+        closes. The tables it changed in other projects are in ``backup``."""
+        from ...infra import backups
+        from ..notify import Action, editor_window, notify
+
+        if backup and os.path.isdir(backup):
+            try:
+                backups.seal(backup)
+                backups.prune()
+            except Exception:  # noqa: BLE001
+                from ...infra.logsetup import note_exception
+
+                note_exception("rename_pages._tell_renamed")
+        else:
+            backup = ""
+        if not done:
+            return
+        owner = editor_window(self.parent() or self)
+        acts = []
+        if not undo and owner is not None and hasattr(owner, "_undo_rename_pages"):
+            pairs, kept = list(done), dict(opts)
+            # (while the pages still have their new names)
+            acts.append(
+                Action(
+                    "Undo Rename",
+                    lambda: owner._undo_rename_pages(pairs, kept),
+                    lambda: all(os.path.exists(os.path.join(d, n + ".ctg")) for d, _o, n in pairs),
+                )
+            )
+        detail = "\n".join(
+            x
+            for x in (
+                "; ".join("%s to %s" % (o, n) for _d, o, n in done[:20]),
+                "Backup of the tables: %s" % backup if backup else "",
+            )
+            if x
+        )
+        notify(
+            owner,
+            "%s %s%s."
+            % (
+                "Put back" if undo else "Renamed",
+                plural(len(done), "page"),
+                " to their old names" if undo else "",
+            ),
+            "warning" if failed else "success",
+            actions=acts,
+            key="rename",
+            detail=detail,
+        )
+
+    def set_undo(self, pairs: List[Pair], opts: dict) -> None:
+        """Undo Rename for ``pairs`` (a rename made in an earlier window: the message's
+        Undo Rename)."""
+        self._undo, self._undo_opts = list(pairs), dict(opts)
+        self._last_names = {o.lower(): n for _d, o, n in self._undo}
+        self._b_undo.setVisible(bool(self._undo))
 
     def done(self, r) -> None:
         self._helper.close(wait=True)  # (the pages renamed so far: the window's tabs follow them)

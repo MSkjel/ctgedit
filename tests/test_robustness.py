@@ -473,14 +473,66 @@ def test_restore_backup_confirmation_counts_in_the_singular(monkeypatch):
         dlg = RestoreBackupDialog([b])
         dlg._restore()
         assert dlg.chosen is None  # cancelled
-    assert asked[0].startswith(
-        "Put the 1 page of this backup back as it was before "
-        "Update Pages ran? Changes made to it since are lost."
-    )
-    assert asked[1].startswith(
-        "Put the 5 libraries of this backup back as they were "
-        "before Pack Libraries ran? Changes made to them since"
-    )
+    assert asked[0] == "Put the 1 page back as it was before Update Pages ran?"
+    assert asked[1] == "Put the 5 libraries back as they were before Pack Libraries ran?"
+
+
+def test_restore_backup_picks_files_and_marks_the_ones_edited_since(tmp_path, monkeypatch):
+    """A file edited after the run is marked and left unticked; only the ticked ones are
+    chosen; the confirmation says how many were edited since."""
+    from ctgedit.infra import backups
+    from ctgedit.ui import messages
+    from ctgedit.ui.recovery import RestoreBackupDialog
+
+    _app()
+    folder = str(tmp_path / "bk")
+    files = []
+    for n in ("a.ci", "b.ci"):
+        p = tmp_path / n
+        p.write_bytes(b"old " + n.encode())
+        backups.backup_file(folder, "references", str(p))
+        p.write_bytes(b"run " + n.encode())  # (what the run wrote)
+        files.append(p)
+    backups.seal(folder)
+    files[1].write_bytes(b"edited later")
+    (b,) = [x for x in backups.list_backups(str(tmp_path)) if x.path == folder]
+    dlg = RestoreBackupDialog([b])
+    assert dlg.contents.count() == 2
+    assert RestoreBackupDialog.EDITED not in dlg.contents.item(0).text()
+    assert RestoreBackupDialog.EDITED in dlg.contents.item(1).text()
+    assert dlg.picked() == [0]
+    asked = []
+    monkeypatch.setattr(messages, "confirm", lambda *a, **k: asked.append(a[2]) or True)
+    dlg.contents.item(1).setCheckState(QtCore.Qt.Checked)
+    dlg._restore()
+    assert dlg.chosen is b and dlg.chosen_entries == [0, 1]
+    assert "1 of them was edited since" in asked[0]
+    dlg.contents.item(0).setCheckState(QtCore.Qt.Unchecked)
+    dlg.contents.item(1).setCheckState(QtCore.Qt.Unchecked)
+    assert not dlg.btn_restore.isEnabled()
+
+
+def test_a_restore_backs_up_what_it_replaces(tmp_path):
+    """Restore Backup puts back only the entries picked, and keeps the files it replaces in a
+    'restore' backup, which puts them back in turn."""
+    from ctgedit.infra import backups
+    from ctgedit.io import updatepages
+
+    root = str(tmp_path / "bk")
+    folder = os.path.join(root, "references-1")
+    a, b = tmp_path / "a.ci", tmp_path / "b.ci"
+    a.write_bytes(b"a old")
+    b.write_bytes(b"b old")
+    backups.backup_file(folder, "references", str(a))
+    backups.backup_file(folder, "references", str(b))
+    a.write_bytes(b"a new")
+    b.write_bytes(b"b new")
+    rep = updatepages.restore_backup(folder, entries=[0], keep_current=True)
+    assert rep.restored == ["a.ci"] and not rep.failed
+    assert a.read_bytes() == b"a old" and b.read_bytes() == b"b new"
+    assert rep.undo and backups.read_manifest(rep.undo)["kind"] == "restore"
+    again = updatepages.restore_backup(rep.undo)
+    assert again.restored == ["a.ci"] and a.read_bytes() == b"a new"
 
 
 def test_a_clean_exit_removes_the_processes_copies(tmp_path):
@@ -767,6 +819,25 @@ def test_backups_are_pruned(tmp_path):
     # the 2 newest always stay; of the 4 kept by count, the >5-day ones go
     assert left == ["update-pages-0", "update-pages-1"]
     assert len(removed) == 4
+
+
+def test_backups_are_pruned_per_kind(tmp_path):
+    """A burst of one kind never pushes out another kind's backups."""
+    from ctgedit.infra import backups
+
+    root = str(tmp_path / "bk")
+    now = time.time()
+    for kind, n in (("update-pages", 1), ("update-users", 6)):
+        for k in range(n):
+            d = os.path.join(root, "%s-%d" % (kind, k))
+            backups.add_entry(d, kind, {"page": "P%d" % k})
+            m = backups.read_manifest(d)
+            m["created"] = now - (k + (10 if kind == "update-pages" else 0)) * 60.0
+            open(os.path.join(d, backups.MANIFEST), "w").write(json.dumps(m))
+    backups.prune(root, keep=3, max_age_days=0, min_keep=1)
+    kinds = sorted(b.kind for b in backups.list_backups(root))
+    assert kinds == ["update-pages"] + ["update-users"] * 3
+    assert "each kind" in backups.kept_text()
 
 
 # ======================================================================= builder guard

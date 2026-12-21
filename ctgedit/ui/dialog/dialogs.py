@@ -52,10 +52,12 @@ class _ChoiceDialog(QtWidgets.QDialog):
 
 class CompileResultsDialog(QtWidgets.QDialog):
     """The compiler's messages (Logs\\errs): errors first, the current page's
-    messages marked, filterable -- what Studio's compile error list shows."""
+    messages marked, filterable -- what Studio's compile error list shows. ``go_to(message)``
+    opens what a message is about (Go To, a double-click)."""
 
-    def __init__(self, result, page_name: str = "", parent=None):
+    def __init__(self, result, page_name: str = "", parent=None, go_to=None):
         super().__init__(parent)
+        self._go_to = go_to
         self.setWindowTitle("Compile %s - %s" % (result.project, result.outcome))
         from ..names import plural
         from ..style.theme import font, px
@@ -85,6 +87,8 @@ class CompileResultsDialog(QtWidgets.QDialog):
             result.messages,
             key=lambda m: (rank.get(m.severity, 2), 0 if low and low in m.file.lower() else 1),
         )
+        #: the message of each row
+        self.messages = list(msgs)
         for m in msgs:
             r = self._table.rowCount()
             self._table.insertRow(r)
@@ -114,13 +118,35 @@ class CompileResultsDialog(QtWidgets.QDialog):
             caps={cols.index("Message"): 0.6},
         )
         enable_row_copy(self._table)
+        self._table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
         lay.addWidget(self._table, 1)
         self._filter.searchChanged.connect(self._apply_filter)
         self._filter.set_list_view(self._table)
         self._filter.bind_find_shortcut(self)
         from ..dialog_buttons import close_buttons
 
-        lay.addWidget(close_buttons(self))
+        self._b_goto = QtWidgets.QPushButton("Go To", self)
+        self._b_goto.setToolTip("Open the page or Cicode file of the selected message")
+        self._b_goto.setAutoDefault(False)
+        self._b_goto.clicked.connect(self.go_to)
+        self._b_goto.setVisible(go_to is not None)
+        self._table.itemDoubleClicked.connect(lambda *_a: self.go_to())
+        self._table.currentCellChanged.connect(lambda *_a: self._sync_goto())
+        lay.addWidget(close_buttons(self, extra=(self._b_goto,) if go_to is not None else ()))
+        self._sync_goto()
+
+    def current_message(self):
+        r = self._table.currentRow()
+        return self.messages[r] if 0 <= r < len(self.messages) else None
+
+    def _sync_goto(self) -> None:
+        m = self.current_message()
+        self._b_goto.setEnabled(bool(m is not None and m.file))
+
+    def go_to(self) -> None:
+        m = self.current_message()
+        if m is not None and m.file and self._go_to is not None:
+            self._go_to(m)
 
     def _apply_filter(self, text: str) -> None:
         m = self._filter.matcher(text)
@@ -1592,6 +1618,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         lay, outer = theme.scroll_body(self)
         box = self._build_projects_box(projects)
         lay.addWidget(box, 1)
+        lay.addWidget(self._build_preview_box())
         what, wl = section("Update", QtWidgets.QVBoxLayout)
         wl.addWidget(
             theme.note_label(
@@ -1617,10 +1644,134 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         outer.addLayout(foot)
         self._set_tab_order(what, buttons)
         self._root.setCurrentIndex(self._start_index(start_dir, library_dir))
-        self._tree.itemChanged.connect(lambda *_a: self._update_count())
-        self._root.currentIndexChanged.connect(lambda _i: self._rebuild())
+        self._tree.itemChanged.connect(lambda *_a: (self._clear_preview(), self._update_count()))
+        self._root.currentIndexChanged.connect(lambda _i: (self._clear_preview(), self._rebuild()))
         self._rebuild()
         self.resize(max(self.sizeHint().width(), theme.px(480)), max(self.sizeHint().height(), theme.px(560)))
+
+    # -- the preview: which pages are out of date, and why ----------------------------------
+    def _build_preview_box(self) -> QtWidgets.QWidget:
+        """Find Out-of-Date Pages and its list: each page out of date with its reason,
+        ticked; a page unticked is left out of the run."""
+        from ..jobs.helper_job import DialogJob
+        from ..style import theme
+
+        box, bl = section("Out of date", QtWidgets.QVBoxLayout)
+        row = QtWidgets.QHBoxLayout()
+        self._find_stale = QtWidgets.QPushButton("Find Out-of-Date Pages")
+        self._find_stale.setToolTip("List the pages the run would update, and why. Changes nothing")
+        self._find_stale.clicked.connect(self.find_stale)
+        self._find_stale.setAutoDefault(False)
+        row.addWidget(self._find_stale)
+        self._stale_status = theme.note_label("", "text_dim", self)
+        row.addWidget(self._stale_status, 1)
+        self._stale_job = DialogJob(self._stale_status, "Stop looking")
+        row.addWidget(self._stale_job.stop_button)
+        row.addWidget(self._stale_job.log_button)
+        bl.addLayout(row)
+        self._stale = QtWidgets.QTreeWidget()
+        self._stale.setRootIsDecorated(False)
+        self._stale.setColumnCount(3)
+        self._stale.setHeaderLabels(["Page", "Project", "Why"])
+        self._stale.setAccessibleName("Out-of-date pages")
+        self._stale.setMinimumHeight(theme.px(120))
+        from ..tables import make_resizable
+
+        make_resizable(self._stale, "UpdatePagesDialog/stale", stretch=2)
+        self._stale.setVisible(False)
+        self._stale.itemChanged.connect(lambda *_a: self._update_count())
+        bl.addWidget(self._stale, 1)
+        #: the preview's pages were found for the projects ticked now
+        self._previewed = False
+        return box
+
+    def find_stale(self) -> bool:
+        """Find Out-of-Date Pages: the ticked projects' pages checked in a helper process.
+        False when it did not start."""
+        from ...infra.paths import data_dir
+        from ...io import updatepages
+        from ...workers import genie_worker as GW
+        from ..jobs.helper_job import HelperJob
+
+        if self._stale_job.running():
+            return False
+        pages, _unreg = updatepages.run_page_list(self.projects())
+        if not pages:
+            self._stale_job.say("No pages to check.")
+            return False
+        req = {"format": GW.FORMAT, "mode": "stale", "pages": pages}
+        job = HelperJob(
+            self, GW.users_command, req, data_dir("updatepages-preview"), label="Find Out-of-Date Pages"
+        )
+        self._clear_preview()
+        self._find_stale.setEnabled(False)
+        started = self._stale_job.run(
+            job,
+            finished=self._stale_found,
+            failed="The pages could not be checked.",
+            progress=lambda i, n, name: "Checking page %d of %d (%s)…" % (i + 1, n, name),
+        )
+        if not started:
+            self._find_stale.setEnabled(True)
+        return started
+
+    def _stale_found(self, res: dict) -> None:
+        from ..names import plural
+
+        self._find_stale.setEnabled(True)
+        if res.get("error"):
+            self._stale_job.say("The pages could not be checked: %s" % res["error"], failed=True)
+            return
+        self._stale.blockSignals(True)
+        self._stale.clear()
+        for path, why in res.get("pages") or ():
+            it = QtWidgets.QTreeWidgetItem(
+                [
+                    os.path.splitext(os.path.basename(path))[0],
+                    os.path.basename(os.path.dirname(os.path.abspath(path))),
+                    why[:1].upper() + why[1:],
+                ]
+            )
+            it.setFlags(it.flags() | QtCore.Qt.ItemIsUserCheckable)
+            it.setCheckState(0, QtCore.Qt.Checked)
+            it.setData(0, QtCore.Qt.UserRole, path)
+            it.setToolTip(2, why)
+            self._stale.addTopLevelItem(it)
+        self._stale.blockSignals(False)
+        n = self._stale.topLevelItemCount()
+        self._stale.setVisible(bool(n))
+        self._previewed = True
+        parts = ["%s out of date." % plural(n, "page") if n else "Every page is up to date."]
+        if res.get("failed"):
+            parts.append("Not checked: %s." % "; ".join(res["failed"][:3]))
+        if res.get("stopped"):
+            parts.append("Stopped before every page was checked.")
+        self._stale_job.say(" ".join(parts), failed=bool(res.get("failed")))
+        self._update_count()
+
+    def _clear_preview(self) -> None:
+        """The projects changed: the list no longer applies."""
+        if not getattr(self, "_previewed", False):
+            return
+        self._previewed = False
+        self._stale.clear()
+        self._stale.setVisible(False)
+        self._stale_job.say("")
+
+    def left_out(self) -> list:
+        """The pages unticked in the preview: the run leaves them."""
+        if not self._previewed:
+            return []
+        out = []
+        for k in range(self._stale.topLevelItemCount()):
+            it = self._stale.topLevelItem(k)
+            if it.checkState(0) != QtCore.Qt.Checked:
+                out.append(str(it.data(0, QtCore.Qt.UserRole)))
+        return out
+
+    def done(self, r) -> None:
+        self._stale_job.close()
+        super().done(r)
 
     def _list_projects(self, projects, start_dir) -> list:
         """The root projects offered: the install's (or ``projects``) by name, and a page's
@@ -1806,7 +1957,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         """Tab goes down the window as it is laid out: the projects, the choices,
         the backup and the buttons."""
         chain = (
-            [self._root, self._browse, self._tree, self._all, self._none]
+            [self._root, self._browse, self._tree, self._all, self._none, self._find_stale, self._stale]
             + [w for w in what.findChildren(QtWidgets.QAbstractButton)]
             + [self._backup]
             + [self._ok, buttons.button(QtWidgets.QDialogButtonBox.Cancel)]
@@ -2050,11 +2201,15 @@ class UpdatePagesDialog(QtWidgets.QDialog):
                 if n:
                     pages += n
                     projects += 1
-        self._count.setText(
+        text = (
             "%s in %s will be checked." % (plural(pages, "page"), plural(projects, "project"))
             if pages
             else "No pages will be checked."
         )
+        left = len(self.left_out()) if getattr(self, "_previewed", False) else 0
+        if left:
+            text += " %s left out." % plural(left, "page")
+        self._count.setText(text)
         self._ok.setEnabled(pages > 0)
 
     def accept(self) -> None:
@@ -2116,6 +2271,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
             chain=chain,
             chain_compose_all=chain and self._chain_all.isChecked(),
             force=self._force.isChecked(),
+            leave=self.left_out(),
         )
 
 

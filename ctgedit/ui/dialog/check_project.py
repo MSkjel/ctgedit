@@ -121,7 +121,9 @@ class CheckProjectDialog(QtWidgets.QDialog):
         self._b_goto.clicked.connect(self.go_to)
         self._b_replace = QtWidgets.QPushButton("Replace References")
 
-        self._b_replace.setToolTip("Give each reference shown the page's new name. Files are backed up first")
+        self._b_replace.setToolTip(
+            "Give each reference shown the page's new name. Files and tables are backed up first"
+        )
         self._b_replace.clicked.connect(self.replace_references)
         from ..dialog_buttons import close_buttons
 
@@ -416,6 +418,12 @@ class CheckProjectDialog(QtWidgets.QDialog):
         refs = self.shown_references()
         if not refs or self._helper.running():
             return False
+        from ..jobs.update_run import UpdatePagesRun
+
+        running = UpdatePagesRun.busy_text("Replace the references")
+        if running:
+            self._helper.say(running, failed=True, log=False)
+            return False
         tables = [
             {
                 "table": r["table"],
@@ -466,8 +474,9 @@ class CheckProjectDialog(QtWidgets.QDialog):
         from ...infra import backups
 
         backup = backups.new_folder("references")
+        self._backup = backup
         changed, read_only = [], 0
-        replaced, problems = CW.replace_in_tables(tables) if tables else (0, [])
+        replaced, problems = CW.replace_in_tables(tables, backup) if tables else (0, [])
         if files:
             k, more = CW.replace_in_files(files, backup)
             replaced += k
@@ -502,20 +511,31 @@ class CheckProjectDialog(QtWidgets.QDialog):
         }
         job = HelperJob(self, CW.command, req, data_dir("check"), label="Replace References")
         self._helper.stop_button.setToolTip(STOP_REPLACE)
+        self._replacing = True
         if not self._helper.run(
             job,
             finished=self._replace_done,
             failed="The closed pages could not be changed.",
             progress=lambda i, n, name: "Replacing in page %d of %d (%s)…" % (i + 1, n, name),
         ):
+            self._replacing = False
             self._helper.stop_button.setToolTip(STOP_CHECK)
             return False
         self._sync_buttons()
         return True
 
+    #: Replace References runs in its helper (closing the window waits for its answer)
+    _replacing = False
+    #: the window is closing: the answer goes to the window's messages only
+    _closing = False
+    #: the backup of the last Replace References ('' none)
+    _backup = ""
+
     def _replace_done(self, res: dict) -> None:
         """Say what Replace References did, then check again (the list shows what is left);
-        when it was stopped, say so and leave the check to the user."""
+        when it was stopped, say so and leave the check to the user. The result also goes to
+        the window's messages, with the pages saved."""
+        self._replacing = False
         self._helper.stop_button.setToolTip(STOP_CHECK)
         replaced, read_only, problems = self._open_result
         replaced += int(res.get("replaced") or 0)
@@ -542,12 +562,54 @@ class CheckProjectDialog(QtWidgets.QDialog):
         if res.get("stopped"):
             parts.append("Stopped before every page was changed. Click Check to list what is left.")
         said = " ".join(parts)
+        self._tell_replaced(said, res)
+        if self._closing:
+            return
         self._sync_buttons()
         if not res.get("stopped") and self.check():
             self._after_check = said
         else:
             self._helper.say(said)
 
+    def _tell_replaced(self, said: str, res: dict) -> None:
+        """Replace References' result in the window's messages: it stays after this window
+        closes, with the pages saved and the backup."""
+        from ...infra import backups
+        from ..notify import notify
+
+        backup = self._backup if os.path.isdir(self._backup) else ""
+        if backup:
+            try:
+                backups.seal(backup)
+                backups.prune()
+            except Exception:  # noqa: BLE001
+                from ...infra.logsetup import note_exception
+
+                note_exception("check_project._tell_replaced")
+        saved = [str(x) for x in res.get("updated") or ()]
+        detail = "\n".join(
+            x
+            for x in (
+                "Saved: %s." % ", ".join(saved) if saved else "",
+                "Backup: %s" % backup if backup else "",
+            )
+            if x
+        )
+        failed = bool(res.get("failed") or res.get("error") or res.get("stopped"))
+        notify(
+            self.parent(),
+            "Replace References: " + said,
+            "warning" if failed else "success",
+            key="references",
+            detail=detail,
+        )
+
     def done(self, r) -> None:
-        self._helper.close()
+        if self._replacing and self._helper.running():
+            # (the closed pages being changed: stopped after the page in hand, and what was
+            # saved is told in the window's messages)
+            self._closing = True
+            self._helper.close(wait=True)
+        else:
+            self._helper.close()
         super().done(r)

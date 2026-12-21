@@ -119,7 +119,8 @@ Pages and genies that use the genie pick up the new version without Update Users
   stay. The update is one undo step.
 - **Library genies and closed pages** follow Settings > Libraries > Genies and closed
   pages that use a saved genie: ask, update in the background, or leave them. Every file is
-  backed up first. The result stays in the bell, with what was skipped under Details.
+  backed up first. The result stays in the bell, with what was skipped under Details. When
+  they are left, the bell says so after each save, with **Update Users**.
 - **Opening a page or genie** updates the genies that changed since it was saved. You can undo
   it.
 
