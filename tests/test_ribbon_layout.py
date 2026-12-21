@@ -402,7 +402,8 @@ def test_a_folded_group_whose_only_big_button_is_pinned_never_repeats_it():
 
 def test_a_small_split_button_keeps_its_width_when_its_face_changes():
     """Rotate and Flip are small split buttons: a face change never gives them the big
-    buttons' minimum width (the group would fold earlier than on a fresh start)."""
+    buttons' minimum width (the group would fold earlier than on a fresh start). As icons
+    they keep room for the icon and the arrow beside it."""
     _app()
     from ctgedit.ui.ribbon import RibbonGroup, VariantButton
     from ctgedit.ui.style.theme import icon
@@ -424,7 +425,7 @@ def test_a_small_split_button_keeps_its_width_when_its_face_changes():
     vb._remember(a2)
     _pump()
     assert vb.defaultAction() is a2
-    assert vb.minimumWidth() == before == 0
+    assert vb.minimumWidth() == before == vb.iconSize().width() + 22
     assert vb.minimumSizeHint().width() <= vb.sizeHint().width()
     g.set_compact(False)
     vb._remember(a1)

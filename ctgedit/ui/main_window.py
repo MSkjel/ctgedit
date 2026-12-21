@@ -1955,14 +1955,15 @@ class MainWindow(
                 menu.addAction(a)
         self._sel_filter_btn = b
 
-        def show_filter(_k=0) -> None:
+        def show_filter(_k=0, measure: bool = True) -> None:
             on = self.sel_filter.currentIndex() > 0
             b.setText("Filter: %s" % self.sel_filter.currentText() if on else "Filter")
             b.setToolTip("Select only: %s" % self.sel_filter.currentText().lower())
-            g.contents_changed()
+            if measure:  # (the new name's width; not while the ribbon is being built)
+                g.contents_changed()
 
         self.sel_filter.currentIndexChanged.connect(show_filter)
-        show_filter()
+        show_filter(measure=False)
 
     def _build_place_group(self, design) -> None:
         g = self.ribbon.add_group(
@@ -2056,21 +2057,24 @@ class MainWindow(
         g.add_small(self.act_del)
 
         g = self.ribbon.add_group(
-            design, "Arrange", priority=2, extras=list(self.align_actions) + [self.act_fwd, self.act_bwd]
+            design,
+            "Arrange",
+            priority=2,
+            # (the rarer ones in the group's menu: two columns keep their names longer)
+            extras=list(self.align_actions)
+            + [self.act_fwd, self.act_bwd, self.act_same_size, self.act_space_equally, self.act_arrange_grid],
         )
         g.add_big_widget(VariantButton(self.align_actions, "align"))
         g.add_small(self.act_align_dialog)
         g.add_small(self.act_dist_h)
         g.add_small(self.act_dist_v)
-        g.add_small(self.act_same_size)
         g.add_small(self.act_group)
         g.add_small(self.act_ungroup)
         g.add_small_menu(
             "Order", [self.act_front, self.act_fwd, self.act_bwd, self.act_back], icon_name="front"
         )
-        g.add_small_menu("Space", [self.act_space_equally, self.act_arrange_grid], icon_name="space_equally")
 
-        # (priority 1 with Place and Arrange: the commands a Graphics Builder user looks for
+        # (priority 1 with Select and Place: the commands a Graphics Builder user looks for
         # first keep their names longest)
         g = self.ribbon.add_group(design, "Properties", priority=1, fold_priority=3)
         g.add_big(self.act_genie_params)

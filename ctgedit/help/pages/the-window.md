@@ -17,7 +17,7 @@ The **Design** tab:
 | Create | the drawing tools and [Colours](drawing.md#the-look-of-new-objects) for new objects |
 | Styles | [named styles](colours.md#named-styles); point to preview, click to apply |
 | Modify | Duplicate, Rotate, Flip, Adjust Position and Size, Convert to Bitmap, Cut Link, Delete |
-| Arrange | align, Align…, Distribute, Make Same Size, Group, Ungroup, Order, Space |
+| Arrange | align, Align…, Distribute, Group, Ungroup, Order; its group menu has Make Same Size and Space |
 | Properties | Genie Parameters, Object Properties, Page Properties, Copy / Paste Appearance |
 
 The **Tools** tab has **Colours**, **Project** (Check Project and the project jobs), **Library**,

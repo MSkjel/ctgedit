@@ -233,10 +233,13 @@ class VariantButton(QtWidgets.QToolButton):
 
     def fit_width(self) -> None:
         """The minimum width of the labelled face: its label + 14 px for the arrow. A small
-        one (Rotate, Flip) keeps its natural width."""
+        one (Rotate, Flip) keeps its natural width; as an icon, never less than the icon and
+        its arrow (a narrow row must not squeeze the arrow onto the icon)."""
         style = self.toolButtonStyle()
         if self.small:
-            self.setMinimumWidth(0)
+            icon_only = style == QtCore.Qt.ToolButtonIconOnly
+            # (the icon centres in the whole button: room for the arrow on both sides)
+            self.setMinimumWidth(self.iconSize().width() + 22 if icon_only else 0)
         elif style == QtCore.Qt.ToolButtonIconOnly:
             self.setMinimumWidth(px(36) + 12)
         elif style == QtCore.Qt.ToolButtonTextUnderIcon:
@@ -408,7 +411,11 @@ class RibbonGroup(QtWidgets.QFrame):
             else QtCore.Qt.ToolButtonTextBesideIcon
         )
         b.setIconSize(QtCore.QSize(px(14), px(14)))
-        b.setFixedHeight(small_height())
+        h = small_height()
+        if b.toolButtonStyle() != QtCore.Qt.ToolButtonIconOnly:
+            # (a large text size: the label's line is taller than the row)
+            h = max(h, b.sizeHint().height())
+        b.setFixedHeight(h)
         if isinstance(b, VariantButton):
             b.fit_width()
 
