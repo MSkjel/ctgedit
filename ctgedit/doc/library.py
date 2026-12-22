@@ -3362,12 +3362,16 @@ class LibraryEdits:
             order[k] = cp
 
     def _append_placed(self, recs: List[PageObject], entries, label: str) -> int:
-        """Append a placed instance and its link entries as one undo step."""
+        """Append a placed instance and its link entries as one undo step (:meth:`_put_placed`)."""
+        return self._put_placed(recs, entries, label, len(self.parsed.page.objects))
+
+    def _put_placed(self, recs: List[PageObject], entries, label: str, at: int, gone: int = 0) -> int:
+        """Put whole units at ``at`` in place of the ``gone`` records there, with their link
+        entries, as one undo step. Returns ``at``."""
         from ..format import genie_place as GP
 
         pb = self.parsed.page
         old = (list(pb.objects), pb.link_table_raw, pb.link_count)
-        at = len(pb.objects)
         self._note_composite_links(recs)
         probe = type("_LT", (), {})()
         probe.link_table_raw, probe.link_count = pb.link_table_raw, pb.link_count
@@ -3375,7 +3379,8 @@ class LibraryEdits:
         GP.add_link_entries(
             probe, entries, keep_older=True, current=GP.current_entry_lookup(self._resolver())
         )
-        new = (old[0] + list(recs), probe.link_table_raw, probe.link_count)
+        order = old[0][:at] + list(recs) + old[0][at + gone :]
+        new = (order, probe.link_table_raw, probe.link_count)
 
         def apply(state):
             order, raw, count = state

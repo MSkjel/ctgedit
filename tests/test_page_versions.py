@@ -46,7 +46,7 @@ def test_keep_list_dedupe_and_prune(tmp_path, hist):
     assert count == 4 and total > 0
     # a size cap: the oldest go first, the copy just made stays
     newest = H.list_versions(page)[0]
-    H.prune(versions=10, mb=0, keep_file=newest.file)
+    H.prune(versions=10, mb=0, keep_files=(newest.file,))
     assert [v.file for v in H.list_versions(page)] == [newest.file]
     assert H.list_versions(other) == []
     H.remove_version(newest)
@@ -109,7 +109,7 @@ def _payloads(doc):
     return [writer.object_payload(po) for po in doc.parsed.page.objects]
 
 
-def test_restore_puts_the_first_version_back_as_unsaved_changes(win, hist):
+def test_restore_puts_the_first_version_back_as_one_step(win, hist):
     H = hist
     doc = win.doc
     path = doc.path
@@ -129,19 +129,116 @@ def test_restore_puts_the_first_version_back_as_unsaved_changes(win, hist):
     assert H.read_bytes(oldest) == before
     with open(path, "rb") as fh:
         on_disk = fh.read()
-    assert win.restore_version(oldest, ask=False)
-    new = win.doc
-    assert new is not doc and new.dirty and new.has_unstepped_changes
-    assert new.path == path and not new._undo
-    assert _payloads(new) == first
+    now, steps = _payloads(doc), len(doc._undo)
+    assert win.restore_version(oldest)
+    assert win.doc is doc and doc.dirty and len(doc._undo) == steps + 1
+    assert _payloads(doc) == first and len(doc.page.objects) == len(first)
     with open(path, "rb") as fh:
         assert fh.read() == on_disk  # nothing written yet
-    assert win.windowTitle().startswith(PAGE + " •")
+    assert len(H.list_versions(path)) == len(vs)  # (nothing was unsaved: no version for it)
+    win.undo()
+    assert _payloads(doc) == now and not doc.dirty
+    win.redo()
+    assert _payloads(doc) == first and doc.dirty
     # the save writes it (through the normal save) and keeps the page before it
-    n = len(H.list_versions(path))
     win.save()
-    assert not win.doc.dirty and len(H.list_versions(path)) == n + 1
+    assert not doc.dirty and len(H.list_versions(path)) == len(vs) + 1
     assert _payloads(EditableDocument.open(path)) == first
+
+
+def test_restore_keeps_the_unsaved_page_as_a_version_and_in_undo(win, hist):
+    """Restoring over unsaved edits loses nothing: Undo brings them back, and an earlier
+    version holds them. The version restored stays, however few versions a page keeps."""
+    from ctgedit.editing import EditableDocument
+
+    H = hist
+    doc = win.doc
+    r = doc.page.roots()[0]
+    doc.move_objects([r], 11, 0)
+    win.save()
+    doc.move_objects([r], 11, 0)
+    win.save()
+    H.configure(2, 200)
+    oldest = H.list_versions(doc.path)[-1]
+    for k in range(3):
+        doc.create_object("rectangle", rect=(10 + 40 * k, 10, 40 + 40 * k, 40))
+    win._refresh()
+    n, unsaved, steps = len(doc.page.objects), _payloads(doc), len(doc._undo)
+    assert win.restore_version(oldest)
+    assert len(win.doc.page.objects) == n - 3
+    vs = H.list_versions(doc.path)
+    assert vs[0].unsaved and vs[0].objects == n and not any(v.unsaved for v in vs[1:])
+    assert os.path.isfile(oldest.file) and oldest.file in [v.file for v in vs]
+    kept = EditableDocument.from_bytes(H.read_bytes(vs[0]), doc.path)
+    assert len(kept.page.objects) == n
+    win.undo()
+    assert win.doc is doc and _payloads(doc) == unsaved and len(doc._undo) == steps
+
+
+def test_restore_of_an_element_is_a_step_with_its_hot_spot(fx_install, hist):
+    from ctgedit.editing import ElementDocument
+    from ctgedit.ui.dialog import history_versions as HV
+
+    H = hist
+    lib, name = fx_install.file("FxLib", "fxsym.ctl"), "fx_group"
+    doc = ElementDocument.open_element(lib, name)
+    before, spot = _payloads(doc), tuple(doc.hotspot)
+    doc.move_objects([doc.page.roots()[0]], 5, 0)
+    doc.set_hotspot(spot[0] + 7, spot[1])
+    doc.save()
+    v = H.list_versions(lib, name)[-1]
+    moved = _payloads(doc)
+    doc.restore_contents(HV.version_document(doc, v))
+    assert _payloads(doc) == before and tuple(doc.hotspot) == spot
+    doc.undo()
+    assert _payloads(doc) == moved and tuple(doc.hotspot) == (spot[0] + 7, spot[1])
+    # what an unsaved element is kept as opens like any version of it
+    doc.move_objects([doc.page.roots()[0]], 9, 0)
+    v = H.keep_version(lib, doc.version_bytes(), element=name, force=True, unsaved=True)
+    assert _payloads(HV.version_document(doc, v)) == _payloads(doc)
+
+
+def test_the_changes_name_old_and_new_values_and_put_one_object_back(win, hist):
+    H = hist
+    from ctgedit.ui.panels import changes_dock as CD
+
+    doc = win.doc
+    a = doc.create_object("button", rect=(20, 20, 80, 50), text="A")
+    b = doc.create_object("rectangle", rect=(120, 20, 180, 50))
+    c = doc.create_object("rectangle", rect=(220, 20, 280, 50))
+    doc.ensure_property(b, "VISIBLE", "Tag_A")
+    doc.set_input_commands(a, touch={"CMD": "Old()"})
+    b, c = [i for i, o in enumerate(doc.page.objects) if o.kind.value == "rectangle"][-2:]
+    win._refresh()
+    win.save()
+    a = next(i for i, o in enumerate(doc.page.objects) if o.kind.value == "button" and o.style.text == "A")
+    doc.set_property(b, "VISIBLE", "Tag_B")
+    doc.set_line_width(b, 3)
+    doc.set_input_commands(a, touch={"CMD": "New()"})
+    doc.delete_objects([c])
+    win.save()
+    v = H.list_versions(doc.path)[0]
+    win.compare_with_version(v)
+    cs = CD.changes_since_save(doc, base=v, detail=True)
+    said = " | ".join(ch.summary for ch in cs.changes)
+    assert "Hidden when: 'Tag_A' to 'Tag_B'" in said
+    assert "Up command: 'Old()' to 'New()'" in said
+    assert "line width: 1 to 3" in said
+    # one object back, one step
+    ch = next(x for x in cs.changes if "Tag_A" in x.summary)
+    steps = len(doc._undo)
+    assert win.restore_change(ch)
+    assert len(doc._undo) == steps + 1
+    assert doc.object_properties(ch.index)["VISIBLE"] == "Tag_A"
+    left = CD.changes_since_save(doc, base=v, detail=True)
+    assert ch.label not in [x.label for x in left.changes if x.kind == "changed" and "Tag" in x.summary]
+    gone = next(x for x in left.changes if x.kind == "removed")
+    n = len(doc.page.objects)
+    assert win.restore_change(gone)
+    assert len(doc.page.objects) == n + 1
+    assert not [x for x in CD.changes_since_save(doc, base=v).changes if x.kind == "removed"]
+    win.undo()
+    assert len(doc.page.objects) == n
 
 
 def test_open_read_only_and_compare(win, hist):

@@ -29,8 +29,7 @@
 - A new dialog reuses the picker an existing dialog uses for the same choice.
 - Enter is the safe default when a dialog would discard or overwrite something.
 - Long-running work shows progress and can be stopped ("Stop" / "Stop After This Page").
-- Windows that stay open while the user works (Find and Replace, Page Checks, the Simulate
-  window) are modeless and follow the page shown.
+- Windows that stay open while the user works (Find and Replace, the Simulate window) are modeless and follow the page shown.
 - Dialogs and panels lay out for the window's text size; nothing is a fixed pixel size that
   text does not fit. tests/test_dialog_layout.py checks every dialog of tests/dialog_gallery.py
   at 100 % and 150 % (a new dialog gets a builder there); `tools/dialog_gallery.py` saves their

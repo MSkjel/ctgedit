@@ -1879,7 +1879,7 @@ def note_label(text: str = "", role: str = "text_dim", parent=None) -> QtWidgets
 
 
 class EmptyState(QtWidgets.QWidget):
-    """The one empty-state look of the panels (Objects, Library, Tags, Page Checks): a
+    """The one empty-state look of the panels (Objects, Library, Tags, Findings): a
     dim icon, a centred note in the dim text colour and an optional button, in the middle
     of the panel. Made by :func:`empty_state`; follows the theme."""
 

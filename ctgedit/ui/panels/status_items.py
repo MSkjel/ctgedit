@@ -801,6 +801,13 @@ def _changes_factory(window):
     return chip
 
 
+def _outdated_factory(window):
+    """'3 pages out of date' after a library save whose users were not updated."""
+    from .outdated_chip import OutdatedChip
+
+    return OutdatedChip(window)
+
+
 class ProblemChips(QtWidgets.QWidget):
     """The page's problem chips: symbols not found, a display that may be out of date
     (ui/panels/diag_ui.py)."""
@@ -1045,6 +1052,7 @@ register(
 )
 register("break_lock", lambda w: BreakLockChip(w), 52, label="Break Lock Mode", needs_doc=True, priority=87)
 register("changes", _changes_factory, 55, label="Changes since save", needs_doc=True, priority=84)
+register("outdated", _outdated_factory, 58, label="Pages out of date", priority=88)
 register("problems", lambda w: ProblemChips(w), 60, label="Problems", needs_doc=True, priority=90)
 register("labels", lambda w: LabelsButton(w), 65, label="Labels", needs_doc=True, priority=40)
 register("position", _position_factory, 70, label="Pointer position", needs_doc=True, priority=45)

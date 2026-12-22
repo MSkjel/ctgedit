@@ -537,7 +537,7 @@ def test_keep_a_new_earlier_version_at_most_every(win):
     assert edit_and_save() == 2  # too soon after the last
     # the first save after a Restore keeps what it replaces, the next one does not
     oldest = H.list_versions(path)[-1]
-    assert w.restore_version(oldest, ask=False)
+    assert w.restore_version(oldest)
     w.save()
     assert len(H.list_versions(path)) == 3
     assert edit_and_save() == 3

@@ -94,7 +94,8 @@ def element_tab(d) -> bool:
 
 
 def refresh_stale_used_by() -> None:
-    """Refresh stale Used By windows once no run is writing."""
+    """Read the users again for the Used By windows and the status bar's pages out of date,
+    once no run is writing."""
     from ..jobs.update_run import UpdatePagesRun as R
 
     if (
@@ -108,6 +109,11 @@ def refresh_stale_used_by() -> None:
         QtCore.QTimer.singleShot(500, refresh_stale_used_by)
         return
     run_state().used_by_due = False
+    from ..panels import outdated_chip
+
+    wins = editor_windows()
+    if wins:
+        outdated_chip.read_stale(wins[0])
     for d in used_by_windows():
         try:
             if getattr(d, "stale", False) and d.isVisible():

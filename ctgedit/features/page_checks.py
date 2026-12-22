@@ -121,6 +121,19 @@ class Report:
     compiled: int = 0
     #: the engine could not be used ('' = it could, or was not tried yet)
     engine_note: str = ""
+    #: the last check's engine findings, until the engine has looked again (:meth:`carry`)
+    carried: List[Finding] = field(default_factory=list)
+
+    def carry(self, last: Optional["Report"]) -> None:
+        """Keep what the engine found in the ``last`` report of the page until it is done."""
+        from .check_kinds import ENGINE_CODES
+
+        self.carried = [f for f in last.shown() if f.code in ENGINE_CODES] if last is not None else []
+
+    def shown(self) -> List[Finding]:
+        """The findings to list: these, and the carried ones not found again."""
+        have = {(f.index, f.field, f.message) for f in self.findings}
+        return self.findings + [f for f in self.carried if (f.index, f.field, f.message) not in have]
 
     def count(self, level: str) -> int:
         return sum(1 for f in self.findings if f.level == level)
@@ -204,7 +217,7 @@ def _check_empty_objects(doc, objs, rep: Report, label: Callable[[int], str]) ->
                 rep.findings.append(
                     Finding(
                         WARNING,
-                        "The button has no command. Give it an Up command on its Input tab.",
+                        "The button has no command: a click does nothing.",
                         i,
                         "CMD",
                         "no_command",
@@ -430,7 +443,7 @@ def constant_value(text: str) -> Optional[bool]:
     return v != negate
 
 
-def _in_genie(objs, i: int) -> bool:
+def in_genie(objs, i: int) -> bool:
     """Object ``i`` lies in a placed genie (its fields are the genie's: set where it is made)."""
     j = objs[i].parent
     while j is not None:
@@ -462,7 +475,7 @@ def _check_conditions(doc, objs, rep: Report, label: Callable[[int], str]) -> No
         return props[i]
 
     for i, o in enumerate(objs):
-        if o.raw.get("_from_template") or o.kind is ObjectKind.UNKNOWN or _in_genie(objs, i):
+        if o.raw.get("_from_template") or o.kind is ObjectKind.UNKNOWN or in_genie(objs, i):
             continue
         p = get(i)
         if not p:

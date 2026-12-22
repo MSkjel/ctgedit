@@ -1751,6 +1751,14 @@ class ElementDocument(EditableDocument):
             )
         )
 
+    def version_bytes(self) -> bytes:
+        """The element as it is now, unsaved changes included, as an earlier version holds
+        it: a library of that element alone."""
+        from .format import element as E
+
+        lib = self.session.pe.library if self.session is not None else E.LibraryFile.open(self.path)
+        return E.single_element_library(lib, self.element_name, self.serialize_element())
+
     def _content_args(self, res, every_nested: bool = False) -> dict:
         """The arguments serialize_element passes to session_to_content."""
         # a placed library symbol not re-derived yet keeps its old stamp (save
@@ -2481,9 +2489,7 @@ class ElementDocument(EditableDocument):
         try:
             body = bytes(pe.block.data)
             content = body[: len(body) - len(pe.slack)] if pe.slack else body
-            one = E.LibraryFile.new(pe.library.version, pe.library.word2, pe.library.ts_modified)
-            one.write_element(pe.name, content)
-            data = one.to_bytes()
+            data = E.single_element_library(pe.library, pe.name, content)
         except Exception:  # noqa: BLE001 -- an old library form, no room: no copy
             from .infra import logsetup
 

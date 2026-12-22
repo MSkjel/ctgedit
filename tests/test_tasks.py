@@ -240,7 +240,7 @@ def test_the_expression_check_of_check_page_is_a_task(win, tmp_path, monkeypatch
 
     doc = SimpleNamespace(path=str(tmp_path / "Pg.ctg"), ui=DocumentUiState())
     rep = SimpleNamespace(expressions=0, compiled=0, engine_note="", findings=[], fields=list(fields))
-    monkeypatch.setattr(win, "_show_page_report", lambda d=None: None)
+    monkeypatch.setattr(win, "_page_report_changed", lambda d, r, whole=False: None)
     win._compile_page_fields(doc, rep)
     task = next(t for t in tasks.running(win) if t.kind == "expressions")
     assert task.n == 5 and task.text.startswith("Checking expressions of Pg")
@@ -286,7 +286,7 @@ def test_a_newer_expression_check_drops_the_older_task(win, tmp_path, monkeypatc
     from ctgedit.editing import DocumentUiState
 
     doc = SimpleNamespace(path=str(tmp_path / "Pg.ctg"), ui=DocumentUiState())
-    monkeypatch.setattr(win, "_show_page_report", lambda d=None: None)
+    monkeypatch.setattr(win, "_page_report_changed", lambda d, r, whole=False: None)
     win._compile_page_fields(
         doc, SimpleNamespace(expressions=0, compiled=0, engine_note="", findings=[], fields=list(fields))
     )

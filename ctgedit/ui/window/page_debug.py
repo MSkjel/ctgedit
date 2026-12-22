@@ -21,7 +21,7 @@ class PageDebugViews:
         d.setObjectName("dock_preview_states")
         d.setWidget(self.preview_states)
         self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, d)
-        self.tabifyDockWidget(self.dock_page_checks, d)
+        self.tabifyDockWidget(self.dock_findings, d)
         d.hide()
         self.dock_preview_states = d
         self.preview_states.valuesChanged.connect(self._preview_apply)

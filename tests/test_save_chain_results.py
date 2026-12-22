@@ -237,6 +237,66 @@ def test_the_genie_saved_question_counts_registered_pages_only(window, fx_instal
     assert "2 pages not registered in their project are left alone: FxMembers, FxParts" in info
 
 
+def _n0_saved(window, fx_install, answer="Later"):
+    """fxnest.n0 changed and saved, its question answered ``answer``."""
+    window.answers["click"] = answer
+    window._open_element(fx_install.file("FxLib", "fxnest.ctm"), "n0")
+    n0 = window.doc
+    i = next(k for k, o in enumerate(n0.parsed.page.objects) if o.type_code == 0x05)
+    n0.set_text(i, "%Label% CHANGED")
+    assert window.save()
+
+
+def test_enter_on_the_genie_saved_question_updates(window, fx_install, monkeypatch):
+    from ctgedit.ui.main_window import MainWindow
+
+    enter = []
+
+    def look(box):
+        enter.append(box.defaultButton().text())
+        next(b for b in box.buttons() if b.text() == "Later").click()
+
+    monkeypatch.setattr(MainWindow, "_exec_prompt", staticmethod(look))
+    _n0_saved(window, fx_install)
+    assert enter == ["Update in Background"]
+
+
+def test_the_save_question_and_update_users_leave_the_same_pages(window, fx_install, monkeypatch):
+    from ctgedit.io import genieusage as GU
+
+    _n0_saved(window, fx_install)
+    left = "2 pages not registered in their project are left alone: FxMembers, FxParts."
+    assert left in window.asked[0][1]
+    plan = GU.update_plan(GU.element_users(fx_install.file("FxLib", "fxnest.ctm"), "n0"))
+    assert len(plan.pages) == 1 and "1 closed page" in window.asked[0][0]
+    said = []
+    monkeypatch.setattr(window, "_confirm", lambda title, text, ok, detail="", **k: said.append(detail))
+    window._update_users_current()
+    assert left in said[0] and "Then 1 page is updated: %s." % plan.pages[0].ref.label in said[0]
+
+
+def test_pages_left_out_of_date_stay_in_the_status_bar_until_updated(window, fx_install, monkeypatch):
+    from PySide6 import QtWidgets
+
+    from ctgedit.ui.panels import status_items
+
+    def text():
+        QtWidgets.QApplication.processEvents()
+        chip = status_items.fields(window)["outdated"].inner
+        return "" if chip.isHidden() else chip.text()
+
+    assert text() == ""
+    _n0_saved(window, fx_install)
+    assert text().startswith("1 page out of date")
+    chip = status_items.fields(window)["outdated"].inner
+    assert "fxnest.n0" in chip.toolTip() and "FxMembers" not in chip.toolTip()
+    monkeypatch.setattr(window, "_confirm", lambda *a, **k: True)
+    chip.click()
+    for _k in range(20):
+        QtWidgets.QApplication.processEvents()
+    assert text() == ""
+
+
 def test_a_save_used_by_unregistered_pages_only_says_so(window, fx_install, monkeypatch):
     from ctgedit.ui import notify as N
 

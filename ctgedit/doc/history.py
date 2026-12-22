@@ -353,6 +353,38 @@ class HistoryAndSave:
         self._dirty = bool(dirty)
         self._note_edit()
 
+    def restore_contents(self, other) -> None:
+        """Take the records, page settings, links and hot spot of ``other`` (a document of an
+        earlier version of this page or element) as one undo step. The Page Properties edits
+        waiting for the save stay."""
+        keep = ("parsed", "damage", "_pruned_links", "_turn_memo", "_template_edited", "_hotspot")
+        old = {k: getattr(self, k, None) for k in keep}
+        new = dict(old, parsed=other.parsed, damage=(), _pruned_links=None, _turn_memo=None)
+        if hasattr(self, "hotspot"):
+            # (the explicit points: a save in between makes one of them the stored origin)
+            old["_hotspot"], new["_hotspot"] = self.hotspot, other.hotspot
+            new["_template_edited"] = set()
+
+        def put(state):
+            before = {k: getattr(self, k, None) for k in keep}
+            try:
+                self.__dict__.update(state)
+                self._derivation = None  # (the records are others: all of it is derived)
+                self._rerender_page()
+            except Exception:
+                self.__dict__.update(before)
+                self._derivation = None
+                raise
+
+        self._apply("restore version", lambda: put(new), lambda: put(old))
+        self._undo[-1].nbytes = sum(
+            len(po.body_raw or b"") for p in (old, new) for po in p["parsed"].page.objects
+        )
+
+    def version_bytes(self) -> bytes:
+        """The page as it is now, unsaved changes included, as an earlier version holds it."""
+        return self.serialize()
+
     def saved_form(self, lo: int = 0, hi: Optional[int] = None) -> list:
         """Records ``lo`` to ``hi`` (whole units: a root and its members) as a save would
         write them now (genie_place.save_form: the name keys, the texts measured again),

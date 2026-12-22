@@ -1,4 +1,5 @@
-"""Tools > Check Project, and Rename Pages' Replace References."""
+"""Tools > Check Project as a source of the Findings panel, and Rename Pages' Replace
+References."""
 
 from __future__ import annotations
 
@@ -9,152 +10,178 @@ from ..names import plural
 import os
 from typing import Callable, Dict, List, Optional
 
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtWidgets
 
+from .findings import LEVEL_RANK, Row, Source
+from .findings_sources import field_text, place_text
 
-_LEVEL_ORDER = {"error": 0, "warning": 1, "info": 2}
 STOP_CHECK = "Stop checking: the findings so far stay"
 STOP_REPLACE = "Stop replacing after the current page; the pages saved so far stay changed"
 
 
-class CheckProjectDialog(QtWidgets.QDialog):
-    """Check Page on every page of a project, run in a helper process. With ``renames``
-    (Rename Pages' {old: new}) it can replace the references to the renamed pages."""
+class ProjectSource(Source):
+    """Check Page on every page of a project, run in a helper process. After Rename Pages
+    (:attr:`renames`) it can replace the references to the renamed pages."""
+
+    name, title = "project", "Project"
+    help_topic = "troubleshooting#check-project"
+    run_tip = "Check the project's saved pages, tables and Cicode files"
 
     def __init__(
         self,
         parent=None,
-        project_dir: str = "",
         *,
-        renames: Optional[Dict[str, str]] = None,
-        includes: bool = False,
         documents: Optional[Callable] = None,
         open_page: Optional[Callable] = None,
         goto: Optional[Callable] = None,
         replaced: Optional[Callable] = None,
+        properties: Optional[Callable] = None,
+        project_dir: Optional[Callable] = None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Check Project")
         #: Rename Pages' renames, {old lower case: new}
-        self.renames = {k.lower(): v for k, v in (renames or {}).items()}
+        self.renames: Dict[str, str] = {}
         #: () -> the open documents
         self._documents = documents or (lambda: [])
-        #: open_page(path) -> its document (raises, the reason in its text); goto(doc, index)
-        self._open_page, self._goto = open_page, goto
+        #: open_page(path) -> its document (raises, the reason in its text);
+        #: goto(doc, index, row): show the object; properties(doc, index, field)
+        self._open_page, self._goto, self._show_properties = open_page, goto, properties
         #: replaced(docs): the open pages a replace changed
         self._replaced = replaced
+        #: () -> the project the picker starts on
+        self._start_dir = project_dir or (lambda: "")
         self._rows: List[dict] = []
+        self._listed: List[Row] = []
+        #: the last check's answer (its counts and what it could not read)
+        self._answer: dict = {}
         #: Replace References in the open pages: (replaced, read only, problems)
         self._open_result = (0, 0, [])
         #: the last replace's summary, shown before the next check's
         self._after_check = ""
-        from ..pick_fields import ProjectScopeField
-        from ..style.theme import SearchField, note_label, search_placeholder, set_primary
+        #: '' not checked yet, 'checked', 'stopped' (part checked), 'failed'
+        self._checked = ""
+        #: what the filter hid when the last check started (not looked for)
+        self._checked_off: frozenset = frozenset()
+        from ..jobs.helper_job import DialogJob
+        from ..style.theme import note_label
+        from . import panel_kit
+        from .check_filter import signals as _filter_signals
 
-        lay = QtWidgets.QVBoxLayout(self)
-        top = QtWidgets.QFormLayout()
+        self._line = QtWidgets.QWidget()
+        row = self._line_row = QtWidgets.QHBoxLayout(self._line)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(QtWidgets.QLabel("Project:"))
+        self._scope: Optional[QtWidgets.QWidget] = None
+        self._only_refs = QtWidgets.QCheckBox("Only references to renamed pages")
+        self._only_refs.toggled.connect(lambda _on: self._update())
+        self._b_replace = panel_kit.panel_button(
+            "Replace References",
+            self.replace_references,
+            tip="Give each reference shown the page's new name. Files and tables are backed up first",
+        )
+        row.addWidget(self._only_refs)
+        row.addWidget(self._b_replace)
+        row.addStretch(1)
+        self._status_line = QtWidgets.QWidget()
+        self._status = note_label("", "text_dim", self._status_line)
+        srow = QtWidgets.QHBoxLayout(self._status_line)
+        srow.setContentsMargins(0, 0, 0, 0)
+        srow.addWidget(self._status, 1)
+        self._helper = DialogJob(self._status, STOP_CHECK)
+        srow.addWidget(self._helper.stop_button)
+        srow.addWidget(self._helper.log_button)
+        self._set_renames({})
+        _filter_signals.changed.connect(self._filter_changed)
+
+    def lines(self) -> list:
+        return [self._line, self._status_line]
+
+    # -- the project -------------------------------------------------------------------------
+    def scope(self):
+        """The project picker (made when it is first needed: it lists the install's projects)."""
+        if self._scope is None:
+            self._make_scope(self._start_dir())
+        return self._scope
+
+    def _make_scope(self, project_dir: str, fixed: bool = False, includes: bool = False) -> None:
+        from ..pick_fields import ProjectScopeField
+
+        old = self._scope
         self._scope = ProjectScopeField(
             os.path.join(project_dir, "_") if project_dir else "",
             what="The project whose pages are checked",
             horizontal=True,
             remember="check",
-            fixed=bool(self.renames),
+            fixed=fixed,
         )
-        if self.renames:
-            self._scope.includes.setChecked(bool(includes))
-        top.addRow("Project:", self._scope)
-        self._filter = SearchField(
-            search_placeholder("findings"), regex_key="Check Project filter", enter_filters=True
-        )
-        self._filter.setToolTip("Show only the findings whose page, object or text contains this")
-        self._only_refs = QtWidgets.QCheckBox("Only references to renamed pages")
-        self._only_refs.setVisible(bool(self.renames))
-        self._only_refs.setChecked(bool(self.renames))
-        show = QtWidgets.QHBoxLayout()
-        show.addWidget(self._filter, 1)
-        show.addWidget(self._only_refs)
-        from ..panels.check_filter import CheckFilterButton, signals as _filter_signals
-
-        self._kinds = CheckFilterButton(self)
-        show.addWidget(self._kinds)
-        top.addRow("Show:", show)
-        lay.addLayout(top)
-
-        self._list = QtWidgets.QTreeWidget()
-        self._list.setColumnCount(3)
-        self._list.setHeaderLabels(["Page", "Object", "Problem"])
-        self._list.setMinimumHeight(self._list.fontMetrics().height() * 12)
-        from .lists import result_view
-
-        result_view(self._list, "CheckProjectDialog/findings")
-        self._list.itemDoubleClicked.connect(lambda *_a: self.go_to())
-        self._list.currentItemChanged.connect(lambda *_a: self._sync_buttons())
-        from ..style.theme import empty_state
-
-        # (an empty list says why: not checked yet, checking, no problems, or all filtered out)
-        self._empty = empty_state("", "")
-        self._results = QtWidgets.QStackedWidget()
-        self._results.addWidget(self._list)
-        self._results.addWidget(self._empty)
-        #: '' not checked yet, 'checked', 'stopped' (part checked), 'failed'
-        self._checked = ""
-        #: what the filter hid when the last check started (not looked for)
-        self._checked_off: frozenset = frozenset()
-        lay.addWidget(self._results, 1)
-
-        self._status = note_label("", "text_dim", self)
-        self._status.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
-        srow = QtWidgets.QHBoxLayout()
-        srow.addWidget(self._status, 1)
-        from ..jobs.helper_job import DialogJob
-
-        self._helper = DialogJob(self._status, STOP_CHECK)
-        srow.addWidget(self._helper.stop_button)
-        srow.addWidget(self._helper.log_button)
-        lay.addLayout(srow)
-
-        self._b_check = QtWidgets.QPushButton("Check")
-        self._b_check.setToolTip("Check the project's saved pages, tables and Cicode files")
-        self._b_check.clicked.connect(self.check)
-        self._b_goto = QtWidgets.QPushButton("Go To")
-        self._b_goto.setToolTip("Open the page of the selected row and select its object")
-        self._b_goto.clicked.connect(self.go_to)
-        self._b_replace = QtWidgets.QPushButton("Replace References")
-
-        self._b_replace.setToolTip(
-            "Give each reference shown the page's new name. Files and tables are backed up first"
-        )
-        self._b_replace.clicked.connect(self.replace_references)
-        from ..dialog_buttons import close_buttons
-
-        # (Go To and Replace References left; Check, the window's run, right beside Close, as
-        # Rename Pages has Rename)
-        box = close_buttons(self, extra=(self._b_goto, self._b_replace))
-        box.addButton(self._b_check, QtWidgets.QDialogButtonBox.AcceptRole)
-        self._b_replace.setVisible(bool(self.renames))  # (after the box showed its buttons)
-        box.button(QtWidgets.QDialogButtonBox.Close).setDefault(False)
-        box.button(QtWidgets.QDialogButtonBox.Close).setAutoDefault(False)
-        self._b_goto.setAutoDefault(False)
-        self._b_replace.setAutoDefault(False)
-        set_primary(self._b_check).setDefault(True)
-        lay.addWidget(box)
-
-        self._filter.searchChanged.connect(lambda _t: self._fill())
-        self._filter.regex_toggle.toggled.connect(lambda _on: self._fill())
-        self._only_refs.toggled.connect(lambda _on: self._fill())
-        _filter_signals.changed.connect(self._filter_changed)
+        if fixed:
+            self._scope.includes.setChecked(includes)
+        self._project = self._scope.project()
         self._scope.changed.connect(self._scope_changed)
-        self.setMinimumWidth(640)
-        self.resize(900, 560)
-        # (the check starts when asked: it reads every page of the project; the empty list
-        # says how)
-        self._sync_empty()
-        self._sync_buttons()
+        self._line_row.insertWidget(1, self._scope)
+        if old is not None:
+            old.hide()
+            old.deleteLater()
 
-    # -- the rows ------------------------------------------------------------------------
-    def rows(self) -> List[dict]:
-        """The findings (check_worker's rows), as the list holds them."""
-        return list(self._rows)
+    def open_for(self, project_dir: str = "", includes: bool = False, renames=None) -> None:
+        """Tools > Check Project: the findings held stay. With ``renames`` ({old: new}, Rename
+        Pages) the check of ``project_dir`` starts, for the references to the renamed pages."""
+        if self._helper.running():
+            return
+        if renames:
+            self._make_scope(project_dir, fixed=True, includes=includes)
+            self._rows, self._checked = [], ""
+            self._set_renames(renames)
+            self.check()
+            return
+        self._set_renames({})
+        if not self._checked:
+            self._make_scope(project_dir)
+        self._update()
+
+    def _set_renames(self, renames) -> None:
+        self.renames = {k.lower(): v for k, v in (renames or {}).items()}
+        for w in (self._only_refs, self._b_replace):
+            w.setVisible(bool(self.renames))
+        self._only_refs.blockSignals(True)
+        self._only_refs.setChecked(bool(self.renames))
+        self._only_refs.blockSignals(False)
+
+    def _scope_changed(self) -> None:
+        if self._helper.running() and self._helper.job.label == "Check Project":
+            self._helper.close()  # (its findings are another project's)
+        if self._scope.project() != self._project:
+            self._project = self._scope.project()
+            self._set_renames({})
+        self._rows, self._answer = [], {}
+        self._checked = ""
+        self._helper.say("")
+        self._update()
+
+    # -- the rows ----------------------------------------------------------------------------
+    def rows(self) -> List[Row]:
+        got = self.references() if self._only_refs.isChecked() else self._rows
+        many = len({r.get("project", "") for r in self._rows}) > 1
+        out = []
+        for r in got:
+            fixed = r.get("table") or r.get("file")
+            key = r.get("field") or ""
+            out.append(
+                Row(
+                    r.get("level", ""),
+                    r["message"],
+                    page="%s (%s)" % (r["name"], r["project"]) if many else r["name"],
+                    object=r["object"],
+                    field=field_text(key) if not fixed and r.get("code") != "genie_input_empty" else key,
+                    code=r.get("code", ""),
+                    data=r,
+                    tip=r["page"],
+                    place=place_text(key) if not fixed and int(r.get("index") or 0) >= 0 else "",
+                    go=not fixed,
+                    props=not fixed,
+                )
+            )
+        return out
 
     def references(self) -> List[dict]:
         """The rows naming a renamed page the project no longer has."""
@@ -162,120 +189,91 @@ class CheckProjectDialog(QtWidgets.QDialog):
             r for r in self._rows if r.get("code") == "page" and r.get("subject", "").lower() in self.renames
         ]
 
-    def _shown(self) -> List[dict]:
+    def has_page(self, path: str) -> bool:
+        """The last check found something on page ``path``."""
+        key = path_key(path)
+        return any(path_key(r["page"]) == key for r in self._rows)
+
+    def page_checked(self, path: str, rows: List[dict], whole: bool) -> None:
+        """Page ``path`` was checked again after a save: its rows are ``rows`` now; the ones
+        of the engine stay until it has looked too (``whole``)."""
         from ...features import check_kinds as CK
-        from ..panels.check_filter import checks_off
 
-        rows = self.references() if self._only_refs.isChecked() else self._rows
-        m = self._filter.matcher()
-        off = self._off_for(checks_off())
-        return [
-            r
-            for r in rows
-            if CK.shown(r.get("code", ""), r.get("level", ""), off)
-            and m(r["name"], r["object"], r["message"], r.get("project", ""))
-        ]
+        key = path_key(path)
+        mine = [r for r in self._rows if path_key(r["page"]) == key]
+        if not mine:
+            return
+        kept = [] if whole else [r for r in mine if r.get("code") in CK.ENGINE_CODES]
+        new = [r for r in rows if whole or r.get("code") not in CK.ENGINE_CODES]
+        self._rows = [r for r in self._rows if path_key(r["page"]) != key] + new + kept
+        self._sort()
+        self._say_answer()
+        self._update()
 
-    def _off_for(self, off) -> frozenset:
-        """The filter as this window applies it: with renamed pages, the references to them
-        are always looked for (Replace References changes them)."""
+    def _sort(self) -> None:
+        self._rows.sort(
+            key=lambda r: (
+                LEVEL_RANK.get(r["level"], 3),
+                r["project"].lower(),
+                r["name"].lower(),
+                r["index"],
+            )
+        )
+
+    def filter_off(self, off) -> frozenset:
+        """With renamed pages, the references to them are always looked for (Replace
+        References changes them)."""
         if self.renames:
             return frozenset(off) - {"page", "level:warning"}
         return frozenset(off)
 
     def _filter_changed(self, off) -> None:
-        """The filter changed: the list shows through it; what the last check skipped needs
-        another check."""
+        """What the last check skipped needs another check."""
         try:
-            self._fill()
-            if self._checked and set(self._checked_off) - set(self._off_for(off)):
+            if self._checked and set(self._checked_off) - set(self.filter_off(off)):
                 self._helper.say("Check again to look for what the filter shows now.")
         except RuntimeError:  # swallow-ok: the window is being destroyed
             pass
 
+    def listed(self, rows: List[Row]) -> None:
+        self._listed = rows
+        self._b_replace.setEnabled(not self._helper.running() and bool(self.shown_references()))
+
     def shown_references(self) -> List[dict]:
         """The references the list shows: those Replace References changes."""
         refs = {id(r) for r in self.references()}
-        return [r for r in self._shown() if id(r) in refs]
+        return [r.data for r in self._listed if id(r.data) in refs]
 
-    def _fill(self) -> None:
-        from ..notify import level_icon
+    def _update(self) -> None:
+        """The state changed: the controls, then the table."""
+        busy = self._helper.running()
+        if self._scope is not None:
+            # (a check stops when the project changes; a replace runs to its end)
+            self._scope.setEnabled(not (busy and self._helper.job.label != "Check Project"))
+        self.changed.emit()
 
-        self._list.clear()
-        items = []
-        for r in self._shown():
-            it = QtWidgets.QTreeWidgetItem([r["name"], r["object"], r["message"]])
-            it.setIcon(2, level_icon(r["level"]))
-            it.setToolTip(0, r["page"])
-            it.setToolTip(2, r["message"])
-            it.setData(0, QtCore.Qt.UserRole, r)
-            items.append(it)
-        self._list.addTopLevelItems(items)
-        from ..tables import refit
+    def has_results(self) -> bool:
+        return self._checked in ("checked", "stopped")
 
-        refit(self._list)
-        self._sync_empty()
-        self._sync_buttons()
+    def run_blocked(self) -> str:
+        if self._helper.running():
+            return "%s is running." % self._helper.job.label
+        return "" if self.scope().project_dirs() else "Pick a project first."
 
     def empty_text(self) -> str:
-        """What the empty list says ('' when it lists findings)."""
-        if self._list.topLevelItemCount():
-            return ""
-        if (
-            self._helper.running()
-            and self._helper.job is not None
-            and self._helper.job.label == "Check Project"
-        ):
+        """Why there are no findings: not checked yet, checking, or none found."""
+        job = self._helper.job
+        if job is not None and job.label == "Check Project":
             return "Checking the project…"
         if self._checked == "failed":
-            return "The pages could not be checked. The line below says why."
-        if self._checked not in ("checked", "stopped"):
+            return "The pages could not be checked. The line above says why."
+        if not self.has_results():
             return "Not checked yet. Click Check to check the project."
-        if not self._rows:
-            if self._checked == "stopped":
-                return "Stopped. No problems found in the pages checked so far."
-            return "No problems found."
-        if self._only_refs.isChecked() and not self.references():
+        if self._rows:
             return "No references to renamed pages found."
-        return "No findings match the filter."
-
-    def _sync_empty(self) -> None:
-        text = self.empty_text()
-        self._empty.set_text(text)
-        self._results.setCurrentWidget(self._empty if text else self._list)
-
-    def current_row(self) -> Optional[dict]:
-        it = self._list.currentItem()
-        return it.data(0, QtCore.Qt.UserRole) if it is not None else None
-
-    def _sync_buttons(self) -> None:
-        from ..style.theme import enable
-
-        busy = self._helper.running()
-        # (a check stops when the project changes; a replace runs to its end)
-        self._scope.setEnabled(not (busy and self._helper.job.label != "Check Project"))
-        enable(
-            self._b_check,
-            not busy and bool(self._scope.project_dirs()),
-            "" if busy else "Pick a project first.",
-        )
-        row = self.current_row()
-        enable(
-            self._b_goto,
-            row is not None and not row.get("table") and not row.get("file"),
-            "Pick a finding on a page."
-            if row is None
-            else "This finding is in a project table or a Cicode file.",
-        )
-        self._b_replace.setEnabled(not busy and bool(self.shown_references()))
-
-    def _scope_changed(self) -> None:
-        if self._helper.running() and self._helper.job.label == "Check Project":
-            self._helper.close()  # (its findings are another project's)
-        self._rows = []
-        self._checked = ""
-        self._fill()
-        self._helper.say("")
+        if self._checked == "stopped":
+            return "Stopped. No problems found in the pages checked so far."
+        return "No problems found."
 
     # -- checking ----------------------------------------------------------------------------
     def check(self) -> bool:
@@ -289,10 +287,10 @@ class CheckProjectDialog(QtWidgets.QDialog):
             return False
         from ..panels.check_filter import checks_off
 
-        off = self._off_for(checks_off())
+        off = self.filter_off(checks_off())
         req = {
             "format": CW.FORMAT,
-            "projects": self._scope.project_dirs(),
+            "projects": self.scope().project_dirs(),
             "engine": engine_setting() or "",
             # (the kinds and levels the filter hides: not looked for)
             "off": sorted(off),
@@ -325,9 +323,12 @@ class CheckProjectDialog(QtWidgets.QDialog):
         ):
             return False
         self._checked_off = off
-        self._rows = []
-        self._fill()
+        self._rows, self._answer, self._checked = [], {}, ""
+        self._update()
         return True
+
+    def run(self) -> None:
+        self.check()
 
     def stop(self) -> None:
         self._helper.stop()
@@ -338,53 +339,49 @@ class CheckProjectDialog(QtWidgets.QDialog):
     def take(self, res: dict) -> None:
         """Show a check's answer (check_worker.check)."""
         if res.get("error"):
-            self._rows = []
+            self._rows, self._answer = [], {}
             self._checked = "failed"
-            self._fill()
             self._helper.say("The pages could not be checked: %s" % res["error"], failed=True)
+            self._update()
             return
         self._checked = "stopped" if res.get("stopped") else "checked"
-        rows = list(res.get("rows") or ())
-        rows.sort(
-            key=lambda r: (
-                _LEVEL_ORDER.get(r["level"], 3),
-                r["project"].lower(),
-                r["name"].lower(),
-                r["index"],
-            )
-        )
-        self._rows = rows
-        self._fill()
-        parts = []
-        n = int(res.get("checked") or 0)
+        self._rows, self._answer = list(res.get("rows") or ()), res
+        self._sort()
+        before, self._after_check = self._after_check, ""
+        self._say_answer(before)
+        self._update()
+
+    def _say_answer(self, before: str = "") -> None:
+        """The status line of the check held (``before``: said first)."""
+        res = self._answer
+        parts = [before] if before else []
         parts.append(
-            "%d finding%s on %d page%s checked."
-            % (len(rows), "" if len(rows) == 1 else "s", n, "" if n == 1 else "s")
+            "%s on %s checked."
+            % (plural(len(self._rows), "finding"), plural(int(res.get("checked") or 0), "page"))
         )
         if self.renames:
-            k = len(self.references())
-            parts.append("%s to renamed pages." % (plural(k, "reference")))
+            parts.append("%s to renamed pages." % plural(len(self.references()), "reference"))
         if res.get("more"):
-            parts.append("Only the first %d are listed." % len(rows))
+            parts.append("Only the first %d are listed." % len(res.get("rows") or ()))
         for proj, why in (res.get("engine") or {}).items():
             parts.append("The Cicode of %s was not compiled: %s." % (proj, str(why).rstrip(".")))
         if res.get("failed"):
             parts.append("Not read: %s." % "; ".join(res["failed"][:3]))
         if res.get("stopped"):
             parts.append("Stopped before every page was checked.")
-        before, self._after_check = self._after_check, ""
-        self._helper.say(" ".join(([before] if before else []) + parts))
+        self._helper.say(" ".join(parts))
 
     # -- going to a finding --------------------------------------------------------------------
-    def go_to(self) -> None:
-        r = self.current_row()
-        if r is None or r.get("table") or r.get("file") or self._open_page is None:
-            return
+    def _open_at(self, r: dict):
+        """(the page of row ``r`` opened, where its object is on it now), None when said why
+        not."""
+        if r.get("table") or r.get("file") or self._open_page is None:
+            return None
         try:
             doc = self._open_page(r["page"])
         except Exception as e:  # noqa: BLE001 -- swallow-ok: said in the status line
             self._helper.say("%s could not be opened: %s" % (r["name"], e), failed=True)
-            return
+            return None
         index = int(r["index"])
         an = int(r.get("an") or -1)
         if index >= 0 and an >= 1:
@@ -396,10 +393,19 @@ class CheckProjectDialog(QtWidgets.QDialog):
                     % (r["name"], an),
                     failed=True,
                 )
-                return
+                return None
             index = at[int(r.get("an_at") or 0)]
-        if self._goto is not None:
-            self._goto(doc, index)
+        return doc, index
+
+    def go_to(self, row: Row) -> None:
+        got = self._open_at(row.data)
+        if got is not None and self._goto is not None:
+            self._goto(*got, row.data)
+
+    def properties(self, row: Row) -> None:
+        got = self._open_at(row.data)
+        if got is not None and self._show_properties is not None:
+            self._show_properties(*got, row.data)
 
     # -- replacing the references ------------------------------------------------------------
     def _open_doc(self, path: str):
@@ -414,7 +420,6 @@ class CheckProjectDialog(QtWidgets.QDialog):
         helper process (backed up, then saved). False when there is nothing to do."""
         from ...workers import check_worker as CW
 
-        self._filter.flush()
         refs = self.shown_references()
         if not refs or self._helper.running():
             return False
@@ -521,7 +526,7 @@ class CheckProjectDialog(QtWidgets.QDialog):
             self._replacing = False
             self._helper.stop_button.setToolTip(STOP_CHECK)
             return False
-        self._sync_buttons()
+        self._update()
         return True
 
     #: Replace References runs in its helper (closing the window waits for its answer)
@@ -560,12 +565,12 @@ class CheckProjectDialog(QtWidgets.QDialog):
         if res.get("error"):
             parts.append("The closed pages could not be changed: %s" % res["error"])
         if res.get("stopped"):
-            parts.append("Stopped before every page was changed. Click Check to list what is left.")
+            parts.append("Stopped before every page was changed. Click Check Again to list what is left.")
         said = " ".join(parts)
         self._tell_replaced(said, res)
         if self._closing:
             return
-        self._sync_buttons()
+        self._update()
         if not res.get("stopped") and self.check():
             self._after_check = said
         else:
@@ -585,7 +590,7 @@ class CheckProjectDialog(QtWidgets.QDialog):
             except Exception:  # noqa: BLE001
                 from ...infra.logsetup import note_exception
 
-                note_exception("check_project._tell_replaced")
+                note_exception("findings_project._tell_replaced")
         saved = [str(x) for x in res.get("updated") or ()]
         detail = "\n".join(
             x
@@ -604,12 +609,11 @@ class CheckProjectDialog(QtWidgets.QDialog):
             detail=detail,
         )
 
-    def done(self, r) -> None:
+    def close(self) -> None:
+        """The window closes: a check stops; the closed pages being changed are waited for (it
+        stops after the page in hand, and what was saved is told in the window's messages)."""
         if self._replacing and self._helper.running():
-            # (the closed pages being changed: stopped after the page in hand, and what was
-            # saved is told in the window's messages)
             self._closing = True
             self._helper.close(wait=True)
         else:
             self._helper.close()
-        super().done(r)

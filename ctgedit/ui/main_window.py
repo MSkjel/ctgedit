@@ -66,6 +66,7 @@ from .window.project_tools import ProjectTools
 from .window.page_drops import PageDrops
 from .window.open_genie_updates import OpenGenieUpdates
 from .window.auto_changes import AutoChanges
+from .window.findings_commands import FindingsCommands
 from .window.workspace import WorkspaceTools
 from .window.view import ViewState
 from .window.ribbon_context import RibbonContext
@@ -122,6 +123,7 @@ class MainWindow(
     PageDrops,
     OpenGenieUpdates,
     AutoChanges,
+    FindingsCommands,
     WorkspaceTools,
     ViewState,
     RibbonContext,
@@ -427,34 +429,8 @@ class MainWindow(
         self.dock_tags = d4
         d1.raise_()
 
-        # Situational Awareness: the workspace checks of the open page (shown
-        # when a save of a page with panes finds something)
-        from .panels.page_checks import PAGE_CHECKS, ChecksPanel
-        from .panels.sa_checks import WORKSPACE_CHECKS
-
-        self.sa_checks = ChecksPanel(WORKSPACE_CHECKS, self)
-        d5 = QtWidgets.QDockWidget("Workspace Checks", self)
-        d5.setObjectName("dock_sa_checks")
-        d5.setWidget(self.sa_checks)
-        self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, d5)
-        d5.hide()
-        self.dock_sa_checks = d5
-        self.sa_checks.findingActivated.connect(self._goto_sa_finding)
-        self.sa_checks.propertiesRequested.connect(self._sa_finding_properties)
-        self.sa_checks.recheckRequested.connect(lambda: self._check_workspace(show=True))
-
-        # Tools > Check Page: the page checks of the open page
-        self.page_checks = ChecksPanel(PAGE_CHECKS, self)
-        d7 = QtWidgets.QDockWidget("Page Checks", self)
-        d7.setObjectName("dock_page_checks")
-        d7.setWidget(self.page_checks)
-        self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, d7)
-        d7.hide()
-        self.dock_page_checks = d7
-        self.page_checks.findingActivated.connect(self._goto_page_finding)
-        self.page_checks.propertiesRequested.connect(self._page_finding_properties)
-        self.page_checks.recheckRequested.connect(lambda: self._check_page(show=True))
-        self.page_checks.displayCheckRequested.connect(lambda: self._check_page_display())
+        # what Check Page, Check Project and Compile found (window/findings_commands)
+        self._build_findings_dock()
 
         # the undo history as a list (View > Panels > History; hidden by default)
         from .panels.history_dock import HistoryDock
@@ -469,7 +445,7 @@ class MainWindow(
         self.history_dock.goToRequested.connect(self.go_to_history)
         d6.visibilityChanged.connect(lambda on: self.history_dock.show_document(self.doc) if on else None)
         # what differs from the saved page (View > Panels > Changes; hidden by default,
-        # tabbed with the check panels)
+        # tabbed with the findings)
         from .panels.changes_dock import ChangesDock
 
         self.changes_dock = ChangesDock(self)
@@ -477,11 +453,11 @@ class MainWindow(
         d8.setObjectName("dock_changes")
         d8.setWidget(self.changes_dock)
         self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, d8)
-        self.tabifyDockWidget(self.dock_page_checks, d8)
+        self.tabifyDockWidget(self.dock_findings, d8)
         d8.hide()
         self.dock_changes = d8
         # View > Preview States: the page's conditions set by hand (hidden by default, tabbed
-        # with the check panels)
+        # with the findings)
         self._build_preview_dock()
         # the navigator as a panel (View > Panels > Navigator; hidden by default)
         self._build_navigator_dock()
@@ -1025,7 +1001,7 @@ class MainWindow(
         self.act_pack_db = self._act("Pack Database…", self._pack_database_dialog)
         self.act_update_pages = self._act("Update Pages…", self._update_pages)
         self.act_check_project = self._act(
-            "Check Project…", lambda: self._check_project_dialog(), None, "problems"
+            "Check Project", lambda: self._check_project_command(), None, "problems"
         )
         self.act_retarget_page = self._act("Retarget Page…", self._retarget_page_dialog)
         self.act_retarget_page.setProperty(_keymap.KEYWORDS_PROP, ["replace tags", "change tags"])
@@ -1046,6 +1022,14 @@ class MainWindow(
         )
         self.act_check_workspace = self._act("Check Workspace", lambda: self._check_workspace(show=True))
         self.act_check_workspace.setToolTip("Check the Situational Awareness panes of this page")
+        # (F8 is the Graphics Builder's Snap to Grid)
+        self.act_next_finding = self._act("Next Finding", self.next_finding, "Alt+F8", "next_finding")
+        self.act_next_finding.setToolTip("Go to the next row of the Findings panel")
+        self.act_prev_finding = self._act(
+            "Previous Finding", self.previous_finding, "Alt+Shift+F8", "prev_finding"
+        )
+        self.act_prev_finding.setToolTip("Go to the previous row of the Findings panel")
+        self.findings.set_step_actions(self.act_prev_finding, self.act_next_finding)
         self.act_check_display = self._act("Check Page Display", lambda: self._check_page_display())
         self.act_check_display.setToolTip("Draw this page again in a separate process and compare")
         self.act_simulate = self._act("Simulate Page", self._simulate_page, "Ctrl+F5", "simulate")
@@ -1637,8 +1621,7 @@ class MainWindow(
             self.dock_props,
             self.dock_history,
             self.dock_changes,
-            self.dock_sa_checks,
-            self.dock_page_checks,
+            self.dock_findings,
             self.dock_preview_states,
             self.dock_navigator,
         ):
@@ -1761,6 +1744,8 @@ class MainWindow(
             self.act_check_page,
             self.act_check_workspace,
             self.act_check_display,
+            self.act_next_finding,
+            self.act_prev_finding,
             self.act_preview_states,
             self.act_click_map,
             self.act_simulate,

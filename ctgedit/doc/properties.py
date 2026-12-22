@@ -825,11 +825,12 @@ class PropertyEdits:
                 self._body_edit("object name", index, lambda po: rename_header(po, name))
         return True
 
-    def _unique_pasted_names(self, records: Sequence[PageObject]) -> None:
-        """Rename pasted top-level objects whose names clash ('Name_1', 'Name_2', ...)."""
+    def _unique_pasted_names(self, records: Sequence[PageObject], replaced: Optional[int] = None) -> None:
+        """Rename pasted top-level objects whose names clash ('Name_1', 'Name_2', ...);
+        ``replaced``: the root they take the place of."""
         taken = set()
         if self.page is not None:
-            taken = {self._stored_name(r).lower() for r in self.page.roots()}
+            taken = {self._stored_name(r).lower() for r in self.page.roots() if r != replaced}
         taken.discard("")
         pending = 0
         for po in records:

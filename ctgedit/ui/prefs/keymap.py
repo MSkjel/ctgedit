@@ -269,8 +269,7 @@ def assign_command_ids(win) -> None:
         "dock_props",
         "dock_history",
         "dock_changes",
-        "dock_sa_checks",
-        "dock_page_checks",
+        "dock_findings",
         "dock_preview_states",
         "dock_navigator",
     ):

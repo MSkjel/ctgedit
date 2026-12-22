@@ -120,7 +120,7 @@ class ProjectTools:
             pages,
             hold=self.hold_pages,
             moved=self.pages_moved,
-            check_references=self._check_project_dialog,
+            check_references=self._check_project_command,
         )
         dlg.setAttribute(QtCore.Qt.WA_DeleteOnClose)
         dlg.setModal(False)
@@ -200,40 +200,6 @@ class ProjectTools:
             st = app_settings()
             mru = [str(p) for p in st.value("mru", [], type=list)]
             st.setValue("mru", [new_of.get(path_key(p), p) for p in mru])
-
-    def _check_project_dialog(self, project_dir: str = "", includes: bool = False, renames=None) -> None:
-        """Tools > Check Project; with ``renames`` (Rename Pages) it checks at once."""
-        from ..dialog.check_project import CheckProjectDialog
-
-        if (
-            not project_dir
-            and self.doc is not None
-            and str(getattr(self.doc, "path", "")).lower().endswith(".ctg")
-        ):
-            project_dir = os.path.dirname(os.path.abspath(self.doc.path))
-        dlg = self._open_tool_window("_check_project_dlg")
-        if dlg is not None:
-            if not renames or dlg.searching():
-                # (the open window stays, with its findings and a check that runs)
-                self._raise_tool_window(dlg)
-                return
-            dlg.close()
-        dlg = CheckProjectDialog(
-            self,
-            project_dir,
-            renames=renames,
-            includes=includes,
-            documents=self.open_documents,
-            open_page=self.open_shown,
-            goto=self._find_goto,
-            replaced=self._find_replaced,
-        )
-        dlg.setAttribute(QtCore.Qt.WA_DeleteOnClose)
-        dlg.setModal(False)
-        self._check_project_dlg = dlg
-        dlg.show()
-        if renames:
-            dlg.check()
 
     def _after_lifecycle_change(self) -> None:
         with contextlib.suppress(Exception):

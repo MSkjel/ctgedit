@@ -45,6 +45,14 @@ def _row(path: str, ans: List[int], f) -> dict:
     }
 
 
+def page_rows(doc, findings) -> List[dict]:
+    """The rows of ``findings`` (page_checks.Finding) of page ``doc``."""
+    from ..format import geometry as G
+
+    ans = [G.live_an(o) for o in doc.parsed.page.objects] if findings else []
+    return [_row(doc.path, ans, f) for f in findings]
+
+
 def _table_labels(table: str, row: dict, col: str):
     """(name, object, field label) a table value is listed under."""
     from ..features.find_replace import PAGE_COLUMN_NAMES
@@ -180,7 +188,6 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
     when it moves to the next."""
     from ..editing import EditableDocument
     from ..features import page_checks as PC
-    from ..format import geometry as G
     from ..sim import client as C
     from ..sim.checks import CHECK_TIMEOUT_S, check_field, check_text
 
@@ -249,14 +256,11 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
                     break
                 findings.extend(CK.keep(PC.engine_findings(doc, f, result), off))
             ans["checked"] += 1
-            page_ans = [G.live_an(o) for o in doc.parsed.page.objects] if findings else []
-            for f in findings:
+            for row in page_rows(doc, findings):
                 if len(ans["rows"]) >= MAX_ROWS:
                     ans["more"] = True
                     return ans
-                ans["rows"].append(
-                    dict(_row(path, page_ans, f), _i=i) if req.get("part") else _row(path, page_ans, f)
-                )
+                ans["rows"].append(dict(row, _i=i) if req.get("part") else row)
         # (the project whose engine runs first: it is not started again)
         tables = sorted(req["projects"], key=lambda d: _folder(d) not in sessions)
         for d in tables if not CK.ENGINE_CODES <= off and k == 0 else ():

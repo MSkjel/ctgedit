@@ -68,10 +68,12 @@ class Version:
     size: int = 0
     objects: int = 0
     sha1: str = ""
+    unsaved: bool = False  # never saved: the unsaved page a restore replaced
 
     @property
     def when(self) -> str:
-        """'2026-10-11 14:02:31' (local time) of the version's save."""
+        """'2026-10-11 14:02:31' (local time) of the version's save (an unsaved one: of the
+        restore that kept it)."""
         return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self.saved_at))
 
 
@@ -129,8 +131,11 @@ def keep_version(
     element: str = "",
     now: Optional[float] = None,
     force: bool = False,
+    unsaved: bool = False,
+    protect: str = "",
 ) -> Optional[Version]:
-    """Keep ``data`` as the newest earlier version of ``path``, then prune."""
+    """Keep ``data`` as the newest earlier version of ``path``, then prune. ``unsaved``: it is
+    the page with its unsaved changes, not a save; ``protect``: a copy the prune leaves."""
     if not enabled() or not data:
         return None
     now = time.time() if now is None else now
@@ -161,6 +166,8 @@ def keep_version(
     file = os.path.join(folder, name)
     write_atomic(file, bytes(data))
     saved_at = _element_saved_at(data, element) if element else 0.0
+    if unsaved:
+        saved_at = now
     if not saved_at:
         try:
             saved_at = os.path.getmtime(path)
@@ -173,6 +180,7 @@ def keep_version(
         "size": len(data),
         "objects": _object_count(file, element),
         "sha1": digest,
+        "unsaved": bool(unsaved),
     }
     rows.append(row)
     m.update({"path": os.path.abspath(path), "element": element, "versions": rows})
@@ -182,16 +190,21 @@ def keep_version(
     rows.sort(key=lambda r: float(r.get("replaced_at") or 0.0))
     versions = _CONFIG["versions"]
     gone = rows[:-versions] if 0 < versions < len(rows) else []
+    gone = [r for r in gone if not _same_file(os.path.join(folder, str(r.get("file", ""))), protect)]
     if gone:
-        _drop(folder, m, rows[-versions:])
+        _drop(folder, m, [r for r in rows if r not in gone])
     else:
         _write_manifest(folder, m)
     if known:
         _TOTAL[rkey] += len(data) - sum(int(r.get("size") or 0) for r in gone)
     total = _total()
     if total > _CONFIG["mb"] * 1024 * 1024:
-        prune(keep_file=file)
+        prune(keep_files=(file, protect))
     return _version(m, folder, row)
+
+
+def _same_file(a: str, b: str) -> bool:
+    return bool(a and b) and path_key(a) == path_key(b)
 
 
 def _root_key(root: Optional[str]) -> str:
@@ -221,6 +234,7 @@ def _version(m: dict, folder: str, r: dict) -> Version:
         int(r.get("size") or 0),
         int(r.get("objects") or 0),
         str(r.get("sha1", "")),
+        bool(r.get("unsaved")),
     )
 
 
@@ -264,11 +278,11 @@ def _drop(folder: str, m: dict, rows: list) -> None:
 
 
 def prune(
-    versions: Optional[int] = None, mb: Optional[int] = None, root: Optional[str] = None, keep_file: str = ""
+    versions: Optional[int] = None, mb: Optional[int] = None, root: Optional[str] = None, keep_files=()
 ) -> int:
     """Keep the newest ``versions`` of each page (default: the configured number; 0 keeps
     them all), then remove the oldest versions while all of them are larger than ``mb`` MB
-    (``keep_file``, the copy just made, stays). Returns how many copies were removed."""
+    (``keep_files``, the copy just made and one being restored, stay). Returns how many copies were removed."""
     versions = _CONFIG["versions"] if versions is None else max(0, int(versions))
     cap = (_CONFIG["mb"] if mb is None else max(0, int(mb))) * 1024 * 1024
     removed = 0
@@ -286,6 +300,12 @@ def prune(
         rows.sort(key=lambda r: float(r.get("replaced_at") or 0.0))
         # (0 = no copies are made any more: the ones there stay until cleared)
         kept = rows[-versions:] if versions > 0 else rows
+        kept = [
+            r
+            for r in rows
+            if r in kept
+            or any(_same_file(os.path.join(folder, str(r.get("file", ""))), k) for k in keep_files)
+        ]
         if len(kept) != len(m.get("versions") or []):
             removed += len(rows) - len(kept)
             _drop(folder, m, kept)
@@ -297,7 +317,7 @@ def prune(
         if total <= cap:
             break
         file = os.path.join(folder, name)
-        if keep_file and os.path.normcase(file) == os.path.normcase(keep_file):
+        if any(_same_file(file, k) for k in keep_files):
             continue
         size = _size(file)
         m = read_manifest(folder)

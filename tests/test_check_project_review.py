@@ -8,6 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6 import QtCore
 
+from findings_kit import pick, project_panel, set_search
 from qtkit import app as _app
 
 CI = 'FUNCTION GoOld()\r\n\t_PageDisplay("FxOld");\r\nEND\r\n'
@@ -68,6 +69,9 @@ class _Job(QtCore.QObject):
     def stop(self):
         self.stopping = True
 
+    def finish_now(self):
+        self.finished.emit({"stopped": True})
+
 
 @pytest.fixture
 def jobs(monkeypatch):
@@ -82,14 +86,7 @@ def jobs(monkeypatch):
 
 
 def _dialog(pdir, **kw):
-    from ctgedit.ui.dialog.check_project import CheckProjectDialog
-
-    return CheckProjectDialog(None, pdir, **kw)
-
-
-def _filter(dlg, text):
-    dlg._filter.setText(text)
-    dlg._filter.flush()
+    return project_panel(pdir, **kw)
 
 
 def _read(path):
@@ -104,17 +101,17 @@ def test_replace_references_changes_only_the_rows_shown(fx_install, jobs):
     for p in paths:
         with open(p, "wb") as fh:
             fh.write(CI.encode("cp1252"))
-    dlg = _dialog(pdir, renames={"FxOld": "FxNew"})
+    panel, dlg = _dialog(pdir, renames={"FxOld": "FxNew"})
     try:
         dlg.check = lambda: False
         dlg.take({"rows": [_file_row(p) for p in paths], "checked": 0, "pages": 0})
-        _filter(dlg, "VisibleOne")
-        assert dlg._list.topLevelItemCount() == 1
+        set_search(panel, "VisibleOne")
+        assert panel.tree.topLevelItemCount() == 1
         assert dlg.replace_references()
         assert '"FxNew"' in _read(paths[0]) and '"FxOld"' in _read(paths[1])
         # a filter that matches nothing: nothing to replace
-        _filter(dlg, "NoSuchThing")
-        assert dlg._list.topLevelItemCount() == 0
+        set_search(panel, "NoSuchThing")
+        assert panel.tree.topLevelItemCount() == 0
         assert not dlg._b_replace.isEnabled() and not dlg.replace_references()
         assert '"FxOld"' in _read(paths[1])
     finally:
@@ -128,11 +125,11 @@ def test_replace_references_leaves_a_page_row_filtered_out(fx_install, jobs):
         _page_row(fx_install.page("FxGenies"), "FxGenies", 3, 4),
         _page_row(fx_install.page("FxShapes"), "FxShapes", 3, 4),
     ]
-    dlg = _dialog(pdir, renames={"FxOld": "FxNew"})
+    panel, dlg = _dialog(pdir, renames={"FxOld": "FxNew"})
     try:
         dlg.check = lambda: False
         dlg.take({"rows": rows, "checked": 2, "pages": 2})
-        _filter(dlg, "FxShapes")
+        set_search(panel, "FxShapes")
         assert dlg.replace_references()
         (job,) = jobs
         assert [e["name"] for e in job.req["edits"]] == ["FxShapes"]
@@ -142,20 +139,20 @@ def test_replace_references_leaves_a_page_row_filtered_out(fx_install, jobs):
 
 def test_a_check_of_the_project_before_is_dropped(fx_install, jobs):
     _app()
-    dlg = _dialog(fx_install.project("FxMain"))
+    panel, dlg = _dialog(fx_install.project("FxMain"))
     try:
         assert dlg.check()
         first = jobs[0]
         dlg._scope.set_project("FxOther")
-        assert first.stopping and not dlg.searching()
+        assert first.stopping and not dlg._helper.running()
         first.finished.emit({"rows": [_page_row("x.ctg", "Old", 0, 1)], "checked": 1})
-        assert dlg.rows() == [] and dlg._list.topLevelItemCount() == 0
+        assert dlg._rows == [] and panel.tree.topLevelItemCount() == 0
         # the include setting too
         assert dlg.check()
         second = jobs[1]
         dlg._scope.includes.toggle()
         second.finished.emit({"rows": [_page_row("x.ctg", "Old", 0, 1)], "checked": 1})
-        assert dlg.rows() == []
+        assert dlg._rows == []
     finally:
         dlg.close()
 
@@ -178,11 +175,13 @@ class _Doc:
 def _goto(fx_install, ans, row):
     _app()
     doc, went = _Doc(ans), []
-    dlg = _dialog(fx_install.project("FxMain"), open_page=lambda _p: doc, goto=lambda d, i: went.append(i))
+    panel, dlg = _dialog(
+        fx_install.project("FxMain"), open_page=lambda _p: doc, goto=lambda d, i, _row: went.append(i)
+    )
     try:
         dlg.take({"rows": [row], "checked": 1, "pages": 1})
-        dlg._list.setCurrentItem(dlg._list.topLevelItem(0))
-        dlg.go_to()
+        pick(panel, 0)
+        panel.go_to()
         return went, dlg._status.text()
     finally:
         dlg.close()
@@ -205,7 +204,7 @@ def test_go_to_finds_the_object_by_its_an(fx_install):
 def _stopped_replace(fx_install, jobs, answer):
     _app()
     pdir = fx_install.project("FxMain")
-    dlg = _dialog(pdir, renames={"FxOld": "FxNew"})
+    panel, dlg = _dialog(pdir, renames={"FxOld": "FxNew"})
     dlg.take({"rows": [_page_row(fx_install.page("FxGenies"), "FxGenies", 3, 4)], "checked": 1})
     assert dlg.replace_references()
     (job,) = jobs
@@ -214,13 +213,13 @@ def _stopped_replace(fx_install, jobs, answer):
     dlg._helper.stop_button.click()
     assert job.stopping
     job.finished.emit(dict(answer, stopped=True))
-    return dlg
+    return panel, dlg
 
 
 def test_stop_during_replace_references_says_so(fx_install, jobs):
     for answer in ({"replaced": 0, "updated": []}, {"replaced": 1, "updated": ["FxGenies"]}):
         jobs.clear()
-        dlg = _stopped_replace(fx_install, jobs, answer)
+        panel, dlg = _stopped_replace(fx_install, jobs, answer)
         try:
             assert len(jobs) == 1  # (no check starts by itself)
             said = dlg._status.text()
@@ -248,11 +247,13 @@ def test_go_to_follows_an_object_after_a_deletion_in_the_open_page(fx_install, m
     doc.delete_object(0)  # (a genie: its members go too)
     _app()
     went = []
-    dlg = _dialog(fx_install.project("FxMain"), open_page=lambda _p: doc, goto=lambda d, k: went.append(k))
+    panel, dlg = _dialog(
+        fx_install.project("FxMain"), open_page=lambda _p: doc, goto=lambda d, k, _row: went.append(k)
+    )
     try:
         dlg.take({"rows": [row], "checked": 1, "pages": 1})
-        dlg._list.setCurrentItem(dlg._list.topLevelItem(0))
-        dlg.go_to()
+        pick(panel, 0)
+        panel.go_to()
         (k,) = went
         assert k < row["index"] and doc.page.objects[k].an == an
     finally:

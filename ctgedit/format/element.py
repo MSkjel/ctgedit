@@ -631,6 +631,14 @@ class ParsedElement:
         return os.path.splitext(self.lib_path)[1].lower().lstrip(".")
 
 
+def single_element_library(library: LibraryFile, name: str, content: bytes) -> bytes:
+    """A library file like ``library`` with the one element ``name`` in it (what an earlier
+    version of an element is kept as)."""
+    one = LibraryFile.new(library.version, library.word2, library.ts_modified)
+    one.write_element(name, content)
+    return one.to_bytes()
+
+
 def open_element(lib_path: str, element: str, library: Optional[LibraryFile] = None) -> ParsedElement:
     """Element ``element`` of the library file ``lib_path``; ``library`` = that file's
     bytes as a LibraryFile already in memory (an element composed but not stored: the

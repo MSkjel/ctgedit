@@ -51,24 +51,3 @@ def test_the_filter_button_counts_its_filters_and_clears_them():
     assert clear.isEnabled()
     clear.trigger()
     assert not f.on and f.text() == "Filter"
-
-
-def test_workspace_checks_is_the_checks_panel_with_levels_only():
-    from ctgedit.ui.panels.page_checks import PAGE_CHECKS, ChecksPanel
-    from ctgedit.ui.panels.sa_checks import WORKSPACE_CHECKS
-
-    _app()
-    ws = ChecksPanel(WORKSPACE_CHECKS)
-    page = ChecksPanel(PAGE_CHECKS)
-    titles = [t for t, _ in ws.filter.sections()]
-    assert titles == ["Levels"]
-    assert len(page.filter.sections()) > 1
-    # (both have Show on Page and Properties; only Workspace checks when saving)
-    for p in (ws, page):
-        assert p.show_btn.text() and p.props_btn.text()
-    assert getattr(ws, "on_save", None) is not None
-    assert getattr(page, "on_save", None) is None
-    ws.clear("Not checked yet.")
-    assert ws.empty.state.label.text() == "Not checked yet."
-    for p in (ws, page):
-        p.close()

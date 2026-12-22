@@ -550,6 +550,8 @@ class WindowPrefs:
             if d is not None:
                 with contextlib.suppress(RuntimeError):
                     d.close()
+        with contextlib.suppress(Exception):
+            self.findings.sources["project"].close()
         jobs = getattr(self, "_genie_jobs", None)
         if jobs is not None:
             jobs.shutdown()  # (genie updates of pages that close now)

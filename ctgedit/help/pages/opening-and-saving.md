@@ -107,7 +107,9 @@ lists them, newest first. For a version:
 - **Compare** marks the differences on the canvas and in the
   [Changes panel](the-window.md#changes-panel).
 - **Underlay** draws it faded under the page (see [The underlay](underlay.md)).
-- **Restore…** puts it back as unsaved changes.
+- **Restore** puts it back as one undo step, not saved yet. Unsaved changes are kept as a version
+  first.
+- To put back one object, use **Compare**, then **Restore This Object** in the Changes panel.
 
 Settings > Pages > Recovery and history sets how many versions to keep (10) and the space they
 may use (200 MB).

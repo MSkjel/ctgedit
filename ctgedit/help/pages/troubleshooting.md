@@ -48,10 +48,25 @@ When library references don't resolve, the status bar shows an amber **⚠ N sym
 chip. Click it for each reference, its library, why it wasn't found, and the folders searched.
 **Copy** copies it all for a report.
 
+## The Findings panel
+
+What Check Page, Check Project, Compile and Check Workspace found is listed in one panel under the
+page. The first box chooses whose findings to see; each list stays until its next check.
+
+- **Enter**, a double-click or **Go To** opens the page, puts the object in the middle of the
+  canvas and the keyboard in the field to change in the Properties panel.
+- **Next Finding** ([[Alt+F8]]) and **Previous Finding** ([[Alt+Shift+F8]]) do the same from
+  anywhere in the window, with the panel closed too.
+- **Properties…** opens the window where the field is set.
+- Saving a page checks it again: what you fixed leaves the list.
+
+**Filter** chooses which levels and kinds of finding are listed. Check Page and Check Project share
+it.
+
 ## Check Page
 
-Tools > Check Page ([[Ctrl+Shift+K]]) lists, in the **Page Checks** panel, what would go wrong
-when the page is compiled or run. It runs nothing and never changes the page. It finds, for
+Tools > Check Page ([[Ctrl+Shift+K]]) lists what would go wrong when the page is compiled or run,
+in the [Findings panel](#the-findings-panel). It runs nothing and never changes the page. It finds, for
 example:
 
 - expressions and commands that don't compile;
@@ -67,11 +82,7 @@ example:
   come out empty, as in `Pump__PV`. Update Pages with **Update every page** ticked repairs it;
 - on Situational Awareness pages, the [workspace checks](situational-awareness.md#workspace-checks).
 
-Double-click a row (or **Show on Page**) to go to the object; **Properties…** opens where the
-field is set. **Check** (then **Check Again**) runs the checks.
-
-**Filter** chooses which levels and kinds of finding the list shows. Check Page and Check
-Project share it.
+**Check** (then **Check Again**) runs the checks.
 
 ## Preview states
 
@@ -100,13 +111,12 @@ objects take no clicks. Objects the page's Cicode hides (`DspShow`) can't be sho
 
 ## Check Project
 
-Project > Check Project… runs Check Page on every page of a project, and with **And the projects
+Project > Check Project runs Check Page on every page of a project, and with **And the projects
 it includes**, on those too. It also checks the page events, menus, keyboard commands and the
 project's Cicode files. Click **Check** to start; **Stop** ends it.
 
-**Show** filters the list by text, and **Filter** by level and kind of finding. Kinds the filter
-hides aren't looked for, so turning one back on needs another check. Double-click a row (or
-**Go To**) to open its page at the object.
+The search box filters the [list](#the-findings-panel) by text. Kinds the filter hides aren't looked
+for, so turning one back on needs another check.
 
 ## Pack the project database
 

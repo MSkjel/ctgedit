@@ -106,12 +106,6 @@ def _builders() -> Dict[str, Callable]:
 
         return TransparentPasteDialog(c.w)
 
-    @add("Check Project")
-    def _(c):
-        from ctgedit.ui.dialog.check_project import CheckProjectDialog
-
-        return CheckProjectDialog(c.w, c.project())
-
     @add("Swap Colours")
     def _(c):
         from ctgedit.ui.dialog.colour_dialogs import SwapColorsDialog

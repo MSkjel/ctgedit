@@ -5,6 +5,7 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from findings_kit import pick, project_panel, set_search
 from qtkit import app as _app
 
 
@@ -157,14 +158,12 @@ def test_the_window_replaces_the_references_of_an_open_page(fx_install):
     _app()
     from ctgedit.editing import EditableDocument
     from ctgedit.features import find_replace as FR
-    from ctgedit.ui.dialog.check_project import CheckProjectDialog
 
     an = _plant(fx_install, "FxGenies", 'PageDisplay("FxOld")')
     path = fx_install.page("FxGenies")
     doc = EditableDocument.open(path)
     changed = []
-    dlg = CheckProjectDialog(
-        None,
+    panel, dlg = project_panel(
         fx_install.project("FxMain"),
         renames={"FxOld": "FxNew"},
         documents=lambda: [doc],
@@ -204,9 +203,9 @@ def test_the_window_replaces_the_references_of_an_open_page(fx_install):
         ]
         dlg.take({"rows": rows, "checked": 1, "pages": 1})
         assert [r["code"] for r in dlg.references()] == ["page"]
-        assert dlg._list.topLevelItemCount() == 1  # (only the references, as it opens)
+        assert panel.tree.topLevelItemCount() == 1  # (only the references, as it opens)
         dlg._only_refs.setChecked(False)
-        assert dlg._list.topLevelItemCount() == 2
+        assert panel.tree.topLevelItemCount() == 2
         assert dlg._b_replace.isEnabled() and dlg.replace_references()
         assert changed == [doc] and doc.dirty
         (hit,) = doc.find_text('"FxNew"', scopes={FR.SCOPE_EXPR})
@@ -219,7 +218,6 @@ def test_the_window_replaces_the_references_of_an_open_page(fx_install):
 def test_the_window_replaces_a_table_reference_in_place(fx_install):
     _app()
     from ctgedit.io.project import Project
-    from ctgedit.ui.dialog.check_project import CheckProjectDialog
     from ctgedit.workers import check_worker as CW
 
     pdir = fx_install.project("FxMain")
@@ -236,12 +234,12 @@ def test_the_window_replaces_a_table_reference_in_place(fx_install):
             }
         ]
     }
-    dlg = CheckProjectDialog(None, pdir, renames={"FxOld": "FxNew"})
+    panel, dlg = project_panel(pdir, renames={"FxOld": "FxNew"})
     try:
         dlg.check = lambda: False  # (no helper process here)
         dlg.take({"rows": CW.table_rows(pdir, f, result), "checked": 0, "pages": 0})
-        dlg._list.setCurrentItem(dlg._list.topLevelItem(0))
-        assert not dlg._b_goto.isEnabled()
+        pick(panel, 0)
+        assert not panel.go_act.isEnabled()
         assert dlg.replace_references()
         assert (
             Project(pdir)
@@ -264,15 +262,14 @@ def test_the_window_replaces_a_table_reference_in_place(fx_install):
 
 
 def test_closing_the_window_during_replace_references_tells_the_result(fx_install, monkeypatch):
-    """Closing Check Project while the closed pages are being changed waits for the
+    """Closing the window while the closed pages are being changed waits for the
     helper's answer, and the pages saved reach the window's messages."""
     _app()
     from ctgedit.ui import notify as N
-    from ctgedit.ui.dialog.check_project import CheckProjectDialog
 
     told = []
     monkeypatch.setattr(N, "notify", lambda w, text, level="info", **k: told.append((text, level, k)))
-    dlg = CheckProjectDialog(None, fx_install.project("FxMain"), renames={"FxOld": "FxNew"})
+    panel, dlg = project_panel(fx_install.project("FxMain"), renames={"FxOld": "FxNew"})
     checked = []
     dlg.check = lambda: checked.append(1) or False
     waited = []
@@ -284,7 +281,7 @@ def test_closing_the_window_during_replace_references_tells_the_result(fx_instal
     dlg._replacing = True
     monkeypatch.setattr(dlg._helper, "running", lambda: True)
     monkeypatch.setattr(dlg._helper, "close", close)
-    dlg.reject()  # (Close)
+    dlg.close()
     assert waited == [True] and not checked
     (text, level, k) = told[-1]
     assert text.startswith("Replace References: 2 references") and level == "warning"
@@ -350,12 +347,11 @@ def test_the_empty_list_tells_not_checked_from_no_problems(fx_install, monkeypat
     """Before a check the empty list says how to start one; after a check with no findings it
     says none were found, and a filter that hides every finding says so."""
     _app()
-    from ctgedit.ui.dialog.check_project import CheckProjectDialog
 
-    dlg = CheckProjectDialog(None, fx_install.project("FxMain"))
+    panel, dlg = project_panel(fx_install.project("FxMain"))
     try:
         assert dlg.empty_text().startswith("Not checked yet. Click Check")
-        assert dlg._results.currentWidget() is dlg._empty
+        assert panel.empty.is_shown()
         dlg.take({"rows": [], "checked": 3})
         assert dlg.empty_text() == "No problems found."
         row = {
@@ -370,31 +366,13 @@ def test_the_empty_list_tells_not_checked_from_no_problems(fx_install, monkeypat
             "message": "a finding",
         }
         dlg.take({"rows": [row], "checked": 1})
-        assert dlg.empty_text() == "" and dlg._results.currentWidget() is dlg._list
-        dlg._filter.setText("NoSuchThing")
-        dlg._filter.flush()
-        assert dlg.empty_text() == "No findings match the filter."
+        assert panel.tree.topLevelItemCount() == 1 and not panel.empty.is_shown()
+        set_search(panel, "NoSuchThing")
+        assert panel.empty.state.label.text() == "No findings match the filter."
         dlg._scope_changed()
         assert dlg.empty_text().startswith("Not checked yet.")
         dlg.take({"error": "boom"})
         assert dlg.empty_text().startswith("The pages could not be checked.")
-    finally:
-        dlg.close()
-
-
-def test_check_sits_on_the_right_beside_close_and_go_to_on_the_left(fx_install):
-    _app()
-    from PySide6 import QtCore, QtWidgets
-
-    from ctgedit.ui.dialog.check_project import CheckProjectDialog
-
-    dlg = CheckProjectDialog(None, fx_install.project("FxMain"))
-    try:
-        dlg.show()
-        QtWidgets.QApplication.processEvents()
-        x = lambda w: w.mapTo(dlg, QtCore.QPoint(0, 0)).x()  # noqa: E731
-        assert x(dlg._b_goto) < dlg.width() // 2 < x(dlg._b_check)
-        assert dlg._b_check.isDefault() and not dlg._b_goto.autoDefault()
     finally:
         dlg.close()
 

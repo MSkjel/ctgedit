@@ -340,9 +340,7 @@ class DocumentTabs:
         self._schedule_window_sync()
         self._sync_guidelines_dialog()
         with contextlib.suppress(Exception):
-            self._show_sa_report()  # the Workspace Checks panel follows the tab
-        with contextlib.suppress(Exception):
-            self._show_page_report()  # the Page Checks panel too
+            self._follow_findings()  # the Findings panel follows the tab
         if (first_show or not self._diag_report_current(self.doc)) and self._defer_post_open():
             # the page's report is made again (it reads every record): its chips and the
             # switch's log line right after the page painted
@@ -688,7 +686,7 @@ class DocumentTabs:
             if n < len(self._docs):
                 self._activate_doc(self._docs[n])
         if not self._docs:
-            # (the compile results, Used By and Grid Setup stay)
+            # (Used By and Grid Setup stay)
             self._close_modeless(scopes=("object", "page", "selection"))
             self.doc = None
             self._sel = []
@@ -703,6 +701,8 @@ class DocumentTabs:
             # (the selection label and the context tab of the closed page go too)
             with contextlib.suppress(Exception):
                 self._on_canvas_selection([])
+            with contextlib.suppress(Exception):
+                self._follow_findings()
             self._update_title()
             self._update_actions()
             self._update_diag_chips()

@@ -340,6 +340,12 @@ def test_pane_labels_follow_an_edit(fx_install, monkeypatch):
 
 
 # ------------------------------------------------------ checks on save
+def _go(win, k):
+    """A double-click on row ``k`` of the Findings panel."""
+    win.findings.tree.setCurrentItem(win.findings.tree.topLevelItem(k))
+    win.findings.go_to()
+
+
 def test_save_runs_the_checks_and_reports(fx_install):
     """Saving a page with panes runs the workspace checks: two default panes
     give a warning in the Workspace Checks panel and the status message (besides the
@@ -367,8 +373,8 @@ def test_save_runs_the_checks_and_reports(fx_install):
         assert bytes(doc.parsed.page.thumbnail or b"") == thumb_on
         win.scene.set_pane_labels_visible(True)
         assert win.save()
-        assert not win.dock_sa_checks.isHidden()
-        rep = win.sa_checks.report
+        assert not win.dock_findings.isHidden() and win.findings.source().name == "workspace"
+        rep = win.doc.ui.sa_report
         assert rep is not None and rep.master
         assert sorted(f.code for f in rep.findings if f.level == SA.WARNING) == [
             "display-mode",
@@ -377,10 +383,10 @@ def test_save_runs_the_checks_and_reports(fx_install):
         assert "Workspace checks: 2 warnings" in win.statusBar().currentMessage()
         row = next(
             k
-            for k in range(win.sa_checks.tree.topLevelItemCount())
-            if win.sa_checks.finding(k).code == "two-defaults"
+            for k in range(win.findings.tree.topLevelItemCount())
+            if win.findings.row(k).data.code == "two-defaults"
         )
-        win.sa_checks.activate_row(row)  # selects the pane's genie
+        _go(win, row)  # selects the pane's genie
         assert win.doc.root_of(win._sel[0]) == header
         # View > Show Pane Labels turns them off (and is remembered)
         win.act_pane_labels.trigger()
@@ -393,13 +399,13 @@ def test_save_runs_the_checks_and_reports(fx_install):
         win._refresh()
         assert new_root != header
         win._sel = []
-        win.sa_checks.activate_row(row)
+        _go(win, row)
         assert win._sel and win.doc.root_of(win._sel[0]) == new_root
         # ... and says so when the pane is gone (renamed since the check)
         assert doc.set_genie_bindings(new_root, {"Name": "Top"})
         win._refresh()
         win._sel = []
-        win.sa_checks.activate_row(row)
+        _go(win, row)
         assert not win._sel and "no longer on the page" in win.statusBar().currentMessage()
         doc.undo()
         doc.undo()
@@ -415,15 +421,15 @@ def test_save_runs_the_checks_and_reports(fx_install):
         d2 = EditableDocument.open(path)
         assert d2.genie_all_params(header)["IsDefault"] == "TRUE"
         # 'Check when saving' off: a save does not check again
-        win.sa_checks.on_save.setChecked(False)
-        win.sa_checks.clear()
-        win.dock_sa_checks.hide()
+        win.findings.sources["workspace"].on_save.setChecked(False)
+        win.doc.ui.sa_report = None
+        win.dock_findings.hide()
         doc.dirty = True
         assert win.save()
-        assert win.sa_checks.report is None and win.dock_sa_checks.isHidden()
+        assert win.doc.ui.sa_report is None and win.dock_findings.isHidden()
         # Tools > Check Workspace still does
         win.act_check_workspace.trigger()
-        assert win.sa_checks.report is not None and not win.dock_sa_checks.isHidden()
+        assert win.doc.ui.sa_report is not None and not win.dock_findings.isHidden()
     finally:
         win.doc.dirty = False
         win.close()

@@ -59,6 +59,14 @@ def parse_link_table(raw: bytes, legacy: bool = False) -> Optional[Tuple[str, Li
         return None
 
 
+def page_link_entries(pb) -> List[Tuple[bytes, str]]:
+    """The link/import-table entries [(guid, name)] of a page block, in order."""
+    if pb is None or not pb.link_count:
+        return []
+    t = parse_link_table(pb.link_table_raw)
+    return list(t[1]) if t else []
+
+
 def serialize_link_table(area_code: str, entries: List[Tuple[bytes, str]]) -> Tuple[bytes, int]:
     """Re-serialise; returns ``(region_bytes, link_count)``. No entries = NO
     table (b'', 0) -- CtDraw writes link_count 0, not a zeroed 0x60 block."""

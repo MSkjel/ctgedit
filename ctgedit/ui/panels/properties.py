@@ -867,6 +867,18 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             target.setFocus(QtCore.Qt.OtherFocusReason)
         sec.flash()
 
+    def reveal_field(self, key: str) -> bool:
+        """Show the row of field ``key`` (its propKey) ready to type in: its section unfolded and
+        scrolled into view, the keyboard in it. False when the form has no such row."""
+        if self._build_key() != self._built_key:
+            self._rebuild()
+        root = self.widget()
+        for sec in root.findChildren(PanelSection) if root is not None and key else ():
+            if any(w.property("propKey") == key for w in sec.findChildren(QtWidgets.QWidget)):
+                self._reveal(sec.title(), key)
+                return True
+        return False
+
     # -- read-only objects -------------------------------------------------------------
     def _object_read_only(self, index: int) -> str:
         """Why object ``index`` is shown read-only ('' = editable)."""
@@ -2048,7 +2060,12 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
 
     def _addable(self, index: int, props: dict) -> list:
         """The 'Add animation…' entries this object can take and does not have yet."""
-        return [e for e in self._can_have(index, props) if not self._has_animation(index, props, e[1])]
+        out = [e for e in self._can_have(index, props) if not self._has_animation(index, props, e[1])]
+        try:
+            button = self._doc.input_commands(index)["button"]
+        except Exception:  # noqa: BLE001  # swallow-ok: not known, offer it
+            button = False
+        return [e for e in out if e[1] != INPUT_TOUCH] if button else out  # (its rows always show)
 
     def _can_have(self, index: int, props: dict) -> list:
         """The ADDABLE entries the object's class has a page for (the object sheet's
@@ -2112,14 +2129,17 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             self._say(str(exc), "error")
             return
         touch = info["touch"] or {}
-        shown = bool(touch) or (id(doc), index) in self._show_touch
+        # (a button is there to be clicked: its command rows show also while they are empty)
+        shown = bool(touch) or (info["button"] and info["editable"]) or (id(doc), index) in self._show_touch
         if not (shown or info["keys"]):
             return
         box = self._section(
             "Input",
             index,
             "touch",
-            remove=(lambda i=index: self._remove_family(i, "input")) if info["editable"] else None,
+            remove=(lambda i=index: self._remove_family(i, "input"))
+            if info["editable"] and (touch or info["keys"] or not info["button"])
+            else None,
         )
         form = box.form()
         # (with the read-only banner shown, it says it once)

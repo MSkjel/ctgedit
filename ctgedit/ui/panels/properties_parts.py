@@ -1103,3 +1103,27 @@ def align_label_columns(root, beside: bool = True) -> None:
     edge = max(left + w.sizeHint().width() for left, w in labels)
     for left, w in labels:
         w.setMinimumWidth(max(0, edge - left))
+
+
+def field_place(key: str) -> tuple:
+    """(section, field key, label) of the Properties panel's row that sets stored key ``key``:
+    ('Input', 'CMD', 'Up command'); ('', '', the key) for one it has no row for."""
+    k = (key or "").upper()
+    if k in dict(TOUCH_ROWS):
+        return "Input", k, dict(TOUCH_ROWS)[k]
+    if k == "KEY_SEQ":
+        return "Input", "@key", "Key sequence"
+    if k == "TEXT":
+        return "Text", "caption", "Caption"
+    for section, family in (
+        ("Visibility", FAMILY_VISIBILITY),
+        ("Fill level", FAMILY_FILL_LEVEL),
+        ("Movement / Scaling", FAMILY_MOVE + FAMILY_ROTATE + FAMILY_SCALE),
+        ("Disable", FAMILY_DISABLE),
+        ("Display value", FAMILY_DISPLAY + [("TXT_STR", "", "")]),
+    ):
+        if any(k == row[0] for row in family):
+            return section, k, KEY_LABELS.get(k, k)
+    if k.startswith("COL"):
+        return "Fill colour", k, KEY_LABELS.get(k, k)
+    return "", "", KEY_LABELS.get(k, key or "")

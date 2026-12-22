@@ -176,7 +176,8 @@ matter. Restart to use them.
 
 ## Jobs
 
-- **Compile and run**: ask whether to compile before Run, and when to show compile results.
+- **Compile and run**: ask whether to compile before Run, and when a compile shows
+  its [findings](troubleshooting.md#the-findings-panel).
 - **Helper processes**: how many work at once. See [Helper processes](#helper-processes).
 - **Progress figures**: elapsed time, time left and counts. See
   [Progress figures](update-pages.md#progress-figures).

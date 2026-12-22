@@ -631,6 +631,8 @@ class UpdatePlan:
     elements: List[User]  # saved again, in this order (the deepest first)
     pages: List[User]  # then these pages are updated
     skipped: List[Tuple[User, str]] = field(default_factory=list)
+    #: update_plan: pages out of date but not registered in their project: left alone
+    unregistered: List[User] = field(default_factory=list)
     stopped: bool = False  # chain_plan: progress said stop (the plan is not whole)
     #: what could not be read and why ('<path> could not be read: <why>'; the log line), and
     #: the (library file, element or '') of each: their elements are never planned (chain_plan
@@ -672,7 +674,8 @@ def _deepest_first(elements: List[User]) -> List[User]:
 
 
 def update_plan(usage: Usage) -> UpdatePlan:
-    """The users that need an update, in update order."""
+    """The users that need an update, in update order; the pages no Update runs on
+    (not registered in their project) apart."""
     want = [u for u in usage.users if u.needs_update]
     els = [u for u in want if u.ref.kind == "element"]
     plan = UpdatePlan([], [], problems=list(usage.problems), unreadable=list(usage.unreadable))
@@ -685,7 +688,9 @@ def update_plan(usage: Usage) -> UpdatePlan:
         else:
             keep.append(u)
     plan.elements = _deepest_first(keep)
-    plan.pages = [u for u in want if u.ref.kind == "page"]
+    for u in want:
+        if u.ref.kind == "page":
+            (plan.unregistered if u.registered is False else plan.pages).append(u)
     return plan
 
 

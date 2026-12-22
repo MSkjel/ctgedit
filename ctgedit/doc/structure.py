@@ -1473,6 +1473,21 @@ class StructureEdits:
         at = self._append_placed(recs, self._copy_link_entries(recs, carried), "paste")
         return list(range(at, at + len(recs)))
 
+    def restore_unit(self, records: Sequence[PageObject], links, at: int, replace: bool = False) -> int:
+        """Put one object of an earlier state of this page back, with its members: ``records``
+        (that state's, with its link entries ``links``) at ``at``, in place of the unit there
+        with ``replace``. One undo step; returns its root index."""
+        used = self._used_handles()
+        gone = len(self.subtree(at)) if replace else 0
+        if replace:
+            used -= {geom.get_handle(po) for po in self.parsed.page.objects[at : at + gone]}
+        recs = [factory.clone_object(po) for po in records]
+        old = [geom.get_handle(p) for p in recs]
+        self._renumber(recs, used, keep_free=True)
+        recs = self._fix_copies(recs, old)
+        self._unique_pasted_names(recs, replaced=at if replace else None)
+        return self._put_placed(recs, self._copy_link_entries(recs, links), "restore object", at, gone)
+
     def _refuse_pasted_cycle(self, recs: List[PageObject]) -> None:
         """In a genie window, refuse a paste that would make the genie contain itself."""
         ref = getattr(self, "element_ref", None)
@@ -1603,11 +1618,7 @@ class StructureEdits:
         """The page's link/import-table entries [(guid, name)], in order."""
         from ..format import links
 
-        pb = self.parsed.page if self.parsed is not None else None
-        if pb is None or not pb.link_count:
-            return []
-        t = links.parse_link_table(pb.link_table_raw)
-        return list(t[1]) if t else []
+        return links.page_link_entries(self.parsed.page if self.parsed is not None else None)
 
     def _fix_copies(
         self, recs: List[PageObject], old_handles, source_page: Optional[str] = None

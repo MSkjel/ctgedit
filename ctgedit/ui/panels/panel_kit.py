@@ -6,7 +6,7 @@
 - :func:`status_line`: what the list shows ('3 of 40 tags'), dim caption text under the
   panel's search or header; :func:`count_text` words it.
 - :class:`FilterButton`: the one filter control: 'Filter' with a menu of check entries by
-  section and Clear Filters (Objects, Page Checks, Workspace Checks, Preview States).
+  section and Clear Filters (Objects, Findings, Preview States).
 
 The empty note of a list is theme.empty_overlay; the search is theme.SearchField."""
 

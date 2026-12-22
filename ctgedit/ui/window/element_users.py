@@ -139,9 +139,12 @@ class ElementUsers:
         self._show_modeless(dlg, key, scope="window")
 
     def _follow_used_by_windows(self) -> None:
-        """Every open Used By window reads its element's users again."""
+        """Every open Used By window, and the status bar's pages out of date, read their
+        elements' users again."""
+        from ..panels import outdated_chip
+
         dlgs = used_by_windows()
-        if not dlgs:
+        if not outdated_chip.set_stale() and not dlgs:
             return
         for d in dlgs:
             d.stale = True
@@ -264,21 +267,18 @@ class ElementUsers:
             inform(self, "Update Users", busy)
             return None
         plan = GU.update_plan(usage)
-        # (a page not registered in its project is left, as Update Pages leaves it: a plan of
-        # such pages alone updates nothing)
-        unreg = [u for u in plan.pages if getattr(u, "registered", None) is False]
-        if not plan.elements and len(unreg) == len(plan.pages):
+        if not plan.elements and not plan.pages:
             text = "Everything that uses %s is up to date%s." % (
                 usage.target.label,
                 "" if not plan.skipped else ", except what is in libraries supplied with Plant SCADA",
             )
-            if unreg or any(why != GU.SHIPPED_WHY for _u, why in plan.skipped):
+            if plan.unregistered or any(why != GU.SHIPPED_WHY for _u, why in plan.skipped):
                 # (a library file that could not be read whole: its genies are left too)
                 text = "Nothing that uses %s can be updated here. Left alone: %s." % (
                     usage.target.label,
                     name_list(
                         ["%s (%s)" % (u.ref.label, why) for u, why in plan.skipped]
-                        + ["%s (not registered in its project)" % u.ref.label for u in unreg]
+                        + ["%s (not registered in its project)" % u.ref.label for u in plan.unregistered]
                     ),
                 )
             inform(self, "Update Users", text)
@@ -309,6 +309,8 @@ class ElementUsers:
             lines.append(
                 "Left alone: %s." % "; ".join("%s (%s)" % (u.ref.label, why) for u, why in plan.skipped[:5])
             )
+        if plan.unregistered:
+            lines.append(self._unregistered_text(plan.unregistered))
         lines.append("The files are backed up first (%s)." % restore_hint(self))
         if not self._confirm(
             "Update Users",
@@ -583,11 +585,11 @@ class ElementUsers:
                 "Skipped because they are open in the Graphics Builder: %s"
                 % ", ".join(pr.open_in_builder[:10])
             )
-        if pr.unregistered:
-            n = len(pr.unregistered)
+        n = len(plan.unregistered)
+        if n:
             lines.append(
                 "%s not registered in %s project %s left alone."
-                % (plural(n, "page file"), "its" if n == 1 else "their", "was" if n == 1 else "were")
+                % (plural(n, "page"), "its" if n == 1 else "their", "was" if n == 1 else "were")
             )
         if closed_meanwhile:
             lines.append(
@@ -655,20 +657,24 @@ class ElementUsers:
         if usage is None:
             return [], []
         plan = GU.update_plan(usage)
-        # (a page not registered in its project is left, as Update Pages leaves it: not
-        # counted, _users_left_text names it)
-        closed = [
-            u
-            for u in usage.users
-            if u.ref.kind == "page"
-            and u.needs_update
-            and u.registered is not False
-            and path_key(u.ref.path) not in open_paths
-        ]
-        return list(plan.elements), closed
+        return list(plan.elements), [u for u in plan.pages if path_key(u.ref.path) not in open_paths]
+
+    @staticmethod
+    def _unregistered_text(users) -> str:
+        """'2 pages not registered in their project are left alone: P1 and P2.'"""
+        from ..names import plural
+
+        n = len(users)
+        return "%s not registered in %s project %s left alone: %s." % (
+            plural(n, "page"),
+            "its" if n == 1 else "their",
+            "is" if n == 1 else "are",
+            name_list([u.ref.label for u in users], 5),
+        )
 
     def _users_left_text(self, usage, name: str, open_paths=None) -> str:
         """What the chain leaves, for the save prompts."""
+        from ...io import genieusage as GU
         from ..names import plural
 
         if usage is None:
@@ -676,24 +682,9 @@ class ElementUsers:
         if open_paths is None:
             open_paths = {path_key(p) for p in self._open_page_paths()}
         out = []
-        unreg = [
-            u.ref.label
-            for u in usage.users
-            if u.ref.kind == "page"
-            and u.needs_update
-            and u.registered is False
-            and path_key(u.ref.path) not in open_paths
-        ]
+        unreg = [u for u in GU.update_plan(usage).unregistered if path_key(u.ref.path) not in open_paths]
         if unreg:
-            out.append(
-                "%s not registered in %s project %s left alone: %s."
-                % (
-                    plural(len(unreg), "page"),
-                    "its" if len(unreg) == 1 else "their",
-                    "is" if len(unreg) == 1 else "are",
-                    name_list(unreg, 5),
-                )
-            )
+            out.append(self._unregistered_text(unreg))
         if usage.problems:
             n = len(usage.problems)
             out.append(
@@ -1008,6 +999,7 @@ class ElementUsers:
 
     def _users_saved_prompt(self, doc) -> None:
         """Ask about updating what uses a saved genie, symbol or template."""
+        from ..panels import outdated_chip
         from ..prefs import settings as S
         from ..dialog.library_dialogs import shipped_library
 
@@ -1024,6 +1016,8 @@ class ElementUsers:
             # (Settings says never: the pages that use it are left out of date, and a
             # message that stays says so, with the way to update them)
             self._users_left_note(doc.path, doc.element_name, doc.display_name, kind=kind)
+            outdated_chip.watch(doc.path, doc.element_name)
+            self._follow_used_by_windows()
             return
         if kind == "template" and mode == "ask" and not option("save_template_warning"):
             return  # (the Graphics Builder's warning is off: no question)
@@ -1041,6 +1035,7 @@ class ElementUsers:
                     doc.path, doc.element_name, doc.display_name, kind=kind, failed=why == "failed"
                 )
             return
+        outdated_chip.note(doc.path, doc.element_name, usage)
         open_paths = {path_key(p) for p in self._open_page_paths()}
         genies, closed = self._users_to_update(usage, open_paths)
         if not genies and not closed:
@@ -1072,6 +1067,7 @@ class ElementUsers:
                 if x
             ),
             icon="information",
+            default="Update in Background",
             properties={"ctg_lets_open_tabs_update": not self._tabs_wait_for_runs()},
             exec_=self._exec_prompt,
         )
@@ -1144,7 +1140,7 @@ class ElementUsers:
         """May the chain's worker save this element tab from its library?"""
         if not d.dirty:
             return True
-        if getattr(d, "has_unstepped_changes", False) or getattr(d, "restored_version", None) is not None:
+        if getattr(d, "has_unstepped_changes", False):
             return False
         return ElementUsers._only_automatic_since_saved(d)
 

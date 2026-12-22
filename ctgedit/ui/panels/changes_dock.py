@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from .. import pixmaps
+from ...format.links import page_link_entries
 from ...infra.paths import path_key
 
+from .. import pixmaps
 from ..names import plural
 from ..style.theme import sp as _sp  # (the spacing scale)
 
@@ -18,6 +19,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..style import theme
 from .. import notify
+from .change_values import differences
 from .panel_kit import header_row, panel_button, status_line
 
 HELP_TOPIC = "the-window#changes-panel"
@@ -39,6 +41,7 @@ class Change:
     summary: str = ""  # 'moved 5, 0', 'new', 'removed', 'page colour'
     records: int = 1  # the unit's records
     saved_index: Optional[int] = None  # its root record in the saved page
+    details: str = ""  # every change of it, a line each
 
     @property
     def key(self) -> tuple:
@@ -404,8 +407,22 @@ def changes_since_save(doc, base=None, detail: bool = False) -> ChangeSet:
         an = G.live_an(recs[r])
         if r in paired:
             s = paired[r]
-            what = _summary(doc, r, model, s, sub[r], saved.subtree[s], pay, spay, saved) if detail else ""
-            out.changes.append(Change("changed", r, box, label, an, what or "changed", len(sub[r]), s))
+            words = (
+                _what_changed(doc, r, model, s, sub[r], saved.subtree[s], pay, spay, saved) if detail else []
+            )
+            out.changes.append(
+                Change(
+                    "changed",
+                    r,
+                    box,
+                    label,
+                    an,
+                    _row_words(words) or "changed",
+                    len(sub[r]),
+                    s,
+                    "\n".join(words),
+                )
+            )
         else:
             out.changes.append(Change("new", r, box, label, an, "new", len(sub[r])))
     for s in saved_left:
@@ -424,60 +441,8 @@ def changes_since_save(doc, base=None, detail: bool = False) -> ChangeSet:
     return out
 
 
-#: (Style field, words) of what a style change says
-_STYLE_WORDS = (
-    ("line_width", "line width"),
-    ("line_style", "line style"),
-    ("line_colour", "line colour"),
-    ("filled", "fill"),
-    ("fill_colour", "fill colour"),
-    ("three_d", "3D effect"),
-    ("three_d_depth", "3D effect"),
-    ("shadow_colour", "3D colours"),
-    ("hilight_colour", "3D colours"),
-    ("lolight_colour", "3D colours"),
-    ("rectangle_style", "rectangle style"),
-    ("corner_radius", "corner radius"),
-    ("gradient_mode", "gradient"),
-    ("gradient_colour", "gradient"),
-    ("ellipse_style", "ellipse style"),
-    ("start_angle", "angles"),
-    ("end_angle", "angles"),
-    ("polygon_open", "polygon style"),
-    ("font", "font"),
-    ("font_size", "font size"),
-    ("text_colour", "text colour"),
-    ("justify", "justification"),
-    ("bold", "font style"),
-    ("italic", "font style"),
-    ("underline", "font style"),
-    ("strikeout", "font style"),
-    ("vertical", "text direction"),
-)
-#: (Animations field, words)
-_ANIM_WORDS = (
-    ("visibility", "Hidden when"),
-    ("movement", "movement"),
-    ("fill_colour", "colour animation"),
-    ("fill_level", "fill level"),
-    ("symbol_set", "symbol set"),
-    ("display_value", "display value"),
-    ("touch", "touch commands"),
-    ("keyboard", "keyboard commands"),
-    ("access_general", "name and tool tip"),
-    ("access_disable", "disable"),
-    ("trend", "trend"),
-    ("cicode_expression", "Cicode"),
-)
-
-
-def _short(v, n: int = 24) -> str:
-    s = " ".join(str(v if v is not None else "").split())
-    return s if len(s) <= n else s[: n - 1] + "…"
-
-
-def _summary(doc, r: int, model, s: int, sub_now, sub_saved, pay, spay, saved) -> str:
-    """What changed on unit ``r`` (saved unit ``s``), in a few words."""
+def _what_changed(doc, r: int, model, s: int, sub_now, sub_saved, pay, spay, saved) -> List[str]:
+    """What changed on unit ``r`` (saved unit ``s``), a phrase each."""
     words: List[str] = []
     now = doc.page.objects[r]
     old = model.page.objects[s] if model is not None and s < len(model.page.objects) else None
@@ -495,25 +460,7 @@ def _summary(doc, r: int, model, s: int, sub_now, sub_saved, pay, spay, saved) -
         ta, tb = g.transform, h.transform
         if (ta.a, ta.b, ta.c, ta.d) != (tb.a, tb.b, tb.c, tb.d):
             words.append("turned")
-        params_now = dict(getattr(now, "genie_params", {}) or {})
-        params_old = dict(getattr(old, "genie_params", {}) or {})
-        changed = [k for k in params_now if params_now.get(k) != params_old.get(k)]
-        changed += [k for k in params_old if k not in params_now]
-        for k in changed[:2]:
-            words.append(
-                "%s: %s to %s"
-                % (k, _short(params_old.get(k, "")) or "blank", _short(params_now.get(k, "")) or "blank")
-            )
-        if len(changed) > 2:
-            words.append("%d more parameters" % (len(changed) - 2))
-        if now.style.text != old.style.text:
-            words.append("text: '%s' to '%s'" % (_short(old.style.text), _short(now.style.text)))
-        for attr, w in _STYLE_WORDS:
-            if getattr(now.style, attr, None) != getattr(old.style, attr, None) and w not in words:
-                words.append(w)
-        for attr, w in _ANIM_WORDS:
-            if getattr(now.animations, attr, None) != getattr(old.animations, attr, None) and w not in words:
-                words.append(w)
+        words += differences(doc, r, model, s)
     else:
         # no derived objects of the saved page: the move from the records
         a, b = _box_of_record(saved.records[s]), doc.selection_extent([r], bounds=True)
@@ -528,9 +475,32 @@ def _summary(doc, r: int, model, s: int, sub_now, sub_saved, pay, spay, saved) -
         )
         if len(sub_now) > 1 and n:
             words.append("%s changed" % (plural(n, "member")))
-    if len(words) > 4:
-        words = words[:4] + ["and more"]
-    return ", ".join(words)
+    return words
+
+
+#: how many of an object's changes its row names (its tool tip has them all)
+ROW_WORDS = 4
+
+
+def _row_words(words: List[str]) -> str:
+    more = ["and more"] if len(words) > ROW_WORDS else []
+    return ", ".join(words[:ROW_WORDS] + more)
+
+
+def _place_of(doc, saved: _Saved, s: int) -> int:
+    """Where saved unit ``s``, removed since, goes back: under the next of the units that lay
+    over it that is still there, else on top."""
+    recs = doc.parsed.page.objects
+    keys, bodies = {}, {}
+    for r in doc.page.roots():
+        keys.setdefault(_pair_key(recs[r]), r)
+        bodies.setdefault(_payload(recs[r]), r)
+    for q in saved.roots[saved.roots.index(s) + 1 :]:
+        key = _pair_key(saved.records[q])
+        hit = keys.get(key) if key is not None else bodies.get(saved.spay[q])
+        if hit is not None:
+            return hit
+    return len(recs)
 
 
 def _page_summary(doc, saved: _Saved, base) -> str:
@@ -689,6 +659,8 @@ class ChangesDock(QtWidgets.QWidget):
     changeActivated = QtCore.Signal(object)
     #: 'Compare with the Save' (after File > Page History > Compare)
     baseResetRequested = QtCore.Signal()
+    #: Restore This Object: the row's Change
+    restoreRequested = QtCore.Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -715,8 +687,14 @@ class ChangesDock(QtWidgets.QWidget):
         from ..tables import enable_row_copy, make_resizable
 
         make_resizable(self.tree, "ChangesDock/changes", stretch=3)
+        self.restore_act = QtGui.QAction("Restore This Object", self.tree)
+        self.restore_act.setToolTip("Put the object back as it was in the version compared with")
+        self.restore_act.triggered.connect(lambda _c=False: self._restore())
+        self.tree.addAction(self.restore_act)
         enable_row_copy(self.tree)
+        self.tree.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self.tree.itemActivated.connect(self._activated)
+        self.tree.currentItemChanged.connect(lambda *_a: self._sync_restore())
         lay.addWidget(self.tree, 1)
         self.empty = theme.empty_overlay(
             self.tree, "Open a page to see what changed since its save.", "mark_changes"
@@ -726,7 +704,8 @@ class ChangesDock(QtWidgets.QWidget):
         self.select_btn = panel_button(parent=self)
         self.prev_btn = panel_button(parent=self)
         self.next_btn = panel_button(parent=self)
-        for b in (self.select_btn, self.prev_btn, self.next_btn):
+        self.restore_btn = panel_button(action=self.restore_act, parent=self)
+        for b in (self.select_btn, self.prev_btn, self.next_btn, self.restore_btn):
             foot.addWidget(b)
         foot.addStretch(1)
         lay.addLayout(foot)
@@ -770,6 +749,7 @@ class ChangesDock(QtWidgets.QWidget):
                 changes.error if changes is not None else "Open a page to see what changed since its save."
             )
             self.empty.refresh()
+            self._sync_restore()
             return
         self.note.setText(changes.message())
         self.note.show()
@@ -779,12 +759,26 @@ class ChangesDock(QtWidgets.QWidget):
                 [KIND_TEXT.get(c.kind, c.kind), c.label, str(c.an) if c.an > 0 else "", c.summary]
             )
             it.setIcon(0, kind_icon(c.kind))
-            it.setToolTip(3, c.summary)
+            it.setToolTip(3, c.details or c.summary)
             it.setToolTip(1, c.label)
             it.setData(0, QtCore.Qt.UserRole, c)
             self.tree.addTopLevelItem(it)
         self.empty.refresh()
         self._select_key(current_key)
+        self._sync_restore()
+
+    def current(self) -> Optional[Change]:
+        it = self.tree.currentItem()
+        return it.data(0, QtCore.Qt.UserRole) if it is not None else None
+
+    def _sync_restore(self) -> None:
+        c = self.current()
+        self.restore_act.setEnabled(c is not None and c.saved_index is not None)
+
+    def _restore(self) -> None:
+        c = self.current()
+        if c is not None and c.saved_index is not None:
+            self.restoreRequested.emit(c)
 
     def _select_key(self, key) -> None:
         if key is None:
@@ -814,6 +808,7 @@ class ChangesCommands:
         self.changes_dock.set_actions(self.act_select_changed, self.act_prev_change, self.act_next_change)
         self.changes_dock.changeActivated.connect(self.go_to_change)
         self.changes_dock.baseResetRequested.connect(self.compare_with_save)
+        self.changes_dock.restoreRequested.connect(self.restore_change)
         self.dock_changes.visibilityChanged.connect(self._changes_dock_shown)
         _install_overlay()
 
@@ -963,6 +958,36 @@ class ChangesCommands:
         self._show_change_set(cs)
         where = "Change %d of %d: " % n if n else ""
         notify.hint(self, "%s%s %s." % (where, c.label, c.summary), 6000)
+
+    def restore_change(self, c: Change) -> bool:
+        """Restore This Object: the changed or removed object of row ``c`` as it was in the
+        version (or save) the page is compared with, one undo step. True when it was put back."""
+        if not self._own_tab():
+            return False
+        doc, base = self.doc, self._changes_base()
+        # (the rows as the page is now: an edit since may have moved the object)
+        cs = changes_since_save(doc, base)
+        now = next((x for x in cs.changes if x.key == c.key and x.saved_index is not None), None)
+        if now is None:
+            notify.say(self, "The page has changed since. Pick the object again.", "warning")
+            self._changes_refresh()
+            return False
+        saved = _read_saved(doc, base)
+        records = [saved.records[j] for j in saved.subtree[now.saved_index]]
+        replace = now.index is not None
+        at = now.index if replace else _place_of(doc, saved, now.saved_index)
+        try:
+            root = doc.restore_unit(records, page_link_entries(saved.parsed.page), at, replace=replace)
+        except Exception as e:  # noqa: BLE001 -- say why
+            from ...infra import logsetup
+
+            logsetup.note_exception("changes_dock.restore_change", page=doc.path)
+            notify.say(self, "The object could not be restored (%s)." % e, "error")
+            return False
+        self._set_selection([root])
+        self._after_edit()
+        notify.say(self, "Restored %s from %s." % (c.label, cs.base), "success", undo=True)
+        return True
 
     def _bring_box_into_view(self, b) -> None:
         """Centre ``b`` when it is not wholly in view; zoom out only when it does not fit."""

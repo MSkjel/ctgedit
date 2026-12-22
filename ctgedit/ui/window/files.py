@@ -497,6 +497,7 @@ class PageFiles:
             ["Update Pages…"],
             "Later",
             detail="Run Update Pages now to update them?",
+            default="Update Pages…",
             icon="information",
             exec_=self._exec_prompt,
         )
@@ -559,6 +560,7 @@ class PageFiles:
             ["Update Pages…"],
             "Later",
             detail="Run Update Pages now to update them?",
+            default="Update Pages…",
             icon="information",
             exec_=self._exec_prompt,
         )

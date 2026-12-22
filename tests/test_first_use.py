@@ -105,19 +105,19 @@ def test_quick_open_with_no_page_and_no_recent_pages_searches_a_project(win, fx_
         qo.hide()
 
 
-def test_the_check_panels_greet_a_page_not_checked_without_alarm(win, fx_page):
+def test_the_findings_panel_greets_a_page_not_checked_without_alarm(win, fx_page):
     win.open_document(fx_page("FxShapes"))
     _pump()
-    panel = win.page_checks
-    win._show_page_report()
-    assert panel.again.text() == "Check"
+    panel = win.findings
+    panel.show_source("page")
+    assert panel.run_btn.text() == "Check"
     assert "Click Check to check it" in panel.empty.state.label.text()
     assert not panel.empty.state.icon_label.isVisibleTo(panel.empty.state)
     win._check_page(show=True)
-    assert panel.again.text() == "Check Again"
-    # a page without panes: the workspace panel says so
-    win._show_sa_report()
-    assert "has no Situational Awareness panes" in win.sa_checks.empty.state.label.text()
+    assert panel.run_btn.text() == "Check Again"
+    # a page without panes: the workspace checks say so
+    panel.show_source("workspace")
+    assert "has no Situational Awareness panes" in panel.empty.state.label.text()
 
 
 def test_settings_advanced_is_not_column_tuning():

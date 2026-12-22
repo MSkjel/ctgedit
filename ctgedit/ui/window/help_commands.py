@@ -62,7 +62,6 @@ class HelpCommands:
             (self.dock_props, "properties"),
             (self.dock_tags, "tags-panel"),
             (self.doc_tabs, "the-window#document-tabs"),
-            (self.dock_sa_checks, "situational-awareness#workspace-checks"),
             (self.act_check_workspace, "situational-awareness#workspace-checks"),
             (self.act_check_display, "troubleshooting#check-the-page-display"),
             (self.act_simulate, "simulate"),

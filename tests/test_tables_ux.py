@@ -429,8 +429,7 @@ def test_the_panels_first_widths_are_no_longer_fixed_in_code():
 
     for rel in (
         "panels/changes_dock.py",
-        "panels/page_checks.py",
-        "panels/sa_checks.py",
+        "panels/findings.py",
         "dialog/history_versions.py",
         "editor/underlay_panel.py",
         os.path.join("objprops", "metadata.py"),

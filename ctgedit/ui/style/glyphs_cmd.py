@@ -1319,6 +1319,25 @@ def g_prev_change(p, fg):
     _change_step(p, fg, False)
 
 
+def _finding_step(p, fg, down: bool) -> None:
+    """A list with a mark at its row and an arrow to the next (previous) one."""
+    width(p, 1.4)
+    lines(p, [(7.4, y, 12.0, y) for y in (4.8, 10.0, 15.2)])
+    filled(p, accent(), "ellipse", 2.4, 8.1, 3.8, 3.8)
+    width(p, 1.6)
+    y0, y1 = (6.0, 15.6) if down else (15.6, 6.0)
+    p.drawLine(QtCore.QLineF(15.6, y0, 15.6, y1))
+    arrow_head(p, (15.6, y1), 90.0 if down else -90.0, 3.0)
+
+
+def g_next_finding(p, fg):
+    _finding_step(p, fg, True)
+
+
+def g_prev_finding(p, fg):
+    _finding_step(p, fg, False)
+
+
 def g_select_changed(p, fg):
     pen = QtGui.QPen(p.pen())
     pen.setDashPattern([2.0, 1.6])

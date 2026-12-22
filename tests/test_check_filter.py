@@ -60,24 +60,35 @@ def test_a_kind_turned_off_is_not_looked_for(doc):
 def test_the_menu_keeps_the_choice_and_every_window_follows_it():
     from ctgedit.features import page_checks as PC
     from ctgedit.ui.panels import check_filter as F
-    from ctgedit.ui.panels.page_checks import PAGE_CHECKS, ChecksPanel
+    from ctgedit.ui.panels.findings import FindingsPanel
+    from ctgedit.ui.panels.findings_sources import PageSource
 
     _app()
     assert F.checks_off() == frozenset()
-    panel = ChecksPanel(PAGE_CHECKS)
+
+    class Host(QtWidgets.QWidget):
+        doc = None
+
+        def finding_is_in_genie(self, _f):
+            return False
+
+    source = PageSource(Host())
+    panel = FindingsPanel([source])
     try:
         fs = [
             PC.Finding("warning", "a", index=1, field="CMD", code="no_command", label="Button AN 1"),
             PC.Finding("info", "b", index=2, code="off_page", label="Rectangle AN 2"),
         ]
-        panel.show_report(PC.Report("P", fs))
+        rep = PC.Report("P", fs)
+        source.report = lambda: rep
+        panel.refresh()
         assert panel.tree.topLevelItemCount() == 2
         panel.filter.menu_.aboutToShow.emit()
         act = next(a for a in panel.filter.menu_.actions() if a.text() == "Objects off the page")
         assert act.isChecked()
         act.setChecked(False)  # (as a click in the menu)
         assert F.checks_off() == {"off_page"}
-        assert panel.tree.topLevelItemCount() == 1 and panel.finding(0) is fs[0]
+        assert panel.tree.topLevelItemCount() == 1 and panel.row(0).data is fs[0]
         assert "1 hidden by the filter" in panel.summary.text()
         assert panel.filter.text() == "Filter (1)"
         F.set_checks_off(())
@@ -102,12 +113,13 @@ def test_the_project_check_skips_what_the_filter_hides(fx_install, monkeypatch):
     assert {r["code"] for r in ans["rows"]} == codes - {one}
 
 
-def test_the_project_window_filters_its_rows_and_asks_for_a_new_check():
-    from ctgedit.ui.dialog.check_project import CheckProjectDialog
+def test_the_project_findings_are_filtered_its_rows_and_asks_for_a_new_check():
+    from findings_kit import project_panel
+
     from ctgedit.ui.panels import check_filter as F
 
     _app()
-    dlg = CheckProjectDialog()
+    panel, dlg = project_panel()
     try:
         rows = [
             dict(
@@ -127,12 +139,12 @@ def test_the_project_window_filters_its_rows_and_asks_for_a_new_check():
         dlg._checked = "checked"
         dlg._checked_off = frozenset({"page"})
         dlg._rows = rows
-        dlg._fill()
-        assert dlg._list.topLevelItemCount() == 2
+        dlg._update()
+        assert panel.tree.topLevelItemCount() == 2
         F.set_checks_off({"level:info", "page"})
-        assert dlg._list.topLevelItemCount() == 1
+        assert panel.tree.topLevelItemCount() == 1
         F.set_checks_off(())  # ('page' back on: the last check did not look for it)
         assert "Check again" in dlg._status.text()
     finally:
         F.set_checks_off(())
-        dlg.deleteLater()
+        panel.deleteLater()

@@ -8,9 +8,10 @@ Content types, menus, equipment and colour themes are configured in Plant SCADA 
 
 ## Workspace checks
 
-When you save a page with SA panes, ctgedit checks the workspace and opens the **Workspace
-Checks** panel if it finds problems. Saves are never blocked. Tools > Check Workspace (or **Check
-Again**) checks without saving; **Check when saving** turns the automatic check off.
+When you save a page with SA panes, ctgedit checks the workspace and opens the
+[Findings panel](troubleshooting.md#the-findings-panel) on **Workspace** if it finds problems. Saves
+are never blocked. Tools > Check Workspace (or **Check Again**) checks without saving; **Check when
+saving** turns the automatic check off.
 
 It checks for:
 
@@ -21,7 +22,7 @@ It checks for:
 - pane settings the runtime can't read, default pages that don't exist, missing tab header panes
   or controls, and undefined content types.
 
-Double-click a row to select the pane; page problems open Page Properties.
+Double-click a row (or press Enter) to select the pane; page problems open Page Properties.
 
 ## Pane labels
 

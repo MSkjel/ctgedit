@@ -112,8 +112,7 @@ Animation points (old records that reserve an AN) show as a small cross with the
 | [Library](library-panel.md) | find and place symbols and genies |
 | [Tags](tags-panel.md) | find tags and equipment and drag them onto genies |
 | [Properties](properties.md) | change the selected objects, or the page |
-| [Workspace Checks](situational-awareness.md#workspace-checks) | see the checks of a Situational Awareness page |
-| [Page Checks](troubleshooting.md#check-page) | see what Tools > Check Page found |
+| [Findings](troubleshooting.md#the-findings-panel) | see what Check Page, Check Project, Compile and Check Workspace found |
 | [History](#history-panel) | see the undo steps and jump to any of them |
 | [Changes](#changes-panel) | see what changed since the save |
 
@@ -171,6 +170,8 @@ From left to right:
 - **Hidden objects**: click to show them.
 - **Underlay**: click to show or hide the [underlay](underlay.md).
 - **Problems**, such as missing symbols.
+- **Pages out of date**: pages left with an older version of a genie you saved. Click it to update
+  them (see [When you save a genie](library-elements.md#when-you-save-a-genie)).
 - **Pointer position**.
 - **Snap**, **Guidelines** and **Smart Guides** toggles.
 - **Project**: click for its pages and includes. Amber when it isn't the active install.
@@ -284,8 +285,9 @@ Previous Change ([[Alt+Shift+F5]]) step through them. To compare with an older v
 
 ## Changes panel
 
-View > Panels > Changes lists each new, changed or removed object with what changed.
-Double-click a row to go to the object.
+View > Panels > Changes lists each new, changed or removed object with what changed, old value and
+new value. Double-click a row to go to the object. **Restore This Object** puts the object back as
+it was in the saved file, or in the version you compare with, as one undo step.
 
 ## More room for drawing
 

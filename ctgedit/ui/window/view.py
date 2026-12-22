@@ -556,6 +556,9 @@ class ViewState:
         # Tools > Rename Pages, Check Project: whole projects, also with nothing open
         "act_rename_pages",
         "act_check_project",
+        # the findings held (of a project or a compile too)
+        "act_next_finding",
+        "act_prev_finding",
         # Find / Replace (All pages of the project) and Pack Libraries: a whole
         # project, also with nothing open
         "act_find",
@@ -968,7 +971,7 @@ class ViewState:
             self.ribbon.toggle_collapsed()
         for dock in (self.dock_objects, self.dock_library, self.dock_tags, self.dock_props):
             dock.show()
-        self.dock_sa_checks.hide()  # opens by itself when a save finds something
+        self.dock_findings.hide()  # a check or a compile opens it
         self.dock_objects.raise_()
         self._show_all_roots()
         self.act_status_bar.setChecked(True)

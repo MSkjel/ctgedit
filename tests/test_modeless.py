@@ -631,12 +631,16 @@ def test_compile_results_are_replaced_by_the_next_compile(win, fx_install, monke
     monkeypatch.setattr(compiler, "root_project_for", lambda _d: "FxMain")
     monkeypatch.setattr(compiler, "compile_project", lambda *_a, **_k: res)
     win.compile_project()
-    first = win._dialogs.get("compile")
-    assert first is not None and not first.isModal() and first.isVisible()
+    rows = win.findings.shown_rows
+    assert not win.dock_findings.isHidden() and [r.message for r in rows()] == ["E1: Something"]
+    msg.message = "Something else"
     win.compile_project()
-    second = win._dialogs.get("compile")
-    assert second is not None and second is not first
-    assert first not in win._dialogs.values()
+    assert [r.message for r in rows()] == ["E1: Something else"]
+    # one that opens nothing (warnings only) is there to look at too
+    win.dock_findings.hide()
+    msg.severity, res.errors, res.warnings = "warning", [], [msg]
+    win.compile_project(show="errors")
+    assert win.dock_findings.isHidden() and [r.level for r in rows()] == ["warning"]
 
 
 def test_used_by_stays_open_after_open_page(win, fx_install, monkeypatch):
@@ -742,7 +746,6 @@ def test_converted_dialogs_are_never_exec_d_in_the_main_window():
         "SwapColorsDialog",
         "AdjustColorsDialog",
         "BitmapEditorDialog",
-        "CompileResultsDialog",
         "UsedByDialog",
     )
     for name in names:

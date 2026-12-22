@@ -71,6 +71,11 @@ def _when(t: float) -> str:
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t)) if t else ""
 
 
+def when_text(v: H.Version) -> str:
+    """The Saved column of version ``v``: when it was saved, or that it never was."""
+    return v.when + (" (unsaved)" if v.unsaved else "")
+
+
 def size_text(n: int) -> str:
     if n >= 1024 * 1024:
         return "%.1f MB" % (n / 1048576.0)
@@ -205,9 +210,9 @@ class PageHistoryDialog(QtWidgets.QDialog):
                     "Show this version faded under the page",
                 ),
                 (
-                    "Restore…",
+                    "Restore",
                     lambda: self._request("restore"),
-                    "Put this version on the page as unsaved changes",
+                    "Put this version on the page. Undo takes it back",
                 ),
                 (
                     "Open Folder",
@@ -256,7 +261,9 @@ class PageHistoryDialog(QtWidgets.QDialog):
         self.versions = H.list_versions(self.path, self.element)
         self.tree.clear()
         for v in self.versions:
-            it = QtWidgets.QTreeWidgetItem([v.when, str(v.objects) if v.objects else "", size_text(v.size)])
+            it = QtWidgets.QTreeWidgetItem(
+                [when_text(v), str(v.objects) if v.objects else "", size_text(v.size)]
+            )
             img = _thumbnail(v)
             if not img.isNull():
                 from ..browser.thumbs import ROW_SIZE
@@ -267,7 +274,12 @@ class PageHistoryDialog(QtWidgets.QDialog):
                         QtGui.QPixmap.fromImage(pixmaps.fit(img, ROW_SIZE, pixmaps.ratio(self), 3.0))
                     ),
                 )
-            it.setToolTip(0, "Saved at %s. A save replaced it at %s" % (v.when, _when(v.replaced_at)))
+            it.setToolTip(
+                0,
+                "The page with its unsaved changes, before a version was restored"
+                if v.unsaved
+                else "Saved at %s. A save replaced it at %s" % (v.when, _when(v.replaced_at)),
+            )
             it.setTextAlignment(1, QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
             it.setTextAlignment(2, QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
             self.tree.addTopLevelItem(it)
@@ -433,7 +445,7 @@ class VersionCommands:
         elif what == "compare":
             self.compare_with_version(v)
         elif what == "restore":
-            self.restore_version(v, ask=True)
+            self.restore_version(v)
         elif what == "underlay":
             # (View > Underlay: the version drawn faded under the page: ui/editor/underlay.py)
             self.underlay_version_file(v)
@@ -474,78 +486,72 @@ class VersionCommands:
             % (v.when, command(self, "act_page_history", "File > Page History")),
         )
 
-    def restore_version(self, v, ask: bool = True) -> bool:
-        """Put version ``v`` on the page shown as unsaved changes (the tab's document is the
-        version now, unsaved; its undo history starts again). True when it was put back."""
-        doc = self.doc
-        if doc is None:
+    def _own_tab(self) -> bool:
+        """The page shown is no earlier version of itself (a restore goes on the page's tab)."""
+        if self.doc is None:
             return False
-        if getattr(getattr(doc, "ui", None), "version_view", None) is not None:
+        if is_version(self.doc):
             from ..notify import say
 
             say(self, "Restore a version on the page's own tab.", "warning")
             return False
-        name = os.path.basename(doc.path)
-        if ask:
-            more = " Your unsaved changes are replaced too." if doc.dirty else ""
-            if not self._confirm(
-                "Restore Version",
-                "Put the version of %s back on %s?%s" % (v.when, name, more),
-                "Restore",
-                "The page shows it as unsaved changes; save to keep it. The page's undo "
-                "history starts again.",
-            ):
-                return False
+        return True
+
+    def restore_version(self, v) -> bool:
+        """Put version ``v`` on the page shown: one undo step, unsaved. The page's unsaved
+        changes are kept as an earlier version first. True when it was put back."""
+        if not self._own_tab():
+            return False
+        if self._flush_text_edit():
+            self._refresh()
+        doc = self.doc
         try:
             from ..busy import wait_cursor
 
             with wait_cursor():
                 new = version_document(doc, v)
+                kept = doc.dirty and self._keep_unsaved(doc, v)
+                doc.restore_contents(new)
         except Exception as e:  # noqa: BLE001 -- say why
             from ...infra import logsetup
 
             logsetup.note_exception("history_versions.restore", page=doc.path)
             warn(self, "Restore Version", "The version could not be restored (%s)." % e)
             return False
-        new.read_only = doc.read_only
-        new._disk_stamp = getattr(doc, "_disk_stamp", None)
-        with_ctf = getattr(new, "_start_ctf_precheck", None)
-        if with_ctf is not None and not v.element:
-            try:
-                with_ctf()
-            except Exception:  # noqa: BLE001 -- the save checks the fast display itself then
-                from ...infra import logsetup
-
-                logsetup.note_exception("history_versions.restore/ctf", page=doc.path)
-        new.dirty = True  # (an unsaved change no undo step holds)
-        new.restored_version = v
-        self._replace_tab_document(doc, new)
+        doc.restored_version = v
+        self._set_selection([])
+        self._after_edit()
+        self._update_title()
+        self._update_actions()
         from ...infra import logsetup
 
         logsetup.get("open").info("restored %s from its version of %s (%s)", doc.path, v.when, v.file)
         from ..notify import say
 
-        say(self, "Restored the version of %s as unsaved changes. Save to keep it." % v.when, "success")
+        say(
+            self,
+            "Restored the version of %s. %sSave to keep it."
+            % (v.when, "Your unsaved page is kept in Page History. " if kept else ""),
+            "success",
+            undo=True,
+        )
         return True
 
-    def _replace_tab_document(self, old, new) -> None:
-        """``new`` takes ``old``'s tab (as Revert to Saved does)."""
-        k = next((i for i, e in enumerate(self._docs) if e["doc"] is old), None)
-        if k is None:
-            self.set_document(new)
-            return
-        from ..recovery import AutosaveController
+    @staticmethod
+    def _keep_unsaved(doc, v) -> bool:
+        """Keep ``doc`` with its unsaved changes as an earlier version, never at the cost of
+        version ``v``. False when versions are off or it could not be written (Undo still has
+        the changes)."""
+        path, element = _doc_source(doc)
+        try:
+            return (
+                H.keep_version(
+                    path, doc.version_bytes(), element=element, force=True, unsaved=True, protect=v.file
+                )
+                is not None
+            )
+        except Exception:  # noqa: BLE001
+            from ...infra import logsetup
 
-        AutosaveController.forget(old)
-        if old is self.doc:
-            self._stash_current()
-        self._close_page_windows(old)
-        entry = self._docs[k]
-        entry["doc"] = new
-        entry["sel"] = []
-        entry.pop("hidden", None)
-        entry.pop("locked", None)
-        if old is self.doc:
-            self._activate_doc(entry)
-        self._update_title()
-        self._update_actions()
+            logsetup.note_exception("history_versions.keep_unsaved", page=path)
+            return False

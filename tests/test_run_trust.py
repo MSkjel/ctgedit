@@ -220,7 +220,6 @@ def test_compile_waits_for_update_pages_and_runs_once(win, monkeypatch, fx_insta
 # ------------------------------------------------------------------ compile Go To
 def test_compile_results_go_to_opens_the_page_and_selects_the_object(win, fx_install, monkeypatch):
     from ctgedit.backend.compiler import CompileMessage, CompileResult
-    from ctgedit.ui.dialog.dialogs import CompileResultsDialog
 
     pdir = fx_install.project("FxMain")
     page = fx_install.page("FxShapes")
@@ -232,15 +231,12 @@ def test_compile_results_go_to_opens_the_page_and_selects_the_object(win, fx_ins
     m = CompileMessage("FxMain", "FxShapes", None, "Tag not defined", "E2027", "error", "AN %d" % an)
     ci = CompileMessage("FxMain", "nowhere.ci", 3, "Bad", "E1000", "error")
     result = CompileResult("FxMain", "completed", 0, 1.0, [m, ci])
-    went = []
-    dlg = CompileResultsDialog(result, "", None, go_to=went.append)
-    dlg._table.setCurrentCell(0, 1)
-    assert dlg._b_goto.isEnabled()
-    dlg.go_to()
-    assert went == [m]
+    result.project_dir = pdir
     seen = []
     monkeypatch.setattr(type(win), "_find_goto", lambda self, doc, i: seen.append((doc.path, i)))
-    assert win._compile_go_to(m, pdir)
+    win._show_compile_results(result)
+    assert not win.dock_findings.isHidden() and win.findings.current().data is m
+    assert win.findings.go_to()
     assert os.path.normcase(win.doc.path) == os.path.normcase(page)
     assert seen == [(win.doc.path, k)]
     assert not win._compile_go_to(ci, pdir)

@@ -177,9 +177,8 @@ def test_every_header_in_the_app_is_resizable(page):
         problems += _problems(w, "MainWindow") + _hidden_headers(w, "MainWindow")
         doc = w.doc
 
-        from ctgedit.backend.compiler import CompileMessage, CompileResult
         from ctgedit.ui.dialog.activex_insert import InsertActiveXDialog
-        from ctgedit.ui.dialog.dialogs import CompileResultsDialog, GotoObjectDialog, UpdatePagesDialog
+        from ctgedit.ui.dialog.dialogs import GotoObjectDialog, UpdatePagesDialog
         from ctgedit.ui.objprops import ObjectPropertiesDialog
         from ctgedit.ui.dialog.page_props import PagePropertiesDialog
         from ctgedit.ui.panels.diag_ui import UnresolvedReferencesDialog
@@ -195,13 +194,6 @@ def test_every_header_in_the_app_is_resizable(page):
         from ctgedit.ui.simulate.window import SimulateWindow
         from ctgedit.io.project import Project
 
-        res = CompileResult(
-            "FxMain",
-            "completed",
-            0,
-            1.0,
-            [CompileMessage("FxMain", "FxShapes", 3, "a message", "E1000", "error")],
-        )
         report = types.SimpleNamespace(
             path=page,
             search_paths=[proj],
@@ -214,7 +206,6 @@ def test_every_header_in_the_app_is_resizable(page):
         )
         ctx = ExpressionContext()
         dialogs = [
-            ("CompileResultsDialog", lambda: CompileResultsDialog(res, "FxShapes")),
             ("GotoObjectDialog", lambda: GotoObjectDialog(doc)),
             ("FindReplaceDialog", lambda: FindReplaceDialog(doc)),
             ("UsedByDialog", lambda: UsedByDialog("tanks.ctm", "tank1", None, None)),

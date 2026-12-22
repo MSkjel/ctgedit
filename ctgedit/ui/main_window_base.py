@@ -252,6 +252,8 @@ DESCRIPTIONS = {
     "act_edit_text": "Type the selected text on the page.",
     "act_simulate": "Run the page in the Simulate window, with its tags to change.",
     "act_check_page": "List what is wrong on this page.",
+    "act_next_finding": "Go to the next problem the last check or compile found.",
+    "act_prev_finding": "Go to the previous problem the last check or compile found.",
     "act_zoom_in": "Show the page bigger.",
     "act_zoom_out": "Show the page smaller.",
     "act_zoom_fit": "Show the whole page.",
@@ -543,6 +545,7 @@ class WindowState:
     act_break_lock: Any  # set in main_window.py
     act_bwd: Any  # set in main_window.py
     act_check_display: Any  # set in main_window.py
+    act_check_page: Any  # set in main_window.py
     act_check_workspace: Any  # set in main_window.py
     act_click_map: Any  # set in main_window.py
     act_close_all: Any  # set in main_window.py
@@ -634,16 +637,16 @@ class WindowState:
     align_actions: list  # set in main_window.py
     doc: tuple  # set in main_window.py, window/files.py, window/shell.py, window/tabs.py
     doc_tabs: Any  # DocTabBar, set in main_window.py
+    dock_findings: Any  # set in window/findings_commands.py
     dock_history: Any  # set in main_window.py
     dock_library: tuple  # set in main_window.py
     dock_navigator: Any  # set in window/navigation.py
     dock_objects: tuple  # set in main_window.py
-    dock_page_checks: Any  # set in main_window.py
     dock_preview_states: Any  # set in window/page_debug.py
     dock_props: tuple  # set in main_window.py
-    dock_sa_checks: Any  # set in main_window.py
     dock_tags: Any  # set in main_window.py
     effect_actions: list  # set in main_window.py
+    findings: Any  # FindingsPanel, set in window/findings_commands.py
     font_combo: Any  # QFontComboBox, set in main_window.py
     font_size: Any  # QSpinBox, set in main_window.py
     goto_tab_actions: list  # set in main_window.py
@@ -656,7 +659,6 @@ class WindowState:
     preview_states: Any  # PreviewStatesPanel, set in window/page_debug.py
     props: Any  # PropertyPanel, set in main_window.py
     ribbon: Any  # RibbonBar, set in main_window.py
-    sa_checks: Any  # ChecksPanel (WORKSPACE_CHECKS), set in main_window.py
     scene: Any  # set in main_window.py, window/tabs.py
     sel_filter: Any  # QComboBox, set in main_window.py
     sel_marquee: Any  # QComboBox, set in main_window.py

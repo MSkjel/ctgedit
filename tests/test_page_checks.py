@@ -1,4 +1,4 @@
-"""Tools > Check Page and the Page Checks panel."""
+"""Tools > Check Page and its findings in the Findings panel."""
 
 import os
 import shutil
@@ -153,19 +153,16 @@ def test_check_page_fills_the_panel_and_goes_to_the_object(win, monkeypatch):
     assert win.act_check_page.isEnabled()
     rep = win._check_page(show=True)
     assert rep is not None and rep is doc.ui.page_report
-    assert not win.dock_page_checks.isHidden()
-    panel = win.page_checks
-    assert panel.report is rep and panel.tree.topLevelItemCount() == len(rep.findings)
+    assert not win.dock_findings.isHidden()
+    panel = win.findings
+    assert panel.source().name == "page" and panel.tree.topLevelItemCount() == len(rep.findings)
     assert "not compiled" in panel.summary.text()
-    rows = [panel.finding(k) for k in range(panel.tree.topLevelItemCount())]
+    rows = [panel.row(k).data for k in range(panel.tree.topLevelItemCount())]
     k = next(k for k, f in enumerate(rows) if f.code == "no_command" and f.index == b)
-    panel.activate_row(k)
-    assert win._sel == [b]
-    # a page saved and reopened keeps nothing: the panel says so for an unchecked tab
-    win._show_page_report()
-    assert panel.report is rep
+    panel.tree.setCurrentItem(panel.tree.topLevelItem(k))
+    assert panel.go_to() and win._sel == [b]
     doc.ui.page_report = None
-    win._show_page_report()
+    win._follow_findings()
     assert "not been checked" in panel.empty.state.label.text()
 
 
@@ -193,58 +190,3 @@ def test_a_finding_goes_to_its_object_after_an_edit_above_it(win, monkeypatch):
     win.statusBar().clearMessage()
     win._goto_page_finding(f)
     assert "no longer on the page" in win.statusBar().currentMessage()
-
-
-def test_the_finding_being_read_stays_selected_when_results_arrive():
-    """The background checker refreshes the list as results come in: the selected finding
-    stays selected and the list stays where it was scrolled."""
-    from PySide6 import QtWidgets
-
-    from ctgedit.features import page_checks as PC
-    from ctgedit.ui.panels.page_checks import PAGE_CHECKS, ChecksPanel
-
-    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    a = PC.Finding("warning", "first", index=1, field="TEXT", label="Text AN 1")
-    b = PC.Finding("warning", "second", index=2, field="TEXT", label="Text AN 2")
-    panel = ChecksPanel(PAGE_CHECKS)
-    try:
-        panel.show_report(PC.Report("P", [a, b]))
-        assert panel._current() is a  # (nothing chosen yet: the first)
-        panel.tree.setCurrentItem(panel.tree.topLevelItem(1))
-        assert panel._current() is b
-        c = PC.Finding("error", "new", index=0, field="EXPR", label="Number AN 3")
-        # (the engine's refresh: new Finding objects, one more ahead of it)
-        panel.show_report(PC.Report("P", [c, PC.Finding(**vars(a)), PC.Finding(**vars(b))]))
-        assert panel._current().message == "second"
-    finally:
-        panel.deleteLater()
-
-
-def test_a_refresh_with_new_findings_keeps_the_rows_and_the_details_being_read():
-    """Results arriving add rows: the rows already listed stay, and the selected finding keeps
-    its details on screen."""
-    from PySide6 import QtWidgets
-
-    from ctgedit.features import page_checks as PC
-    from ctgedit.ui.panels.page_checks import PAGE_CHECKS, ChecksPanel
-
-    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    fs = [PC.Finding("warning", "m%d" % k, index=k, field="TEXT", label="T %d" % k) for k in range(5)]
-    panel = ChecksPanel(PAGE_CHECKS)
-    try:
-        panel.show_report(PC.Report("P", fs))
-        panel.tree.setCurrentItem(panel.tree.topLevelItem(2))
-        row2 = panel.tree.topLevelItem(2)
-        panel.detail.setText("details of m2")
-        more = [PC.Finding(**vars(f)) for f in fs] + [
-            PC.Finding("error", "new", index=9, field="EXPR", label="N")
-        ]
-        panel.show_report(PC.Report("P", more))
-        assert panel.tree.topLevelItemCount() == 6
-        assert panel.tree.topLevelItem(2) is row2 and panel._current() is more[2]
-        assert panel.detail.text() == "details of m2"
-        # a report that differs earlier: the rows from there are made again
-        panel.show_report(PC.Report("P", more[3:]))
-        assert [panel.finding(k).message for k in range(3)] == ["m3", "m4", "new"]
-    finally:
-        panel.deleteLater()
