@@ -1442,12 +1442,9 @@ def load_element(
     resolver=None,
     refresh: Optional[bool] = None,
     compose: bool = False,
-    only=None,
 ) -> Element:
     """An element's first root subtree as CtDraw's load holds it."""
-    return _load(
-        lib_path, element, resolver, refresh, True, compose, frozenset(only) if only is not None else None
-    )
+    return _load(lib_path, element, resolver, refresh, True, compose)
 
 
 def memoised_element(
@@ -1459,13 +1456,13 @@ def memoised_element(
 
 
 def _load(
-    lib_path: str, element: str, resolver, refresh, compute: bool, compose: bool = False, only=None
+    lib_path: str, element: str, resolver, refresh, compute: bool, compose: bool = False
 ) -> Optional[Element]:
     memo_on = _memo_on()
     op = _op_enter()
     if op is None or not memo_on:
         try:
-            return _load_element(lib_path, element, resolver, refresh, compose, only) if compute else None
+            return _load_element(lib_path, element, resolver, refresh, compose) if compute else None
         finally:
             _op_leave(op)
     try:
@@ -1476,13 +1473,13 @@ def _load(
                 use = resolver
                 paths = getattr(resolver, "search_paths", None)
                 if paths is None:  # not a SymbolResolver: no memo
-                    return _load_element(lib_path, element, resolver, eff, compose, only) if compute else None
+                    return _load_element(lib_path, element, resolver, eff, compose) if compute else None
             else:
                 try:
                     use = op.for_page(lib_path)
                 except Exception:  # noqa: BLE001 -- refresh_nested fails alike: no memo
                     _note_exc("genie_place._load")
-                    return _load_element(lib_path, element, None, eff, compose, only) if compute else None
+                    return _load_element(lib_path, element, None, eff, compose) if compute else None
                 _note(op, "fp", os.path.dirname(os.path.abspath(lib_path)), tuple(use.search_paths))
         key = (
             lib_path,
@@ -1490,7 +1487,6 @@ def _load(
             eff,
             tuple(use.search_paths) if eff else None,
             bool(compose and eff),
-            only if eff else None,
         )
         fresh = eff and resolver is None
         ent = _MEMO.get(key)
@@ -1505,7 +1501,7 @@ def _load(
             return None
         f = _frame_push(op, key, use, fresh)
         try:
-            el = _load_element(lib_path, element, use, eff, compose, only)
+            el = _load_element(lib_path, element, use, eff, compose)
         finally:
             _frame_pop(op, f)
         if not f.tainted:
@@ -1522,7 +1518,6 @@ def _load_element(
     resolver=None,
     refresh: Optional[bool] = None,
     compose: bool = False,
-    only=None,
 ) -> Element:
     lib = open_library(lib_path)
     _note(_cur_op(), "lib", lib_path, lib)
@@ -1588,7 +1583,7 @@ def _load_element(
         el.compose = bool(compose)
         stack.append((key, _element_label(lib_path, blk.name)))
         try:
-            refresh_nested(el, resolver, compose=bool(compose), only=only)
+            refresh_nested(el, resolver, compose=bool(compose))
             if compose and el.ext == "ctm":
                 # a placeholder the element holds (its save while a nested genie's library did
                 # not open) is that genie again once its library opens, as CtDraw's element
@@ -1794,7 +1789,7 @@ def merge_bag(
 
 
 def refresh_nested(
-    el: "Element", resolver=None, _depth: int = 0, compose: Optional[bool] = None, only=None, merge_only=None
+    el: "Element", resolver=None, _depth: int = 0, compose: Optional[bool] = None, merge_only=None
 ) -> int:
     """Recompose every genie nested in an element from its current definition."""
     if _depth > 6:
@@ -1808,7 +1803,6 @@ def refresh_nested(
             resolver,
             op,
             compose,
-            frozenset(only) if only is not None else None,
             frozenset(merge_only) if merge_only is not None else None,
         )
     finally:
@@ -1892,22 +1886,17 @@ def _rekey_copy(recs, k: int, end: int, sub_recs) -> int:
     return n
 
 
-def _load_nested_copy(el: "Element", po, resolver, op: Optional[_Op], compose: bool, only) -> tuple:
+def _load_nested_copy(el: "Element", po, resolver, op: Optional[_Op], compose: bool) -> tuple:
     """The current element of the nested copy whose root is ``po``: (its reference, its
-    resolution, the element (None when it cannot be loaded), whether it is one of the
-    changed genies ``only``)."""
+    resolution, the element (None when it cannot be loaded))."""
     sub = ref = res = None
-    hit = False
     try:
         ref = reference_from_object(po)
         res = resolver.resolve(ref) if ref is not None else None
         if ref is not None:
             _note(op, "probe", resolver, ref)
         if res is not None:
-            # a changed genie's copy is composed in full (everything in it is its
-            # current definition); a genie that only NESTS one keeps the rest as stored
-            hit = only is not None and (ref.library.lower(), ref.element.lower()) in only
-            sub = load_element(res.library_path, ref.element, compose=compose, only=None if hit else only)
+            sub = load_element(res.library_path, ref.element, compose=compose)
     except NestingCycle as cyc:
         # a genie that holds a copy of itself: this copy cannot be composed (it stays as
         # stored), and the element says which cycle it met
@@ -1918,10 +1907,10 @@ def _load_nested_copy(el: "Element", po, resolver, op: Optional[_Op], compose: b
     except Exception:  # noqa: BLE001
         _note_exc("genie_place._load_nested_copy")
         sub = None
-    return ref, res, sub, hit
+    return ref, res, sub
 
 
-def _composed_if_grown(el: "Element", ref, res, sub, hit: bool, only):
+def _composed_if_grown(el: "Element", ref, res, sub):
     """The nested genie's element ``sub``, or its page composition when the genie's
     records changed in number since the element was saved."""
     # a copy of a genie that changed (or nests one) since the element was saved:
@@ -1930,7 +1919,7 @@ def _composed_if_grown(el: "Element", ref, res, sub, hit: bool, only):
     # composed as a page takes it, so a genie between the two that was not saved
     # again since still shows the change (fxnest.n2 over a stale n1 over n0)
     try:
-        sub_c = load_element(res.library_path, ref.element, compose=True, only=None if hit else only)
+        sub_c = load_element(res.library_path, ref.element, compose=True)
         if not _aligns(sub_c.records, sub.records, 0, len(sub.records)):
             sub = sub_c
     except NestingCycle as cyc:  # (the element's own load then)
@@ -1942,15 +1931,13 @@ def _composed_if_grown(el: "Element", ref, res, sub, hit: bool, only):
     return sub
 
 
-def _nested_spans(el: "Element", resolver, op: Optional[_Op], compose: bool, only, merge_only) -> tuple:
+def _nested_spans(el: "Element", resolver, op: Optional[_Op], compose: bool, merge_only) -> tuple:
     """The element's outermost nested genie copies, each [start, end, its current element,
-    the kept geometry]: (the spans, per span whether it is a changed genie's own copy
-    (``only``), whether its bags are merged (``merge_only``), its genie's (library,
-    element) lower case)."""
+    the kept geometry]: (the spans, per span whether its bags are merged (``merge_only``),
+    its genie's (library, element) lower case)."""
     recs = el.records
     # the element's outermost nested genie copies: [k, end, current element]
     spans = []
-    hits = []  # (only=) per span: a changed genie's own copy
     bag_flags = []  # (merge_only=) per span: its bags are merged
     keys = []  # per span: its genie's (library, element), lower
     k = 1
@@ -1964,17 +1951,10 @@ def _nested_spans(el: "Element", resolver, op: Optional[_Op], compose: bool, onl
             pending -= 1
             pending += recs[end].class_flag
             end += 1
-        ref, res, sub, hit = _load_nested_copy(el, po, resolver, op, compose, only)
+        ref, res, sub = _load_nested_copy(el, po, resolver, op, compose)
         if sub is not None:
             for chain in getattr(sub, "cycles", ()):
                 _met_cycle(el, chain)
-        if only is not None and not (
-            sub is not None
-            and ref is not None
-            and ((ref.library.lower(), ref.element.lower()) in only or getattr(sub, "affected", False))
-        ):
-            k = end  # neither a changed genie nor one that nests it
-            continue
         flag = merge_only is None or (
             ref is not None
             and (
@@ -1983,15 +1963,12 @@ def _nested_spans(el: "Element", resolver, op: Optional[_Op], compose: bool, onl
             )
         )
         if not compose and merge_only is not None and flag and sub is not None and res is not None:
-            sub = _composed_if_grown(el, ref, res, sub, hit, only)
+            sub = _composed_if_grown(el, ref, res, sub)
         spans.append([k, end, sub, frozenset()])
-        hits.append(
-            only is not None and ref is not None and (ref.library.lower(), ref.element.lower()) in only
-        )
         bag_flags.append(flag)
         keys.append((ref.library.lower(), ref.element.lower()) if ref is not None else None)
         k = end
-    return spans, hits, bag_flags, keys
+    return spans, bag_flags, keys
 
 
 def _recompose_unaligned(el: "Element", spans, bag_flags, keys, resolver) -> int:
@@ -2028,25 +2005,6 @@ def _recompose_unaligned(el: "Element", spans, bag_flags, keys, resolver) -> int
         if b and key is not None and (sub is None or not _aligns(sub.records, recs, k0, e0))
     )
     return patched
-
-
-def _note_affected_spans(el: "Element", spans, hits) -> None:
-    """``el.affected`` / ``el.affected_spans``: the copies of the changed genies
-    themselves, at any depth."""
-    # the copies of the changed genies themselves, at any depth (record indexes of
-    # this element): a copy of a genie that only NESTS one keeps its other records as
-    # stored here -- older than what a page composed from their current definitions
-    # holds --, so a caller replaces just these
-    inner = []
-    for (k, end, sub, _keep), hit in zip(spans, hits):
-        if hit or sub is None:
-            inner.append((k, end))
-        elif end - k == len(sub.records):
-            inner += [(k + a, k + b) for a, b in getattr(sub, "affected_spans", ())]
-        else:
-            inner.append((k, end))
-    el.affected = bool(spans)
-    el.affected_spans = inner
 
 
 def _refresh_unchanged_copy(el: "Element", k: int, end: int, sub, resolver, keep_geom) -> int:
@@ -2327,7 +2285,7 @@ def _merge_changed_copy(
 
 
 def _refresh_nested(
-    el: "Element", resolver, op: Optional[_Op], compose: bool = False, only=None, merge_only=None
+    el: "Element", resolver, op: Optional[_Op], compose: bool = False, merge_only=None
 ) -> int:
     if resolver is None:
         try:
@@ -2339,7 +2297,7 @@ def _refresh_nested(
             return 0
     recs = el.records
     patched = 0
-    spans, hits, bag_flags, keys = _nested_spans(el, resolver, op, compose, only, merge_only)
+    spans, bag_flags, keys = _nested_spans(el, resolver, op, compose, merge_only)
     if not compose and merge_only is not None:
         patched += _recompose_unaligned(el, spans, bag_flags, keys, resolver)
     if compose:
@@ -2370,8 +2328,6 @@ def _refresh_nested(
         # a changed genie whose copy lines up but whose geometry could not be derived
         # again keeps its old stamp too
         el.stale_nested = frozenset(getattr(el, "stale_nested", frozenset()) | unbuilt)
-    if only is not None:
-        _note_affected_spans(el, spans, hits)
     return patched
 
 
@@ -6047,8 +6003,6 @@ def refresh_instance(
     element: Optional["Element"] = None,
     bindings: Optional[dict] = None,
     shells: bool = False,
-    only=None,
-    info: Optional[dict] = None,
     outside_handles: Optional[set] = None,
     opts: "Options" = None,
     handles: Optional[Sequence[int]] = None,
@@ -6065,8 +6019,6 @@ def refresh_instance(
             element,
             bindings,
             shells,
-            only,
-            info,
             outside_handles,
             opts or _BUILD_OPTS,
             handles,
@@ -6084,8 +6036,6 @@ def _refresh_instance(
     element,
     bindings,
     shells=False,
-    only=None,
-    info=None,
     outside_handles=None,
     opts=None,
     handles=None,
@@ -6098,15 +6048,10 @@ def _refresh_instance(
         try:
             ref = reference_from_object(root)
             res = resolver.resolve(ref)
-            el = load_element(res.library_path, ref.element, compose=True, only=only)
+            el = load_element(res.library_path, ref.element, compose=True)
         except Exception:  # noqa: BLE001
             _note_exc("genie_place._refresh_instance")
             return None
-    if only is not None:
-        if not getattr(el, "affected", False):
-            return None
-        if info is not None:
-            info["spans"] = list(getattr(el, "affected_spans", ()))
     r0 = decode(root)
     base, _, _ext = (r0.link or "").rpartition(".")
     lib, _, elem = base.rpartition(".")  # the LAST dot
@@ -6164,11 +6109,6 @@ def _refresh_instance(
             outside = set(used_handles or ()) - {G.get_handle(po) for po in inst}
         outside.discard(None)
         hs = ctdraw_instance_handles(inst, el.records, outside)
-    keep = None
-    if only is not None:
-        keep = {0}
-        for a, b in getattr(el, "affected_spans", ()):
-            keep.update(range(a, b))
     # a linked member keeps its own Local (a stored slot 1 on a member record)
     mlocals = {}
     try:
@@ -6191,7 +6131,6 @@ def _refresh_instance(
         resolver=resolver,
         parent_chain=parent_chain,
         shells=shells,
-        keep=keep,
         member_locals=mlocals or None,
     )
     if out and out[0].an_str != root.an_str:

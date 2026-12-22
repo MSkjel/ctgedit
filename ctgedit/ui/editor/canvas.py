@@ -22,19 +22,17 @@ from .inplace_text import InplaceText
 from .viewnav import CanvasNavigation, from_touch_or_pen
 from . import viewnav as _viewnav
 from .canvas_look import (
+    DRAG_START_PX,
     GRIP_GAP_PX,
+    GUIDE_REACH_PX,
+    HANDLE_PX,
     NODE_BOX_PX,
     ROTATE_ZONE_PX,
-    drag_page_px,
-    drag_start,
-    guide_reach,
-    handle_size,
+    SLOW_MOUSE_FACTOR,
     modifier_roles,
     note_ms,
     start_note,
-    pointer_reach,
     signed,
-    slow_mouse_factor,
 )
 from .canvas_guides import SmartGuides
 from .canvas_paint import PAGE_CHIP_LEAD, CanvasPainting, chip_size
@@ -330,28 +328,15 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     hoverChanged = QtCore.Signal(object)
     #: the marker is caught within this many SCREEN px of its centre
     HOTSPOT_GRAB_PX = 4
-    #: the mouse's back / forward button with Settings' 'The previous and next tab': -1 / +1
-    pageStepRequested = QtCore.Signal(int)
     #: a double-click where no object or guideline is, with Settings' 'Opens Page Properties'
     pageDoubleClicked = QtCore.Signal()
 
     # ---- selecting and transforming (Settings; MainWindow.apply_select_options) ----
-    #: View > a box with handles around a multi-selection (view/selection_box)
-    SELECTION_BOX = True
-    #: the selection box outlines what it will take while it is dragged (canvas/box_preview)
-    BOX_PREVIEW = True
     #: the part of the view an object with others on it covers to count as a background
     BACKDROP_SHARE = 0.05
     #: over a locked object the pointer shows a padlock and the status bar says how to
     #: unlock it (canvas/locked_pointer)
     LOCKED_POINTER = False
-    #: Ctrl+Shift + drag with the Select tool: 'zoom' (a zoom box) or 'touch' (a Touch
-    #: selection box from anywhere) (canvas/ctrl_shift_drag)
-    CTRL_SHIFT_DRAG = "zoom"
-    #: Tab / Shift+Tab select the next / previous object (opt/tab_selects_objects) in
-    #: 'reading' or 'drawing' order (sel/tab_order)
-    TAB_SELECTS = True
-    TAB_ORDER = "reading"
     #: the Text tool stays after a text is typed on the page (opt/keep_tool,
     #: MainWindow.apply_editing_options; Esc still goes back to Select)
     KEEP_TOOL = True
@@ -372,9 +357,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     #: Settings > Canvas: the wheel scrolls the page and Ctrl + the wheel zooms (False: the
     #: wheel zooms, as in the Graphics Builder)
     WHEEL_SCROLLS = False
-    # outline the objects a smart guide lines up with while dragging (Settings)
-    SMART_GUIDE_OUTLINE = True
-    # at most this many outlined at once (a line shared by many aligned objects)
+    # at most this many objects a smart guide lines up with are outlined at once
     SMART_GUIDE_OUTLINE_MAX = 24
     # CtDraw's guideline catch distance: 8 page px; a
     # constant 8 screen px once zoomed in beyond 100 %
@@ -383,29 +366,13 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     # (position < 9 or >= page size - 8)
     GUIDE_DELETE_EDGE = 8
 
-    # set per canvas by ui/editor/canvas_options.apply_canvas_settings
-    #: Settings > Canvas > Grid and guidelines > Snap to a guideline within (view/guide_snap)
-    GUIDE_SNAPS = {"near": 4.0, "normal": GUIDE_SNAP_PX, "far": 16.0}
-    #: Settings > Canvas > Selecting > Outline the object under the pointer
-    #: (view/hover_outline; the Objects panel's highlight is drawn either way)
-    HOVER_OUTLINE = True
-    #: Settings > Canvas > Zoom and scroll > Zoom to an object zooms in at most
-    #: (view/frame_zoom_max): frame_rect's cap when its caller names none
+    #: frame_rect zooms in at most this far when its caller names no cap (400 %)
     FRAME_ZOOM_MAX = 4.0
-    #: Settings > Canvas > Mouse > Mouse back and forward buttons (opt/mouse_back_forward):
-    #: 'view' Previous / Next View, 'tabs' the tab before / after (pageStepRequested),
-    #: 'nothing'
-    SIDE_BUTTONS = "view"
-    #: Settings > Canvas > Mouse > Double-click on the empty page (opt/page_double_click):
+    #: Settings > Canvas > Double-click on the empty page (opt/page_double_click):
     #: 'nothing' or 'page_props' (pageDoubleClicked)
     EMPTY_DOUBLE_CLICK = "nothing"
-    #: Settings > Editing > New objects > Esc while drawing point by point
-    #: (opt/esc_while_drawing): True keeps the shape as Enter does (Undo removes it), False
-    #: throws it away
-    ESC_FINISHES = True
     #: the status bar's note when the first point of a polygon, polyline or pipe is placed
     NODE_DRAW_HINT = "Enter, Esc or a double-click finishes. Backspace removes the last point."
-    NODE_DRAW_HINT_CANCEL = "Enter or a double-click finishes. Esc cancels. Backspace removes the last point."
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -434,9 +401,6 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._drop_hint: tuple | None = None
         # where the polygon preview's fill comes from: () -> 0x00RRGGBB, or None
         self._fill_colour_source = None
-        #: View > Cross Hair Cursor: the position at the pointer, 'full' / 'short' lines
-        self.CROSSHAIR_READOUT = True
-        self.CROSSHAIR_STYLE = "full"
         self._init_select_state()
         from .overlay_scrollbars import OverlayScrollBars
 
@@ -502,7 +466,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         #: pointer at "at" (the scene point where its top-left lands)
         self._ghost: dict | None = None
         self._place_copies: list = []  # the boxes of Paste Genie's copies while its form is open
-        #: (library, element, ext) -> ((w, h), anchor) of an element to place, or None
+        #: (library, element, ext) -> (w, h) of an element to place, or None
         self._ghost_source = None
         #: what the units a click can select depend on outside the scene (the window's
         #: locks, Break Lock Mode, the derive): set_units_key; None = never cached
@@ -622,7 +586,6 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         # the press modifiers of a selection box: Shift adds, Ctrl toggles, none replaces
         self._marquee_mods = QtCore.Qt.NoModifier
         # a Touch box whatever the Box list says (Ctrl+Shift + drag by Settings)
-        self._marquee_force_touch = False
         # the units the box takes now (its live preview) and the timer that finds them
         self._box_preview: list = []
         self._box_timer = QtCore.QTimer(self)
@@ -893,15 +856,11 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             if p is None:
                 continue
             c = self.mapFromScene(self._cross_point(p))
-            if self.CROSSHAIR_STYLE == "short":
-                region += QtCore.QRect(c.x() - 44, c.y() - 44, 89, 89)
-            else:
-                region += QtCore.QRect(c.x() - 3, 0, 7, vp.height())
-                region += QtCore.QRect(0, c.y() - 3, vp.width(), 7)
-                region += QtCore.QRect(c.x() - 9, c.y() - 9, 19, 19)
-            if self.CROSSHAIR_READOUT:
-                # (the readout rides the pointer; near the right or bottom edge it flips)
-                region += self._crosshair_readout_rect(p).toAlignedRect().adjusted(-2, -2, 2, 2)
+            region += QtCore.QRect(c.x() - 3, 0, 7, vp.height())
+            region += QtCore.QRect(0, c.y() - 3, vp.width(), 7)
+            region += QtCore.QRect(c.x() - 9, c.y() - 9, 19, 19)
+            # (the readout rides the pointer; near the right or bottom edge it flips)
+            region += self._crosshair_readout_rect(p).toAlignedRect().adjusted(-2, -2, 2, 2)
         if not region.isEmpty():
             vp.update(region)
 
@@ -1016,8 +975,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
     def set_slow_mouse(self, on: bool) -> None:
         """Mouse Slow Speed: drags (move, resize, drawing a box or a line)
-        follow the pointer at a quarter of its travel, for fine positioning (Settings >
-        Editing > "Slow mouse speed": slow_mouse_factor())."""
+        follow the pointer at a quarter of its travel, for fine positioning."""
         self._slow_mouse = bool(on)
 
     def slow_mouse(self) -> bool:
@@ -1026,7 +984,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     def _gear(self, base: QtCore.QPointF, sp: QtCore.QPointF) -> QtCore.QPointF:
         if not self._slow_mouse:
             return sp
-        return base + (sp - base) * slow_mouse_factor()
+        return base + (sp - base) * SLOW_MOUSE_FACTOR
 
     # -- in-place text editing ------------------------------------------------
     def text_editing(self) -> bool:
@@ -1235,11 +1193,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
     def _tab_selects(self) -> bool:
         return bool(
-            self.TAB_SELECTS
-            and self._tool == "select"
-            and self._inplace is None
-            and not self._nodes
-            and self.scene() is not None
+            self._tool == "select" and self._inplace is None and not self._nodes and self.scene() is not None
         )
 
     def focusNextPrevChild(self, nxt: bool) -> bool:  # noqa: N802 -- Qt naming
@@ -1341,8 +1295,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
     def frame_rect(self, rect: QtCore.QRectF, margin: float = 0.2, max_zoom: float | None = None) -> None:
         """Centre + zoom onto ``rect`` with a margin, capped at
-        ``max_zoom`` (None: Settings > Canvas > "Zoom to an object zooms in at most",
-        FRAME_ZOOM_MAX). The view's slack is set up for the target zoom first, so an object
+        ``max_zoom`` (None: FRAME_ZOOM_MAX). The view's slack is set up for the target zoom first, so an object
         near or off the page edge is centred too."""
         if rect.isNull():
             return
@@ -2082,9 +2035,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
     def _node_tol(self) -> float:
         """Half the node hit box in scene units: CtDraw's 7 x 7 box round
-        each node (-3 .. +4), a little wider on screen, and the reach of
-        Settings > Canvas > "Grab handles and nodes within" on top."""
-        return (max(NODE_BOX_PX, handle_size()) / 2.0 + 1.0 + pointer_reach()) / max(self.zoom(), 0.01)
+        each node (-3 .. +4), a little wider on screen."""
+        return (max(NODE_BOX_PX, HANDLE_PX) / 2.0 + 1.0) / max(self.zoom(), 0.01)
 
     def _node_at(self, viewpos: QtCore.QPoint):
         """The number of the reshape target's node under the cursor (the
@@ -2167,7 +2119,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         d = self._node_drag
         press = d["press"]
         if not d["moved"]:
-            if (sp - press).manhattanLength() < drag_start() / max(self.zoom(), 0.01):
+            if (sp - press).manhattanLength() < DRAG_START_PX / max(self.zoom(), 0.01):
                 return
             d["moved"] = True
         raw = self._gear(press, sp) - press
@@ -2255,7 +2207,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         """The viewport box the selection's own marks take: the outlines and the box of its
         units, the sizing handles, the rotation grip and the nodes round them, and the count
         chip above them."""
-        hs = handle_size()
+        hs = HANDLE_PX
         m = int(math.ceil(2 * hs + GRIP_GAP_PX + max(NODE_BOX_PX, hs) + 12))
         out = QtCore.QRect()
         for box in (self.selection_box(), self._multi_box(), self._handle_box()[1]):
@@ -2352,16 +2304,9 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
     # -- the outline of an element being placed ---------------------------------------------
     def set_ghost_source(self, fn) -> None:
-        """``fn(library, element, ext)`` -> ((w, h), anchor) of a library element, or None:
+        """``fn(library, element, ext)`` -> (w, h) of a library element, or None:
         what the outline of an element dragged from the Library panel needs."""
         self._ghost_source = fn
-
-    def place_corner(self, x: float, y: float, size, anchor: str, grid: bool) -> tuple[int, int]:
-        """Where the top-left of an element of ``size`` placed at (x, y) lands: centred on
-        the point with the 'centre' anchor, then snapped (:meth:`placement_point`)."""
-        if anchor == "centre" and size is not None:
-            x, y = x - int(size[0]) // 2, y - int(size[1]) // 2
-        return self.placement_point(int(x), int(y), grid=grid)
 
     def show_place_ghost(self, library: str, element: str, ext: str) -> bool:
         """The true-size outline of ``library.element`` follows the pointer until
@@ -2373,10 +2318,10 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 info = fn(library, element, ext)
             except Exception:  # noqa: BLE001 -- swallow-ok: no outline, the placement works
                 info = None
-        if not info or not info[0]:
+        if not info:
             self.hide_place_ghost()
             return False
-        self._ghost = {"key": (library, element, ext), "size": tuple(info[0]), "anchor": info[1], "at": None}
+        self._ghost = {"key": (library, element, ext), "size": tuple(info), "at": None}
         sp = self._hover_scene
         if sp is not None:
             self._move_place_ghost(self._snap_pt(sp) if self._tool == "symbol" else sp)
@@ -2404,7 +2349,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if g is None:
             return
         x, y = _clamp(round(sp.x())), _clamp(round(sp.y()))
-        at = self.place_corner(x, y, g["size"], g["anchor"], self._snap)
+        at = self.placement_point(int(x), int(y), grid=self._snap)
         if at != g["at"]:
             g["at"] = at
             self.viewport().update()
@@ -2460,18 +2405,6 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     def _snap_pt(self, p: QtCore.QPointF) -> QtCore.QPointF:
         """``p`` snapped to the grid or a guideline."""
         return QtCore.QPointF(_clamp(self._snap_axis(p.x(), 0)), _clamp(self._snap_axis(p.y(), 1)))
-
-    def next_grid_line(self, v: float, axis: int, direction: int) -> float:
-        """The grid line after ``v`` on ``axis`` (0 = x, 1 = y) in ``direction`` (+1 / -1),
-        counted from the grid origin: an arrow key's step with Snap to Grid."""
-        g = self._pitch()[axis]
-        o = self._grid_origin[axis]
-        k = (v - o) / g
-        if direction > 0:
-            n = math.floor(k + 1e-9) + 1
-        else:
-            n = math.ceil(k - 1e-9) - 1
-        return float(o + n * g)
 
     def selection_model_box(self) -> QtCore.QRectF | None:
         """The selected units' Extents (the coordinates the Properties panel shows),
@@ -2706,13 +2639,13 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         """(narrow, short): box ``r`` is narrower / shorter than three handles on screen
         (an axis without a size, a flat line's, is neither: its handles sit at its ends)."""
         z = max(self.zoom(), 0.01)
-        limit = 3.0 * handle_size()
+        limit = 3.0 * HANDLE_PX
         return (r.width() >= 1 and r.width() * z < limit, r.height() >= 1 and r.height() * z < limit)
 
     def _handle_specs(self, r: QtCore.QRectF):
         """(id, x, y, size) of the sizing handles for box ``r``."""
         z = max(self.zoom(), 0.01)
-        hs = handle_size()
+        hs = HANDLE_PX
         narrow, short = self._small_axes(r)
         out = (4.0 + hs / 2.0) / z
         for hid, (fx, fy) in _live_handles(r):
@@ -2801,13 +2734,12 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if inside and inner.contains(sp):
             return None, None
         best = None
-        extra = pointer_reach()
         for hid, hx, hy, size in self._handle_specs(r):
             d = max(abs(sp.x() - hx), abs(sp.y() - hy)) * z
             if inside:
-                lim = 2.0 if (narrow or short) else size / 2.0 + 1.0 + extra
+                lim = 2.0 if (narrow or short) else size / 2.0 + 1.0
             else:
-                lim = max(5.0, size / 2.0 + 1.0) + extra
+                lim = max(5.0, size / 2.0 + 1.0)
             if d <= lim and (best is None or d < best[0]):
                 best = (d, hid)
         if best is None:
@@ -2816,10 +2748,10 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
     # -- a multi-selection's box ------------------------------------------------------
     def _multi_box(self) -> QtCore.QRectF | None:
-        """The box of two or more selected units (view/selection_box), following a move
+        """The box of two or more selected units, following a move
         drag or an arrow-key burst: what Adjust Position and Size would change (the
         window's source), else the units' extents."""
-        if not self.SELECTION_BOX or len(self._units) < 2 or self._tool != "select":
+        if len(self._units) < 2 or self._tool != "select":
             return None
         sc = self.scene()
         key = (self._units_gen, id(sc), getattr(sc, "build_serial", None))
@@ -2867,7 +2799,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             return None
         z = max(self.zoom(), 0.01)
         _narrow, short = self._small_axes(r)
-        top = r.top() - (4.0 + handle_size() / 2.0) / z if short else r.top()
+        top = r.top() - (4.0 + HANDLE_PX / 2.0) / z if short else r.top()
         return QtCore.QPointF(r.center().x(), top - GRIP_GAP_PX / z)
 
     def _grip_at(self, vp: QtCore.QPoint) -> bool:
@@ -2877,7 +2809,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if p is None:
             return False
         c = self.mapFromScene(p)
-        reach = 7.0 + pointer_reach()
+        reach = 7.0
         if abs(c.x() - vp.x()) <= reach and abs(c.y() - vp.y()) <= reach:
             return True
         return self._corner_zone(vp)
@@ -2889,8 +2821,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             return False
         box = self.mapFromScene(r).boundingRect()
         x, y = vp.x(), vp.y()
-        extra = pointer_reach()
-        reach = handle_size() / 2.0 + 5.0 + extra  # (past the handle's own reach)
+        reach = HANDLE_PX / 2.0 + 5.0  # (past the handle's own reach)
         for cx, cy, sx, sy in (
             (box.left(), box.top(), -1, -1),
             (box.right(), box.top(), 1, -1),
@@ -2898,7 +2829,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             (box.right(), box.bottom(), 1, 1),
         ):
             ox, oy = (x - cx) * sx, (y - cy) * sy  # how far outside, per axis
-            if ox >= 0 and oy >= 0 and max(ox, oy) > reach and max(ox, oy) <= reach + ROTATE_ZONE_PX + extra:
+            if ox >= 0 and oy >= 0 and max(ox, oy) > reach and max(ox, oy) <= reach + ROTATE_ZONE_PX:
                 # (over another object a press selects that object)
                 roots = self.selection_roots()
                 return not any(min(u) not in roots for u in self.units_under(vp))
@@ -2948,7 +2879,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if not self._guides_visible or not (self._vguides or self._hguides):
             return None
         sp = self.mapToScene(viewpos)
-        tol = guide_reach() / max(self.zoom(), 0.01)
+        tol = GUIDE_REACH_PX / max(self.zoom(), 0.01)
         best = None
         for axis, lines, v in (("v", self._vguides, sp.x()), ("h", self._hguides, sp.y())):
             for g in lines:
@@ -3100,7 +3031,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     def _drag_guide_to(self, sp: QtCore.QPointF, vp: QtCore.QPoint, mods) -> None:
         d = self._guide_drag
         if not d["moved"]:
-            if (vp - d["press"]).manhattanLength() < drag_start():
+            if (vp - d["press"]).manhattanLength() < DRAG_START_PX:
                 return
             d["moved"] = True
         d["copy"] = True if d.get("ruler") else bool(mods & _CTRL)
@@ -3228,15 +3159,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
     def keyboard_focus_shown(self) -> bool:
         """The canvas draws its keyboard focus frame: it has the focus, reached or used with
-        the keyboard (or any way with Settings > Appearance > Show the keyboard focus
-        'Always')."""
-        if not self.hasFocus():
-            return False
-        if self._focus_visible:
-            return True
-        from ..style.theme import focus_ring
-
-        return focus_ring() == "always"
+        the keyboard."""
+        return self.hasFocus() and self._focus_visible
 
     # (the wheel, a touchpad and touch: ui/editor/viewnav.CanvasNavigation.wheelEvent)
 
@@ -3288,16 +3212,9 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 return
             if e.key() == QtCore.Qt.Key_Escape:
                 # Esc keeps the shape, as Enter does (one Undo removes it); Backspace
-                # takes the last point back. Settings > Editing > "Esc while drawing point
-                # by point" can make it throw the shape away
-                if self.ESC_FINISHES:
-                    self._commit_nodes()
-                    e.accept()
-                    return
-                kept = len(self._nodes) >= (3 if self._tool == "polygon" else 2)
-                self._cancel_draw()
-                if kept:
-                    self.statusMessage.emit("Drawing cancelled. Enter or a double-click finishes a shape.")
+                # takes the last point back
+                self._commit_nodes()
+                e.accept()
                 return
         if (
             self._tool == "select"
@@ -3474,7 +3391,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if hs is None or self._tool != "select":
             return False
         p = self.mapFromScene(QtCore.QPointF(float(hs[0]), float(hs[1])))
-        reach = self.HOTSPOT_GRAB_PX + pointer_reach()
+        reach = self.HOTSPOT_GRAB_PX
         return abs(p.x() - vp.x()) <= reach and abs(p.y() - vp.y()) <= reach
 
     def _end_hotspot_drag(self, commit: bool) -> None:
@@ -3560,13 +3477,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         """A press that moves the view (the side buttons, the 'Page' chip, the Pan tool's
         zoom box, a pan) starts it: True when it did (the caller accepts the event)."""
         if e.button() in (QtCore.Qt.BackButton, QtCore.Qt.ForwardButton):
-            # the mouse's back / forward buttons: Previous View / Next View, or (Settings >
-            # Canvas > "Mouse back and forward buttons") the tab before / after, or nothing
-            back = e.button() == QtCore.Qt.BackButton
-            if self.SIDE_BUTTONS == "tabs":
-                self.pageStepRequested.emit(-1 if back else 1)
-            elif self.SIDE_BUTTONS != "nothing":
-                (self.go_back if back else self.go_forward)()
+            # the mouse's back / forward buttons: Previous View / Next View
+            (self.go_back if e.button() == QtCore.Qt.BackButton else self.go_forward)()
             return True
         chip = self._page_chip
         if left and chip is not None and chip.contains(QtCore.QPointF(vp)) and self._inplace is None:
@@ -3607,25 +3519,9 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     def _press_ctrl_shift(self, vp: QtCore.QPoint, mods) -> None:
         """A Ctrl+Shift press with the Select tool, off the handles: a zoom box, also over
         an object (a click without a drag still adds the object to the selection or takes
-        it out). Settings > Canvas > "Ctrl+Shift + drag" can make it a Touch selection box
-        from anywhere instead. (On a handle it resizes, keeping the proportions about the
-        centre: _press_grab.)"""
+        it out). On a handle it resizes, keeping the proportions about the centre:
+        _press_grab."""
         unit = self._topmost_unit(vp)
-        if self.CTRL_SHIFT_DRAG == "touch":
-            sp = self.mapToScene(vp)
-            self._move_start = self._move_last = sp
-            self._maybe_drag = False
-            if unit:
-                self._pending_click = {
-                    "unit": unit,
-                    "op": "toggle",
-                    "box": True,
-                    "touch": True,
-                    "vp": QtCore.QPoint(vp),
-                }
-            else:
-                self._begin_marquee(sp, QtCore.Qt.NoModifier, touch=True)
-            return
         self._begin_zoom_box(vp, mods)
         self._zbox["click_unit"] = unit or None
 
@@ -3646,9 +3542,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 self._node_press = vp if first else None
                 self._draw_mods = e.modifiers()
                 if first:
-                    self.statusMessage.emit(
-                        self.NODE_DRAW_HINT if self.ESC_FINISHES else self.NODE_DRAW_HINT_CANCEL
-                    )
+                    self.statusMessage.emit(self.NODE_DRAW_HINT)
                 self._nodes.append(self._node_point(self.mapToScene(vp), e.modifiers()))
                 self._draw_cur = self._nodes[-1]
                 self.viewport().update()
@@ -3799,10 +3693,9 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         root = min(unit)
         return share > self.BACKDROP_SHARE and any(min(u) > root for u in self._box_units(r, False))
 
-    def _begin_marquee(self, sp: QtCore.QPointF, mods, touch: bool = False) -> None:
+    def _begin_marquee(self, sp: QtCore.QPointF, mods) -> None:
         """A selection box from ``sp``: Shift adds what it takes, Ctrl toggles it, else it
-        replaces the selection (cleared at once; Esc gives it back). ``touch``: a Touch box
-        whatever Edit > Select > Selection Box says (Ctrl+Shift + drag by Settings)."""
+        replaces the selection (cleared at once; Esc gives it back)."""
         self._marquee_before = [list(u) for u in self._units]
         self._marquee_mods = mods & (QtCore.Qt.ShiftModifier | QtCore.Qt.ControlModifier)
         if not self._marquee_mods and self._units:
@@ -3812,8 +3705,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         # (per box drag: what each item resolves to for the box; nothing it depends on, the
         # locks, the filter, the template, changes while the box is dragged)
         self._box_eligible = {}
-        self._marquee_force_touch = bool(touch)
-        self._marquee_touch = touch or (self._marquee_mode == "touch")
+        self._marquee_touch = self._marquee_mode == "touch"
         self._box_preview = []
         self._maybe_drag = False
 
@@ -4011,12 +3903,11 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if self._marquee is not None:
             was = self._marquee_marks()
             self._marquee = QtCore.QRectF(self._marquee_origin, sp).normalized()
-            if self._marquee_mode == "auto" and not self._marquee_force_touch:
+            if self._marquee_mode == "auto":
                 # CAD convention: R-to-L drag = TOUCH (crossing)
                 self._marquee_touch = sp.x() < self._marquee_origin.x()
             self._last_vp = vp
-            if self.BOX_PREVIEW:
-                self._box_timer.start()
+            self._box_timer.start()
             # (the box and its marks where they were and are, not the whole canvas)
             self.viewport().update(was.united(self._marquee_marks()))
             return True
@@ -4038,17 +3929,15 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         drag distance the press turns into a selection box, an Alt drag or a move drag of
         the selection. True when the move is taken."""
         held = bool(e.buttons() & QtCore.Qt.LeftButton)
-        far = (vp - getattr(self, "_press_vp", vp)).manhattanLength() >= drag_start()
+        far = (vp - getattr(self, "_press_vp", vp)).manhattanLength() >= DRAG_START_PX
         pend = self._pending_click
         if pend is not None and held and far and pend.get("box"):
-            # a Shift+drag from an object (or a drag from a background object, or a
-            # Ctrl+Shift Touch box by Settings): a selection box from the press, the press's
-            # object not toggled
+            # a Shift+drag from an object (or a drag from a background object): a selection
+            # box from the press, the press's object not toggled
             self._pending_click = None
             self._begin_marquee(
                 self.mapToScene(pend["vp"]),
                 e.modifiers() if pend["op"] == "add" else QtCore.Qt.NoModifier,
-                touch=bool(pend.get("touch")),
             )
             self.mouseMoveEvent(e)
             return True
@@ -4062,7 +3951,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 self._maybe_drag = True
         if self._maybe_drag and self._selection and held:
             if not self._moving:
-                if (sp - self._move_start).manhattanLength() < drag_start() / max(self.zoom(), 0.01):
+                if (sp - self._move_start).manhattanLength() < DRAG_START_PX / max(self.zoom(), 0.01):
                     return True
                 self._pending_click = None  # (a drag: the click's toggle goes)
                 self._moving = True
@@ -4143,7 +4032,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         shows which); the copy key shows the '+' pointer."""
         raw = sp - self._move_start
         if self._slow_mouse:
-            raw = raw * slow_mouse_factor()
+            raw = raw * SLOW_MOUSE_FACTOR
         roles = modifier_roles(mods, moving=True)
         axis = None
         if "constrain" in roles:
@@ -4387,7 +4276,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
                 left
                 and press is not None
                 and len(self._nodes) == 1
-                and (vp - press).manhattanLength() >= drag_start()
+                and (vp - press).manhattanLength() >= DRAG_START_PX
             ):
                 # CtDraw (help 1172126 / 1172128): the first segment is
                 # DRAGGED -- releasing the button adds the second vertex
@@ -4455,7 +4344,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._box_preview = []
         self._pill = None
         self.viewport().update()
-        lim = drag_page_px(2, self.zoom())  # (a smaller box is a click)
+        lim = 2.0  # (a smaller box is a click)
         if rect.width() > lim or rect.height() > lim:
             boxed = self._box_units(rect, self._marquee_touch)
             mods = self._marquee_mods
@@ -4528,10 +4417,10 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         """The selection box's live preview: the units it would take outlined, and their
         number at the pointer."""
         rect = self._marquee
-        if rect is None or not self.BOX_PREVIEW:
+        if rect is None:
             self._box_preview = []
             return
-        lim = drag_page_px(2, self.zoom())  # (the release's test: a smaller box is a click)
+        lim = 2.0  # (the release's test: a smaller box is a click)
         if rect.width() <= lim and rect.height() <= lim:
             self._box_preview = []
             self._pill = None
@@ -4543,13 +4432,9 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
     def mouseDoubleClickEvent(self, e: QtGui.QMouseEvent) -> None:
         if e.button() == QtCore.Qt.MiddleButton:
-            # Settings > Canvas > "Middle double-click": Fit All Objects (AutoCAD's zoom
-            # extents), Fit Page or nothing
+            # Fit All Objects (AutoCAD's zoom extents)
             self._panning = False
-            if self.MIDDLE_DOUBLE_CLICK == "fit_all":
-                self.fit_all()
-            elif self.MIDDLE_DOUBLE_CLICK == "fit_page":
-                self.fit_page()
+            self.fit_all()
             e.accept()
             return
         if self._tool in ("zoom", "pan") and e.button() == QtCore.Qt.LeftButton:
@@ -4773,10 +4658,9 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if start is None:
             return
         tool = self._tool
-        z = self.zoom()
         if tool == "line":
             end = self._line_end(start, end, mods)
-            if (end - start).manhattanLength() < drag_page_px(2, z):
+            if (end - start).manhattanLength() < 2.0:
                 return
             self.drawCommitted.emit(
                 tool, {"nodes": [(int(start.x()), int(start.y())), (int(end.x()), int(end.y()))]}
@@ -4784,7 +4668,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             return
         w, h = abs(end.x() - start.x()), abs(end.y() - start.y())
         click = False
-        lim = drag_page_px(3, z)  # (a drag shorter than this is a click)
+        lim = 3.0  # (a drag shorter than this is a click)
         if (w < lim and h < lim or tool == "cicode_object") and tool in _CLICK_DEFAULT_SIZE:
             dw, dh = _draw_styles.click_size(tool) or _CLICK_DEFAULT_SIZE[tool]
             # the default box stays within the record range (shifted back from it)
@@ -4792,8 +4676,6 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             y0 = int(min(start.y(), COORD_LIMIT - dh))
             rect = (x0, y0, x0 + dw, y0 + dh)
             click = True
-        elif lim > 3 and w < lim and h < lim:
-            return  # (a click: a longer drag start draws no box)
         else:
             r = clamp_rect(self._box_rect(start, end, mods))
             if r.width() < 3 or r.height() < 3:
@@ -5038,8 +4920,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         # the overlays over the items, under the canvas's own marks (ui/editor/canvas_hooks.py)
         canvas_hooks.paint_overlays(self, painter, rect, "over_items")
         z = max(self.zoom(), 0.01)
-        # (the theme's colours at paint time: Settings > Appearance > Canvas > Selection
-        # colour, else the accent of the theme shown)
+        # (the theme's colours at paint time)
         from ..style.theme import canvas_colour
 
         accent = canvas_colour("selection")

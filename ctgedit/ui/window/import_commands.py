@@ -8,7 +8,6 @@ from ..names import plural
 
 from ..main_window_base import (
     CLIPBOARD_MIME,
-    PASTE_POINT_UNREAD,
     QtCore,
     QtGui,
     QtWidgets,
@@ -105,30 +104,19 @@ class ImportCommands:
             return pw, ph
 
     def _pictures_from(self, sources, trigger: str, failed: list):
-        """The Pictures for ``sources``: through the picture options when they open for
-        ``trigger``, else CtDraw's import (their own size, the Transparent Paste colour).
-        None = the options were cancelled."""
-        from ..dialog.bitmap_import import PictureError, build, plain_options, transparent_colour
-        from ..dialog.picture_import import asks, choose
+        """The Pictures for ``sources``, through the picture options (None: cancelled)."""
+        from ..dialog.bitmap_import import PictureError
+        from ..dialog.picture_import import choose
 
         if not sources:
             return []
-        if asks(trigger):
-            try:
-                return choose(
-                    self, sources, fit=self._visible_size(), action="Paste" if trigger == "paste" else "Place"
-                )
-            except PictureError as e:
-                failed.append(str(e))
-                return []
-        key = transparent_colour()
-        out = []
-        for s in sources:
-            try:
-                out.append(build(s, plain_options(s, key)))
-            except PictureError as e:
-                failed.append(str(e))
-        return out
+        try:
+            return choose(
+                self, sources, fit=self._visible_size(), action="Paste" if trigger == "paste" else "Place"
+            )
+        except PictureError as e:
+            failed.append(str(e))
+            return []
 
     def _place_point(self, at, w: int, h: int):
         """Top-left for a new picture: ``at`` (grid-snapped when snapping is on),
@@ -161,8 +149,7 @@ class ImportCommands:
 
     def _import_files(self, paths, at=None, trigger: str = "import") -> list:
         """Import picture files (all of them one undo step), through the picture
-        options when Settings > Canvas opens them for ``trigger`` ('import',
-        'drop'); a file that cannot be read is reported by name with the reason.
+        options; ``trigger`` 'import' or 'drop'; a file that cannot be read is reported by name with the reason.
         Returns the new indices."""
         from ..dialog.bitmap_import import PictureError, add_recent, open_source
 
@@ -176,8 +163,8 @@ class ImportCommands:
         if pics is None:
             return []
         new = []
-        # several files dropped at once: each the paste offset further (Settings > Canvas)
-        step = int(getattr(self, "_paste_offset", 10))
+        # several files dropped at once: each the paste offset further
+        step = self.PASTE_OFFSET
         with self.doc.batch("import"):  # several files: one undo step
             for n, pic in enumerate(pics):
                 where = None if at is None else (at[0] + step * n, at[1] + step * n)
@@ -305,7 +292,7 @@ class ImportCommands:
     #: a paste of more lines of text than this asks first (each is an object)
     PASTE_LINES_ASK = 100
 
-    def _paste_text(self, lines: list, at=None) -> None:
+    def _paste_text(self, lines: list) -> None:
         """One text object a line, below each other, as one undo step."""
         from ...editing import UnencodableTextError
         from ..editor import draw_styles as DS
@@ -316,7 +303,7 @@ class ImportCommands:
         ):
             return
         w, h = DS.click_size("text")
-        x, y = self._place_point(at, w, h * len(lines))
+        x, y = self._place_point(None, w, h * len(lines))
         new = []
         try:
             with self.doc.batch("add %s" % plural(len(lines), "text object")):
@@ -338,39 +325,31 @@ class ImportCommands:
         (before the picture of it a spreadsheet or a word processor adds) or a picture."""
         if self.doc is None:
             return
-        # (Settings > Canvas 'Paste puts the objects: At the pointer': read once, before a
-        # picture options window can open over the canvas)
-        at = self.paste_point()
         mime = QtWidgets.QApplication.clipboard().mimeData()
         if self._clipboard_has_objects(mime):
-            self.paste_clipboard(at=at)
+            self.paste_clipboard()
             return
         from ..dialog.bitmap_import import dropped_files
         from ...infra import emf
 
         files = dropped_files(mime)
         if files:
-            self._import_files(files, at=at)
+            self._import_files(files)
             return
         lines = self._clipboard_lines(mime)
         if lines:
-            self._paste_text(lines, at=at)
+            self._paste_text(lines)
             return
         if mime is not None and mime.hasImage() or emf.clipboard_has_emf():
-            self._paste_image(mime, at=at)
+            self._paste_image(mime)
             return
         say(self, NOTHING_TO_PASTE)
 
-    def _paste_image(self, mime, drawing=None, options: bool = False, at=PASTE_POINT_UNREAD):
+    def _paste_image(self, mime, drawing: bool = False, options: bool = False):
         """Paste an image from another program as an embedded bitmap."""
         from ..dialog.bitmap_import import PictureError, clipboard_source
-        from ..dialog.picture_import import choose, paste_kind
+        from ..dialog.picture_import import choose
 
-        if at is PASTE_POINT_UNREAD:
-            # (now: the picture options window can be under the pointer once it closes)
-            at = self.paste_point()
-        if drawing is None:
-            drawing = paste_kind() == "drawing"
         try:
             src = clipboard_source(mime, drawing)
             if src is None and not drawing:
@@ -397,7 +376,7 @@ class ImportCommands:
         if not pics:
             return None
         pic = pics[0]
-        idx = self._place_picture(pic, at=at)
+        idx = self._place_picture(pic)
         self._sel = [idx]
         self._refresh()
         w, h = pic.size
@@ -413,9 +392,6 @@ class ImportCommands:
         """Edit > Paste Special…: choose between object and image formats."""
         if self.doc is None:
             return
-        # (Settings > Canvas 'Paste puts the objects: At the pointer': where the pointer is
-        # now, not where it is when the window closes)
-        at = self.paste_point()
         cb = QtWidgets.QApplication.clipboard()
         mime = cb.mimeData()
         formats = []
@@ -442,15 +418,15 @@ class ImportCommands:
             return
         chosen = formats[dlg.choice()]
         if chosen.startswith("AVEVA"):
-            self.paste_clipboard(at=at)
+            self.paste_clipboard()
             return
         if chosen == self.PASTE_TEXT:
-            self._paste_text(lines, at=at)
+            self._paste_text(lines)
             return
         if chosen == self.PASTE_WITH_OPTIONS:
-            self._paste_image(mime, options=True, at=at)
+            self._paste_image(mime, options=True)
             return
-        self._paste_image(mime, drawing=chosen == self.PASTE_DRAWING, at=at)
+        self._paste_image(mime, drawing=chosen == self.PASTE_DRAWING)
 
     PASTE_TEXT = "Text (one text object a line)"
     #: Paste Special's other picture formats: another program's drawing (an

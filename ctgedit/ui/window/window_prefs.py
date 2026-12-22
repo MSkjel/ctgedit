@@ -78,12 +78,9 @@ class WindowPrefs:
         if getattr(self, "_toolbox", None) is not None:
             st.setValue("view/toolbox_geometry", self._toolbox.saveGeometry())
         st.setValue("view/smart_guides", self.act_smart_guides.isChecked())
-        st.setValue("view/smart_guide_tol", self.view.SMART_GUIDE_TOL)
-        st.setValue("view/smart_guide_outline", bool(self.view.SMART_GUIDE_OUTLINE))
         st.setValue("view/nudge_step", self._nudge_step)
         st.setValue("view/slow_keys", self.act_slow_keys.isChecked())
         st.setValue("view/slow_mouse", self.act_slow_mouse.isChecked())
-        st.setValue("view/thumb", self._show_thumb)
         st.setValue("sel/filter", self.sel_filter.currentIndex())
         st.setValue("sel/marquee", self.sel_marquee.currentIndex())
 
@@ -155,16 +152,9 @@ class WindowPrefs:
 
     def apply_canvas_options(self) -> None:
         """Apply the canvas settings this window keeps."""
-        from ..prefs.settings import OPEN_ZOOM, OPEN_ZOOM_DEFAULT, choice, paste_offset
+        from ..prefs.settings import OPEN_ZOOM, OPEN_ZOOM_DEFAULT, choice
 
         st = self._settings()
-        v = self.view
-        tol = type(v).SMART_GUIDE_TOL
-        try:
-            v.SMART_GUIDE_TOL = float(st.value("view/smart_guide_tol", tol, type=float))
-        except TypeError, ValueError:  # swallow-ok: a garbled setting reads as its default
-            v.SMART_GUIDE_TOL = tol
-        v.SMART_GUIDE_OUTLINE = bool(st.value("view/smart_guide_outline", True, type=bool))
         try:
             self._nudge_step = int(st.value("view/nudge_step", 1, type=int))
         except TypeError, ValueError:  # swallow-ok: a garbled setting reads as its default
@@ -187,10 +177,9 @@ class WindowPrefs:
                 "info",
             )
         self._nudge_step_seen = self._nudge_step
-        self._paste_offset = paste_offset()
         self._open_zoom = choice("opt/open_zoom", OPEN_ZOOM, OPEN_ZOOM_DEFAULT)
 
-    #: the View menu's toggles that Settings > Canvas > "Grid and guidelines" shows too: the
+    #: the View menu's toggles that Settings > Canvas shows too: the
     #: stored key, the action, the canvas's setter (None: the window's own _show_grid)
     VIEW_TOGGLES = (
         ("view/grid", "act_grid", None),
@@ -254,15 +243,9 @@ class WindowPrefs:
         # Settings > Canvas and Editing (every window reads them when it is made too; the
         # wheel's and the other navigation choices are the canvas's own: apply_nav_options)
         self.apply_canvas_options()
-        from ..prefs.settings import apply_drawing_options, apply_undo_budget
-
-        apply_drawing_options()
-        apply_undo_budget()
         self.act_slow_keys.setChecked(st.value("view/slow_keys", False, type=bool))
         self.act_slow_mouse.setChecked(st.value("view/slow_mouse", False, type=bool))
         self.view.set_slow_mouse(self.act_slow_mouse.isChecked())
-        self._show_thumb = st.value("view/thumb", False, type=bool)
-        self.act_thumb.setChecked(self._show_thumb)
         self._update_colour_button()
         self.sel_filter.setCurrentIndex(st.value("sel/filter", 0, type=int))
         self.sel_marquee.setCurrentIndex(st.value("sel/marquee", 0, type=int))
@@ -653,9 +636,9 @@ class WindowPrefs:
         from ..jobs import tasks
 
         if tasks.running(self):
-            from ..prefs.job_options import poll_ms
+            from ..jobs.helper_job import POLL_MS
 
-            QtCore.QTimer.singleShot(poll_ms(), self, self._free_closed_window)
+            QtCore.QTimer.singleShot(POLL_MS, self, self._free_closed_window)
             return
         self.deleteLater()
 

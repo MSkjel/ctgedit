@@ -222,11 +222,9 @@ def test_one_chip_look_and_one_wash_scale():
     assert wash(theme.color("accent"), "tint").alpha() == theme.accent_alpha("tint")
 
 
-def test_the_toast_takes_the_overlay_opacity(win, monkeypatch):
+def test_the_toast_has_the_overlays_surface(win):
     from ctgedit.ui.editor import navbar
     from ctgedit.ui.toast import _toast_qss
 
-    monkeypatch.setattr(navbar, "overlay_opacity", lambda: 60)
     assert navbar.overlay_background() in _toast_qss()
-    assert ", 153)" in navbar.overlay_background()
     assert "radius: 8px" not in _toast_qss() and "radius: 8px" not in navbar.surface_qss("NavBar")

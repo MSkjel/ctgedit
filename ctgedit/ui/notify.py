@@ -235,10 +235,6 @@ def centre(window) -> MessageCentre:
     return c
 
 
-def toasts_on() -> bool:
-    return bool(app_settings().value("ui/toasts", True, type=bool))
-
-
 def notify(
     window,
     text: str,
@@ -270,7 +266,7 @@ def notify(
             sb.showMessage(msg.text, ms)
     except RuntimeError:  # swallow-ok: the window is being destroyed
         return msg
-    if toast and toasts_on():
+    if toast:
         from .toast import show_toast
 
         show_toast(win, msg.text, level, msg.actions, ms)

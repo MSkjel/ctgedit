@@ -88,11 +88,10 @@ def key(
     changes: dict,
     sources: dict,
     page_sha1: Optional[bytes] = None,
-    mode: str = "",
     context=(),
 ) -> str:
     """The memo key for composing ``changes`` on a page."""
-    h = hashlib.sha1(_salt() + mode.encode("ascii"))
+    h = hashlib.sha1(_salt())
     h.update(repr(context).encode("utf-8"))
     h.update(page_sha1 if page_sha1 is not None else hashlib.sha1(page_bytes or b"").digest())
     h.update(repr(sorted((k, None if v is None else sorted(v)) for k, v in changes.items())).encode("utf-8"))

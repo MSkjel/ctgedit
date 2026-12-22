@@ -477,7 +477,7 @@ def test_sizing_handles_give_way_to_nodes(win):
     assert G.norm_rect(_hdr(win.doc.parsed.page.objects[i]).rect1) == (300, 300, 420, 380)
 
 
-def test_ctrl_arrow_moves_like_an_arrow(win):
+def test_ctrl_arrow_moves_ten_steps(win):
     i = win.doc.create_object("rectangle", (300, 300, 400, 350), None)
     win._refresh()
     win._on_canvas_selection([i])
@@ -485,7 +485,7 @@ def test_ctrl_arrow_moves_like_an_arrow(win):
     win._nudge_step = 5
     _canvas_shortcut(win, "Ctrl+Right").activated.emit()
     win.commit_nudge()  # (an arrow-key burst reaches the page in one move)
-    assert G.norm_rect(_hdr(win.doc.parsed.page.objects[i]).rect1) == (305, 300, 405, 350)
+    assert G.norm_rect(_hdr(win.doc.parsed.page.objects[i]).rect1) == (350, 300, 450, 350)
 
 
 # ================================================================== the Vertices page

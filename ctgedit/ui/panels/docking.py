@@ -14,12 +14,9 @@ DOCK_OPTIONS = (
     | QtWidgets.QMainWindow.AllowNestedDocks
     | QtWidgets.QMainWindow.AllowTabbedDocks
 )
-#: Settings > Appearance > Panels > Panel tabs
-TAB_POSITIONS = (("top", "Above the panels"), ("bottom", "Below the panels"))
 #: the title bar's margins (left, top, right, bottom) and its buttons' icon size (px at 100 %,
-#: scaled with the text size) when compact (the default) and when not
-TITLE_COMPACT = ((8, 2, 2, 2), 16)
-TITLE_ROOMY = ((10, 6, 6, 6), 20)
+#: scaled with the text size)
+TITLE_SIZES = ((8, 2, 2, 2), 16)
 #: the theme icons of the title bar's buttons (ui/style/glyphs_cmd)
 ICONS = {
     "dock": "panel_dock",
@@ -46,9 +43,8 @@ class DockTitleBar(QtWidgets.QWidget):
         self.setObjectName("DockTitleBar")
         self.setAttribute(QtCore.Qt.WA_StyledBackground, True)
         self._dock = dock
-        self.compact = True
         lay = QtWidgets.QHBoxLayout(self)
-        lay.setContentsMargins(*_scaled(TITLE_COMPACT)[0])
+        lay.setContentsMargins(*_scaled(TITLE_SIZES)[0])
         lay.setSpacing(0)
         self.label = QtWidgets.QLabel(dock.windowTitle())
         self.label.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
@@ -85,22 +81,9 @@ class DockTitleBar(QtWidgets.QWidget):
         b.setAutoRaise(True)
         b.setAccessibleName(name)
         b.setFocusPolicy(QtCore.Qt.NoFocus)
-        n = _scaled(TITLE_COMPACT if self.compact else TITLE_ROOMY)[1]
+        n = _scaled(TITLE_SIZES)[1]
         b.setIconSize(QtCore.QSize(n, n))
         return b
-
-    def set_compact(self, compact: bool) -> None:
-        """Settings > Appearance > Panels > Compact panel titles: the margins and the
-        buttons' size."""
-        compact = bool(compact)
-        if compact == self.compact:
-            return
-        self.compact = compact
-        margins, icon = _scaled(TITLE_COMPACT if compact else TITLE_ROOMY)
-        self.layout().setContentsMargins(*margins)
-        for b in (self.float_btn, self.max_btn, self.close_btn):
-            b.setIconSize(QtCore.QSize(icon, icon))
-        self.updateGeometry()
 
     def _toggle(self) -> None:
         self._dock.setFloating(not self._dock.isFloating())
@@ -239,7 +222,7 @@ class TabCorner(QtWidgets.QWidget):
         b.setToolTip(tip)
         b.setFocusPolicy(QtCore.Qt.NoFocus)
         b.setIcon(icon(glyph))
-        n = _scaled(TITLE_COMPACT)[1]
+        n = _scaled(TITLE_SIZES)[1]
         b.setIconSize(QtCore.QSize(n, n))
         return b
 
@@ -351,12 +334,12 @@ def set_dock_options(window: QtWidgets.QMainWindow) -> None:
 
 
 def install_all(window: QtWidgets.QMainWindow) -> None:
-    """The dock options of ``window``, the title bar on each of its own docks and the
-    Settings > Appearance > Panels choices."""
+    """The dock options of ``window``, the title bar on each of its own docks, and the tabs
+    of panels that share a side above them."""
     set_dock_options(window)
     for d in window.findChildren(QtWidgets.QDockWidget, options=QtCore.Qt.FindDirectChildrenOnly):
         install(d)
-    apply_settings(window)
+    window.setTabPosition(QtCore.Qt.AllDockWidgetAreas, QtWidgets.QTabWidget.North)
     # (the panels are tabbed together after their bars are made: their names once laid out)
     window.tabifiedDockWidgetActivated.connect(lambda _d: refresh_titles(window))
     QtCore.QTimer.singleShot(0, window, lambda: refresh_titles(window))
@@ -380,59 +363,3 @@ def refresh_titles(window: QtWidgets.QMainWindow) -> None:
         if isinstance(bar, DockTitleBar):
             bar.label.setText("" if bar.tabbed() else d.windowTitle())
             bar.set_folded(bar.tabbed() and _plain(d.windowTitle()) in carried)
-
-
-def tab_position() -> str:
-    """'top' or 'bottom' (ui/dock_tab_position; anything else is top)."""
-    from ..prefs.settings import choice
-
-    return choice("ui/dock_tab_position", TAB_POSITIONS, "top")
-
-
-def compact_titles() -> bool:
-    """ui/compact_dock_titles (on when unset or garbled)."""
-    from ..prefs.settings import app_settings, stored_bool
-
-    try:
-        return stored_bool(app_settings().value("ui/compact_dock_titles", True), True)
-    except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as its default
-        return True
-
-
-def apply_settings(window: QtWidgets.QMainWindow) -> None:
-    """Settings > Appearance > Panels on ``window``: the tabs of panels that share a side
-    above or below them, and compact or roomy title bars on its own docks."""
-    south = tab_position() == "bottom"
-    pos = QtWidgets.QTabWidget.South if south else QtWidgets.QTabWidget.North
-    if window.tabPosition(QtCore.Qt.LeftDockWidgetArea) != pos:
-        window.setTabPosition(QtCore.Qt.AllDockWidgetAreas, pos)
-    compact = compact_titles()
-    for d in window.findChildren(QtWidgets.QDockWidget, options=QtCore.Qt.FindDirectChildrenOnly):
-        bar = d.titleBarWidget()
-        if isinstance(bar, DockTitleBar):
-            bar.set_compact(compact)
-
-
-def _apply_everywhere(window) -> None:
-    """The Settings window changed a Panels choice: ``window`` (an editor window) and the
-    Simulate window, whose panels have the same title bars."""
-    apply_settings(window)
-    try:
-        from ..simulate.window import simulate_window
-
-        sw = simulate_window(create=False)
-    except Exception:  # noqa: BLE001 -- swallow-ok: no Simulate window then
-        sw = None
-    if sw is not None:
-        apply_settings(sw)
-
-
-def _register_hooks() -> None:
-    from ..prefs import settings_pages as SP
-
-    for key in ("ui/dock_tab_position", "ui/compact_dock_titles"):
-        if _apply_everywhere not in SP.APPLY_HOOKS.get(key, []):
-            SP.register_apply(key, _apply_everywhere)
-
-
-_register_hooks()

@@ -30,7 +30,6 @@ def test_prefs_round_trip(fx_page):
     keys = [
         "view/grid_size",
         "view/snap",
-        "view/thumb",
         "draw/fill_colour",
         "draw/colour_mode",
         "sel/filter",
@@ -47,8 +46,6 @@ def test_prefs_round_trip(fx_page):
             w.open_document(PAGE)
             w._grid_size = 20
             w.act_snap.setChecked(False)
-            w._show_thumb = True
-            w.act_thumb.setChecked(True)
             from ctgedit.ui.editor import draw_styles as DS
 
             DS.set_colour("fill", 0x00ABCDEF)  # (the tool row's fill swatch)
@@ -68,7 +65,6 @@ def test_prefs_round_trip(fx_page):
             assert reopened is False
             assert w2._grid_size == 20
             assert not w2.act_snap.isChecked()
-            assert w2._show_thumb is True
             assert DS.colours()["fill"] == 0x00ABCDEF and DS.colour_mode() == "fixed"
             assert w2.sel_filter.currentIndex() == 2
             assert w2.sel_marquee.currentIndex() == 2

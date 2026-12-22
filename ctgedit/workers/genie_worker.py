@@ -21,18 +21,11 @@ FORMAT = "ctgedit-genie-update/1"
 
 def helper_waits() -> None:
     """A helper process's lock waits for a project database, a page and the composition
-    cache: the editor's 'Helper processes wait' setting, passed down in CTG_HELPER_WAIT
-    (app.editor_waits), else format/projectlock.HELPER_WAITS. Longer than the editor's,
-    so a busy project fails a page only after a real hang."""
+    cache (format/projectlock.HELPER_WAITS)."""
     from ..format import composer_store, projectlock
 
-    try:
-        wait = float(os.environ.get("CTG_HELPER_WAIT") or 0)
-    except ValueError:  # swallow-ok: a garbled value takes the default
-        wait = 0.0
-    project, page = (wait, wait) if wait > 0 else projectlock.HELPER_WAITS
-    projectlock.set_waits(project, page)
-    composer_store.set_lock_wait(project)
+    projectlock.set_waits(*projectlock.HELPER_WAITS)
+    composer_store.set_lock_wait(projectlock.HELPER_WAITS[0])
 
 
 # One read of each library per request (format/symbols.held_libraries, 'one

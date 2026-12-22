@@ -10,7 +10,6 @@ from typing import Callable, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from .panels import panel_options as _panels
 
 #: the characters a number field takes while you type
 _ALLOWED = re.compile(r"[0-9+\-*/(). ]*")
@@ -18,8 +17,7 @@ _PLAIN = re.compile(r"-?\d+")
 #: the longest sum a field evaluates (a bound on the tree, so a pasted wall of brackets
 #: cannot exhaust the parser)
 MAX_TEXT = 120
-#: the pause after the last arrow step before the steps apply (ms): the default of Settings >
-#: Editing > Properties panel > Apply the steps after a pause of (ui/prefs/timing_options)
+#: the pause after the last arrow step before the steps apply (ms)
 STEP_PAUSE_MS = 350
 
 TIP = "Type a number or a sum, for example 100+20."
@@ -383,9 +381,7 @@ class _TypedField:
                 self._step_timer = QtCore.QTimer(self)
                 self._step_timer.setSingleShot(True)
                 self._step_timer.timeout.connect(self.commit)
-            from .prefs import timing_options
-
-            self._step_timer.start(timing_options.STEP_PAUSE_MS)
+            self._step_timer.start(STEP_PAUSE_MS)
             _PENDING.add(self)
 
     # -- the arrows ---------------------------------------------------------------------------
@@ -499,6 +495,10 @@ class DecimalField(_TypedField, QtWidgets.QDoubleSpinBox):
         return "0" if t in ("-0", "") else t
 
 
+#: a label drag: the units per screen pixel
+SCRUB_RATE = 0.5
+
+
 class ScrubLabel(QtWidgets.QLabel):
     """A label you drag sideways to change its number field."""
 
@@ -510,48 +510,37 @@ class ScrubLabel(QtWidgets.QLabel):
         text: str,
         field: NumberField,
         parent=None,
-        enabled: bool = True,
     ):
         super().__init__(text, parent)
         self.field = field
         self.setBuddy(field)
-        self._enabled = False
         self._press: Optional[QtCore.QPointF] = None
         self._last_x = 0.0
         self._units = 0.0
         self._start = 0
         self._dragging = False
-        self.set_scrub_enabled(enabled)
-
-    def set_scrub_enabled(self, on: bool) -> None:
-        self._enabled = bool(on)
-        if self._enabled:
-            self.setCursor(QtCore.Qt.SizeHorCursor)
-            tip = self.field.toolTip().split("\n")[0] if self.field.toolTip() else ""
-            self.setToolTip(
-                ((tip + "\n") if tip and tip != TIP else "")
-                + "Drag sideways to change the value. Shift: faster. "
-                "Alt: finer."
-            )
-        else:
-            self.unsetCursor()
+        self.setCursor(QtCore.Qt.SizeHorCursor)
+        tip = field.toolTip().split("\n")[0] if field.toolTip() else ""
+        self.setToolTip(
+            ((tip + "\n") if tip and tip != TIP else "")
+            + "Drag sideways to change the value. Shift: faster. Alt: finer."
+        )
 
     def scrub_enabled(self) -> bool:
-        return self._enabled and self.field.isEnabled() and not self.field.isReadOnly()
+        return self.field.isEnabled() and not self.field.isReadOnly()
 
     def dragging(self) -> bool:
         return self._dragging
 
     @staticmethod
     def rate(mods) -> float:
-        """Field units per screen pixel for the keyboard modifiers ``mods``: the Label drag
-        speed (0.5 at Normal), Shift 10 times it, Alt a quarter."""
-        base = _panels.SCRUB_RATE
+        """Field units per screen pixel for the keyboard modifiers ``mods``: Shift ten times
+        the plain drag's, Alt a quarter."""
         if mods & QtCore.Qt.ShiftModifier:
-            return base * 10.0
+            return SCRUB_RATE * 10.0
         if mods & QtCore.Qt.AltModifier:
-            return base / 4.0
-        return base
+            return SCRUB_RATE / 4.0
+        return SCRUB_RATE
 
     def mousePressEvent(self, e: QtGui.QMouseEvent) -> None:  # noqa: N802 -- Qt API
         if e.button() != QtCore.Qt.LeftButton or not self.scrub_enabled():

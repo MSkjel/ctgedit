@@ -16,10 +16,8 @@ from .prefs.settings import app_settings
 from .style.theme import px
 from ..editing import ui_state
 
-TICK_MS = 5000  # how often the controller looks (at most: a shorter pause halves it)
-IDLE_SECONDS = 10.0  # a pause this long after an edit writes the copy (the default of
-#                         Settings > Editing > Safety > Also after a pause in editing of:
-#                         opt/autosave_idle_s, 0 = only by the minutes; ui/prefs/timing_options)
+TICK_MS = 5000  # how often the controller looks
+IDLE_SECONDS = 10.0  # a pause this long after an edit writes the copy
 DEFAULT_MINUTES = 2  # ... and at the latest this often while editing
 
 
@@ -37,23 +35,6 @@ def autosave_minutes() -> int:
     return max(AUTOSAVE_MINUTES_RANGE[0], min(AUTOSAVE_MINUTES_RANGE[1], v))
 
 
-def autosave_idle_seconds() -> float:
-    """The pause in editing after which a recovery copy is written (s; 0 = none: only the
-    minutes write one)."""
-    from .prefs import timing_options
-
-    return float(timing_options.AUTOSAVE_IDLE_S)
-
-
-def tick_ms() -> int:
-    """How often the controller looks: every TICK_MS, or half the idle pause when that is
-    shorter (a copy comes within the pause the user chose), at least once a second."""
-    idle = autosave_idle_seconds()
-    if idle <= 0:
-        return TICK_MS
-    return max(1000, min(TICK_MS, int(idle * 500)))
-
-
 def _signature(doc) -> tuple:
     """Changes whenever the document's content does (every edit, undo and redo counts)."""
     return (
@@ -69,20 +50,13 @@ class AutosaveController(QtCore.QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._timer = QtCore.QTimer(self)
-        self._timer.setInterval(tick_ms())
+        self._timer.setInterval(TICK_MS)
         self._timer.timeout.connect(self.tick)
         self._timer.start()
         self._session_key = None
         app = QtWidgets.QApplication.instance()
         if app is not None:
             app.aboutToQuit.connect(self._timer.stop)
-
-    def apply_settings(self) -> None:
-        """Settings > Editing > Safety changed: the controller looks as often as the idle
-        pause needs (ui/prefs/timing_options' hook)."""
-        ms = tick_ms()
-        if ms != self._timer.interval():
-            self._timer.setInterval(ms)
 
     @staticmethod
     def documents() -> list:
@@ -122,8 +96,7 @@ class AutosaveController(QtCore.QObject):
                     doc.ui.as_saved_at = now
             if sig == ui_state(doc).as_saved_sig:
                 continue
-            pause = autosave_idle_seconds()
-            idle = pause > 0 and now - (doc.ui.as_changed_at or now) >= pause
+            idle = now - (doc.ui.as_changed_at or now) >= IDLE_SECONDS
             due = now - (doc.ui.as_saved_at or now) >= minutes * 60.0
             if not (force or idle or due):
                 continue
@@ -186,11 +159,6 @@ class AutosaveController(QtCore.QObject):
 
 
 _controller: List[AutosaveController] = []
-
-
-def has_controller() -> bool:
-    """A controller was made (controller() makes one: a settings hook asks first)."""
-    return bool(_controller)
 
 
 def controller() -> AutosaveController:

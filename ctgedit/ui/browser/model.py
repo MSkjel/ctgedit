@@ -12,7 +12,6 @@ from PySide6 import QtCore, QtGui
 
 from ...infra.textmatch import TextMatch
 from ...io.catalog import Entry, natural_key
-from ..panels import panel_options as _panels
 from . import search as _search
 from .thumbs import CARD_SIZE
 
@@ -123,11 +122,8 @@ class CatalogModel(QtCore.QAbstractTableModel):
         self.keep_order = keep_order
         self._preps = [] if kind == "page" else [_search.prep(e) for e in self._all]
         self.spans_projects = len({(e.project_dir or e.project).lower() for e in self._all}) > 1
-        # (Settings > Pages > Open and Save As > Shorten a name start most
-        # pages share: panel_options.SHORT_NAMES)
-        self.common_prefix = (
-            dominant_prefix([e.name for e in self._all]) if kind == "page" and _panels.SHORT_NAMES else ""
-        )
+        # (a name start most pages share is shortened on the cards)
+        self.common_prefix = dominant_prefix([e.name for e in self._all]) if kind == "page" else ""
         self.unregistered_total = sum(1 for e in self._all if e.registered is False)
         self._filter()
         self._sort_rows()
@@ -241,8 +237,7 @@ class CatalogModel(QtCore.QAbstractTableModel):
         regex = TextMatch(self._query, True) if self._regex and self._query else None
         toks, fields, popup_only = ([], {}, False) if regex is not None else self._parse_query()
         # a search that asks for '!' pages ('!', or a word starting with '!')
-        # finds them also while they are hidden (the default with Settings >
-        # List system pages off): the user named them
+        # finds them also while they are hidden: the user named them
         popups = self.popups
         if popups == "hide" and (popup_only or any(t.startswith("!") for t in toks)):
             popups = "any"
@@ -278,9 +273,8 @@ class CatalogModel(QtCore.QAbstractTableModel):
             self.hidden_unregistered = 0
             return
         rows = [i for i in base if all(t in self._all[i].haystack for t in toks)]
-        if toks and not rows and _search.FUZZY:
-            # (the letters in order of a name, when nothing has the words: Settings >
-            # Pages > Searching)
+        if toks and not rows:
+            # (the letters in order of a name, when nothing has the words)
             cand = [t for t in toks if len(t) >= 3]
             if cand:
                 rows = [

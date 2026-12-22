@@ -295,10 +295,10 @@ def test_shift_arrow_resizes_anchored_top_left(win):
     assert _box(doc.parsed.page.objects[i]) == (300, 300, 405, 345)
 
 
-def test_shift_arrow_can_move_ten_steps_instead(win):
-    from ctgedit.ui.prefs.settings import app_settings
+def test_shift_arrow_moves_ten_steps_with_the_design_keys(win, monkeypatch):
+    from ctgedit.ui.editor import canvas_look
 
-    app_settings().setValue("opt/shift_arrow", "nudge10")
+    monkeypatch.setitem(canvas_look.KEY_ROLES, "scheme", "design")
     i = _new(win, "rectangle", (300, 300, 400, 350))
     win._nudge_step = 2
     _canvas_shortcut(win, "Shift+Left").activated.emit()
@@ -568,23 +568,6 @@ def test_caption_edit_keeps_the_line_edit_calls():
     assert ed.isReadOnly()
 
 
-# ------------------------------------------------------------ settings
-def test_settings_round_trip_shift_arrow_and_double_click(win):
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-    from ctgedit.ui.prefs.settings import app_settings
-
-    d = SettingsDialog(win)
-    assert d._row_value("opt/shift_arrow") == "resize"  # CtDraw default
-    d._set_row_value("opt/shift_arrow", "nudge10")
-    assert d._row_widgets["opt/dblclick_edits_text"].isChecked()  # (on by default)
-    d._row_widgets["opt/dblclick_edits_text"].setChecked(False)
-    d._apply()
-    st = app_settings()
-    assert st.value("opt/shift_arrow") == "nudge10"
-    assert not st.value("opt/dblclick_edits_text", True, type=bool)
-    assert SettingsDialog(win)._row_value("opt/shift_arrow") == "nudge10"
-
-
 def test_slow_speeds_are_remembered(win):
     win.act_slow_mouse.setChecked(True)
     win.act_slow_keys.setChecked(True)
@@ -728,8 +711,7 @@ def test_f2_while_typing_stores_the_text(win):
 
 @pytest.mark.parametrize("tool", ["polygon", "pipe"])
 def test_esc_finishes_a_half_drawn_shape_and_backspace_takes_a_point_back(canvas, tool):
-    """Esc finishes the shape being drawn, as Enter does (Undo removes it; the setting
-    can make it cancel); Backspace takes the last point back."""
+    """Esc finishes the shape being drawn, as Enter does (Undo removes it); Backspace takes the last point back."""
     canvas.set_tool(tool)
     msgs = []
     canvas.statusMessage.connect(msgs.append)
@@ -743,14 +725,3 @@ def test_esc_finishes_a_half_drawn_shape_and_backspace_takes_a_point_back(canvas
     QTest.keyClick(canvas, QtCore.Qt.Key_Escape)
     assert not canvas._nodes
     assert [g for g in canvas.got if g[0] == tool]
-    canvas.got.clear()
-    canvas.ESC_FINISHES = False
-    try:
-        for p in ((50, 50), (150, 50), (150, 120)):
-            _press(canvas, p)
-            _release(canvas, p)
-        QTest.keyClick(canvas, QtCore.Qt.Key_Escape)
-    finally:
-        canvas.ESC_FINISHES = True
-    assert not canvas._nodes and not [g for g in canvas.got if g[0] == tool]
-    assert msgs and "cancelled" in msgs[-1]

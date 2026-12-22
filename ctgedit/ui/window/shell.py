@@ -287,8 +287,4 @@ class WindowShell:
             self._refresh()
         say(self, "Object labels: %s." % LABEL_MODE_NAMES.get(mode, mode))
 
-    def _toggle_thumb(self) -> None:
-        self._show_thumb = self.act_thumb.isChecked()
-        self._refresh()
-
     # ------------------------------------------------------------- context menu

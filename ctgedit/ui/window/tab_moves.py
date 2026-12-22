@@ -232,7 +232,7 @@ class TabMoves:
                 with contextlib.suppress(Exception):
                     if not self._open_template_step(doc):
                         self._open_steps_after_template(doc)
-            elif option("auto_update_genies"):
+            elif option("auto_update"):
                 # (an element tab too: the genies nested in it, _update_stale_nested; a job
                 # the old window dropped is submitted here again)
                 with contextlib.suppress(Exception):
@@ -262,7 +262,6 @@ class TabMoves:
             self._post_open_checks(doc, doc.path, entry.pop("choice", "edit"))
         self._log_page_open(doc)
         self._queue_ctf_check(doc)
-        self._queue_display_check(doc)
         return True
 
     def _open_pending_placing(self, element: str) -> None:

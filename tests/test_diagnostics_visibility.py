@@ -1,6 +1,5 @@
 """Failures that would hide art are made visible."""
 
-from ctgedit.ui.main_window import MainWindow
 import logging
 import os
 import shutil
@@ -418,43 +417,3 @@ def test_display_digest_command_and_app_dispatch(art_page, tmp_path):
     assert RD.compare_page(doc.page, res)["identical"]
     assert app.main(["ctgedit", "--display-digest", str(tmp_path / "missing.ctg"), str(out)]) == 1
     assert "error" in json.loads(out.read_text("utf-8"))
-
-
-def test_automatic_display_check_runs_once_per_file_version(win, pages, monkeypatch, logs):
-    from ctgedit.ui.panels.diag_ui import DiagnosticsMixin
-    from ctgedit.ui.prefs.settings import app_settings
-
-    monkeypatch.delenv("CTG_NO_DISPLAY_CHECK", raising=False)
-    monkeypatch.setattr(DiagnosticsMixin, "DISPLAY_CHECK_DELAY_MS", 50)
-    monkeypatch.setattr(DiagnosticsMixin, "_display_checked", set())
-    app_settings().setValue("opt/display_check", True)  # (off by default)
-    MIXER = pages[0]
-    win.open_page(MIXER)
-    doc = win.doc
-    assert _pump(lambda: ui_state(doc).display_check is not None, 90)
-    assert doc.ui.display_check.identical and doc.ui.display_check.where == "process"
-    assert (os.path.normcase(os.path.abspath(MIXER)), doc._disk_stamp) in MainWindow._display_checked
-    # the same file version is not checked again; a changed page is not checked
-    win._close_doc_tab(0)
-    win.open_page(MIXER)
-    assert not win.__dict__.get("_display_queue")
-    from ctgedit.ui.prefs.settings import app_settings
-
-    app_settings().setValue("opt/display_check", False)
-    MainWindow._display_checked.clear()
-    win._queue_display_check(win.doc)
-    assert not win.__dict__.get("_display_queue")
-
-
-def test_display_check_setting_is_on_the_advanced_tab(win):
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-    from ctgedit.ui.prefs.settings import OPTION_DEFAULTS
-
-    # off by default (a second process per opened page), on demand in Tools
-    assert OPTION_DEFAULTS["display_check"] is False
-    dlg = SettingsDialog(win)
-    tabs = [dlg._tabs.tabText(i) for i in range(dlg._tabs.count())]
-    adv = dlg._tabs.widget(tabs.index("Advanced"))
-    assert adv.isAncestorOf(dlg._row_widgets["opt/display_check"])
-    assert not dlg._row_widgets["opt/display_check"].isChecked()
-    dlg.close()

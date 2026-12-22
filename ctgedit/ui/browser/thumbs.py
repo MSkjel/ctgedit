@@ -20,6 +20,10 @@ PREVIEW_SIZE = QtCore.QSize(240, 150)
 MAX_UPSCALE = 3.0
 
 
+#: the px one notch of Ctrl + the wheel sizes a grid's cards by
+CARD_WHEEL_STEP = 8
+
+
 def card_wheel_delta(ev) -> Optional[int]:
     """How much Ctrl + wheel changes the card size."""
     mods = ev.modifiers()
@@ -29,9 +33,7 @@ def card_wheel_delta(ev) -> Optional[int]:
     units = ad.y() or ad.x()
     if not units:
         return 0
-    from ..editor.view_consistency import card_wheel_step
-
-    px = card_wheel_step() * units / 120.0 * (0.25 if mods & QtCore.Qt.AltModifier else 1.0)
+    px = CARD_WHEEL_STEP * units / 120.0 * (0.25 if mods & QtCore.Qt.AltModifier else 1.0)
     n = int(round(px))
     return n if n else (1 if px > 0 else -1)
 

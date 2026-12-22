@@ -6,7 +6,6 @@ from ..names import plural
 from ..style.theme import sp as _sp  # (the spacing scale)
 
 import bisect
-import os
 from typing import NamedTuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -21,7 +20,6 @@ from ...infra.textmatch import FieldQuery
 from ..names import (
     kind_name,
     is_placed_symbol,
-    input_badges,
     row_info,
     object_name_of,
     element_label,
@@ -163,34 +161,6 @@ def _setting(key: str, default):
         return default
 
 
-def _row_text(index: int, obj: GraphicObject, page: Page | None = None) -> str:
-    """The classic row text (Settings > Appearance > Objects panel > Row labels > Kind and
-    AN first): 'Genie (1)  AN 588 Â· example.pump_b'."""
-    suffix = obj.cls or obj.style.text[:20] or obj.genie_template
-    suffix = " ".join(suffix.split())
-    if suffix.lower().endswith((".<ctt", ".<ctm", ".<ctl")):
-        suffix = suffix[:-5]  # (the library reference, without its type mark)
-    if "_CompositionCaches" in suffix:
-        # a composite genie: its template's name, not its cache path
-        from ..names import composite_template_name
-
-        src = getattr(page, "source_path", "") or ""
-        suffix = composite_template_name(suffix, os.path.dirname(src) if src else "")
-    members, badges = input_badges(page, obj)
-    label = kind_name(obj)
-    if members:
-        label += " (%d)" % members
-    base = label  # (the record index: the row's tool tip)
-    if obj.an > 0:  # the builder's AN (handle + 1)
-        base += "  AN %d" % obj.an
-    if badges:
-        base += "  " + badges
-    pic = picture_text(obj)
-    if pic:
-        base += "  " + pic
-    return "%s Â· %s" % (base, suffix) if suffix else base
-
-
 def picture_text(obj: GraphicObject) -> str:
     """A picture's pixels and the bytes it takes in the page ('640 x 480, 120 KB'), or ''
     for an object without a picture of its own."""
@@ -207,13 +177,10 @@ def picture_text(obj: GraphicObject) -> str:
     return size_text(n)
 
 
-def picture_is_large(obj: GraphicObject, limit: int | None = None) -> bool:
-    """``limit`` = picture_import.large_bytes() read once by a caller that asks per row."""
-    if limit is None:
-        from ..dialog.picture_import import large_bytes
+def picture_is_large(obj: GraphicObject) -> bool:
+    from ..dialog.picture_import import LARGE_BYTES
 
-        limit = large_bytes()
-    return (obj.raw.get("_pic_bytes") or 0) > limit
+    return (obj.raw.get("_pic_bytes") or 0) > LARGE_BYTES
 
 
 def _kind_key(obj: GraphicObject) -> str:
@@ -269,19 +236,11 @@ class _RowDelegate(QtWidgets.QStyledItemDelegate):
         c = min(self.cell, max(8, h))  # (never taller than the row)
         out = {}
         top = rect.top() + (h - c) // 2
-        left_side = d.toggles_side == "left"
-        if left_side:
-            x = rect.left() + 1
-            out["eye"] = QtCore.QRect(x, top, c, c)
-            out["lock"] = QtCore.QRect(x + c, top, c, c) if flags & F_ROOT else None
-            text_left = x + 2 * c + 2
-            right = rect.right() - 2
-        else:
-            right_x = rect.right() - 1 - c
-            out["eye"] = QtCore.QRect(right_x + 1, top, c, c)
-            out["lock"] = QtCore.QRect(right_x + 1 - c, top, c, c) if flags & F_ROOT else None
-            text_left = rect.left() + 2
-            right = right_x - c - 2
+        right_x = rect.right() - 1 - c
+        out["eye"] = QtCore.QRect(right_x + 1, top, c, c)
+        out["lock"] = QtCore.QRect(right_x + 1 - c, top, c, c) if flags & F_ROOT else None
+        text_left = rect.left() + 2
+        right = right_x - c - 2
         if d.show_an_column():
             an_w = self._an_width()
             # (a cell too narrow for the text and the AN keeps the text)
@@ -434,16 +393,14 @@ class _RowDelegate(QtWidgets.QStyledItemDelegate):
         return x
 
     def _draw_toggles(self, painter, z, look, idx, hidden, covered, hot) -> None:
-        d = self._dock
-        always = d.eye_mode == "always"
         eye = z.get("eye")
         if eye is not None:
             if hidden:
                 painter.setOpacity(1.0)
                 icon("eye_off").paint(painter, eye.adjusted(1, 1, -1, -1))
-            elif hot or always:
+            elif hot:
                 # (quieter than a hidden row's eye, which stays at full strength)
-                painter.setOpacity(0.45 if covered else (0.75 if hot else 0.55))
+                painter.setOpacity(0.45 if covered else 0.75)
                 icon("eye").paint(painter, eye.adjusted(1, 1, -1, -1))
         lock = z.get("lock")
         if lock is not None:
@@ -453,8 +410,8 @@ class _RowDelegate(QtWidgets.QStyledItemDelegate):
             elif look.flags & F_LOCKED:
                 painter.setOpacity(1.0)
                 icon("lock").paint(painter, lock.adjusted(1, 1, -1, -1))
-            elif hot or always:
-                painter.setOpacity(0.75 if hot else 0.55)
+            elif hot:
+                painter.setOpacity(0.75)
                 icon("unlock").paint(painter, lock.adjusted(1, 1, -1, -1))
         painter.setOpacity(1.0)
 
@@ -782,12 +739,10 @@ class ObjectsDock(QtWidgets.QWidget):
         #: rule (a locked unit, outside Break Lock Mode)
         self.rename_blocked = None
         self._read_view_settings()
-        # (the filter of the last session, unless Settings says the panel starts unfiltered)
-        self._filter_keys = (
-            [k for k in _setting("objects/filter", []) if k.split(":", 1)[0] in ("kind", "state")]
-            if _setting("objects/keep_filter", True)
-            else []
-        )
+        # (the filter of the last session)
+        self._filter_keys = [
+            k for k in _setting("objects/filter", []) if k.split(":", 1)[0] in ("kind", "state")
+        ]
 
         from ..style.theme import search_field, search_placeholder
 
@@ -869,22 +824,14 @@ class ObjectsDock(QtWidgets.QWidget):
 
     # -- settings ---------------------------------------------------------------------------
     def _read_view_settings(self) -> None:
-        self.label_mode = _setting("objects/row_label", "smart")
-        self.show_an = _setting("objects/show_an", True)
-        self.toggles_side = _setting("objects/toggles_side", "right")
-        from ..prefs.settings import SETTINGS_KEYS
-
-        self.eye_mode = _setting("ui/tree_eye", SETTINGS_KEYS["ui/tree_eye"])
         cols = [c for c in _setting("objects/columns", ["object"]) if c in _COLUMN_KEYS]
         self.columns = ["object"] + [c for c in cols if c != "object"]
-        # the double-click, the tree following a selection made elsewhere
         dbl = _setting("objects/double_click", "rename")
         self.double_click = dbl if dbl in DOUBLE_CLICK else "rename"
-        self.follow_selection = _setting("objects/follow_selection", True)
 
     def show_an_column(self) -> bool:
-        """The AN drawn at the right of the row (not in classic labels or its own column)."""
-        return self.show_an and self.label_mode != "classic" and "an" not in self.columns
+        """The AN drawn at the right of the row (not when it has its own column)."""
+        return "an" not in self.columns
 
     def an_digits(self) -> int:
         """The digits of the largest AN of the page shown (at least 3): the AN column's
@@ -900,13 +847,13 @@ class ObjectsDock(QtWidgets.QWidget):
         return self._an_digits_n
 
     def apply_settings(self) -> None:
-        """Settings > Appearance > Objects panel changed: the rows again."""
-        before = (self.label_mode, self.show_an, tuple(self.columns))
+        """Settings > Editing or the text size changed: the rows again."""
+        before = tuple(self.columns)
         self.catch_up()
         self._read_view_settings()
         self._apply_columns()
         page = getattr(self, "_shown_page", None)
-        if before != (self.label_mode, self.show_an, tuple(self.columns)) and page is not None:
+        if before != tuple(self.columns) and page is not None:
             self.set_page(page, self._selected_indices(), hidden=self._hidden)
         self._tree.viewport().update()
 
@@ -936,9 +883,9 @@ class ObjectsDock(QtWidgets.QWidget):
         if n > 1:
             from .. import tables
 
-            # the optional columns fit their text (measured from the rows' text, up to the
-            # Settings > Appearance > Tables share of the panel each), the Object column
-            # what is left (at least the Tables least width: the others give way), the
+            # the optional columns fit their text (measured from the rows' text, up to
+            # tables.FIT_SHARE of the panel each), the Object column what is left (at least
+            # its least width: the others give way), the
             # panel never scrolls sideways (tables.make_resizable fit_view). The widths the
             # user sets are remembered and give way the same when the panel is narrower.
             text = set(range(1, n))
@@ -1041,7 +988,6 @@ class ObjectsDock(QtWidgets.QWidget):
         # (no page: nothing to search; the start page has New and Open)
         self._search.setVisible(page is not None)
         self._filter.setVisible(page is not None)
-        self._large_limit = None  # (the large-picture limit read once per build)
         self._guard = True
         # batch the (whole-tree) rebuild: suppressing per-item viewport updates while populating
         # is a large speedup -- this runs on every edit's _refresh.
@@ -1076,9 +1022,7 @@ class ObjectsDock(QtWidgets.QWidget):
                 self._filtered = False
                 self._expanded_memo = None
                 self._show_count(None)
-            # (Settings 'Show the objects selected on the page' off: the tree is not opened
-            # to the selection on a rebuild either)
-            self._select_indices(selection, follow=self.follow_selection)
+            self._select_indices(selection)
         finally:
             self._tree.setUpdatesEnabled(True)
             self._guard = False
@@ -1146,7 +1090,7 @@ class ObjectsDock(QtWidgets.QWidget):
                 self._filtered = False
                 self._expanded_memo = None
                 self._show_count(None)
-            self._select_indices(selection, follow=self.follow_selection)
+            self._select_indices(selection)
         finally:
             self._tree.setUpdatesEnabled(True)
             self._guard = False
@@ -1233,7 +1177,7 @@ class ObjectsDock(QtWidgets.QWidget):
                 self._show_count(None)
             # (the rows the user had open came back above; Settings 'Show the objects
             # selected on the page' off: the selection opens no more of them)
-            self._select_indices(selection, follow=self.follow_selection)
+            self._select_indices(selection)
         finally:
             self._tree.setUpdatesEnabled(True)
             self._guard = False
@@ -1263,7 +1207,6 @@ class ObjectsDock(QtWidgets.QWidget):
         rebuilt = set()
         for s, e in spans:
             rebuilt.update(range(s, e))
-        self._large_limit = None
         self._shown_page = page
         self._guard = True
         tree.setUpdatesEnabled(False)
@@ -1321,7 +1264,7 @@ class ObjectsDock(QtWidgets.QWidget):
                 self._apply_filter(self._search.text())
             else:
                 self._show_count(None)
-            self._select_indices(selection, follow=self.follow_selection)
+            self._select_indices(selection)
         finally:
             tree.setUpdatesEnabled(True)
             self._guard = False
@@ -1344,7 +1287,6 @@ class ObjectsDock(QtWidgets.QWidget):
                 keep[i] = (self._items[o + i - r], self._looks.get(o + i - r))
         self.shown = None
         self._shown_page = page
-        self._large_limit = None
         self._guard = True
         tree = self._tree
         tree.setUpdatesEnabled(False)
@@ -1368,7 +1310,7 @@ class ObjectsDock(QtWidgets.QWidget):
                     self._add_item(page, r, top)
             self._a11y_rows(was_hidden | self._hidden | self._cover)
             self._apply_filter(self._search.text())
-            self._select_indices(selection, follow=self.follow_selection)
+            self._select_indices(selection)
         finally:
             tree.setUpdatesEnabled(True)
             self._guard = False
@@ -1406,9 +1348,6 @@ class ObjectsDock(QtWidgets.QWidget):
         for i, p in self._unit_rows(page, root):
             item, look = keep[i]
             obj = page.objects[i]
-            if self.label_mode == "classic":  # (its text holds the row's number)
-                old, look = look, self._row_look(page, i, obj)
-                self._show_look(item, look, old)
             item.setData(0, QtCore.Qt.UserRole, i)
             self._items[i] = item
             self._row_obj[i] = obj
@@ -1419,8 +1358,7 @@ class ObjectsDock(QtWidgets.QWidget):
 
     def set_selection(self, indices: list) -> None:
         """The selection made elsewhere (the canvas, Goto Object, Find): its rows are
-        selected; the tree scrolls to them and opens the rows they are in unless Settings
-        > Appearance > Objects panel > Show the objects selected on the page is off."""
+        selected; the tree scrolls to them and opens the rows they are in."""
         if self._due is not None:
             return  # (the update to come selects what is selected then)
         self.catch_up()
@@ -1430,9 +1368,9 @@ class ObjectsDock(QtWidgets.QWidget):
         try:
             if "state:selected" in self._filter_keys:
                 # (the filter 'Selected only' follows the selection made elsewhere)
-                self._select_indices(indices, follow=self.follow_selection)
+                self._select_indices(indices)
                 self._apply_filter(self._search.text())
-            self._select_indices(indices, follow=self.follow_selection)
+            self._select_indices(indices)
         finally:
             self._guard = False
 
@@ -1484,15 +1422,10 @@ class ObjectsDock(QtWidgets.QWidget):
     # -- internals ----------------------------------------------------------
     def _row_look(self, page: Page, index: int, obj: GraphicObject) -> RowLook:
         """What the row of ``obj`` shows."""
-        limit = self.__dict__.get("_large_limit")
-        if limit is None:
-            from ..dialog.picture_import import large_bytes
-
-            limit = self._large_limit = large_bytes()
         raw = obj.raw
         flags = 0
         tone = ""
-        if picture_is_large(obj, limit):
+        if picture_is_large(obj):
             flags |= F_LARGE
             tone = "warn"
         if obj.parent is None:
@@ -1517,16 +1450,12 @@ class ObjectsDock(QtWidgets.QWidget):
         if info.animated:
             flags |= F_ANIMATED
         keywords, tags, lib = info.keywords, info.tags, info.lib
-        if self.label_mode == "classic":
-            text = _row_text(index, obj, page)
-            primary, secondary, an = text, "", ""
-        else:
-            primary, secondary = info.primary, info.secondary
-            pic = picture_text(obj) if raw.get("_pic_bytes") else ""
-            if pic:
-                secondary = (secondary + "  " + pic) if secondary else pic
-            an = ("AN %d" % obj.an) if obj.an > 0 and self.show_an else ""
-            text = "  ".join(x for x in (primary, secondary, an) if x)
+        primary, secondary = info.primary, info.secondary
+        pic = picture_text(obj) if raw.get("_pic_bytes") else ""
+        if pic:
+            secondary = (secondary + "  " + pic) if secondary else pic
+        an = ("AN %d" % obj.an) if obj.an > 0 else ""
+        text = "  ".join(x for x in (primary, secondary, an) if x)
         cols = ()
         if len(self.columns) > 1:
             cols = tuple(
@@ -1686,11 +1615,9 @@ class ObjectsDock(QtWidgets.QWidget):
             plan.append((s, rows))
         # (an object that only moved to another row looks as it did there)
         moved = {}
-        if self.label_mode != "classic":
-            for s, o in self._kept_unit_rows(page, spans, kept).items():
-                for i, _p in self._unit_rows(page, s):
-                    moved[i] = self._looks[o + i - s]
-        self._large_limit = None
+        for s, o in self._kept_unit_rows(page, spans, kept).items():
+            for i, _p in self._unit_rows(page, s):
+                moved[i] = self._looks[o + i - s]
         self._guard = True
         self._tree.setUpdatesEnabled(False)
         try:
@@ -1708,7 +1635,7 @@ class ObjectsDock(QtWidgets.QWidget):
             self._shown_page = page
             if self._active():
                 self._apply_filter(self._search.text())
-            self._select_indices(selection, follow=self.follow_selection)
+            self._select_indices(selection)
         finally:
             self._tree.setUpdatesEnabled(True)
             self._guard = False
@@ -1719,11 +1646,11 @@ class ObjectsDock(QtWidgets.QWidget):
     BULK_SELECT = 32
 
     @_rows_complete
-    def _select_indices(self, indices: list, follow: bool = True) -> None:
+    def _select_indices(self, indices: list) -> None:
         """Select exactly the rows of ``indices``; the current row = the first
         selected in tree-build order. A few changed rows are set one by one, more
-        in one selection of the model. ``follow``: the tree scrolls to the current row
-        and opens the rows it is in (False: it stays as it is)."""
+        in one selection of the model. The tree scrolls to the current row and opens the
+        rows it is in."""
         items = self._items
         want = {i for i in (indices or []) if i in items}
         tree = self._tree
@@ -1773,17 +1700,8 @@ class ObjectsDock(QtWidgets.QWidget):
                 tree.blockSignals(blocked)
         rank = self._rank
         first = items[min(want, key=lambda i: rank.get(i, 1 << 30))]
-        if follow:
-            tree.setCurrentItem(first, 0, QtCore.QItemSelectionModel.NoUpdate)
-            tree.scrollToItem(first)
-            return
-        # (a new current row scrolls to it and opens its parents: Qt's auto scroll)
-        auto = tree.hasAutoScroll()
-        tree.setAutoScroll(False)
-        try:
-            tree.setCurrentItem(first, 0, QtCore.QItemSelectionModel.NoUpdate)
-        finally:
-            tree.setAutoScroll(auto)
+        tree.setCurrentItem(first, 0, QtCore.QItemSelectionModel.NoUpdate)
+        tree.scrollToItem(first)
 
     @_rows_complete
     def _selection_of(self, indices) -> QtCore.QItemSelection:
@@ -2324,7 +2242,7 @@ class ObjectsDock(QtWidgets.QWidget):
         self.selectionChanged.emit(list(self._sel_order))
 
     def _on_double_click(self, item, _column) -> None:
-        """Settings > Appearance > Objects panel > Double-click a row: rename it (the
+        """Settings > Editing > Double-click a row of the Objects panel: rename it (the
         default), zoom to the object, scroll it into view or its properties (as Enter)."""
         idx = item.data(0, QtCore.Qt.UserRole)
         if idx is None:

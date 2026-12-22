@@ -237,12 +237,6 @@ class FocusRing(QtCore.QObject):
         self._marked: dict = {}
         self._watched: set = set()  # the C++ objects whose destroyed drops them
 
-    @staticmethod
-    def _always() -> bool:
-        from . import theme
-
-        return theme.focus_ring() == "always"
-
     def eventFilter(self, obj, ev) -> bool:
         return self.handle(obj, ev, ev.type())
 
@@ -255,19 +249,14 @@ class FocusRing(QtCore.QObject):
                     self.mark(fw)
         elif t == _T.MouseButtonPress:
             self._keyboard = False
-            if not self._always():
-                self.clear_all()
+            self.clear_all()
         elif t == _T.FocusIn and isinstance(obj, QtWidgets.QWidget):
             reason = ev.reason()
-            if (
-                self._always()
-                or reason in _KEYBOARD_REASONS
-                or (
-                    self._keyboard
-                    and reason != _FR.MouseFocusReason
-                    and reason != _FR.PopupFocusReason
-                    and reason != _FR.ActiveWindowFocusReason
-                )
+            if reason in _KEYBOARD_REASONS or (
+                self._keyboard
+                and reason != _FR.MouseFocusReason
+                and reason != _FR.PopupFocusReason
+                and reason != _FR.ActiveWindowFocusReason
             ):
                 self.mark(obj)
         elif t == _T.FocusOut and isinstance(obj, QtWidgets.QWidget):

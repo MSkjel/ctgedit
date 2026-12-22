@@ -58,7 +58,6 @@ def theme():
     T._state.clear()
     T._state.update(snap["state"])
     T._update_tracked()
-    T.reload_canvas_colours()
     if not snap["hooked"]:
         T._uninstall_stylesheet_hook()
     app.setStyleSheet(snap["sheet"])
@@ -242,22 +241,6 @@ def test_tab_shows_the_ring_and_a_click_does_not(theme, ring):
     _pump()
     assert T.has_keyboard_focus(cb)
     dlg.close()
-
-
-def test_focus_ring_always(theme, ring, monkeypatch):
-    T = theme
-    _set("ui/focus_ring", "always")
-    T.apply_theme(_app(), "dark", 1.0)
-    assert T.focus_ring() == "always"
-    b = QtWidgets.QPushButton("OK")
-    b.show()
-    _pump()
-    b.setFocus(QtCore.Qt.MouseFocusReason)
-    _pump()
-    assert T.has_keyboard_focus(b)
-    _set("ui/focus_ring", "keyboard")
-    T.apply_theme(_app(), "dark", 1.0)
-    b.deleteLater()
 
 
 def test_ring_rules_for_buttons_tabs_and_lists(theme):
@@ -473,22 +456,6 @@ def test_windows_accent_is_read_and_fitted(theme, monkeypatch):
     assert T.windows_accent() == "#0078d4"
 
 
-def test_canvas_colour_follows_the_selection_setting(theme):
-    T = theme
-    T.apply_theme(_app(), "dark", 1.0)
-    assert T.canvas_colour("selection").name() == T.COLORS["accent"]
-    assert T.canvas_colour("marquee").alpha() == 40
-    assert T.canvas_colour("hover", 99).alpha() == 99
-    _set("view/selection_colour", "#ff00ff")
-    T.reload_canvas_colours()
-    assert T.canvas_colour("handle_edge").name() == "#ff00ff"
-    _set("view/selection_colour", str(0x00FF00))
-    T.reload_canvas_colours()
-    assert T.canvas_colour("selection").name() == "#00ff00"
-    _set("view/selection_colour", "accent")
-    T.reload_canvas_colours()
-
-
 def test_contrast_scheme_has_the_new_roles(theme):
     c = theme.contrast_colours()
     for role in ("control_edge", "sel_text_dim", "scroll_handle", "on_accent"):
@@ -516,52 +483,6 @@ def test_empty_state(theme):
     T.apply_theme(_app(), "light", 1.0)  # repaints its icon
     w.deleteLater()
     w2.deleteLater()
-
-
-# --------------------------------------------------------------------- the window
-def test_settings_dialog_appearance_and_canvas_round_trip(theme, win):
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-    from ctgedit.ui.prefs.settings import app_settings, canvas_look
-
-    d = SettingsDialog(win)
-    assert d._row_value("ui/accent") == "blue" and d._row_value("ui/density") == "comfortable"
-    assert d._row_value("ui/focus_ring") == "keyboard" and d._row_widgets["ui/accent"].button.isHidden()
-    d._set_row_value("ui/accent", "orange")
-    d._set_row_value("ui/density", "compact")
-    d._set_row_value("view/grid_style", "dots")
-    d._row_widgets["view/grid_major"].setValue(5)
-    d._row_widgets["opt/grid_outside_page"].setChecked(True)
-    d._row_widgets["view/pixel_grid"].setChecked(False)
-    d._set_row_value("view/page_edge", "line")
-    d._row_widgets["opt/page_shadow"].setChecked(False)
-    # (Settings > Canvas > Selection > Selection colour: the canvas reads it)
-    sel = d._row_widgets["view/selection_colour"]
-    d._set_row_value("view/selection_colour", "#ff00ff")
-    assert not sel.button.isHidden()
-    d._apply(accept=False)
-    st = app_settings()
-    assert st.value("ui/accent") == "orange" and st.value("ui/density") == "compact"
-    assert theme.current_density() == "compact"
-    assert theme.COLORS["accent"] == theme.accent_for("orange", theme.current_scheme())
-    assert canvas_look() == {
-        "grid_major": 5,
-        "grid_style": "dots",
-        "grid_outside": True,
-        "pixel_grid": False,
-        "page_edge": "line",
-        "page_shadow": False,
-    }
-    assert win.scene.look() == canvas_look()
-    assert not win.act_pixel_grid.isChecked()
-    assert theme.canvas_colour("selection").name() == "#ff00ff"
-    assert app_settings().value("view/selection_colour") == "#ff00ff"
-    _set("view/selection_colour", "accent")
-    d.restore_defaults()
-    assert d._row_value("ui/accent") == "blue" and d._row_widgets["view/grid_major"].value() == 8
-    assert d._row_value("view/surround") == "desk" and d._row_widgets["opt/page_shadow"].isChecked()
-    d._apply(accept=False)
-    assert win.scene.look() == canvas_look() and canvas_look()["grid_major"] == 8
-    d.close()
 
 
 def test_grid_setup_sets_the_grid_look(win):
@@ -599,39 +520,6 @@ def test_new_tab_scenes_get_the_look_and_surround(win):
     sc = PageScene(win)
     win.apply_canvas_look(sc)
     assert sc.surround() == "page" and sc.look("grid_major") == 3
-
-
-def test_settings_ok_updates_an_open_grid_setup(win):
-    """Settings > Canvas changes the grid's look while Grid Setup is open: Grid Setup shows
-    it, and its own Apply (another pitch typed) keeps it."""
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-    from ctgedit.ui.prefs.settings import canvas_look
-
-    win._grid_setup_dialog()
-    dlg = win._dialogs.get("grid")
-    assert dlg.look() == (8, "lines")
-    d = SettingsDialog(win)
-    d._set_row_value("view/grid_style", "dots")
-    d._row_widgets["view/grid_major"].setValue(5)
-    d._apply(accept=False)
-    assert dlg.look() == (5, "dots") and not dlg.has_pending_edits()
-    # with a pitch typed (pending) the look still follows, the pitch stays typed
-    dlg._sp_pitch.setValue(12)
-    d._set_row_value("view/grid_style", "lines")
-    d._apply(accept=False)
-    assert dlg.look() == (5, "lines") and dlg._sp_pitch.value() == 12
-    assert dlg.has_pending_edits()
-    dlg._buttons.button(QtWidgets.QDialogButtonBox.Apply).click()
-    assert canvas_look()["grid_style"] == "lines" and canvas_look()["grid_major"] == 5
-    # a look changed in Grid Setup and not applied is kept
-    dlg._cb_style.setCurrentIndex(dlg._cb_style.findData("dots"))
-    d._row_widgets["view/grid_major"].setValue(6)
-    d._apply(accept=False)
-    assert dlg.look() == (5, "dots")
-    d.restore_defaults()
-    d._apply(accept=False)
-    d.close()
-    dlg.close()
 
 
 # --------------------------------------------------------------------- the Library panel
@@ -840,8 +728,7 @@ def test_ring_rules_follow_a_later_accent_change(theme):
         T.apply_theme(app, "dark", 1.0)
 
 
-@pytest.mark.parametrize("mode", ["keyboard", "always"])
-def test_a_widget_deleted_with_the_ring_leaves_nothing(theme, ring, monkeypatch, mode):
+def test_a_widget_deleted_with_the_ring_leaves_nothing(theme, ring, monkeypatch):
     """The FocusOut a widget's destructor sends comes with a new plain QWidget wrapper:
     the ring finds its entry by the C++ object, drops it, and never repolishes the half
     destroyed widget."""
@@ -849,7 +736,6 @@ def test_a_widget_deleted_with_the_ring_leaves_nothing(theme, ring, monkeypatch,
     from ctgedit.ui.style import accessibility as A
 
     T = theme
-    _set("ui/focus_ring", mode)
     T.apply_theme(_app(), "dark", 1.0)
     seen = []
     real = A._repolish
@@ -902,7 +788,6 @@ def test_a_widget_deleted_with_the_ring_leaves_nothing(theme, ring, monkeypatch,
         top.hide()
         top.deleteLater()
         _pump()
-        _set("ui/focus_ring", "keyboard")
         T.apply_theme(_app(), "dark", 1.0)
 
 

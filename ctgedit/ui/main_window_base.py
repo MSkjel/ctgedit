@@ -378,7 +378,6 @@ DESCRIPTIONS = {
     "act_go_tags": "Move the keyboard to the Tags panel.",
     "act_go_props": "Move the keyboard to the Properties panel.",
     "act_go_history": "Move the keyboard to the History panel.",
-    "act_thumb": "Draw the page's stored thumbnail behind the page, to compare.",
 }
 
 #: the status bar line of each submenu of the menu bar, by its title
@@ -487,13 +486,9 @@ NEEDS_CUSTOM = {
     "insert": "Open a page first.",
     "v34": "Open a page first.",
 }
-#: what Align and Align... need with Settings > Editing 'Align to:
-#: The page' (MainWindow.apply_editing_options puts it on them, NEEDS_CUSTOM's otherwise)
+#: what Align and Align... need with the Align window's Align to
+#: at The page (MainWindow.apply_editing_options puts it on them, NEEDS_CUSTOM's otherwise)
 NEEDS_ALIGN_PAGE = "Select an object."
-#: the ``at`` of paste_clipboard / _paste_image when the caller has
-#: not read where the paste lands: they read MainWindow.paste_point then (None = next to the
-#: copied objects)
-PASTE_POINT_UNREAD = object()
 
 #: the View > Labels (and Settings) names of the label modes; a language mode
 #: shows as the language
@@ -532,7 +527,6 @@ class WindowState:
     _mru_menu: Any  # set in main_window.py
     _nudge_step: int  # set in main_window.py, window/shell.py
     _show_grid: Any  # set in main_window.py, window/commands.py, window/shell.py
-    _show_thumb: Any  # set in main_window.py, window/shell.py
     _toolbox: Any  # ToolboxWindow, set in window/commands.py
     _watcher: Any  # QFileSystemWatcher, set in main_window.py
     _window_menu: Any  # set in main_window.py
@@ -644,7 +638,6 @@ class WindowState:
     act_snap_guides: Any  # set in main_window.py
     act_space_equally: Any  # set in main_window.py
     act_status_bar: Any  # set in main_window.py
-    act_thumb: Any  # set in main_window.py
     act_to_bitmap: Any  # set in main_window.py
     act_undo: Any  # set in main_window.py
     act_ungroup: Any  # set in main_window.py
@@ -744,42 +737,6 @@ def install_popup_key_guard() -> None:
     if app is not None and getattr(app, "_ctg_popup_keys", None) is None:
         app._ctg_popup_keys = _PopupKeyGuard(app)
         app_filter().add(app._ctg_popup_keys, _PopupKeyGuard.TYPES)
-
-
-class _MenuCloseWatch(QtCore.QObject):
-    """Notes that a menu closed in this turn of the event loop. A command picked in a menu
-    runs right after its menu hides, with the pointer still on the menu's item, which can
-    hang over the canvas: a paste at the pointer then goes next to the copied objects
-    (MainWindow.paste_point; the canvas's right-click menu keeps the point it was opened at)."""
-
-    TYPES = frozenset({QtCore.QEvent.Type.Hide})
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.closing = False
-
-    def handle(self, obj, ev, t) -> bool:
-        if not self.closing and isinstance(obj, QtWidgets.QMenu):
-            self.closing = True
-            QtCore.QTimer.singleShot(0, self, self._done)
-        return False
-
-    def _done(self) -> None:
-        self.closing = False
-
-
-def menu_just_closed() -> bool:
-    """A menu closed in this turn of the event loop (a command picked in it runs now)."""
-    app = QtWidgets.QApplication.instance()
-    watch = getattr(app, "_ctg_menu_watch", None) if app is not None else None
-    return watch is not None and watch.closing
-
-
-def install_menu_close_watch() -> None:
-    app = QtWidgets.QApplication.instance()
-    if app is not None and getattr(app, "_ctg_menu_watch", None) is None:
-        app._ctg_menu_watch = _MenuCloseWatch(app)
-        app_filter().add(app._ctg_menu_watch, _MenuCloseWatch.TYPES)
 
 
 #: the user input a page's deferred open checks run before

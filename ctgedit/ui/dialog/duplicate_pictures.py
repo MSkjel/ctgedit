@@ -210,7 +210,7 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
         # (the figures of the run: the time so far, the estimate and the rate, ui/jobs/run_stats)
         from ..jobs.run_stats import RunStats
 
-        stats = RunStats.from_settings()
+        stats = RunStats()
         stats.begin_phase("pictures", 0)
 
         def progress(i, n, name):

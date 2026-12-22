@@ -28,12 +28,7 @@ def win(monkeypatch):
     from ctgedit.ui.main_window import MainWindow
     from ctgedit.ui.prefs.settings import app_settings
 
-    for k in (
-        "auto_placeholder_missing",
-        "auto_update_genies",
-        "auto_update_symbols",
-        "auto_update_template",
-    ):
+    for k in ("auto_update",):
         app_settings().setValue("opt/" + k, False)
     w = MainWindow()
     w.resize(1280, 760)
@@ -127,20 +122,6 @@ def test_with_unsaved_changes_keep_mine_or_reload_and_discard(pages, win, tmp_pa
     win._auto_bar.row("disk").button("Reload and Discard Mine").click()
     _pump()
     assert win.doc is not mine and not win.doc.dirty
-
-
-def test_the_dialog_choice_keeps_the_question_box(pages, win, tmp_path, monkeypatch):
-    from ctgedit.ui.prefs.settings import app_settings
-
-    app_settings().setValue("ui/disk_change_prompt", "dialog")
-    seen = []
-    monkeypatch.setattr(win, "_exec_disk_prompt", lambda box: seen.append(box.text()))
-    p = _copy(tmp_path, src=pages.small)
-    win.open_document(p)
-    _touch(p)
-    win._check_disk_changes([p])
-    assert seen and "changed by another program" in seen[0]
-    assert "disk" not in win._auto_bar.keys()
 
 
 def test_each_tab_keeps_its_notices(pages, win, tmp_path):
@@ -436,22 +417,3 @@ def test_no_message_breaks_the_message_rules():
 
     problems = [p for p in C.check() if "message" in p[2]]
     assert not problems, "\n".join("%s:%d: %s" % p for p in problems)
-
-
-# ======================================================================= the Settings rows
-def test_the_settings_rows(win):
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    dlg = SettingsDialog(win)
-    try:
-        rows = {r.key: r for r in dlg._tabs.rows()}
-        for key in ("ui/message_time", "ui/toasts", "ui/taskbar_progress", "ui/disk_change_prompt"):
-            assert key in rows, key
-        w = dlg._row_widgets["ui/message_time"]
-        assert [w.itemData(k) for k in range(w.count())] == ["short", "normal", "long"]
-        assert w.currentData() == "normal"
-        assert dlg._row_value("ui/disk_change_prompt") == "bar"
-        assert dlg._row_widgets["ui/toasts"].isChecked()
-    finally:
-        dlg.close()
-        dlg.deleteLater()

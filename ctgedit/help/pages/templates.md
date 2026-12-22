@@ -19,7 +19,7 @@ background and size. Templates are elements of `.ctt` libraries. The library is 
 | User Defined | the page's own View area |
 
 A page **linked** to its template holds a locked copy of the template's objects. Change the
-template instead, or lift the lock with Settings > Pages or Edit > Lock > Break Lock Mode.
+template instead, or lift the lock with Settings > Editing or Edit > Lock > Break Lock Mode.
 
 ## The template picker
 
@@ -58,7 +58,7 @@ After a template is saved, the pages that use it are out of date:
 - **Opening** such a page applies the template again (you can undo). Settings > Pages can turn
   this off; Tools > Update Template on This Page then does it by hand.
 - **Saving a template** updates open pages linked to it at once. Closed pages follow Settings >
-  Libraries > Templates and closed pages that use a saved template: ask, update in the
+  Libraries > Closed pages that use a saved symbol, genie or template: ask, update in the
   background, or leave them (see
   [When you save a genie](library-elements.md#when-you-save-a-genie)).
 - **Project > Update Pages** updates every page at once: see [Update Pages](update-pages.md).

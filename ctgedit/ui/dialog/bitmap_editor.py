@@ -489,7 +489,8 @@ class BitmapEditorDialog(QtWidgets.QDialog):
         self._build_command_row(lay)
         self._build_view_area(lay, primary, flash, note)
         self._connect_signals(width, height)
-        self.apply_key_settings()
+        self._b_in.setToolTip("Zoom in (Ctrl+=, +)")
+        self._b_out.setToolTip("Zoom out (Ctrl+-, -)")
         self._sync_colour()
         self._update_label()
         self.resize(760, 620)
@@ -643,36 +644,20 @@ class BitmapEditorDialog(QtWidgets.QDialog):
         self._canvas.aboutToChange.connect(self._snapshot)
         self._canvas.changed.connect(self._committed)
         self._canvas.hovered.connect(self._hover)
-        # the editor's zoom keys always; the bare + / = / - (the Graphics Builder's) while
-        # Settings > Keyboard says so
+        # the editor's zoom keys and the Graphics Builder's bare + / = / -
         for seq, fn in (
             ("Ctrl+=", lambda: self._zoom(2)),
             ("Ctrl++", lambda: self._zoom(2)),
             ("Ctrl+-", lambda: self._zoom(0.5)),
+            ("+", lambda: self._zoom(2)),
+            ("=", lambda: self._zoom(2)),
+            ("-", lambda: self._zoom(0.5)),
             ("Shift+P", lambda: self._set_tool("dropper")),
             ("Ctrl+Z", self.undo),
             ("Ctrl+Y", self.redo),
             ("Ctrl+Shift+Z", self.redo),
         ):
             QtGui.QShortcut(QtGui.QKeySequence(seq), self, fn)
-        self._bare_zoom_keys = [
-            QtGui.QShortcut(QtGui.QKeySequence(seq), self, fn)
-            for seq, fn in (
-                ("+", lambda: self._zoom(2)),
-                ("=", lambda: self._zoom(2)),
-                ("-", lambda: self._zoom(0.5)),
-            )
-        ]
-
-    def apply_key_settings(self) -> None:
-        """Settings > Keyboard > "Plus and minus zoom in the Bitmap Editor and the magnifier"."""
-        from ..editor.view_consistency import bare_zoom_keys
-
-        bare = bare_zoom_keys()
-        for sc in self._bare_zoom_keys:
-            sc.setEnabled(bare)
-        self._b_in.setToolTip("Zoom in (Ctrl+=%s)" % (", +" if bare else ""))
-        self._b_out.setToolTip("Zoom out (Ctrl+-%s)" % (", -" if bare else ""))
 
     # -- state -------------------------------------------------------------------
     @property

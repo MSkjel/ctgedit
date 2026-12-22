@@ -18,31 +18,6 @@ FLAGS: Dict[str, Tuple[str, str]] = {
         "the Plant SCADA Bin folder ctgedit gives the control host (backend/controlhost.py), "
         "where the embedded controls' own DLLs are found",
     ),
-    "CTG_TEXT_REPLACE": (
-        "config",
-        "1 = text the code page cannot store is written as '?', as "
-        "the Graphics Builder does, instead of refused (Settings > "
-        "Pages)",
-    ),
-    "CTG_GENIE_NESTED_COPIES": (
-        "config",
-        "1 = a placed genie where only a nested genie or "
-        "symbol changed takes new copies of those only, not "
-        "a full composition (Settings > "
-        "Pages)",
-    ),
-    "CTG_CTF_REMOVE_STALE": (
-        "config",
-        "1 = a save removes an out-of-date fast display "
-        "(.ctF) file instead of writing a new one (Settings > "
-        "Libraries)",
-    ),
-    "CTG_LIB_SIBLINGS": (
-        "config",
-        "1 = the symbol resolver also searches the other projects of "
-        "the install (Settings > Libraries; the Graphics "
-        "Builder does not)",
-    ),
     "CTG_SCADA_BIN": (
         "config",
         "the Plant SCADA Bin folder (the compiler, the runtime); default: "
@@ -100,13 +75,6 @@ FLAGS: Dict[str, Tuple[str, str]] = {
     "CTG_LOG_DIR": ("test", "the crash log folder"),
     "CTG_JOURNAL_DIR": ("test", "the write journal's folder (crash-safe saves)"),
     # -- what runs ---------------------------------------------------------------------------
-    "CTG_HELPER_WAIT": (
-        "config",
-        "seconds a helper process waits for a project database or a "
-        "page another ctgedit process is writing; the editor sets it "
-        "for the helpers it starts (Settings > Jobs > "
-        "Busy projects: 'Helper processes wait')",
-    ),
     "CTG_TEST_EXIT_AT": (
         "test",
         "a kill point (infra.paths.kill_point): the process ends "
@@ -125,7 +93,6 @@ FLAGS: Dict[str, Tuple[str, str]] = {
         "a second ctgedit opens its own window instead of handing its files to the first",
     ),
     "CTG_NO_CTF_PRECHECK": ("test", "no fast-display (.ctF) trust check at open"),
-    "CTG_NO_DISPLAY_CHECK": ("test", "no display self-check at open"),
     "CTG_NO_CONTROL_HOST": ("test", "1: embedded controls keep their placeholder (no control host)"),
     "CTG_NO_MODAL_QUESTIONS": (
         "test",

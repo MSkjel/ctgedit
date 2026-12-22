@@ -16,7 +16,6 @@ from typing import Callable, List, Optional
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..editor import draw_styles as DS
-from . import panel_options as _panels
 
 STYLES_KEY = "styles/list"
 SHARED_KEY = "styles/shared_file"
@@ -777,8 +776,7 @@ def paint_preview(view, painter: QtGui.QPainter, _exposed) -> None:
             if tc is not None:
                 painter.fillRect(box, _qc(tc, 90))
             # (a style without a text colour, or a black one, which would not show on a
-            # dark page: the canvas's selection colour, the accent unless Settings > Canvas
-            # chose another)
+            # dark page: the canvas's selection colour, the accent)
             pen = QtGui.QPen(_qc(tc, 220) if tc else canvas_colour("selection", 220), 0)
             pen.setStyle(QtCore.Qt.DashLine)
             painter.setPen(pen)
@@ -979,10 +977,7 @@ class StyleCommands:
 
     # -- the preview --------------------------------------------------------------------------
     def preview_style(self, name: str, shared: Optional[bool] = None) -> None:
-        """Show the selection with style ``name`` on the canvas only ('' ends it; nothing
-        shows while Settings turns the preview off: panel_options.STYLE_PREVIEW)."""
-        if not _panels.STYLE_PREVIEW:
-            name = ""
+        """Show the selection with style ``name`` on the canvas only ('' ends it)."""
         s = store().find(name, shared) if name else None
         prev = (s, list(self._sel)) if s is not None and self.doc is not None and self._sel else None
         if prev is None and getattr(self, "_style_preview", None) is None:

@@ -97,13 +97,6 @@ def test_what_the_compiler_refuses_is_underlined_as_an_error():
     assert "no operator ==" in f.assist.problems()[0].message
 
 
-def test_colours_follow_the_option(monkeypatch):
-    f = _field(text='Message("on")')
-    monkeypatch.setattr(CA, "option", lambda key: key != "colour_cicode")
-    f.assist.refresh()
-    assert _roles(f) == []
-
-
 def test_recolouring_keeps_the_text_the_cursor_and_the_signals():
     from PySide6 import QtWidgets
 
@@ -321,15 +314,6 @@ def test_a_command_box_gets_colours_and_completion(ctx):
     a._complete_with("FxToggle")
     assert box.toPlainText() == "FxSet(FX_PUMP1, 1); FxToggle("
     win.close()
-
-
-def test_refresh_all_survives_deleted_fields(ctx):
-    f = _field(ctx, text="FX_PUMP1")
-    f.deleteLater()
-    from PySide6 import QtCore, QtWidgets
-
-    QtWidgets.QApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
-    CA.refresh_all()
 
 
 def test_typing_and_undo_work_in_a_coloured_field():

@@ -469,20 +469,19 @@ def test_simulate_settings_round_trip():
 
     d = SettingsDialog(None, page="Simulate")
     v = d.row_value
-    assert not v("sim/new_tab_per_page") and v("sim/autorun") and v("sim/show_errors")
+    assert not v("sim/new_tab_per_page") and v("sim/autorun")
     for key, value in (
         ("sim/new_tab_per_page", True),
         ("sim/autorun", False),
-        ("sim/log_lines", 20000),
         ("sim/user", "none"),
     ):
         d._set_row_value(key, value)
     d._apply(accept=False)
     d.deleteLater()
     assert options.get("new_tab_per_page") and not options.get("autorun")
-    assert options.get("log_lines") == 20000 and options.get("user") == "none"
+    assert options.get("user") == "none"
     d2 = SettingsDialog(None, page="Simulate")
-    assert d2.row_value("sim/new_tab_per_page") and d2.row_value("sim/log_lines") == 20000
+    assert d2.row_value("sim/new_tab_per_page")
     d2.restore_defaults()
     d2._apply(accept=False)
     d2.deleteLater()

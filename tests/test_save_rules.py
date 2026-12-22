@@ -354,23 +354,19 @@ def _copy(fx_install, page, name):
     return dst
 
 
-@pytest.mark.parametrize("turn,want", [(True, 4), (False, 3)])
-def test_a_mirror_turns_a_gradient_only_when_asked(fx_install, monkeypatch, turn, want):
+def test_a_mirror_turns_a_gradient(fx_install):
     """The Graphics Builder's vertical mirror keeps a rectangle's gradient mode 3 (LIVE);
-    ctgedit turns it to 4 unless Settings > Editing says not to. FxShapes'
-    FxGradient has gradient mode 3."""
-    from ctgedit.doc.geometry import GeometryEdits
+    ctgedit turns it to 4. FxShapes' FxGradient has gradient mode 3."""
     from ctgedit.editing import EditableDocument
     from ctgedit.format import geometry as G
 
-    monkeypatch.setattr(GeometryEdits, "TURN_GRADIENTS", turn)
     doc = EditableDocument.open(_copy(fx_install, "FxShapes", "FxMirror"))
     found = doc.find_objects_by_name("FxGradient")
     assert len(found) == 1
     k = found[0]
     assert G.parse_shape_tail(doc.parsed.page.objects[k])["grad_mode"] == 3
     doc.mirror_objects([k], horizontal=False)
-    assert G.parse_shape_tail(doc.parsed.page.objects[k])["grad_mode"] == want
+    assert G.parse_shape_tail(doc.parsed.page.objects[k])["grad_mode"] == 4
 
 
 def _turn_state(doc, names):
@@ -406,21 +402,16 @@ def test_a_quarter_turn_about_a_half_pixel_centre_truncates_like_ctdraw(fx_insta
     assert _turn_state(doc, names) == want
 
 
-def test_text_the_code_page_cannot_hold_is_refused_or_stored_as_question_marks(monkeypatch):
-    """Refused by default (the characters named); with the setting, stored as '?' as the
-    Graphics Builder and the Project Editor do."""
+def test_text_the_code_page_cannot_hold_is_refused():
+    """Refused, the characters named."""
     from ctgedit.editing_base import UnencodableTextError, guard_text
     from ctgedit.format import textcodec as TC
 
     text = "Pump ☃ 1"  # a snowman no ANSI code page holds
-    monkeypatch.delenv("CTG_TEXT_REPLACE", raising=False)
     with pytest.raises(UnencodableTextError):
         guard_text(text)
     with pytest.raises(UnencodableTextError):
         TC.encode_field(text, "a test field")
-    monkeypatch.setenv("CTG_TEXT_REPLACE", "1")
-    guard_text(text)
-    assert TC.encode_field(text, "a test field") == b"Pump ? 1"
 
 
 # --------------------------------------------------------------------------- 2026-10-09

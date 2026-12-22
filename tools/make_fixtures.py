@@ -101,7 +101,6 @@ def _environment(work: str, out: str) -> dict:
         "CTG_NO_STUDIO": "1",
         "CTG_NO_SIM_ENGINE": "1",
         "CTG_NO_CTF_PRECHECK": "1",
-        "CTG_NO_DISPLAY_CHECK": "1",
         "CTG_NO_ANIMATION": "1",
         "CTG_NO_DIALOG_REAP": "1",
         "QT_QPA_PLATFORM": "offscreen",
@@ -115,7 +114,6 @@ def _environment(work: str, out: str) -> dict:
         "CTG_LIB_PATH",
         "CTG_SCADA_BIN",
         "CTG_AVEVA_HELP",
-        "CTG_LIB_SIBLINGS",
         "CICODESIM_SCADA_BIN",
         "CICODESIM_FUNC0",
     ):

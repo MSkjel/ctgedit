@@ -11,7 +11,7 @@ If the simulator can't run a page, the window shows it as saved and says why at 
 The strip at the top says what the simulation of the current tab does:
 
 - **Run** ([[F5]]) starts the clock and **Pause** ([[Shift+F5]]) stops it. **Step** ([[F10]]) runs
-  one scan while paused. Settings > Simulate can make it ten scans or one second.
+  one scan while paused.
 - **Restart** ends the simulation and starts it again with the project as it is now. Tags,
   alarms and held values start over; the open pages stay.
 - **Stop** ends the simulation. Its pages turn grey and keep their last values.
@@ -59,8 +59,7 @@ window, or the editor window it's docked in, ends its simulations at once.
 
 - The page is drawn as the runtime shows it: no animation point marks or Cicode object icons,
   and labels show their text rather than `@(...)`.
-- Zoom and pan as on the editor canvas. A new tab fits the page; Settings > Simulate can open
-  pages at 100 % instead.
+- Zoom and pan as on the editor canvas. A new tab fits the page.
 - Only the left button runs touch commands and moves sliders. Other buttons and modified clicks
   run the keyboard commands for those mouse keys (RBUTTON_UP, MBUTTON_DN and so on).
 - Keys go to the page's keyboard commands (Ctrl+S is KEY_S_CTRL). Open Page, Inspector, Copy
@@ -73,15 +72,15 @@ window, or the editor window it's docked in, ends its simulations at once.
   Its open events run again; tags, alarms and the clock keep their state.
 - Saving a genie, symbol or template library the page uses reloads the page too.
 - When the editor updates the page from its libraries after the simulation started, **Reload
-  Page** picks it up. **Also when the editor updates it from its libraries** (Settings >
-  Simulate) reloads automatically instead.
-- With **Reload the page when it changes in the editor or on disk** off, use **Reload Page**.
-- Saving a .ci file of the project recompiles it (**Reload Cicode when a .ci file changes**).
+  Page** picks it up.
+- Saving a .ci file of the project recompiles it.
   Compile errors show in Outputs; the old code keeps running until the file compiles.
 - Changed tags, equipment, alarms or trends reach the simulation when it starts. When they change,
   a line over the page says so; click **Restart** to use them.
 - A simulation another program started (such as VS Code) isn't reloaded automatically.
   **Reload Cicode** on the toolbar compiles the changed files.
+- With **Reload what changed in the editor or on disk** (Settings > Simulate) off, use **Reload
+  Page** and **Reload Cicode**.
 
 ## Windows the page opens
 
@@ -91,8 +90,7 @@ window, or the editor window it's docked in, ends its simulations at once.
 - Zoom over a popup, or drag its corner, to size it separately. Double-click its caption to
   follow the page's zoom again.
 - Closing a tab closes the windows opened from it and runs the page's close events.
-- **Open each window in a tab of its own** and **Open each page in a new tab** (Settings >
-  Simulate) give windows and page changes their own tabs.
+- **Open each page in a new tab** (Settings > Simulate) gives each page change its own tab.
 
 ## Opening other pages
 
@@ -111,8 +109,7 @@ When the simulator starts, it reaches your page the way a runtime user does:
 So the page sees whatever the startup code set up, and its back button has somewhere to go.
 Outputs lists what ran.
 
-Turn it off with **Run the project's startup code** (Settings > Simulate), or run it at normal
-speed with **Run the startup code on a fast clock** off.
+Turn it off with **Run the project's startup code** (Settings > Simulate).
 
 ## SA pages and their workspace
 
@@ -120,8 +117,6 @@ A Situational Awareness page needs its workspace: opened alone, its trees, lists
 stay empty. When the startup page builds a workspace, the Simulate window builds it too and
 shows your page in its pane. Each pane gets its own tab. If there's no pane for the page, it
 opens on its own and Outputs says why.
-
-Turn it off with **Run SA pages inside their workspace** (Settings > Simulate).
 
 ## Dialogs the page shows
 
@@ -247,19 +242,17 @@ Both boxes suggest tags and functions as you type, like an expression field (see
 ## Simulate settings
 
 **Settings…** on the toolbar opens Tools > Settings at its Simulate page. A change applies at
-once. Most options are described where they apply on this page. The others:
+once.
 
-- **Run the clock when a page opens**.
-- **Ask before closing a simulation with a recording or changed tags**.
-- **Space+drag pans the page** (on). Off sends [[Space]] to the page.
-- **User at start**, **Clock speed at start**, **Step runs** and **Open a page at**.
-- **Show trend history from the start** (on): trends fill with each pen's first value. The clock
-  isn't moved.
-- **A text before its value**: what a Cicode-driven text shows until it gets a value.
-- **Draw text without smoothing, like the runtime** (on).
-- **Panels**: how many tags Inputs lists, how many lines Outputs keeps, and how often the
-  Inspector and Watch refresh.
-- **Simulator**: which ctsim.exe to use.
+- **User at start**, **Run the clock when a page opens** and **Run the project's startup code**
+  ([more](#the-projects-startup-code)).
+- **Simulate undefined tags** ([more](#tags-the-project-does-not-define)).
+- **Open each page in a new tab** ([more](#windows-the-page-opens)).
+- **Reload what changed in the editor or on disk** ([more](#editing-while-simulating)).
+- **DLLs and databases** ([more](#dlls-and-databases)).
+
+Closing a simulation with a recording or changed tags asks first. [[Space]]+drag pans the page.
+Trends start filled with each pen's first value.
 
 ## Outputs
 
@@ -288,9 +281,7 @@ Select a line to see all of it below the list, with the call stack.
 
 ## Debugging on the page
 
-- **Show errors on the page** (on) marks objects whose code reported an error (red) or warning
-  (orange), with a count.
-- **Show object numbers (AN) in tool tips** adds the AN to tool tips.
+- Objects whose code reported an error (red) or warning (orange) are marked, with a count.
 - **Not Simulated** lists the functions the page called that the simulator doesn't simulate.
 
 ## The Inspector

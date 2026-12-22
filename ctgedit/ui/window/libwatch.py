@@ -10,7 +10,6 @@ from ..names import name_list
 
 from ..main_window_base import (
     QtCore,
-    app_settings,
     contextlib,
     editing_mod,
     os,
@@ -37,13 +36,11 @@ def _chain_running() -> bool:
     return bool(UpdatePagesRun.users_busy)
 
 
-def _chain_holds(wait: bool) -> bool:
-    """Hold library watch changes until the running chain ends."""
+def _chain_holds() -> bool:
+    """Hold library watch changes while the open tabs follow the chain that ended."""
     from ..jobs.update_run import UpdatePagesRun
 
-    if not UpdatePagesRun.users_busy:
-        return False
-    return bool(wait or UpdatePagesRun.tabs_following)
+    return bool(UpdatePagesRun.users_busy and UpdatePagesRun.tabs_following)
 
 
 def redraw_from_libraries(doc) -> None:
@@ -145,7 +142,7 @@ def libraries_changed_on_disk(paths, first=None, during: str = "") -> list:
         note_changed(p)
     editing_mod.libraries_changed()
     gen = editing_mod.LIBRARY_GENERATION[0]
-    auto = option("auto_update_genies")
+    auto = option("auto_update")
     done, took, waiting = [], [], []
     wins = [w for w in MainWindow.editor_windows() if w is first] + [
         w for w in MainWindow.editor_windows() if w is not first
@@ -184,7 +181,7 @@ def libraries_changed_on_disk(paths, first=None, during: str = "") -> list:
                     e["stale"] = True  # drawn again when its tab is shown
             # the library symbols placed in it whose element changed are re-derived (Update
             # changed symbols: its drawing holds their copies), then its genies (and the genies
-            # nested in them) that changed are composed again (Update changed genies): the link table
+            # nested in them) that changed are composed again: the link table
             # says which (genie_changes), a worker composes them; a file the running update
             # wrote follows the save, as the run's end does (files._updates_for 'follow': a
             # tab that took the save gets no amber marks, its step becomes part of the save's)
@@ -250,33 +247,16 @@ def _watch_result(drawn, took, waiting=()) -> str:
 class LibraryWatch:
     """MainWindow mixin: the library folder watch and the window-activation re-checks."""
 
+    #: the pages are drawn again this long after the last write (ms)
+    SETTLE_MS = 1000
+
     def _install_library_watch(self) -> None:
         self._lib_watch = None
         self._lib_pending: set = set()
         self._lib_timer = QtCore.QTimer(self)
         self._lib_timer.setSingleShot(True)
+        self._lib_timer.setInterval(self.SETTLE_MS)
         self._lib_timer.timeout.connect(self._check_library_changes)
-        self._apply_library_watch()
-
-    # -- settings ------------------------------------------------------------------------
-    @staticmethod
-    def _library_watch_on() -> bool:
-        return bool(option("library_watch"))
-
-    def _apply_library_watch(self) -> None:
-        """Settings > Libraries > Library folders changed (the apply hook): the
-        watch starts, stops or waits as long as set."""
-        timer = getattr(self, "_lib_timer", None)
-        if timer is None:
-            return
-        try:
-            delay = int(app_settings().value("opt/library_watch_delay_ms", 1000, type=int))
-        except TypeError, ValueError:  # swallow-ok: a garbled setting reads as its default
-            delay = 1000
-        timer.setInterval(max(100, delay))
-        if not self._library_watch_on():
-            self._close_library_watch()
-            return
         self._sync_library_watch()
 
     def _close_library_watch(self) -> None:
@@ -316,7 +296,7 @@ class LibraryWatch:
     def _sync_library_watch(self) -> None:
         """Watch the library folders of the documents open now (a new watch when they
         changed: a page opened or closed)."""
-        if getattr(self, "_lib_timer", None) is None or not self._library_watch_on():
+        if getattr(self, "_lib_timer", None) is None:
             return
         want = self._library_folders()
         have = getattr(self._lib_watch, "folders", None) if self._lib_watch is not None else None
@@ -349,7 +329,7 @@ class LibraryWatch:
         from ...format.fileio import note_written, written_stamp
 
         paths, self._lib_pending = self._lib_pending, set()
-        if _chain_holds(self._tabs_wait_for_runs()):
+        if _chain_holds():
             for p in paths:
                 _HELD[path_key(p)] = p
             return []

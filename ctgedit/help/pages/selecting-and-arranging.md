@@ -43,8 +43,7 @@ These skip locked, template and hidden objects.
 
 ### Select with the keyboard
 
-- [[Tab]] and [[Shift+Tab]] step through objects in reading order (Settings > Canvas can use
-  drawing order). [[Ctrl+F6]] goes to the panels.
+- [[Tab]] and [[Shift+Tab]] step through objects in reading order. [[Ctrl+F6]] goes to the panels.
 - [[Ctrl+Alt]] + an arrow selects the nearest object in that direction.
 - [[Enter]] opens the properties (a genie's parameters). [[Shift+Enter]] selects the parent group or genie,
   [[Ctrl+Enter]] the first object inside it.
@@ -62,16 +61,16 @@ A small toolbar next to the selection has common commands. Settings > Appearance
 - [[Alt]]+drag moves without snapping.
 - [[Shift]] while dragging keeps the move horizontal or vertical.
 - [[Ctrl]] when you let go drops a copy instead.
-- Settings > Mouse can switch to design-tool modifier keys and copy with [[Alt]]:
+- Settings > Canvas > **Keys held while dragging** can switch to the design tools' keys:
 
-| While you drag | Default (Graphics Builder keys) | Design tools keys | Copy with Alt |
-|---|---|---|---|
-| Keep horizontal or vertical | [[Shift]] | [[Shift]] | [[Ctrl]] ([[Shift]] with the design keys) |
-| Drop a copy | [[Ctrl]] | [[Ctrl]] | [[Alt]] |
-| Move without snapping | [[Alt]] | [[Alt]] | [[Alt+Shift]] |
+| While you drag | Default (Graphics Builder keys) | Design tools keys |
+|---|---|---|
+| Keep horizontal or vertical | [[Shift]] | [[Shift]] |
+| Drop a copy | [[Ctrl]] | [[Alt]] |
+| Move without snapping | [[Alt]] | [[Alt+Shift]] |
 
 - Arrow keys move one step; [[Home]], [[Page Up]], [[End]] and [[Page Down]] move diagonally.
-  [[Ctrl]] + arrow moves a larger step (Settings > Keyboard).
+  [[Ctrl]] + arrow moves 10 steps. Settings > Keyboard sets the step.
 - Arrow key moves that follow each other are one undo step, until a pause of a second.
 - With nothing selected, arrow keys scroll the page.
 
@@ -82,8 +81,7 @@ A small toolbar next to the selection has common commands. Settings > Appearance
   [[Shift]] keeps proportions and [[Alt]] works from the centre.
 - With several objects selected, the handles scale the whole selection.
 - [[Shift]] + arrow resizes from the top-left corner; [[Ctrl+Shift]] + arrow keeps proportions.
-- Text resized evenly changes point size; resized unevenly it stretches. Settings > Editing can
-  make it keep its shape.
+- Text resized evenly changes point size; resized unevenly it stretches.
 
 ## Reshape lines, polygons and pipes
 
@@ -99,7 +97,7 @@ Nodes can be animated on the Vertices tab ([Object properties](properties.md#ver
 ## Delete
 
 Edit > Delete ([[Delete]]). Settings > Keyboard can add the Graphics Builder's minus keys
-([[-]], [[Num -]]); Settings > Editing can ask for confirmation.
+([[-]], [[Num -]]).
 
 ## Cut, copy, paste and duplicate
 
@@ -109,7 +107,7 @@ Duplicate ([[Ctrl+D]]) copies next to the original.
 - Duplicate repeats the last offset: duplicate, move the copy, then each [[Ctrl+D]] continues at
   the same spacing.
 - Copies get new ANs; clashing names get `_1`, `_2` and so on.
-- Paste lands next to the original, or at the pointer (Settings > Mouse).
+- Paste lands next to the original.
 - Pasting a picture from another program makes a [bitmap](bitmaps.md). Pasting text makes one
   text object for each line.
 - In another program, copied objects paste as a picture.
@@ -174,8 +172,7 @@ Forward (`Ctrl+]` or [[Alt+PgUp]]), Send Backward (`Ctrl+[` or [[Alt+PgDown]]) a
 
 - Arrange > Align Left ([[Alt+Shift+Left]]), Align Horizontal Centres ([[Alt+Shift+C]]), Align
   Right ([[Alt+Shift+Right]]), Align Top ([[Alt+Shift+Up]]), Align Vertical Centres
-  ([[Alt+Shift+M]]) and Align Bottom ([[Alt+Shift+Down]]). Settings > Editing can align to the
-  last selected object or the page instead.
+  ([[Alt+Shift+M]]) and Align Bottom ([[Alt+Shift+Down]]). 
 - Arrange > Align… ([[Ctrl+Shift+A]]) does both directions at once, with **Even (centres)**
   spacing for three or more objects. **Align to** chooses the selection, the object selected
   last, or the page. The page previews the result; **Apply** moves the objects.

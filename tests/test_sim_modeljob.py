@@ -102,7 +102,7 @@ def test_the_runtime_derive_reads_the_editors_parses(big):
 
     doc = EditableDocument.open(src)
     ed = doc._derivation
-    with reader.derive_options(label_mode=W.runtime_label_mode(), composite_members=True):
+    with reader.derive_options(label_mode=W.runtime_label_mode()):
         reader.clear_fresh_memo()
         page, der = reader.derive_page(doc.parsed, src, shadows=ed)
     assert all(a is b for a, b in zip(der.shadow, ed.shadow))
@@ -111,7 +111,7 @@ def test_the_runtime_derive_reads_the_editors_parses(big):
     # an edited record is parsed afresh, the others still come from the editor's derive
     i = _value(doc)
     assert doc.set_property(i, "TXT_STR", EDITED)
-    with reader.derive_options(label_mode=W.runtime_label_mode(), composite_members=True):
+    with reader.derive_options(label_mode=W.runtime_label_mode()):
         reader.clear_fresh_memo()
         page2, der2 = reader.derive_page(doc.parsed, src, shadows=doc._derivation)
         reader.clear_fresh_memo()

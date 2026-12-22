@@ -22,7 +22,6 @@ from typing import Dict, List, Optional
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...io.catalog import Entry, ProjectCatalog
-from ..panels import panel_options as _panels
 from ..banner import Banner
 from .thumbs import PREVIEW_SIZE, ThumbnailService, load_summary
 
@@ -179,7 +178,7 @@ def _opened_page(path: str):
     try:
         from ...editing import EditableDocument
 
-        genies = option("auto_update_genies")
+        follow = option("auto_update")
         pre = []
 
         def remembered(d) -> bool:
@@ -188,15 +187,15 @@ def _opened_page(path: str):
             # composed from scratch on every preview)
             from ..jobs import genie_jobs
 
-            pre.append(genie_jobs.preapply_answer(d) if genies and not d.read_only else None)
+            pre.append(genie_jobs.preapply_answer(d) if follow and not d.read_only else None)
             return pre[-1] is not None
 
         doc = EditableDocument.open(path, before_derive=remembered)
         doc.apply_open_updates(
-            symbols=option("auto_update_symbols"),
-            genies=genies and not any(pre),
-            template=option("auto_update_template"),
-            placeholders=option("auto_placeholder_missing"),
+            symbols=follow,
+            genies=follow and not any(pre),
+            template=follow,
+            placeholders=True,
         )
         if doc.page is not None:
             return doc.page
@@ -308,8 +307,7 @@ def preview_main(argv=None) -> int:
 class _PreviewRenderer(QtCore.QObject):
     """Runs render processes one at a time; the newest request wins."""
 
-    #: seconds before a render process counts as hung (killed, reported): Settings > Pages
-    #: and libraries > Long jobs (ui/prefs/job_options)
+    #: seconds before a render process counts as hung (killed, reported)
     TIMEOUT_S = 120.0
     POLL_MS = 25
 
@@ -521,12 +519,6 @@ def _new_token() -> int:
     return _NEXT_TOKEN[0]
 
 
-def set_timeout(seconds: float) -> None:
-    """Settings > Jobs > Long jobs > "Give up a live preview after"
-    (ui/prefs/job_options): a preview that takes longer is stopped."""
-    _PreviewRenderer.TIMEOUT_S = float(seconds)
-
-
 def renderer(name: str = "preview") -> _PreviewRenderer:
     """The application's render-process runner ``name``."""
     r = _RENDERERS.get(name)
@@ -623,10 +615,6 @@ class PreviewPane(QtWidgets.QFrame):
         "Search order",
     )
 
-    #: Settings 'The preview shows: A fresh drawing of the page': the pause (ms) on a page
-    #: before it is drawn
-    LIVE_WAIT_MS = 250
-
     def __init__(self, thumbs: ThumbnailService, catalog: ProjectCatalog, parent=None):
         super().__init__(parent)
         self.thumbs = thumbs
@@ -637,14 +625,6 @@ class PreviewPane(QtWidgets.QFrame):
         self._live_for: Optional[str] = None  # entry key the live image belongs to
         self.live_image: Optional[QtGui.QImage] = None
         self.auto_live = True  # live-render pages that have no thumbnail
-        # Settings 'A fresh drawing of the page': the drawing starts after a short pause on
-        # the page (arrowing through the grid starts no render process per page passed) and
-        # only while the pane shows (the key of the entry it waits to draw)
-        self._live_timer = QtCore.QTimer(self)
-        self._live_timer.setSingleShot(True)
-        self._live_timer.setInterval(self.LIVE_WAIT_MS)
-        self._live_timer.timeout.connect(self._live_due)
-        self._live_wait: Optional[str] = None
         self.setObjectName("browserPreview")
         # (the design colours: the theme maps them to the active scheme)
         self.setStyleSheet(
@@ -749,8 +729,6 @@ class PreviewPane(QtWidgets.QFrame):
     # -- entry display ------------------------------------------------------------
     def show_entry(self, e: Optional[Entry]) -> None:
         self._entry = e
-        self._live_timer.stop()  # (a fresh drawing waits for the new entry)
-        self._live_wait = None
         self._token = _new_token()  # a pending live render is now stale
         renderer().cancel_for(self)  # ... and its process not needed
         self.live_image = None
@@ -781,11 +759,8 @@ class PreviewPane(QtWidgets.QFrame):
             self._fill_page(e)
         else:
             self._fill_element(e)
-        if self._can_draw(e):
-            if self.auto_live and self._no_thumbnail(e):
-                self.live_render()
-            elif self.always_live():
-                self._wait_to_draw()
+        if self.auto_live and self._can_draw(e) and self._no_thumbnail(e):
+            self.live_render()
 
     def _can_draw(self, e: Optional[Entry]) -> bool:
         """``e`` is a page whose summary was read (a live render can draw it)."""
@@ -795,39 +770,6 @@ class PreviewPane(QtWidgets.QFrame):
             and self._summary is not None
             and bool(getattr(self._summary, "ok", False))
         )
-
-    def _wait_to_draw(self) -> None:
-        """A fresh drawing of the page shown, after :attr:`LIVE_WAIT_MS` on it (another
-        selection starts the wait again)."""
-        e = self._entry
-        if e is None or self._live_for == e.key:
-            return  # (drawn or being drawn)
-        self._live_wait = e.key
-        self._live_timer.start()
-
-    def _live_due(self) -> None:
-        e = self._entry
-        if e is None or e.key != self._live_wait or not self.isVisible() or self._live_for == e.key:
-            return  # (another page, the pane hidden, or drawn)
-        self._live_wait = None
-        self.live_render()
-
-    def showEvent(self, ev) -> None:  # noqa: N802 (Qt API)
-        super().showEvent(ev)
-        # (the pane shown again, the window made wide: the page selected is drawn now)
-        if self.always_live() and self._can_draw(self._entry) and self.live_image is None:
-            self._wait_to_draw()
-
-    def hideEvent(self, ev) -> None:  # noqa: N802 (Qt API)
-        super().hideEvent(ev)
-        self._live_timer.stop()
-
-    @staticmethod
-    def always_live() -> bool:
-        """Settings > Pages > Open and Save As > The preview shows: A fresh
-        drawing of the page (each page selected is drawn while the pane shows; the saved
-        picture shows until the drawing comes)."""
-        return _panels.PREVIEW_LIVE == "live"
 
     def _no_thumbnail(self, e: Entry) -> bool:
         return self.thumbs.has_no_thumbnail(e)

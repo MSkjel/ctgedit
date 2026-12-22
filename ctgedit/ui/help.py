@@ -758,16 +758,13 @@ def show_help(topic: str = "index", parent=None, main=None) -> "QtWidgets.QMainW
 #: tests/test_help_search.py keeps it in step with the window)
 SETTINGS_PAGES = (
     "Appearance",
+    "General",
     "Canvas",
-    "Mouse",
     "Keyboard",
     "Editing",
-    "Drawing",
     "Pages",
     "Libraries",
-    "Jobs",
     "Simulate",
-    "Advanced",
 )
 #: how long a button lights up for a 'show:' link (ms)
 FLASH_MS = 1500

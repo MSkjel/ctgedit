@@ -61,9 +61,8 @@ def _quiet_runs():
 
     st = app_settings()
     for k, v in (
-        ("opt/genie_save_pages", "never"),
-        ("opt/symbol_save_pages", "never"),
-        ("opt/auto_update_genies", True),
+        ("opt/element_save_pages", "never"),
+        ("opt/auto_update", True),
     ):
         st.setValue(k, v)
     yield

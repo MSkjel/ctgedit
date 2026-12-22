@@ -7,10 +7,6 @@ from typing import Optional, Sequence, Tuple
 
 _WORD_RE = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 
-#: a token of 3 letters or more also matches a name that has its letters in order ('mtr'
-#: finds 'motor', ranked last)
-FUZZY = True
-
 
 def words(name: str) -> Tuple[str, ...]:
     """``'agitator_motor_Grey2'`` -> ``('agitator', 'motor', 'grey', '2')``."""
@@ -48,7 +44,8 @@ def token_score(t: str, name: str, lib: str, proj: str, wds: Tuple[str, ...]) ->
         return 5
     if t in proj:
         return 6
-    if FUZZY and len(t) >= 3 and subsequence(t, name):
+    # (3 letters or more also match a name that has them in order: 'mtr' finds 'motor')
+    if len(t) >= 3 and subsequence(t, name):
         return 7
     return None
 

@@ -6,8 +6,6 @@ Choose the Text tool ([[T]]), click and type. [[Enter]] starts a new line; [[Ctr
 [[Tab]] or clicking elsewhere finishes; [[Esc]] cancels. While the Text tool stays on, that click
 starts the next text, so several labels are click, type, click, type.
 
-Settings > Editing can swap Enter and Ctrl+Enter for one-line labels.
-
 ## Editing text in place
 
 Double-click a text or button, or select it and press [[F2]] (Text > Edit Text in Place), to edit

@@ -20,17 +20,6 @@ def _pump(n=3):
         QtWidgets.QApplication.processEvents()
 
 
-def _setting(key, value):
-    """What the Settings window does after a change: the key stored, its apply hooks run on
-    every editor window."""
-    from ctgedit.ui.prefs.settings import app_settings
-    from ctgedit.ui.prefs.settings_pages import run_apply_hooks
-
-    app_settings().setValue(key, value)
-    run_apply_hooks([key])
-    _pump(1)
-
-
 def _wheel_event(widget, dx, dy, mods=M.NoModifier, at=None):
     pos = QtCore.QPointF(at) if at is not None else QtCore.QPointF(widget.rect().center())
     return QtGui.QWheelEvent(
@@ -55,11 +44,6 @@ def _key(widget, key, mods=M.NoModifier, text=""):
 @pytest.fixture(autouse=True)
 def _no_animation(monkeypatch):
     monkeypatch.setenv("CTG_NO_ANIMATION", "1")
-    yield
-    from ctgedit.ui.editor import canvas_look as C_look, viewnav
-
-    C_look.set_pointer_options()
-    viewnav.set_fit_margin(None)
 
 
 def _page(w=400, h=300, name="consistency"):
@@ -171,16 +155,6 @@ def test_the_simulate_window_has_the_editors_zoom_commands_on_its_keys(sim):
     acts["sim.zoom_out"].trigger()
     _pump()
     assert cv.zoom() == pytest.approx(viewnav.next_zoom_level(1.0, -1))
-    # Zoom by 25 % as the editor's setting says
-    from ctgedit.ui.prefs.settings import app_settings
-
-    app_settings().setValue("opt/zoom_steps", "factor")
-    try:
-        cv.reset_zoom()
-        acts["sim.zoom_in"].trigger()
-        assert cv.zoom() == pytest.approx(1.25)
-    finally:
-        app_settings().remove("opt/zoom_steps")
 
 
 # ------------------------------------------------------------ 2, 12, 17: limits, fit, slack
@@ -216,23 +190,7 @@ def test_the_simulate_zoom_limits_and_fit_rule_are_the_editors():
         assert sim.zoom() == pytest.approx(
             viewnav.fit_zoom(QtCore.QRectF(0, 0, 6000, 6000), sim.maximumViewportSize())
         )
-        from ctgedit.ui.editor import view_consistency as VC
-        from ctgedit.ui.prefs.settings import app_settings
-
-        app_settings().setValue("view/fit_margin", 0)
-        VC.apply_consistency_settings()
-        assert viewnav.fit_margin() == 0
-        ed.fit()
-        sim.fit_page()
-        _pump()
-        assert sim.zoom() == pytest.approx(ed.zoom(), rel=1e-3)
-        size = sim.maximumViewportSize()
-        assert sim.zoom() == pytest.approx(
-            min((size.width() - 4) / 6000, (size.height() - 4) / 6000), rel=1e-3
-        )
-        app_settings().remove("view/fit_margin")
-        VC.apply_consistency_settings()
-        assert viewnav.fit_margin() == 40
+        assert viewnav.FIT_MARGIN == 40
         # the slack to pan: a page corner comes to the middle at a high zoom, as in the editor
         sim.set_zoom(4.0)
         sim.centerOn(QtCore.QPointF(0, 0))
@@ -243,46 +201,14 @@ def test_the_simulate_zoom_limits_and_fit_rule_are_the_editors():
             v.close()
 
 
-def test_fit_page_margin_is_a_setting_applied_live(win):
-    from ctgedit.ui.editor import viewnav
-
-    v = win.view
-    v.fit()
-    _pump()
-    z40 = v.zoom()
-    assert viewnav.fit_margin() == 40
-    _setting("view/fit_margin", 0)
-    _pump()
-    assert viewnav.fit_margin() == 0
-    assert v._auto_fit and v.zoom() > z40  # (the fitted view followed at once)
-    _setting("view/fit_margin", 200)
-    _pump()
-    assert v.zoom() < z40
-    _setting("view/fit_margin", 40)
-    _pump()
-    assert v.zoom() == pytest.approx(z40, rel=1e-3)
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    rows = {r.key: r for r in SettingsDialog.ROWS}
-    assert rows["view/fit_margin"].span == (0, 400)
-    for key in (
-        "opt/corner_double_click",
-        "opt/bare_zoom_keys",
-        "help/zoom_reset_key",
-        "opt/card_wheel_step",
-    ):
-        assert key in rows
-
-
 def test_a_simulate_tabs_first_view_keeps_the_editors_opening_zoom_cap():
-    """A small page opens in a Simulate tab at most at Settings > Canvas's 'Largest zoom
-    when a page opens' (as in the editor); the Fit Page command then fits it fully."""
+    """A small page opens in a Simulate tab at 200 % at most (as in the editor); the Fit
+    Page command then fits it fully."""
     _app()
-    from ctgedit.ui.prefs.settings import app_settings
+    from ctgedit.ui.window.tab_views import OPEN_ZOOM_CAP
     from ctgedit.ui.simulate.sources import FakeSimulation
     from ctgedit.ui.simulate.window import SimulateWindow
 
-    app_settings().setValue("view/open_zoom_max", "100")
     win = SimulateWindow()
     try:
         sp = win.open_page("", page=_page(120, 80, "tiny"), sim=FakeSimulation(), run=False)
@@ -290,15 +216,14 @@ def test_a_simulate_tabs_first_view_keeps_the_editors_opening_zoom_cap():
         win.show()
         QtTest.QTest.qWait(120)
         cv = sp.canvas
-        assert cv.zoom() == pytest.approx(1.0) and cv._auto_fit and cv.fit_zoom() > 1.0
+        assert cv.zoom() == pytest.approx(OPEN_ZOOM_CAP) and cv._auto_fit and cv.fit_zoom() > OPEN_ZOOM_CAP
         win.resize(1100, 820)  # (a refit keeps the cap)
         QtTest.QTest.qWait(200)
-        assert cv.zoom() == pytest.approx(1.0)
+        assert cv.zoom() == pytest.approx(OPEN_ZOOM_CAP)
         win.sim_actions()["sim.zoom_fit"].trigger()
         _pump()
-        assert cv.zoom() == pytest.approx(cv.fit_zoom()) and cv.zoom() > 1.0
+        assert cv.zoom() == pytest.approx(cv.fit_zoom()) and cv.zoom() > OPEN_ZOOM_CAP
     finally:
-        app_settings().remove("view/open_zoom_max")
         win.close()
         win.deleteLater()
         _pump()
@@ -306,6 +231,7 @@ def test_a_simulate_tabs_first_view_keeps_the_editors_opening_zoom_cap():
 
 # ------------------------------------------------------------ 3: the navigator's wheel
 def test_the_navigator_takes_the_wheel_by_the_canvas_rules(win):
+    from ctgedit.ui.editor.viewnav import WHEEL_ZOOM
     from ctgedit.ui.prefs.settings import app_settings
 
     v = win.view
@@ -336,14 +262,14 @@ def test_the_navigator_takes_the_wheel_by_the_canvas_rules(win):
         assert v.zoom() > 1.0
         z = v.zoom()
         nav.wheelEvent(_wheel_event(nav, 0, 120, M.AltModifier))
-        assert 1.0 < v.zoom() / z < 1.0 + v.WHEEL_ZOOM_STEP / 100.0  # (Alt: finely)
+        assert 1.0 < v.zoom() / z < WHEEL_ZOOM  # (Alt: finely)
     finally:
         app_settings().remove("opt/wheel_scrolls")
         v.apply_nav_options()
 
 
 # ------------------------------------------------------------ 4, 5: the magnifier, the bitmap editor
-def test_the_magnifier_follows_the_wheel_rules_and_the_bare_key_setting(win):
+def test_the_magnifier_follows_the_wheel_rules_and_the_zoom_keys(win):
     from ctgedit.ui.dialog.dialogs import ZoomWindow
     from ctgedit.ui.prefs.settings import app_settings
 
@@ -361,29 +287,22 @@ def test_the_magnifier_follows_the_wheel_rules_and_the_bare_key_setting(win):
         for _k in range(4):  # (Alt: a quarter notch each)
             z.wheelEvent(_wheel_event(z, 0, 120, M.AltModifier))
         assert z.factor() == 8
-        # the editor's keys always, the bare ones while the setting says so
+        # the editor's keys and the bare ones
         _key(z, M.Key_Minus, M.ControlModifier, "-")
         assert z.factor() == 4
         _key(z, M.Key_Minus, text="-")
         assert z.factor() == 2
-        _setting("opt/bare_zoom_keys", False)
-        _key(z, M.Key_Plus, text="+")
-        assert z.factor() == 2
         _key(z, M.Key_Equal, M.ControlModifier, "=")
         assert z.factor() == 4
-        assert "Num" not in z.btn_in.toolTip()
-        _setting("opt/bare_zoom_keys", True)
         assert "Num +" in z.btn_in.toolTip()
     finally:
         app_settings().remove("opt/wheel_scrolls")
-        app_settings().remove("opt/bare_zoom_keys")
         z.close()
         z.deleteLater()
 
 
-def test_the_bitmap_editors_zoom_keys_follow_the_setting(win):
+def test_the_bitmap_editors_zoom_keys(win):
     from ctgedit.ui.dialog.bitmap_editor import BitmapEditorDialog
-    from ctgedit.ui.prefs.settings import app_settings
 
     dlg = BitmapEditorDialog(bytes([255, 0, 0, 255]) * 16, 4, 4, win)
     dlg.show()
@@ -395,46 +314,15 @@ def test_the_bitmap_editors_zoom_keys_follow_the_setting(win):
         assert {"Ctrl+=", "Ctrl++", "Ctrl+-", "+", "=", "-"} <= set(keys)
         keys["Ctrl+-"].activated.emit()
         assert c.zoom == 2  # (the editor's key)
-        assert keys["-"].isEnabled()
         keys["-"].activated.emit()
-        assert c.zoom == 1  # (the bare key, on by default)
-        _setting("opt/bare_zoom_keys", False)
-        assert all(not sc.isEnabled() for sc in dlg._bare_zoom_keys)
-        assert not keys["-"].isEnabled() and not keys["+"].isEnabled()
-        assert keys["Ctrl+="].isEnabled()
+        assert c.zoom == 1  # (the bare key)
         keys["Ctrl+="].activated.emit()
         assert c.zoom == 2
-        assert dlg._b_in.toolTip() == "Zoom in (Ctrl+=)"
-        _setting("opt/bare_zoom_keys", True)
-        assert all(sc.isEnabled() for sc in dlg._bare_zoom_keys)
         assert dlg._b_in.toolTip() == "Zoom in (Ctrl+=, +)"
     finally:
-        app_settings().remove("opt/bare_zoom_keys")
         dlg._ctg_dropped = True
         dlg.close()
         dlg.deleteLater()
-
-
-# ------------------------------------------------------------ 6: the manual's reset key
-def test_the_manuals_text_size_reset_key_is_a_setting(win):
-    from ctgedit.ui.dialog.help_window import HelpWindow, other_window_keys
-    from ctgedit.ui.prefs.settings import app_settings
-
-    hw = HelpWindow()
-    try:
-        assert hw.act_zoom_reset.shortcut().toString() == "Ctrl+0"
-        _setting("help/zoom_reset_key", "ctrl1")
-        assert hw.act_zoom_reset.shortcut().toString() == "Ctrl+1"
-        assert hw.act_zoom_reset.toolTip() == "Text size 100 % (Ctrl+1)"
-        keys = other_window_keys()
-        assert ("Ctrl+1", "Text size 100 % in the manual") in keys
-        assert ("Ctrl+0", "Simulate window: Fit Page") in keys
-        _setting("help/zoom_reset_key", "ctrl0")
-        assert hw.act_zoom_reset.shortcut().toString() == "Ctrl+0"
-    finally:
-        app_settings().remove("help/zoom_reset_key")
-        hw.close()
-        hw.deleteLater()
 
 
 # ------------------------------------------------------------ 8: the genie form editor's keys
@@ -484,58 +372,12 @@ def test_the_genie_form_editor_takes_the_canvas_keys(tmp_path, fx_install, monke
         ed.deleteLater()
 
 
-# ------------------------------------------------------------ 9: Ctrl + the wheel on cards
-def test_ctrl_wheel_sizes_cards_by_one_setting(fx_install):
-    _app()
-    from ctgedit.ui.browser.thumbs import card_wheel_delta
-    from ctgedit.ui.pick_fields import TemplatePicker
-    from ctgedit.ui.prefs.settings import app_settings
-
-    w = QtWidgets.QWidget()
-    assert card_wheel_delta(_wheel_event(w, 0, 120)) is None  # (no Ctrl: a scroll)
-    assert card_wheel_delta(_wheel_event(w, 0, 120, M.ControlModifier)) == 8
-    assert card_wheel_delta(_wheel_event(w, 0, -120, M.ControlModifier)) == -8
-    assert card_wheel_delta(_wheel_event(w, 0, 30, M.ControlModifier)) == 2  # (a touchpad)
-    assert card_wheel_delta(_wheel_event(w, 120, 0, M.ControlModifier | M.AltModifier)) == 2
-    app_settings().setValue("opt/card_wheel_step", 20)
-    try:
-        assert card_wheel_delta(_wheel_event(w, 0, 120, M.ControlModifier)) == 20
-        p = TemplatePicker(fx_install.project("FxMain"))
-        p.show()
-        _pump()
-        try:
-            w0 = p.card_width()
-            vp = p.list.viewport()
-            QtWidgets.QApplication.sendEvent(vp, _wheel_event(vp, 0, 120, M.ControlModifier))
-            assert p.card_width() == w0 + 20 and p.list.iconSize().width() == w0 + 20
-            assert int(app_settings().value("pagebrowser/template/card_size")) == w0 + 20
-            p2 = TemplatePicker(fx_install.project("FxMain"))
-            assert p2.card_width() == w0 + 20  # (remembered)
-            p2.deleteLater()
-            from ctgedit.ui.browser import delegates
-
-            p.set_card_width(10000)  # (the page browser's span, not its own)
-            assert p.card_width() == delegates.CARD_MAX
-            p.set_card_width(1)
-            assert p.card_width() == delegates.CARD_MIN
-        finally:
-            p.close()
-            p.deleteLater()
-    finally:
-        app_settings().remove("opt/card_wheel_step")
-        app_settings().remove("pagebrowser/template/card_size")
-
-
 # ------------------------------------------------------------ 10: the Simulate drag start
-def test_the_simulate_middle_click_follows_the_drag_start_setting():
+def test_the_simulate_middle_click_is_a_click_until_the_drag_start():
     _app()
-    from ctgedit.ui.editor import canvas_look as C_look
-    from ctgedit.ui.editor import canvas_look as C_look
-    from ctgedit.ui.simulate.canvas import SimCanvas
     from ctgedit.ui.simulate.sources import FakeSimulation
     from ctgedit.ui.simulate.window import SimulatedPage
 
-    assert SimCanvas.mid_click_px() == C_look.DRAG_STARTS["short"] == 3
     sp = SimulatedPage("", page=_page(), sim=FakeSimulation(), run=False)
     sp.resize(500, 400)
     sp.show()
@@ -565,14 +407,11 @@ def test_the_simulate_middle_click_follows_the_drag_start_setting():
         cv.mouseMoveEvent(mouse("move", (56, 50)))
         cv.mouseReleaseEvent(mouse("release", (56, 50)))
         assert not [e for e in got if e.kind in ("down", "up")]  # (6 px: a pan)
-        C_look.set_pointer_options(drag="long")
-        assert SimCanvas.mid_click_px() == 10
         cv.mousePressEvent(mouse("press", (50, 50)))
-        cv.mouseMoveEvent(mouse("move", (56, 50)))
-        cv.mouseReleaseEvent(mouse("release", (56, 50)))
+        cv.mouseMoveEvent(mouse("move", (52, 50)))
+        cv.mouseReleaseEvent(mouse("release", (52, 50)))
         assert [(e.kind, e.button) for e in got] == [("down", "middle"), ("up", "middle")]
     finally:
-        C_look.set_pointer_options()
         sp.stop()
         sp.deleteLater()
 
@@ -696,46 +535,7 @@ def test_find_replace_and_pack_libraries_work_with_no_page_open(fx_install):
         w.deleteLater()
 
 
-# ------------------------------------------------------------ 16: the corner double-click
-def test_the_navigator_and_ruler_corner_double_click_follow_the_setting(win, monkeypatch):
-    v = win.view
-    calls = []
-    monkeypatch.setattr(v, "fit_page", lambda: calls.append("fit_page"))
-    monkeypatch.setattr(v, "fit_all", lambda: calls.append("fit_all"))
-
-    def dbl(widget):
-        c = widget.rect().center()
-        widget.mouseDoubleClickEvent(
-            QtGui.QMouseEvent(
-                QtCore.QEvent.MouseButtonDblClick,
-                QtCore.QPointF(c),
-                QtCore.QPointF(widget.mapToGlobal(c)),
-                M.LeftButton,
-                M.LeftButton,
-                M.NoModifier,
-            )
-        )
-
-    nav, corner = win.navigator.map, win.rulers.corner
-    dbl(nav)
-    dbl(corner)
-    assert calls == ["fit_page", "fit_page"]
-    assert corner.tip_text() == "Double-click to fit the page"
-    _setting("opt/corner_double_click", "fit_all")
-    dbl(nav)
-    dbl(corner)
-    assert calls == ["fit_page", "fit_page", "fit_all", "fit_all"]
-    assert corner.tip_text() == "Double-click to fit all objects"
-    _setting("opt/corner_double_click", "nothing")
-    dbl(nav)
-    dbl(corner)
-    assert len(calls) == 4
-    _setting("opt/corner_double_click", "fit_page")
-
-
 def test_a_middle_double_click_on_the_simulated_page_fits_where_nothing_takes_input(sim):
-    from ctgedit.ui.prefs.settings import app_settings
-
     win, sp = sim
     cv = sp.canvas
     got = []
@@ -780,13 +580,3 @@ def test_a_middle_double_click_on_the_simulated_page_fits_where_nothing_takes_in
     assert cv.input_at(QtCore.QPoint(*button_at))
     dbl(button_at)  # (a button takes it: the page's command)
     assert cv.zoom() == pytest.approx(z) and [e.kind for e in got] == ["double"]
-    got.clear()
-    app_settings().setValue("opt/middle_double_click", "nothing")
-    try:
-        cv.wheelEvent(_wheel_event(cv.viewport(), 0, 360, M.ControlModifier))
-        z = cv.zoom()
-        dbl((5, 5))
-        assert cv.zoom() == pytest.approx(z)
-        assert [e.kind for e in got] == ["double"]  # (the page's MBUTTON_DBL command)
-    finally:
-        app_settings().remove("opt/middle_double_click")

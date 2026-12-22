@@ -13,7 +13,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
-from PySide6 import QtCore, QtWidgets  # noqa: E402
+from PySide6 import QtCore  # noqa: E402
 from qtkit import app as _app
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -63,12 +63,8 @@ def _quiet_chain():
 
     st = app_settings()
     for k, v in (
-        ("opt/save_symbol_warning", False),
-        ("opt/save_supergenie_warning", False),
-        ("opt/genie_save_pages", "never"),
-        ("opt/symbol_save_pages", "never"),
-        ("opt/auto_update_genies", True),
-        ("opt/auto_update_symbols", True),
+        ("opt/element_save_pages", "never"),
+        ("opt/auto_update", True),
     ):
         st.setValue(k, v)
     yield
@@ -311,7 +307,7 @@ def test_a_closed_window_is_deleted_once_its_tasks_have_ended(fx_install):
     chain after a save goes on on a timer of the window)."""
     import shiboken6
     from ctgedit.ui.jobs import tasks
-    from ctgedit.ui.prefs.job_options import poll_ms
+    from ctgedit.ui.jobs.helper_job import POLL_MS
 
     w = _make_win()
     w.open_document(fx_install.page("FxShapes"))
@@ -333,7 +329,7 @@ def test_a_closed_window_is_deleted_once_its_tasks_have_ended(fx_install):
         assert shiboken6.isValid(w), "kept while its task runs"
         tasks.end(token, tell=False)
         token = None
-        spin(poll_ms() + 300)
+        spin(POLL_MS + 300)
         assert not shiboken6.isValid(w), "deleted once its task ended"
     finally:
         if token is not None:
@@ -350,7 +346,7 @@ def test_a_moved_tab_marked_to_be_drawn_again_is_drawn_again(fx_install, win, wi
     from ctgedit.io.reader import derive_page, model_difference
     from ctgedit.ui.prefs.settings import app_settings
 
-    app_settings().setValue("opt/auto_update_genies", False)
+    app_settings().setValue("opt/auto_update", False)
     _no_jobs(win, monkeypatch)
     _no_jobs(win2, monkeypatch)
     win.open_document(fx_install.page("FxParts"))
@@ -456,13 +452,10 @@ def test_an_element_tab_reads_the_store_again_once_the_drag_ends(fx_install, win
 def test_the_disk_checks_reload_waits_for_an_in_place_edit(fx_install, win, monkeypatch):
     """Settings 'reload it' for a page another program changed: not under an in-place edit
     on it; the edit stored, the page has the user's change and is left."""
-    from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import set_disk_reload
+    from ctgedit.ui.prefs.settings import app_settings
 
     _no_jobs(win, monkeypatch)
-    asked = []
-    monkeypatch.setattr(MainWindow, "_exec_disk_prompt", staticmethod(asked.append))
-    set_disk_reload("always")
+    app_settings().setValue("opt/disk_reload", "always")
     page = fx_install.page("FxShapes")
     win.open_document(page)
     d = win.doc
@@ -473,7 +466,7 @@ def test_the_disk_checks_reload_waits_for_an_in_place_edit(fx_install, win, monk
     win._flush_text_edit()
     win._check_disk_changes([page])
     assert win.doc is d and d.page.objects[idx].style.text == "TYPED BY USER"
-    assert d.dirty and not asked
+    assert d.dirty
 
 
 def test_revert_to_saved_asks_about_an_in_place_edit(fx_install, win, monkeypatch):
@@ -520,49 +513,6 @@ def test_the_library_watch_says_the_page_shown_waits(fx_install, win, monkeypatc
     )
 
 
-# -- the template step that waited, during a run --------------------------------------------
-def test_the_template_step_that_waited_waits_for_a_run(fx_install, win, monkeypatch):
-    """The chain's template step of FxTplLast waited for a drag; the drag ends while a run
-    saves library elements: the step waits for the run's end (it reads the template's
-    library), as the symbol and genie steps do; then it lands."""
-    # (Settings 'Open tabs wait for the update of what uses a saved genie' on: the
-    # behaviour this pins; off, the default, the tab takes it at once)
-    from ctgedit.ui.prefs.settings import app_settings as _st
-
-    _st().setValue("opt/tabs_wait_for_runs", True)
-    from ctgedit.editing import ElementDocument, libraries_changed
-    from ctgedit.ui.jobs.update_run import UpdatePagesRun
-
-    _no_jobs(win, monkeypatch)
-    busy = {"view": False}
-    monkeypatch.setattr(win.view, "busy", lambda: busy["view"])
-    win.open_document(fx_install.page("FxTplLast"))
-    page = win.doc
-    lib = fx_install.file("FxLib", "fxgenie.ctm")
-    el = ElementDocument.open_element(lib, "fx_value")
-    i = next(k for k, o in enumerate(el.parsed.page.objects) if o.type_code == 0x05)
-    assert el.set_text(i, "MARKXYZ")
-    el.save()
-    libraries_changed()
-
-    class Saved:
-        path, element_name, display_name = lib, "fx_value", "fxgenie.fx_value"
-
-    busy["view"] = True
-    win._update_closed_pages(Saved())
-    assert win._waits_until_idle(page) and page.template_status()[0] == "stale"
-    busy["view"] = False
-    UpdatePagesRun.users_busy = "fxgenie.fx_other"
-    assert win._idle_tick() == [] and page.template_status()[0] == "stale"
-    # (shown meanwhile: it goes on waiting)
-    win.open_document(fx_install.page("FxShapes"))
-    _show(win, page)
-    assert win._waits_until_idle(page) and page.template_status()[0] == "stale"
-    UpdatePagesRun.users_busy = ""
-    assert win._idle_tick() == [page]
-    assert page.template_status()[0] == "current"
-
-
 # -- more of what follows a library save -----------------------------------------------------------
 def test_a_chain_a_closed_window_queued_starts_in_another_window(fx_install, win, monkeypatch):
     """A save in a second window queues the chain after it while another run's tabs follow
@@ -599,41 +549,6 @@ def test_a_chain_a_closed_window_queued_starts_in_another_window(fx_install, win
     spin(1400)
     assert len(started) == 1 and started[0][1][1] == "fx_box"
     assert started[0][0] is win and shiboken6.isValid(started[0][0])
-
-
-def test_the_changed_on_disk_box_waits_for_an_in_place_edit(fx_install, win, monkeypatch):
-    """Settings 'Ask me' with the box: a page another program changed while the user types in
-    a text on it is not asked about in the middle of the edit; once the edit is stored, the
-    box says the page has changes of the user's."""
-    from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import app_settings, set_disk_reload
-
-    _no_jobs(win, monkeypatch)
-    asked = []
-
-    def answer(box):
-        asked.append(box.text())
-        box.buttons()[0].click()  # (Reload)
-
-    monkeypatch.setattr(MainWindow, "_exec_disk_prompt", staticmethod(answer))
-    set_disk_reload("ask")
-    app_settings().setValue("ui/disk_change_prompt", "dialog")
-    try:
-        page = fx_install.page("FxShapes")
-        win.open_document(page)
-        d = win.doc
-        _edit_in_place(win, "TYPED BY USER")
-        _saved_by_another_program(page)
-        win._check_disk_changes([page])
-        assert asked == [] and win.doc is d and win.view.text_editing(), (
-            "no question in the middle of the edit"
-        )
-        assert win._disk_timer.isActive() and page in win._disk_pending
-        win._flush_text_edit()
-        win._check_disk_changes()
-        assert len(asked) == 1 and "unsaved changes" in asked[0]
-    finally:
-        app_settings().remove("ui/disk_change_prompt")
 
 
 def test_the_genie_memo_keys_hold_the_code_page(fx_install, monkeypatch):
@@ -682,36 +597,15 @@ def test_the_library_watch_counts_the_pages_shown_that_wait(fx_install, win, win
     )
 
 
-def test_how_long_an_update_waits_for_the_steps_to_redo_is_a_setting(fx_install, win, monkeypatch):
-    """Settings > Pages > When a page opens: 'An update waits for your steps to
-    redo' (60 s; 0: no wait). The genie answer, the symbol step at a show and the idle wait
-    read it; a look that leaves the steps to redo out does so whatever it is."""
-    from ctgedit.ui.prefs.settings import app_settings
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
+def test_an_update_waits_a_minute_for_the_steps_to_redo(fx_install, win, monkeypatch):
+    """The genie answer, the symbol step at a show and the idle wait leave the user's steps
+    to redo for REDO_WAIT_S; a look that leaves them out does not wait."""
     _no_jobs(win, monkeypatch)
     win.open_document(fx_install.page("FxShapes"))
     d = win.doc
     d.create_object("rectangle", rect=(0, 0, 10, 10))
     d.undo()
-    st = app_settings()
-    try:
-        assert open_genie_updates_mod.redo_wait_s() == 60
-        assert not win._genie_may_land(d, 59.0) and win._genie_may_land(d, 61.0)
-        st.setValue("opt/auto_update_redo_wait_s", 120)
-        assert not win._genie_may_land(d, 90.0) and win._redo_holds(d)
-        assert win._may_change_now(d, redo=False), "the steps to redo left out"
-        st.setValue("opt/auto_update_redo_wait_s", 0)
-        assert win._genie_may_land(d, 0.0) and not win._redo_holds(d)
-        st.setValue("opt/auto_update_redo_wait_s", -5)  # (out of its span)
-        assert open_genie_updates_mod.redo_wait_s() == 60
-    finally:
-        st.remove("opt/auto_update_redo_wait_s")
-    rows = [r for r in SettingsDialog.ROWS if r.key == "opt/auto_update_redo_wait_s"]
-    assert rows and rows[0].section == "When a page opens" and rows[0].span == (0, 3600)
-    dlg = SettingsDialog(win)
-    try:
-        assert isinstance(dlg._row_widgets["opt/auto_update_redo_wait_s"], QtWidgets.QSpinBox)
-        assert dlg._row_widgets["opt/auto_update_redo_wait_s"].value() == 60
-    finally:
-        dlg.close()
+    assert open_genie_updates_mod.REDO_WAIT_S == 60
+    assert not win._genie_may_land(d, 59.0) and win._genie_may_land(d, 61.0)
+    assert win._redo_holds(d)
+    assert win._may_change_now(d, redo=False), "the steps to redo left out"

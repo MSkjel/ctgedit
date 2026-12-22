@@ -180,31 +180,6 @@ def test_a_merged_update_of_the_tab_shown_goes_first(fx_install, win, monkeypatc
     jobs.shutdown()
 
 
-def test_in_tab_order_when_set(fx_install, win, monkeypatch):
-    """Settings 'After a genie save, update the open tabs: In tab order': the tabs left to
-    right (the tab shown first all the same)."""
-    from ctgedit.ui.prefs.settings import app_settings
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    rows = {r.key: r for r in SettingsDialog.ROWS}
-    assert rows["opt/genie_jobs_order"].section == "After saving"
-    assert [v for v, _t in rows["opt/genie_jobs_order"].choices] == ["near", "tabs"]
-    app_settings().setValue("opt/genie_jobs_order", "tabs")
-    try:
-        _open(win, fx_install, ["FxParts", "FxGenies", "FxMembers"], [("fxparts.ctm", "fx_row")])
-        helper = _SlowHelper(monkeypatch)
-        d = _save_n0_in(win, fx_install)
-        win._propagate_element(d)
-        assert helper.run_all(win._genie_job_runner()) == [
-            "FxParts",
-            "FxGenies",
-            "FxMembers",
-            "fxparts.fx_row",
-        ]
-    finally:
-        app_settings().remove("opt/genie_jobs_order")
-
-
 @pytest.mark.parametrize("case", ["3", "1", "short of memory"])
 def test_the_open_tabs_are_updated_together_in_a_pool_of_helpers(fx_install, win, monkeypatch, case):
     """Open tabs update together in a pool of helpers."""
@@ -268,7 +243,7 @@ def test_the_runs_end_update_of_a_page_that_took_the_save_is_part_of_its_step(fx
 
     win.open_document(fx_install.page("FxGenies"))
     p = win.doc
-    app_settings().setValue("opt/genie_save_pages", "always")
+    app_settings().setValue("opt/element_save_pages", "always")
     win._open_element(_lib(fx_install), "n0")
     d = win.doc
     i = next(k for k, o in enumerate(d.parsed.page.objects) if o.type_code == 0x05)
@@ -325,7 +300,7 @@ def test_an_update_after_a_step_of_the_users_is_its_own_step(fx_install, win):
 
     win.open_document(fx_install.page("FxGenies"))
     p = win.doc
-    app_settings().setValue("opt/genie_save_pages", "never")
+    app_settings().setValue("opt/element_save_pages", "never")
     win._open_element(_lib(fx_install), "n0")
     d = win.doc
     i = next(k for k, o in enumerate(d.parsed.page.objects) if o.type_code == 0x05)

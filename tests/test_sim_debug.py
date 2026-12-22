@@ -74,13 +74,6 @@ def test_errors_marked_on_the_page_and_show_on_page():
         at = sp.canvas.mapFromScene(QtCore.QPointF(140, 130))
         tip = sp.canvas.tooltip_at(at)
         assert "AN 11: 2 errors. Last: Tag not found (424)" in tip
-        sp.canvas.show_numbers = True
-        assert "Objects here: AN 11" in sp.canvas.tooltip_at(at)
-        # the toggle hides the marks
-        win.page_bar.act_errors.setChecked(False)
-        assert not sp.canvas.show_errors
-        assert "errors. Last" not in sp.canvas.tooltip_at(at)
-        win.page_bar.act_errors.setChecked(True)
         # Outputs: the details and Show on Page
         win.outputs.add_entries([e])
         win.outputs.log.setCurrentItem(win.outputs.log.topLevelItem(0))

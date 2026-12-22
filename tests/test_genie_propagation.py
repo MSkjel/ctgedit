@@ -43,34 +43,6 @@ def _payloads(doc):
     return [writer.object_payload(p) for p in doc.parsed.page.objects]
 
 
-def test_only_the_changed_nested_copies_are_composed_again(fx_install):
-    from ctgedit.editing import EditableDocument
-
-    _d, page, lib = _test_copy(fx_install)
-    _change_nested(lib)
-    stored = _payloads(EditableDocument.open(page))
-    # the page sees the nested change (its own link table does not)
-    doc = EditableDocument.open(page)
-    ch = doc.genie_changes()
-    assert any(v and NESTED in v for v in ch.values()), ch
-    n = doc.update_nested_genie_copies({NESTED})
-    partial = _payloads(doc)
-    full_doc = EditableDocument.open(page)
-    full_doc.update_genie_instances()
-    full = _payloads(full_doc)
-    assert n and len(partial) == len(stored) == len(full)
-    changed = [i for i, (a, b) in enumerate(zip(stored, partial)) if a != b]
-    assert changed
-    # every record the partial update changes is the full re-composition's record
-    assert all(partial[i] == full[i] for i in changed)
-    # and every handle of the page is kept
-    hs = sorted((G.get_handle(GP.to_po(x)) or 0) for x in stored)
-    assert hs == sorted((G.get_handle(GP.to_po(x)) or 0) for x in partial)
-    # one undo step puts the stored records back
-    doc.undo()
-    assert _payloads(doc) == stored
-
-
 def test_worker_answer_lands_after_an_unrelated_edit(fx_install):
     from ctgedit.workers import genie_worker as GW
     from ctgedit.editing import EditableDocument
@@ -88,7 +60,7 @@ def test_worker_answer_lands_after_an_unrelated_edit(fx_install):
     n = apply_answer(doc, ans)
     assert n and _payloads(doc)[-1] == mine
     ref = EditableDocument.open(page)
-    ref.update_nested_genie_copies({k for v in ch.values() for k in v})
+    ref.update_genie_instances()
     assert _payloads(doc)[:-1] == _payloads(ref)
 
 
@@ -122,13 +94,13 @@ def test_record_ops_refuse_a_page_that_changed_under_them(fx_page):
 
 
 def test_closed_pages_setting(tmp_path, monkeypatch):
-    from ctgedit.ui.prefs.settings import app_settings, genie_save_pages, set_genie_save_pages
+    from ctgedit.ui.prefs.settings import app_settings, element_save_pages, set_element_save_pages
 
     st = app_settings()
-    st.remove("opt/genie_save_pages")
-    assert genie_save_pages() == "ask"
-    set_genie_save_pages("never")
-    assert genie_save_pages() == "never"
+    st.remove("opt/element_save_pages")
+    assert element_save_pages() == "ask"
+    set_element_save_pages("never")
+    assert element_save_pages() == "never"
 
 
 def test_closed_pages_leave_a_page_opened_meanwhile(tmp_path, fx_install, monkeypatch):

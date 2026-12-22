@@ -2,7 +2,6 @@
 
 import os
 
-import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
@@ -16,17 +15,6 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def _pump(n=4):
     for _ in range(n):
         QtWidgets.QApplication.processEvents()
-
-
-@pytest.fixture(autouse=True)
-def _defaults():
-    """The helper's module values back at their defaults around each test."""
-    _app()
-    from ctgedit.ui import tables
-
-    tables.reset_settings()
-    yield
-    tables.reset_settings()
 
 
 def _tree(rows, cols=("Name", "Value", "Note")):
@@ -287,37 +275,6 @@ def test_the_page_browsers_list_fits_from_the_models_text(fx_install):
         _close(dlg)
 
 
-# -- 6. the Tags panel's first widths --------------------------------------------------------
-def test_tags_panel_first_widths_follow_their_settings_live():
-    _app()
-    from ctgedit.ui.prefs import settings_pages as SP
-    from ctgedit.ui.panels import tags_dock as TD
-    from ctgedit.ui.prefs.settings import app_settings
-
-    d = TD.TagsDock()
-    d.resize(400, 300)
-    d.show()
-    _pump()
-    hdr = d._table.horizontalHeader()
-    col = {c: TD.DOCK_COLUMNS.index(c) for c in TD.DOCK_COLUMNS}
-    d._fit_columns()
-    rest = d._table.viewport().width() - hdr.sectionSize(col["type"])
-    assert hdr.sectionSize(col["name"]) == max(90, int(rest * 0.42))
-    assert hdr.sectionSize(col["equip"]) == max(60, int(rest * 0.29))
-    for key in TD.COLUMN_SPANS:
-        assert TD._apply_column_settings in SP.APPLY_HOOKS.get(key, []), key
-    app_settings().setValue("tags/name_share", 60)
-    app_settings().setValue("tags/min_column_width", 70)
-
-    class Win:
-        tags_dock = d
-
-    TD._apply_column_settings(Win())  # (the Settings window's apply)
-    assert hdr.sectionSize(col["name"]) == max(90, int(rest * 0.6))
-    assert hdr.sectionSize(col["equip"]) >= 70
-    d.close()
-
-
 # -- 7. the manual's contents tree -----------------------------------------------------------
 def test_help_contents_tree_tips_a_cut_title(monkeypatch):
     _app()
@@ -345,81 +302,6 @@ def test_help_contents_tree_tips_a_cut_title(monkeypatch):
         assert shown == [tables.tool_tip_text(best.text(0))]
     finally:
         _close(hw)
-
-
-# -- 8. the helper's numbers are settings ----------------------------------------------------
-def test_the_fit_cap_is_a_setting_applied_live():
-    _app()
-    from ctgedit.ui.prefs import settings_pages as SP
-    from ctgedit.ui import tables
-    from ctgedit.ui.prefs.settings import app_settings
-
-    long = (
-        "a message so long that the fit's cap of 360 px cuts it well before its end, "
-        "as Find and Replace's Text column showed"
-    )
-    t = _tree([(long, "1", "x")])
-    tables.make_resizable(t, "Probe/cap")
-    t.resize(1200, 200)
-    t.show()
-    _pump()
-    fm = t.fontMetrics()
-    assert fm.horizontalAdvance(long) > 400
-    assert t.columnWidth(0) == 360
-    for key in tables.SETTINGS:
-        assert tables.apply_settings in SP.APPLY_HOOKS.get(key, []), key
-    app_settings().setValue("tables/max_fit_width", 900)
-    tables.apply_settings()  # (the Settings window's apply)
-    _pump()
-    assert tables.MAX_FIT_WIDTH == 900
-    assert t.columnWidth(0) >= fm.horizontalAdvance(long)
-    # a user's width is kept
-    _drag(t, 0, -200)
-    w = t.columnWidth(0)
-    app_settings().setValue("tables/max_fit_width", 300)
-    tables.apply_settings()
-    _pump()
-    assert t.columnWidth(0) == w
-    t.close()
-
-
-def test_fit_view_shares_and_least_widths_are_settings():
-    _app()
-    from ctgedit.ui import tables
-    from ctgedit.ui.prefs.settings import app_settings
-
-    long = "a column text that wants far more than a third of the view " * 2
-    t = _tree([("main", long, "x")])
-    tables.make_resizable(t, "Probe/shares", fit_view=True, stretch=0)
-    t.resize(600, 200)
-    t.show()
-    _pump()
-    width = t.viewport().width()
-    assert t.columnWidth(1) == int(width * 0.35)
-    app_settings().setValue("tables/fit_share", 50)
-    app_settings().setValue("tables/main_share", 20)
-    tables.apply_settings()
-    _pump()
-    assert tables.FIT_SHARE == 0.5 and tables.MAIN_SHARE == 0.2
-    assert t.columnWidth(1) == int(width * 0.5)
-    t.close()
-
-
-def test_every_table_setting_has_a_row_a_declaration_and_a_span():
-    from ctgedit.ui import tables
-    from ctgedit.ui.panels import tags_dock as TD
-    from ctgedit.ui.prefs.settings import SETTINGS_KEYS, WHOLE_SPANS
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    rows = {r.key: r for r in SettingsDialog.ROWS}
-    for key, (span, _name, _pc) in list(tables.SETTINGS.items()) + [
-        (k, (s, "", False)) for k, s in TD.COLUMN_SPANS.items()
-    ]:
-        assert key in SETTINGS_KEYS, key
-        assert WHOLE_SPANS[key] == span, key
-        row = rows[key]
-        assert row.page == "Appearance" and row.kind == "int" and row.span == span, key
-        assert span[0] <= SETTINGS_KEYS[key] <= span[1], key
 
 
 def test_the_panels_first_widths_are_no_longer_fixed_in_code():

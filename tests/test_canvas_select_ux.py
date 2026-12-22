@@ -52,8 +52,7 @@ def _close(w):
         MainWindow.instances.remove(w)
     w.view.finish_text_edit(False)
     w.hide()
-    C_look.set_modifier_scheme("builder", "ctrl")
-    C_look.set_handle_size("medium")
+    C_look.set_modifier_scheme("builder")
 
 
 @pytest.fixture()
@@ -293,12 +292,6 @@ def test_the_box_previews_what_it_takes_and_draws_enclose_solid_touch_dashed(abo
     assert v._marquee_touch and v._pill == "2 objects touched"
     v.viewport().grab()
     _release(v, _at(v, 330, 340))
-    # the preview can be turned off
-    v.BOX_PREVIEW = False
-    _press(v, _at(v, 290, 290))
-    _move(v, _at(v, 450, 340))
-    assert not v._box_timer.isActive() and v.box_preview() == []
-    _release(v, _at(v, 450, 340))
 
 
 def test_esc_during_a_shift_box_gives_the_selection_back(about):
@@ -352,12 +345,6 @@ def test_shift_drag_inside_a_background_rectangle_boxes_what_is_on_it(many):
     assert panel not in got and set(inside) <= set(got)
     g2 = w.doc.page.objects[panel].geometry
     assert (g2.x, g2.y) == at0  # the panel did not move
-
-
-def _inside(win, root, box):
-    g = win.doc.page.objects[root].geometry
-    l, t, r, b = box
-    return g.extent_x > 0 and l <= g.x and t <= g.y and g.x + g.extent_x <= r and g.y + g.extent_y <= b
 
 
 def test_a_shift_click_on_an_object_still_adds_it_and_takes_it_out(about):
@@ -465,14 +452,12 @@ def test_lock_as_background_is_offered_for_a_large_filled_rectangle(about):
 
 
 # ================================================================== the handles' look
-def test_handles_are_white_with_the_selection_colour_and_take_the_size_setting(about):
-    from ctgedit.ui.editor import canvas_look as C_look
+def test_handles_are_white_with_the_selection_colour_(about):
     from ctgedit.ui.style import theme
 
     w, v = about, about.view
     theme.apply_theme(_app(), "light", 1.0)
     try:
-        theme.reload_canvas_colours()
         assert theme.canvas_colour("selection").name() == theme.LIGHT["accent"]
         i = _new_rect(w, (300, 300, 500, 400), colour=0x202020)
         v.select_units([[i]], reveal=False)
@@ -482,8 +467,6 @@ def test_handles_are_white_with_the_selection_colour_and_take_the_size_setting(a
         img = v.viewport().grab().toImage()
         dpr = img.devicePixelRatio() or 1.0
         c = v.mapFromScene(QtCore.QPointF(300, OY + 300))
-        hs = C_look.handle_size()
-        assert hs == 8.0
 
         def px(x, y):
             return QtGui.QColor(img.pixel(int(x * dpr), int(y * dpr)))
@@ -497,17 +480,10 @@ def test_handles_are_white_with_the_selection_colour_and_take_the_size_setting(a
             and abs(e.blue() - acc.blue()) < 40
             for e in edges
         ), [e.name() for e in edges]
-        w.view.SELECTION_BOX = True
-        C_look.set_handle_size("large")
-        assert C_look.handle_size() == 11.0
         specs = dict((h, s) for h, _x, _y, s in v._handle_specs(v._handle_box()[1]))
-        assert specs[0] == 11.0 and specs[1] == 9.0  # edge handles 2 px smaller
-        C_look.set_handle_size("small")
-        assert C_look.handle_size() == 6.0
+        assert specs[0] == 8.0 and specs[1] == 6.0  # edge handles 2 px smaller
     finally:
-        C_look.set_handle_size("medium")
         theme.apply_theme(_app(), "dark", 1.0)
-        theme.reload_canvas_colours()
 
 
 def test_the_canvas_has_no_colour_literals():
@@ -550,18 +526,6 @@ def test_tab_selects_in_reading_order_from_the_top_left(many):
     # past the last: no wrap either (the keyboard goes on to the next panel)
     v.select_units([entries[-1][1]])
     assert not v.select_next(True) and v.selection_roots() == [entries[-1][0]]
-    # drawing order
-    v.TAB_ORDER = "drawing"
-    w._set_selection([])
-    v.select_next(True)
-    assert v.selection_roots() == [v._selectable_units()[0][0]]
-    # off: Tab moves the keyboard on (the canvas does not take it)
-    v.TAB_SELECTS = False
-    before = v.selection_roots()
-    assert not v._tab_selects()
-    v.event(QtGui.QKeyEvent(QtCore.QEvent.KeyPress, QtCore.Qt.Key_Tab, NOMOD))
-    assert v.selection_roots() == before
-    v.TAB_SELECTS = True
 
 
 def test_tab_skips_what_a_click_cannot_select(many):
@@ -659,15 +623,6 @@ def test_a_tree_selection_far_off_the_view_is_scrolled_into_view(many):
     _pump(1)
     seen = v.mapToScene(v.viewport().rect()).boundingRect()
     assert seen.contains(box) and v.zoom() == pytest.approx(z)
-    # off: it stays where it is
-    from ctgedit.ui.prefs.settings import set_option
-
-    set_option("reveal_selection", False)
-    _show(v, 900, 400)
-    w._on_dock_selection([_named(w, "FxManyPump5")])
-    seen2 = v.mapToScene(v.viewport().rect()).boundingRect()
-    assert abs(seen2.center().x() - 900) < 5
-    set_option("reveal_selection", True)
 
 
 def test_the_canvas_says_which_unit_the_pointer_is_over(many):
@@ -793,41 +748,6 @@ def test_a_click_on_one_of_several_selects_only_it(about):
     v.select_units([[a], [b]], reveal=False)
     _drag(v, _at(v, 320, 315), _at(v, 340, 315))  # a drag moves both
     assert v.selection_roots() == [a, b]
-
-
-def test_the_settings_window_has_one_row_per_new_setting(about):
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    d = SettingsDialog(about)
-    try:
-        for key in (
-            "canvas/box_preview",
-            "opt/tab_selects_objects",
-            "sel/tab_order",
-            "opt/reveal_selection",
-            "canvas/modifier_scheme",
-            "canvas/drag_copy_key",
-            "edit/smart_duplicate",
-            "opt/ctrl_arrow",
-            "opt/arrow_grid",
-            "opt/arrows_pan",
-            "view/handle_size",
-            "view/selection_box",
-            "canvas/ctrl_shift_drag",
-            "view/selection_colour",
-        ):
-            assert key in d._row_widgets, key
-        d._set_row_value("view/handle_size", "large")
-        d._set_row_value("canvas/modifier_scheme", "design")
-        d._apply(accept=False)
-        from ctgedit.ui.editor import canvas_look as C_look
-
-        assert C_look.handle_size() == 11.0 and C_look.modifier_scheme() == "design"
-        d.restore_defaults()
-        d._apply(accept=False)
-        assert C_look.handle_size() == 8.0 and C_look.modifier_scheme() == "builder"
-    finally:
-        d.close()
 
 
 def test_the_one_pass_reading_order_is_the_rows_order_it_replaced():
@@ -1046,7 +966,7 @@ def test_a_members_own_lock_bit_locks_nothing(about):
 
 
 def test_the_padlock_pointer_is_off_by_default(about):
-    """Settings > Canvas > Selecting: off, a locked object shows no padlock pointer and no
+    """Settings > Canvas > padlock pointer: off, a locked object shows no padlock pointer and no
     status note, only its padlock badge; Ctrl+L still unlocks the one under the pointer."""
     w, v = about, about.view
     assert not v.LOCKED_POINTER

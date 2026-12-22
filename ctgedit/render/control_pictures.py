@@ -24,19 +24,9 @@ _PIXMAPS: dict = {}
 _caches.register("control_pictures.pixmaps", _PIXMAPS, on=("refresh", "tests"))
 
 
-#: Settings > Canvas > "Draw embedded controls as they look" (view/control_pictures)
-_ENABLED = [True]
-
-
-def set_enabled(on: bool) -> None:
-    """The setting: off, controls show as boxes (pages drawn from now on; the pictures kept)."""
-    _ENABLED[0] = bool(on)
-
-
 def enabled() -> bool:
-    """Pictures are taken and shown (the setting; CTG_NO_CONTROL_HOST=1 turns them off for the
-    tests)."""
-    return _ENABLED[0] and os.environ.get("CTG_NO_CONTROL_HOST") != "1" and controlhost.available()
+    """Pictures are taken and shown (CTG_NO_CONTROL_HOST=1 turns them off for the tests)."""
+    return os.environ.get("CTG_NO_CONTROL_HOST") != "1" and controlhost.available()
 
 
 class _Service(QtCore.QObject):

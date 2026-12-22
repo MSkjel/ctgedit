@@ -18,22 +18,20 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...infra import caches as _caches
 from . import canvas_hooks
-from ..prefs.settings import app_settings, option
+from ..prefs.settings import app_settings
 from ..notify import hint, say
 
 HELP_TOPIC = "underlay"
 
 # ------------------------------------------------------------------------------- settings
-OPACITY_KEY = "opt/underlay_opacity"
-TINT_KEY = "opt/underlay_tint"
-RESOLUTION_KEY = "opt/underlay_resolution"
-ABOVE_OPTION = "underlay_above"
-REMEMBER_OPTION = "underlay_remember"
-SNAP_OPTION = "underlay_snap"
+#: what a new underlay starts with: its opacity (percent) and tint; under the objects, which
+#: snap to a page underlay's
+NEW_OPACITY = 40
+NEW_TINT = "grey"
 #: the tints: (value, label)
 TINTS = (("none", "None"), ("grey", "Grey"), ("blue", "Blue"))
-#: Settings > Canvas > Underlay > 'Draw page underlays at': picture pixels per page pixel
-RESOLUTIONS = ((1, "1x the page size"), (2, "2x the page size"), (4, "4x the page size"))
+#: a page underlay is drawn at this many picture pixels per page pixel
+RESOLUTION = 2
 OPACITY_RANGE = (5, 100)
 #: a page underlay's picture (and a picture underlaid): at most this many pixels a side and
 #: in all (one copy of 32 M pixels is 128 MB)
@@ -48,31 +46,9 @@ SCALE_RANGE = (0.01, 20.0)
 COORD_RANGE = 32000
 #: the pictures QFileDialog offers
 IMAGE_FILTER = "Pictures (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.tif *.tiff *.webp);;All files (*.*)"
-#: the settings group of the remembered underlays and how many pages keep one (the default of
-#: Settings > Canvas > Underlay > Remember the underlay of at most:
-#: ui/prefs/timing_options.UNDERLAYS_KEPT)
+#: the settings group of the remembered underlays and how many pages keep one
 MEMORY_PREFIX = "underlay/"
-
-
-def default_opacity() -> int:
-    try:
-        v = int(str(app_settings().value(OPACITY_KEY, 40)).strip())
-    except TypeError, ValueError:  # swallow-ok: a garbled setting reads as its default
-        v = 40
-    return max(OPACITY_RANGE[0], min(OPACITY_RANGE[1], v))
-
-
-def default_tint() -> str:
-    v = str(app_settings().value(TINT_KEY, "grey") or "grey")
-    return v if v in dict(TINTS) else "grey"
-
-
-def resolution() -> int:
-    try:
-        v = int(str(app_settings().value(RESOLUTION_KEY, 2)).strip())
-    except TypeError, ValueError:  # swallow-ok: a garbled setting reads as its default
-        v = 2
-    return v if v in dict(RESOLUTIONS) else 2
+UNDERLAYS_KEPT = 200
 
 
 def _note_exc(where: str, **kw) -> None:
@@ -134,12 +110,10 @@ def _label_mode() -> str:
         return ""
 
 
-def page_cache_key(ul, stamp, factor: Optional[int] = None) -> tuple:
+def page_cache_key(ul, stamp) -> tuple:
     """The cache key of a page underlay's picture (its file, the resolution, the template
     choice, the version's page and the label mode)."""
-    return _cache_key(
-        ul.path, stamp, int(factor or resolution()), bool(ul.template), ul.page_path, _label_mode()
-    )
+    return _cache_key(ul.path, stamp, RESOLUTION, bool(ul.template), ul.page_path, _label_mode())
 
 
 def drawable(img: QtGui.QImage) -> QtGui.QImage:
@@ -223,10 +197,7 @@ def tint_image(img: QtGui.QImage, tint: str) -> QtGui.QImage:
 
 def memory_note(size) -> str:
     """The error of a picture there is no memory for."""
-    return (
-        "there is not enough memory for its picture (%d × %d px). Turn on Settings > Canvas > "
-        "Underlay > Draw page underlays at 1x" % (size[0], size[1])
-    )
+    return "there is not enough memory for its picture (%d × %d px)" % (size[0], size[1])
 
 
 # ------------------------------------------------------------------------------ the model
@@ -242,10 +213,10 @@ class Underlay:
         self.x = 0.0
         self.y = 0.0
         self.scale = 1.0
-        self.opacity = default_opacity() / 100.0
-        self.above = option(ABOVE_OPTION)
+        self.opacity = NEW_OPACITY / 100.0
+        self.above = False
         self.shown = True
-        self.snap = option(SNAP_OPTION)
+        self.snap = True
         self.smooth = True
         #: a page source: its template's objects are drawn too
         self.template = False
@@ -274,7 +245,7 @@ class Underlay:
         # -- 'Move with the Mouse': on, and where it was when it was turned on
         self.moving = False
         self.move_origin: Optional[Tuple[float, float]] = None
-        self._tint = default_tint()
+        self._tint = NEW_TINT
         self._grey = None  # (grey values as Indexed8, alpha8 | None)
         self._drawn = None  # ((tint, pic_serial), QImage): what is drawn
         self._levels: dict = {}
@@ -302,7 +273,7 @@ class Underlay:
 
     @tint.setter
     def tint(self, value: str) -> None:
-        value = value if value in dict(TINTS) else "grey"
+        value = value if value in dict(TINTS) else NEW_TINT
         if value == self._tint:
             return
         self._tint = value
@@ -742,16 +713,13 @@ def memory_key(doc) -> Optional[str]:
 
 
 def remember(doc, ul: Optional[Underlay]) -> None:
-    """Keep ``doc``'s underlay for the next time the page opens (Settings > Canvas >
-    'Remember each page's underlay'); None forgets it."""
+    """Keep ``doc``'s underlay for the next time the page opens; None forgets it."""
     key = memory_key(doc)
     if key is None:
         return
     st = app_settings()
     if ul is None:
         st.remove(key)
-        return
-    if not option(REMEMBER_OPTION):
         return
     d = ul.to_dict()
     d["page"] = page_name(doc)
@@ -761,11 +729,8 @@ def remember(doc, ul: Optional[Underlay]) -> None:
 
 
 def prune_remembered(st) -> None:
-    """The remembered underlays beyond Settings > Canvas > Underlay > "Remember the underlay of
-    at most" go, oldest first (after a store, and from the setting's hook)."""
-    from ..prefs import timing_options
-
-    keep = timing_options.UNDERLAYS_KEPT
+    """The remembered underlays beyond :data:`UNDERLAYS_KEPT` go, oldest first."""
+    keep = UNDERLAYS_KEPT
     st.beginGroup(MEMORY_PREFIX.rstrip("/"))
     try:
         keys = st.allKeys()
@@ -842,7 +807,7 @@ def read_picture(path: str) -> Tuple[Optional[QtGui.QImage], float, str]:
     return img, unit, ""
 
 
-def render_options(ul: Underlay, factor: Optional[int] = None) -> dict:
+def render_options(ul: Underlay) -> dict:
     """What the render process is asked for (preview.render_to_files' options): the
     resolution and the size caps are kept there too (the page's size may be unknown here)."""
     opts = {
@@ -850,7 +815,7 @@ def render_options(ul: Underlay, factor: Optional[int] = None) -> dict:
         "boxes": True,
         "fast": True,
         "template": bool(ul.template),
-        "factor": int(factor or resolution()),
+        "factor": RESOLUTION,
         "max_pixels": MAX_PIXELS,
     }
     if ul.kind == "version" and ul.page_path:
@@ -858,13 +823,13 @@ def render_options(ul: Underlay, factor: Optional[int] = None) -> dict:
     return opts
 
 
-def render_size(factor: int, page_size=None) -> Tuple[int, int]:
-    """The largest picture the render may make: ``factor`` times the source page's size
+def render_size(page_size=None) -> Tuple[int, int]:
+    """The largest picture the render may make: RESOLUTION times the source page's size
     (when known), within MAX_SIDE and MAX_PIXELS."""
     if not page_size or not page_size[0] or not page_size[1]:
         return MAX_SIDE, MAX_SIDE
     w, h = float(page_size[0]), float(page_size[1])
-    k = min(float(factor), MAX_SIDE / w, MAX_SIDE / h, math.sqrt(MAX_PIXELS / (w * h)))
+    k = min(float(RESOLUTION), MAX_SIDE / w, MAX_SIDE / h, math.sqrt(MAX_PIXELS / (w * h)))
     return max(1, int(w * k)), max(1, int(h * k))
 
 
@@ -960,9 +925,8 @@ class _RenderQueue(QtCore.QObject):
 
         self._tokens += 1
         token = self._tokens
-        factor = resolution()
         stamp = file_stamp(ul.path)
-        key = page_cache_key(ul, stamp, factor)
+        key = page_cache_key(ul, stamp)
         win = _window_of(ul)
         task = tasks.begin(
             "underlay",
@@ -971,8 +935,8 @@ class _RenderQueue(QtCore.QObject):
             window=win,
         )
         self._current = {"ul": weakref.ref(ul), "token": token, "task": task, "key": key, "stamp": stamp}
-        w, h = render_size(factor, source_page_size(ul.path))
-        request_render(self, token, ul.path, w, h, render_options(ul, factor))
+        w, h = render_size(source_page_size(ul.path))
+        request_render(self, token, ul.path, w, h, render_options(ul))
 
     def _on_rendered(self, token: int, img, info: dict, err: str) -> None:
         cur = self._current
@@ -1205,26 +1169,16 @@ canvas_hooks.register_pointer_mode("underlay", _pointer_mode)
 
 
 # ------------------------------------------------------------------ moving with the mouse
-def _arrow_step(win, view, mods, dx: int, dy: int) -> tuple:
-    """How far an arrow key moves the underlay."""
+def _arrow_step(win, mods, dx: int, dy: int) -> tuple:
+    """How far an arrow key moves the underlay (Ctrl or Shift: a large step)."""
+    from ..window.node_editing import LARGE_STEPS
+
     try:
         base = int(win._key_step())
     except AttributeError, TypeError, ValueError:  # swallow-ok: a window without the step
         base = 1
-    big = max(1, int(getattr(win, "_big_nudge", 10) or 10))
-    if mods & QtCore.Qt.ControlModifier:
-        mode = str(app_settings().value("opt/ctrl_arrow", "move"))
-        if mode == "grid":
-            try:
-                gx, gy, _ox, _oy = view.grid()
-                return dx * float(gx), dy * float(gy)
-            except AttributeError, TypeError, ValueError:  # swallow-ok: no grid: the step
-                pass
-        step = base * big if mode == "x10" else base
-    elif mods & QtCore.Qt.ShiftModifier:
-        step = base * big
-    else:
-        step = base
+    big = mods & (QtCore.Qt.ControlModifier | QtCore.Qt.ShiftModifier)
+    step = base * LARGE_STEPS if big else base
     return dx * step, dy * step
 
 
@@ -1316,7 +1270,7 @@ class _Mover(QtCore.QObject):
                 win.finish_underlay_move()
                 return True
             dx, dy = self.ARROWS[key]
-            mx, my = self.arrow_step(win, view, ev.modifiers(), dx, dy)
+            mx, my = self.arrow_step(win, ev.modifiers(), dx, dy)
             win.move_underlay_to(ul.x + mx, ul.y + my)
             return True
         if obj is not vp:
@@ -1583,7 +1537,6 @@ class UnderlayCommands:
         mover = self._underlay_mover = _Mover(self)
         self.view.installEventFilter(mover)
         self.view.viewport().installEventFilter(mover)
-        _register_settings_hooks()
 
     # -- the state ---------------------------------------------------------------------
     def underlay(self, doc=None) -> Optional[Underlay]:
@@ -1602,7 +1555,7 @@ class UnderlayCommands:
 
     def _enable_underlay_update_actions(self) -> None:
         """_update_actions: the commands follow the page shown (and its underlay comes back
-        the first time the page shows, Settings > Canvas)."""
+        the first time the page shows)."""
         doc = self.doc
         if doc is not None:
             self._restore_underlay(doc)
@@ -1651,7 +1604,7 @@ class UnderlayCommands:
         if st is None or getattr(st, "underlay_restored", False):
             return
         st.underlay_restored = True
-        if peek(doc) is not None or not option(REMEMBER_OPTION):
+        if peek(doc) is not None:
             return
         ul = remembered(doc)
         if ul is None:
@@ -2037,25 +1990,6 @@ class UnderlayCommands:
         self.underlay_changed()
         if ul.status == "error":
             self.underlay_failed(ul)
-
-
-# ----------------------------------------------------------------------------- settings
-def _resolution_changed(window) -> None:
-    """Settings > Canvas > Underlay > the resolution: every page underlay is drawn again."""
-    for doc in _docs_of(window):
-        ul = peek(doc)
-        if ul is not None and ul.is_page():
-            render_queue().drop(ul, quiet=True)
-            load(ul)
-    with contextlib.suppress(RuntimeError, AttributeError):
-        window.underlay_changed(remember_it=False)
-
-
-def _register_settings_hooks() -> None:
-    from ..prefs import settings_pages as SP
-
-    if _resolution_changed not in SP.APPLY_HOOKS.get(RESOLUTION_KEY, []):
-        SP.register_apply(RESOLUTION_KEY, _resolution_changed)
 
 
 _register_field()

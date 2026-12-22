@@ -153,7 +153,7 @@ class UpdatePagesRun(QtCore.QObject):
         self.stopping = False
         self.done = False
         #: the progress figures (the workers set when the helpers have started)
-        self.stats = RunStats.from_settings(clock=clock)
+        self.stats = RunStats(clock=clock)
 
     def _page_list(self) -> None:
         """The run's pages: the projects' registered pages but those open in an editor and
@@ -187,7 +187,7 @@ class UpdatePagesRun(QtCore.QObject):
         if not self.pages:
             QtCore.QTimer.singleShot(0, self, lambda: self._end(None))
             return True
-        # (the budget of every job's helpers: Settings > Jobs > Helper
+        # (the budget of every job's helpers: Settings > General > Helper
         # processes; a count given (tests) is taken as it is)
         n = self._parts or helper_budget.parts_for(len(self.pages), "update")
         self.parts = n = max(1, min(int(n), len(self.pages)))

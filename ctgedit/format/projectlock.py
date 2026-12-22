@@ -9,6 +9,10 @@ import threading
 import time
 from typing import Callable, Dict, Iterable, Optional, Tuple
 
+#: how long a save in the editor waits for a project database and for a page another process
+#: writes (s), and a helper process for either: longer, so a busy project fails a page only
+#: after a real hang
+EDITOR_WAITS = (10.0, 30.0)
 HELPER_WAITS = (120.0, 120.0)
 #: the wait when nothing set one (tests and tools)
 DEFAULT_WAIT = 30.0

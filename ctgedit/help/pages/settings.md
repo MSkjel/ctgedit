@@ -1,7 +1,7 @@
 # Settings
 
-Tools > Settings… ([[Ctrl+,]], or [open it from here](action:options)) shows every page in one scrolling list. Click a page on the
-left to jump to it.
+Tools > Settings… ([[Ctrl+,]], or [open it from here](action:options)) shows every page in one
+scrolling list. Click a page on the left to jump to it.
 
 Changes apply as you edit; typed paths and numbers apply when you leave the box. **Revert to
 Opening Values** puts back everything the window opened with; **Undo Last Change** puts back the
@@ -21,46 +21,31 @@ and **Copy Setting Name**. Search for **@modified** to see only what you've chan
 
 The preview at the top shows your choices before they apply.
 
-- **Window**: theme, accent colour, density, text size, high contrast, and when the keyboard
-  focus shows.
-- **Messages**: how long messages stay, results shown over the page, and taskbar progress. See
+- **Window**: theme, accent colour, density and text size. Windows' own text size and high
+  contrast are followed too.
+- **Messages**: how long messages stay. See
   [Messages and tasks](the-window.md#messages-and-tasks).
-- **Document tabs**: where new tabs open, **After closing a tab, show** (the tab next to it, or
-  the page you had open before), confirming before closing a pinned tab, tab width and close
-  buttons. See [Document tabs](the-window.md#document-tabs).
-- **Panels**: tabs above or below, and compact title bars.
-- **Objects panel**: what rows show, the double-click action, and following
-  the page selection. See [Reading a row](objects-panel.md#reading-a-row) and
-  [The Objects panel](objects-panel.md).
-- **Table columns**: how columns fit their content. See [Panels](the-window.md#panels).
-- **Tags panel columns**: starting column widths for the [Tags panel](tags-panel.md#the-columns).
-- **Right-click menu** and **Selection toolbar**: which commands they hold.
-- **Tool tips**: show the key and a description in tool tips.
+- **Toolbars**: the commands of the toolbar beside the selection, and the icons at the top of the
+  right-click menu.
+
+## General
+
+- **Starting ctgedit**: what opens when it starts, and looking for a new version (see
+  [Updates](getting-started.md#updates)).
+- **Compile and run**: ask whether to compile before Run.
+- **Background jobs**: how many helper processes work at once. See
+  [Helper processes](#helper-processes).
 
 ## Canvas
 
-- **Page and grid**: grid and snap, what shows outside the page (see
-  [Around the page](the-window.md#around-the-page)), the page edge, grid style and
-  the pixel grid. See [Grid and snap](drawing.md#grid-and-snap).
-- **Guidelines**: guideline width, grab and snap distance, colour, and smart guides.
-- **Selection**: selection colour, handle size, outlines and the padlock pointer.
-- **Opening a page**: where a page opens (where you left it, fitted or 100 %) and how many page
-  views are remembered. See
-  [Opening where you left off](opening-and-saving.md#opening-where-you-left-off).
-- **Underlay**: defaults for new underlays. See [The underlay](underlay.md).
-
-## Mouse
-
+- **Page and grid**: grid and snap (see [Grid and snap](drawing.md#grid-and-snap)), what shows
+  outside the page (see [Around the page](the-window.md#around-the-page)), and the zoom pages
+  open at (see [Opening where you left off](opening-and-saving.md#opening-where-you-left-off)).
+- **Guidelines**: show them, snap to them, and smart guides.
 - **Mouse**: whether the wheel zooms (default) or scrolls, also in the Simulate window, touchpad
-  panning, the back and forward buttons, double-click on the empty page, and Mouse Slow Speed.
-- **Zoom and scroll**: zoom step, animated zoom, edge scrolling, scroll bars, touch screen and
-  pen, the margin Fit Page leaves, and saved views.
-- **Navigation**: the navigation bar, the navigator and the cross hair.
-- **Selecting**: dragging on large objects, clicking into a group, and scrolling to objects
-  selected in a panel. See [Select with the keyboard](selecting-and-arranging.md#select-with-the-keyboard).
-- **Moving and copying**: the modifier key scheme (Graphics Builder or design tools), which key
-  drags a copy, the paste offset and where paste goes. See
-  [Move](selecting-and-arranging.md#move).
+  panning, double-click on the empty page, the keys held while dragging (Graphics Builder or
+  design tools, see [Move](selecting-and-arranging.md#move)) and the padlock pointer.
+- **Navigation bar**: where it sits, or never.
 
 ## Keyboard
 
@@ -76,78 +61,41 @@ The preview at the top shows your choices before they apply.
   - The Simulate window's commands are listed last. Their keys only work in the Simulate
     window (see [The page](simulate.md#the-page)).
   - **Reset All** drops all your own keys. **Export…** and **Import…** save and load keymaps.
-- **Arrow keys**: the move step, what Shift and Ctrl + arrow do, and whether arrows follow the
-  grid.
-- **Tab key**: Tab selects the next object, and in what order.
-- **Command palette and Quick Open**: where Quick Open searches first, and how many rows show.
-- **Other windows**: zoom keys in the Bitmap Editor and magnifier, and the manual's text size.
+- **Arrow keys**: how far an arrow key moves the selection. [[Ctrl]] and an arrow key moves it
+  10 times as far.
 
 ## Editing
 
-- **Tools**: show the old V3 / V4 tools, and keep the current tool after drawing. The tool keys
+- **Tools**: keep the current tool after drawing, and show the old V3 / V4 tools. The tool keys
   are on the [Keyboard](#keyboard) page.
-- **Text**: double-click to edit in place, and whether Enter starts a new line or finishes. See
-  [Text, numbers and fonts](text-and-numbers.md).
-- **Expressions**: colours, hints and tag suggestions in Cicode fields. See
-  [Check](properties.md#check) and [Expressions](properties.md#expressions).
-- **New objects**: colours and style of new objects (see
-  [The look of new objects](drawing.md#the-look-of-new-objects)), style previews (see
-  [Named styles](colours.md#named-styles)), whether new objects open their properties, and
-  where a placed symbol lands.
-- **Objects**: allow changing an object's AN, which tab Object Properties opens on (see
-  [The property sheet](properties.md#the-property-sheet)), and confirm deletes.
-- **Genie forms**: skip the genie form, and add a Group button to it.
-- **Arrange**: what Align aligns to (see [Align objects](selecting-and-arranging.md#align-objects)),
-  and turning gradients with the shape.
-- **Properties panel**: number fields, label dragging, and X, Y, W and H with several objects
-  selected. See [The Properties panel](properties.md#the-properties-panel).
-- **Undo and redo**: undo memory, and whether Undo and Redo select what they change. See
-  [Undo and the saved state](the-window.md#undo-and-the-saved-state).
-
-## Drawing
-
-Where ctgedit and the Graphics Builder draw differently, pick which you want.
-
-- **Labels**: how `@(…)` labels show (see [Text, numbers and fonts](text-and-numbers.md#labels-in-several-languages)),
-  and stacked labels: only the top copy (default) or every copy, as the Graphics Builder does.
-- **Genies**: draw a composite genie from its own objects (default) or its composition cache.
-- **Texts and buttons**: whether an uneven resize stretches text, and XP-style buttons.
-- **Pictures**: when picture options open (see [Picture options](bitmaps.md#picture-options)),
-  what Ctrl+V takes from other programs, and a colour to make transparent.
-- **Embedded controls**: ActiveX and the other controls show as they look (default) or as
-  boxes. See [ActiveX controls](special-objects.md#activex-controls).
+- **New objects**: whether they open their properties. Their colours and style are set with the
+  tools: see [The look of new objects](drawing.md#the-look-of-new-objects).
+- **Objects**: double-click a text to edit it in place (see
+  [Text, numbers and fonts](text-and-numbers.md)), what a double-click does in the
+  [Objects panel](objects-panel.md), allow changing an object's AN, and allow editing the
+  template's objects on a page.
 
 ## Pages
 
-- **When a page opens**: reapply a changed template (see
-  [Page templates](templates.md#when-a-template-changes)), update changed symbols and genies, and
-  use placeholders for missing libraries (see
-  [A genie, symbol or template is missing](troubleshooting.md#a-genie-symbol-or-template-is-missing-or-empty)).
-- **New pages**: the default name, editing template objects on pages, and system pages in Page
-  Properties' Previous and Next lists.
-- **Printing**: the default print orientation.
-- **Files and folders**: what to do when another program changes an open page (see
-  [Notices over the page](opening-and-saving.md#notices-over-the-page)), and the text code page.
-- **Recovery and history**: autosave interval, earlier versions to keep (see
+- **Keeping pages up to date**: whether an open page takes the new versions of its template,
+  symbols and genies (see [Page templates](templates.md#when-a-template-changes)), and what to
+  do when another program changes an open page (see
+  [Notices over the page](opening-and-saving.md#notices-over-the-page)).
+- **Recovery and history**: recovery copies, earlier versions to keep (see
   [Earlier versions of a page](opening-and-saving.md#earlier-versions-of-a-page)), and batch
   backups to keep (see [Restore a backup](troubleshooting.md#restore-a-backup)).
-- **Starting and switching pages**: what opens on start, Ctrl+Tab order (see
-  [Document tabs](the-window.md#document-tabs)), and recent pages kept.
-- **Open and Save As**: the preview pane, and matching names with the letters in order (`mtr`
-  finds `motor`). See [The page browser](opening-and-saving.md#the-page-browser).
+- **Text**: the code page of page text.
 
 ## Libraries
 
-- **After saving**: write fast display files (.ctF), what to update after saving a template or
-  super genie, what to do with the genies and closed pages that use a saved element (see
+- **After saving**: write fast display files (.ctF), what to do with the genies and closed pages
+  that use a saved element (see
   [When you save a genie](library-elements.md#when-you-save-a-genie) and
-  [When a template changes](templates.md#when-a-template-changes)), close the Graphics Builder
-  after saving a library (see [Close the Graphics Builder](graphics-builder.md#close-the-graphics-builder)),
-  and warn before saving into a library that ships with Plant SCADA.
-- **Library folders**: extra library folders, a shared install, path mappings and a shared
-  styles file (see [Named styles](colours.md#named-styles)).
-- **Library panel**: card preview and recent elements. See
-  [Find an element](library-panel.md#find-an-element).
+  [When a template changes](templates.md#when-a-template-changes)), and close the Graphics
+  Builder after saving a library (see
+  [Close the Graphics Builder](graphics-builder.md#close-the-graphics-builder)).
+- **Folders and files**: extra library folders, a shared styles file (see
+  [Named styles](colours.md#named-styles)), a shared install and path mappings.
 
 **Write fast display files (.ctF)** is Plant SCADA's own setting, shared with the runtime and
 the Graphics Builder.
@@ -175,28 +123,10 @@ matter. Restart to use them.
   instead of the setting.
 - The project list keeps its paths as they are, for the computer that runs the project.
 
-## Jobs
-
-- **Compile and run**: ask whether to compile before Run, and when a compile shows
-  its [findings](troubleshooting.md#the-findings-panel).
-- **Helper processes**: how many work at once. See [Helper processes](#helper-processes).
-- **Progress figures**: elapsed time, time left and counts. See
-  [Progress figures](update-pages.md#progress-figures).
-- **Busy projects**: how long saves wait when another ctgedit is writing the same project. See
-  [When a page cannot be updated](update-pages.md#when-a-page-cannot-be-updated).
-- **Long jobs**: timings for background tasks and large saves.
-
 ## Simulate
 
 See [Simulate settings](simulate.md#simulate-settings). Page code may only use DLLs and SQL
 databases if you allow it here (see [DLLs and databases](simulate.md#dlls-and-databases)).
-
-## Advanced
-
-- **Diagnostics**: developer tools, and checking each opened page's display (see
-  [Check the page display](troubleshooting.md#check-the-page-display)).
-- **Updates**: look for a new version on start (see [Updates](getting-started.md#updates)).
-- **Settings window**: the pause before a change applies.
 
 ## Reset, export and import
 
@@ -222,23 +152,23 @@ instead of the registry) and `CTG_DATA_DIR` (the data folder).
 
 ## Coming from the Graphics Builder
 
-Each option of the Graphics Builder's Options dialog is on the page that fits it. Searching for
-its Graphics Builder name finds it.
+Where each option of the Graphics Builder's Options dialog is now. Searching Settings for the
+Graphics Builder's name finds the ones that are there.
 
 | Graphics Builder | ctgedit |
 |---|---|
 | Display properties on new | Editing > New objects open their properties |
-| Display properties on copy | Mouse > Pasted and duplicated objects open their properties |
-| Save template warning | Libraries > Ask what to update after saving a template |
+| Display properties on copy | Not needed: the Properties panel shows what you pasted |
+| Save template warning | Libraries > Closed pages that use a saved symbol, genie or template |
 | Modify AN field | Editing > Allow changing an object's AN |
-| Disable genie forms | Editing > Skip the genie form and open the object properties |
-| Display group button | Editing > Add a Group button to genie forms |
-| Compile enquiry message | Jobs > Ask whether to compile before Run |
+| Disable genie forms | Not needed: a genie always asks in its form |
+| Display group button | Not needed: the Objects panel lists a genie's members |
+| Compile enquiry message | General > Ask whether to compile before Run |
 | Fast runtime display | Libraries > Write fast display files (.ctF) |
-| List system pages | Pages > List system pages in Page Properties |
+| List system pages | Not needed: type a system page's name in Page Properties |
 | Show version 3.xx/4.xx tools | Editing > Show the old V3 and V4 tools |
-| XP style buttons by default | Drawing > Draw new buttons in the XP style |
-| Transparent paste | Drawing > Transparent colour in pasted pictures |
+| XP style buttons by default | The Button tool's options in the Properties panel |
+| Transparent paste | Tools > Colours > Transparent Paste Colour… |
 
 They are stored separately from the Graphics Builder's, except fast display files, which both
 share.
@@ -251,11 +181,10 @@ Long jobs run in helper processes, so the editor stays usable: Update Pages, Upd
 update of pages after a library save, Find in closed pages and Check Project. More helpers
 finish sooner, but each uses 400 MB, or 600 MB for Check Project.
 
-Settings > Jobs > **Helper processes at once** is the most that work at the same time, for all
+Settings > General > **Helper processes at once** is the most that work at the same time, for all
 jobs together:
 
 - **Automatic** uses half the processors, at most 4. You can pick 1 to 16 instead.
 - Fewer start when free memory does not hold them.
 - Each window always has one helper for its open tabs.
-- **Pages each helper gets at least** (8 by default): a job over fewer pages starts fewer
-  helpers.
+- A job over few pages starts fewer helpers: each gets at least 8 pages.

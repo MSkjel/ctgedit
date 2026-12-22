@@ -341,17 +341,6 @@ class LabelledSwatch(QtWidgets.QWidget):
         return self.label.text()
 
 
-def styles_strip_tip() -> str:
-    """The tool tip of the Appearance section's style tiles (the pointing sentence only
-    while Settings > Editing > Styles > Preview a style on the page when you point at it is
-    on: panel_options.STYLE_PREVIEW)."""
-    from . import panel_options as _panels
-
-    if _panels.STYLE_PREVIEW:
-        return "Click a style to apply it. Point at one to see it on the page"
-    return "Click a style to apply it"
-
-
 # the process caches of this module (infra/caches.py: when each is emptied)
 _caches.register("properties.sheet_labels", sheet_labels, on=())
 _caches.register("properties.icons", ICON_CACHE, on=("tests",))

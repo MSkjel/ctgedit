@@ -85,7 +85,6 @@ class PageOpenChecks:
                 self._update_actions()
             self._log_page_open(doc)
             self._queue_ctf_check(doc)
-            self._queue_display_check(doc)
 
     def _post_open_checks(self, doc, path: str, choice: str) -> None:
         """What a page's open does after it showed, as CtDraw's load (each change an undoable
@@ -124,7 +123,7 @@ class PageOpenChecks:
         # a template or genie whose library does not open: CtDraw's load makes it a
         # placeholder (it becomes the object again when the library opens); first, as
         # CtDraw's load meets the page's records in order
-        if not doc.read_only and option("auto_placeholder_missing"):
+        if not doc.read_only:
             n = 0
             with contextlib.suppress(Exception):
                 missing = doc.missing_library_objects()
@@ -176,7 +175,7 @@ class PageOpenChecks:
         if state != "stale":
             return False
         n = 0
-        if option("auto_update_template"):
+        if option("auto_update"):
             worker = False
             if not doc.read_only and not self._template_takes_page_properties():
                 with contextlib.suppress(Exception):
@@ -214,7 +213,7 @@ class PageOpenChecks:
         # CtDraw re-derives every linked symbol from its element when it loads
         # a page (a symbol keeps only its Local) -- the same here, undoable.
         # (doc.symbol_status's rule, the stale elements read ONCE)
-        if not doc.read_only and option("auto_update_symbols"):
+        if not doc.read_only and option("auto_update"):
             names = []
             with contextlib.suppress(Exception):
                 placed = doc.symbol_placements()
@@ -282,7 +281,7 @@ class PageOpenChecks:
         # element and its nested genies as they are now -- the same here, undoable
         # a remembered genie update the open applied before the page's derive: said now
         self._genie_answer_said(doc)
-        if not doc.read_only and option("auto_update_genies"):
+        if not doc.read_only and option("auto_update"):
             # (the update lands by itself when it is done: _genie_job_finished)
             self._update_stale_genies(doc, first=cur)
 

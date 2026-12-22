@@ -8,7 +8,7 @@ import contextlib
 import weakref
 from ..number_field import NumberField, ScrubLabel
 from ..style.theme import sp as _sp
-from .properties_parts import PAGE_RECORD_ROWS, PanelSection, panel_ALL_AREAS, panel_option
+from .properties_parts import PAGE_RECORD_ROWS, PanelSection, panel_ALL_AREAS
 from .properties_widgets import AreaField, ScanTimeSpin
 from PySide6 import QtCore, QtGui, QtWidgets
 
@@ -196,7 +196,7 @@ class PageForm:
             sp = NumberField(lo=16, hi=32767, suffix=" px", value=int(val or 0))
             sp.setProperty("propKey", "page_" + key)
             sp.setToolTip("The %s of the page at runtime" % ("width" if key == "w" else "height"))
-            lab = ScrubLabel(label, sp, enabled=panel_option("props_scrub"))
+            lab = ScrubLabel(label, sp)
             form.addRow(lab, sp)
             fields.append(sp)
         for sp in fields:

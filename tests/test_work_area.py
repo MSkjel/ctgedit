@@ -458,7 +458,7 @@ def test_page_edge_is_ctdraw_focus_rect():
 
 
 # ---------------------------------------------------------- 8. grid outside the page
-def test_grid_outside_page():
+def test_no_grid_outside_the_page_or_in_an_export():
     sc = _scene(_page(w=400, h=300), grid_size=8)
     v = _view(sc)
     v.set_zoom(1.0)
@@ -466,19 +466,15 @@ def test_grid_outside_page():
     _pump()
     x = v.mapFromScene(QtCore.QPointF(400 + 16, 0)).x()
     y = v.mapFromScene(QtCore.QPointF(0, 332)).y()  # between the lines at 328 / 336
-    # the default (the desk; or Grid outside the page off): no grid around the page
+    # no grid around the page, on the desk or shaded
     img = v.viewport().grab().toImage()
     surround = sc.surround_colour().rgb()
     assert {img.pixel(x + dx, y) for dx in (-1, 0, 1, 4)} == {surround}
-    # Settings > Canvas > Grid outside the page (the Graphics Builder's look)
     sc.set_surround("shaded")
-    sc.set_look(grid_outside=True)
     _pump()
     img = v.viewport().grab().toImage()
     surround = sc.surround_colour().rgb()
-    cols = [img.pixel(x + dx, y) for dx in (-1, 0, 1)]
-    assert any(c != surround for c in cols)  # a grid line out there
-    assert img.pixel(x + 4, y) == surround
+    assert {img.pixel(x + dx, y) for dx in (-1, 0, 1, 4)} == {surround}
     inside = v.mapFromScene(QtCore.QPointF(200 + 3, 150 + 3))
     assert img.pixel(inside) & 0xFFFFFF == 0xFFFFFF  # between lines: page
     # no grid (nor surround / edge) in an export

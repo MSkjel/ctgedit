@@ -7,11 +7,8 @@ from typing import Dict, List, Optional, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from ..infra import caches as _caches
-from .prefs.settings import app_settings, whole
+from .prefs.settings import app_settings
 
-# Settings > Appearance > Tables (apply_settings reads them, the Settings window's apply
-# hooks call it)
 #: a fitted column is never wider than this (the user can drag it wider)
 MAX_FIT_WIDTH = 360
 #: the main-text column never shrinks below this when the window gets narrower
@@ -24,17 +21,6 @@ FIT_SHARE = 0.35
 MAIN_SHARE = 0.33
 #: a fit of a text column measures at most this many rows
 FIT_SAMPLE = 1000
-#: the settings: key -> (its span, the module value it sets, True = a share in percent)
-SETTINGS = {
-    "tables/max_fit_width": ((100, 2000), "MAX_FIT_WIDTH", False),
-    "tables/fit_share": ((10, 90), "FIT_SHARE", True),
-    "tables/main_share": ((10, 80), "MAIN_SHARE", True),
-    "tables/min_main_width": ((20, 400), "MIN_STRETCH_WIDTH", False),
-    "tables/min_squeezed_width": ((16, 200), "MIN_SQUEEZED_WIDTH", False),
-    "tables/fit_sample": ((100, 100000), "FIT_SAMPLE", False),
-}
-#: the settings were read into the module values (once per process; the tests reset it)
-_SETTINGS_READ = False
 SETTINGS_PREFIX = "columns/"
 #: the attribute that marks a view set up here (the UI test looks for it)
 ATTR = "_ctg_columns"
@@ -90,65 +76,6 @@ def parse_widths(raw) -> Optional[Tuple[List[int], int]]:
 
 def format_widths(widths, view_w: int) -> str:
     return ",".join(str(int(w)) for w in widths) + ",v%d" % int(view_w)
-
-
-# -- the settings ------------------------------------------------------------------------
-def read_settings() -> None:
-    """Settings > Appearance > Tables into the module values (a number outside its span
-    reads as its default), and the Settings window's apply hooks registered."""
-    global _SETTINGS_READ
-    g = globals()
-    for key, (span, name, percent) in SETTINGS.items():
-        v = whole(key, span)
-        g[name] = v / 100.0 if percent else int(v)
-    _SETTINGS_READ = True
-    _register_hooks()
-
-
-def apply_settings(_window=None) -> None:
-    """The Settings window changed a table setting: the module values again, and every
-    table shown fits its columns again (one whose widths the user set keeps them)."""
-    read_settings()
-    app = QtWidgets.QApplication.instance()
-    if app is None:
-        return
-    for w in app.allWidgets():
-        state = getattr(w, ATTR, None)
-        if state is None:
-            continue
-        try:
-            if not state.user_set():
-                state.schedule()
-        except RuntimeError:  # swallow-ok: a view being deleted
-            continue
-
-
-def reset_settings() -> None:
-    """The module values back to their defaults (tests: they outlive a test's settings)."""
-    global _SETTINGS_READ
-    global MAX_FIT_WIDTH, MIN_STRETCH_WIDTH, MIN_SQUEEZED_WIDTH, FIT_SHARE, MAIN_SHARE
-    global FIT_SAMPLE
-    MAX_FIT_WIDTH, MIN_STRETCH_WIDTH, MIN_SQUEEZED_WIDTH = 360, 60, 36
-    FIT_SHARE, MAIN_SHARE, FIT_SAMPLE = 0.35, 0.33, 1000
-    _SETTINGS_READ = False
-
-
-def _register_hooks() -> None:
-    from .prefs import settings_pages as SP
-
-    for key in SETTINGS:
-        if apply_settings not in SP.APPLY_HOOKS.get(key, []):
-            SP.register_apply(key, apply_settings)
-
-
-def _ensure_settings() -> None:
-    if not _SETTINGS_READ:
-        read_settings()
-
-
-# (the values are state the Settings window sets, not a cache: a test module starts with the
-# defaults, as a table made with fresh settings reads them)
-_caches.register("ui.tables.settings", SETTINGS, clear=reset_settings, on=("tests",))
 
 
 def text_width(view, c: int, sample: Optional[int] = None) -> int:
@@ -846,7 +773,6 @@ def make_resizable(
     old = getattr(view, ATTR, None)
     if old is not None:
         return old
-    _ensure_settings()
     if isinstance(view, QtWidgets.QAbstractItemView):
         view.setTabKeyNavigation(False)  # (Tab leaves the table; the arrow keys move in it)
     if not view.objectName():

@@ -24,16 +24,13 @@ from . import caches as _caches  # noqa: E402
 _caches.register("history.total", _TOTAL, on=("tests",))
 #: how many versions of each page are kept / all versions together at most (MB): set by
 #: :func:`configure`; 0 versions = no copies (the default of a process nobody configured);
-#: a new version at most every ``every_min`` minutes (0 = at every save)
-_CONFIG = {"versions": 0, "mb": 200, "every_min": 0}
+_CONFIG = {"versions": 0, "mb": 200}
 
 
-def configure(versions: int, mb: int, every_min: int = 0) -> None:
-    """Keep ``versions`` earlier versions of each page (0 = none), ``mb`` MB of them in all,
-    a new one at most every ``every_min`` minutes (0 = at every save)."""
+def configure(versions: int, mb: int) -> None:
+    """Keep ``versions`` earlier versions of each page (0 = none), ``mb`` MB of them in all."""
     _CONFIG["versions"] = max(0, int(versions or 0))
     _CONFIG["mb"] = max(1, int(mb or 1))
-    _CONFIG["every_min"] = max(0, int(every_min or 0))
 
 
 def enabled() -> bool:
@@ -130,7 +127,6 @@ def keep_version(
     data: bytes,
     element: str = "",
     now: Optional[float] = None,
-    force: bool = False,
     unsaved: bool = False,
     protect: str = "",
 ) -> Optional[Version]:
@@ -149,11 +145,6 @@ def keep_version(
         and os.path.exists(os.path.join(folder, str(rows[-1].get("file", ""))))
     ):
         return None
-    gap = _CONFIG["every_min"] * 60.0
-    if gap and rows and not force:
-        newest = max(float(r.get("replaced_at") or 0.0) for r in rows)
-        if 0.0 <= now - newest < gap:
-            return None
     os.makedirs(folder, exist_ok=True)
     ext = os.path.splitext(path)[1].lower() or ".ctg"
     stem = time.strftime("%Y%m%d-%H%M%S", time.gmtime(now)) + "Z"

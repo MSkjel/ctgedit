@@ -274,8 +274,7 @@ class NewMode:
         self._new_validate()
 
     def _new_default_name(self) -> None:
-        """The name a kind starts with: a free 'NewPage' for a page (Settings > Pages >
-        'Name new pages:'), '!' for a super genie (help 1172237), nothing else."""
+        """The name a kind starts with: a free 'NewPage' for a page, '!' for a super genie (help 1172237), nothing else."""
         info = self._target_project()
         if self._new_page_kind():
             existing = set(self.catalog.page_names(info)) if info is not None else set()
@@ -287,9 +286,7 @@ class NewMode:
                     existing |= set(open_names(info.dir))
                 except RuntimeError:  # swallow-ok: the window is closing; the disk's names
                     pass
-            from ..prefs.window_options import new_page_name
-
-            text = naming.unique_page_name(new_page_name(), existing)
+            text = naming.unique_page_name(naming.NEW_PAGE_NAME, existing)
         else:
             text = "!" if self._kind == "supergenie" else ""
         self.ed_name.blockSignals(True)

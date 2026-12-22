@@ -329,18 +329,15 @@ class UnderlayDialog(QtWidgets.QDialog):
     def _show_new_values(self) -> None:
         """The (greyed) controls show what a new underlay starts with, not the last page's
         values (they read as this page's)."""
-        from ..prefs.settings import option
-
         self.cb_show.setChecked(True)
-        self.cb_above.setChecked(option(U.ABOVE_OPTION))
-        pct = U.default_opacity()
-        self.sl_opacity.setValue(pct)
-        self.sp_opacity.setValue(pct)
-        self.cb_tint.setCurrentIndex(max(0, self.cb_tint.findData(U.default_tint())))
+        self.cb_above.setChecked(False)
+        self.sl_opacity.setValue(U.NEW_OPACITY)
+        self.sp_opacity.setValue(U.NEW_OPACITY)
+        self.cb_tint.setCurrentIndex(self.cb_tint.findData(U.NEW_TINT))
         self.sp_x.setValue(0.0)
         self.sp_y.setValue(0.0)
         self.sp_scale.setValue(100.0)
-        self.cb_snap.setChecked(option(U.SNAP_OPTION))
+        self.cb_snap.setChecked(True)
         self.cb_template.setChecked(False)
         self.cb_smooth.setChecked(True)
 

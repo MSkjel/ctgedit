@@ -33,6 +33,9 @@ def watch_call(text: str) -> str:
 class WatchPanel(QtWidgets.QWidget):
     """The Watch tab (see the module)."""
 
+    #: how often the watches are read (ms)
+    REFRESH_MS = 1000
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setAccessibleName("Watch")
@@ -92,17 +95,11 @@ class WatchPanel(QtWidgets.QWidget):
         lay.addWidget(self.output)
         self._calls: List[str] = []  # the calls sent from the Call box
         self._timer = QtCore.QTimer(self)
-        self._timer.setInterval(options.watch_refresh_ms())
+        self._timer.setInterval(self.REFRESH_MS)
         self._timer.timeout.connect(self.refresh)
         for text in self._remembered():
             self._add(text, remember=False)
         self._show_note()
-
-    def apply_settings(self) -> None:
-        """Settings > Simulate changed: the refresh takes its new time."""
-        ms = options.watch_refresh_ms()
-        if ms != self._timer.interval():
-            self._timer.setInterval(ms)
 
     # -- the list ---------------------------------------------------------------------------
     @staticmethod
@@ -200,9 +197,7 @@ class WatchPanel(QtWidgets.QWidget):
         if t is None or not t.available():
             self.note.setText("Watches need the Cicode simulator to run the page.")
         elif not self.tree.topLevelItemCount():
-            ms = options.watch_refresh_ms()
-            every = "second" if ms == 1000 else "%g s" % (ms / 1000.0)
-            self.note.setText("Add a tag or a function call above: its value updates every %s." % every)
+            self.note.setText("Add a tag or a function call above: its value updates every second.")
         else:
             self.note.setText("")
 

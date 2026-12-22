@@ -169,10 +169,10 @@ class CanvasSelection:
 
     def select_next(self, forward: bool = True) -> bool:
         """Tab / Shift+Tab: the next / previous selectable unit after the key unit, in
-        reading (sel/tab_order) or drawing order; from nothing, the first / last. False
+        reading order; from nothing, the first / last. False
         when there is nothing to select, or past the last / before the first: the keyboard
         then goes on to the next panel with that object still selected."""
-        entries = self._selectable_units(reading=self.TAB_ORDER != "drawing")
+        entries = self._selectable_units(reading=True)
         if not entries:
             return False
         roots = [e[0] for e in entries]

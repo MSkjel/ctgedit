@@ -258,7 +258,7 @@ class NewObjectColours:
         self.view.show_place_ghost(library, element, ext)
 
     def _place_ghost_info(self, library: str, element: str, ext: str):
-        """((w, h), anchor) of a library element (its outline while it is placed), or None."""
+        """(w, h) of a library element (its outline while it is placed), or None."""
         if self.doc is None:
             return None
         try:
@@ -268,7 +268,7 @@ class NewObjectColours:
             return None
         if not size:
             return None
-        return (int(size[0]), int(size[1])), getattr(self, "_place_anchor", "top_left")
+        return int(size[0]), int(size[1])
 
     def _paste_library_dialog(self, kind: str) -> None:
         """Edit > Paste Symbol / Genie / Super Genie."""
@@ -390,13 +390,11 @@ class NewObjectColours:
                 say(self, OPEN_PAGE_FIRST, "warning")
                 return None
             x, y = int(pos[0]), int(pos[1])
-            anchor = getattr(self, "_place_anchor", "top_left")
-            size = self.doc.library_element_size(library, element, ext) if anchor == "centre" else None
             # (an underlaid page's object corner near it catches it, else the grid: the
             # same element placed where the reference has it; where the outline showed it)
             snap = getattr(self, "act_snap", None)
-            x, y = self.view.place_corner(x, y, size, anchor, bool(snap is not None and snap.isChecked()))
-            params = chosen = None
+            x, y = self.view.placement_point(x, y, grid=bool(snap is not None and snap.isChecked()))
+            params = chosen = size = None
             placed_with = ""
             copies: list = []  # Paste Genie's copies: (corner, values) of each
             if ext == "ctm":
@@ -406,8 +404,6 @@ class NewObjectColours:
                 if why:
                     inform(self, "Place", why)
                     return None
-            no_forms = option("disable_genie_forms")
-            if ext == "ctm" and not no_forms:
                 try:
                     decl = self.doc.genie_parameters(library, element, ext)
                 except Exception:  # noqa: BLE001
@@ -427,7 +423,7 @@ class NewObjectColours:
                     from ..dialog.genie_dialogs import GeniePasteDialog
 
                     problems = [] if form is not None else self.doc.genie_form_problems(library, element)
-                    size = size or self.doc.library_element_size(library, element, ext)
+                    size = self.doc.library_element_size(library, element, ext)
                     dlg = GeniePasteDialog(
                         ref,
                         decl if last is None else last,
@@ -502,9 +498,7 @@ class NewObjectColours:
                 undo=True,
             )
             self._report_super_pages(getattr(self.doc, "super_pages", None) or [])
-            if idx is not None and ext == "ctm" and no_forms:
-                self._genie_object_forms(idx)
-            elif idx is not None and ext == "ctl" and option("props_on_new"):
+            if idx is not None and ext == "ctl" and option("props_on_new"):
                 self._props_after_new(idx)
         finally:
             if not ((idx is not None or cancelled) and getattr(self, "_keep_tool", False)):

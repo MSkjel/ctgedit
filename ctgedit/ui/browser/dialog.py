@@ -24,7 +24,6 @@ from typing import List, Optional, Sequence, Tuple
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...io.catalog import Entry, ProjectCatalog, ProjectInfo, catalog_for, is_super_genie
-from ..panels import panel_options as _panels
 from ..prefs.settings import app_settings
 from . import naming
 from .delegates import CARD_MAX, CARD_MIN, CardDelegate, card_size, cell_size
@@ -1004,15 +1003,11 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
     PREVIEW_MIN_WIDTH = 1150
 
     def preview_wanted(self) -> bool:
-        """The preview pane shows: Settings > Pages > Open and Save As >
-        Preview pane (When the window is wide: from :attr:`PREVIEW_MIN_WIDTH`; Always;
-        Never). File > New's page form has none (its template picker shows the page)."""
+        """The preview pane shows: from :attr:`PREVIEW_MIN_WIDTH`. File > New's page form
+        has none (its template picker shows the page)."""
         if self.mode == MODE_NEW and self._kind == "page":
             return False
-        mode = _panels.PREVIEW_PANE
-        if mode == "auto":
-            return self.width() >= theme.px(self.PREVIEW_MIN_WIDTH)
-        return mode == "always"
+        return self.width() >= theme.px(self.PREVIEW_MIN_WIDTH)
 
     def _split_sizes(self, total: int) -> list:
         """The widths of the project list, the cards and the preview in a window ``total``

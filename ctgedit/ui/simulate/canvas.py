@@ -27,10 +27,9 @@ MOVE_EVERY = 0.05
 #: Show on Page marks one object this long, several this long (s), times Settings >
 #: Appearance > Messages stay
 MARK_S, MARKS_S = 4.0, 6.0
-#: the mark's fill (alpha over the selection colour); its outline is this much wider than
-#: Settings > Appearance > Selection outlines (thin: 3 px)
+#: the mark's fill (alpha over the accent), and the width of its outline on screen (px)
 MARK_FILL_ALPHA = 40
-MARK_EXTRA_PX = 2.0
+MARK_PEN_PX = 3.0
 
 
 def mark_ms(seconds: float) -> int:
@@ -39,26 +38,6 @@ def mark_ms(seconds: float) -> int:
     from .. import notify
 
     return int(round(seconds * 1000 * notify.TIME_FACTOR[notify.message_time()]))
-
-
-def mark_pen_px() -> float:
-    """The width of the Show on Page mark's outline on screen (px)."""
-    from ..editor.canvas_look import outline_width
-
-    return MARK_EXTRA_PX + outline_width()
-
-
-class _BarPress(QtCore.QObject):
-    """A press on a thin scroll bar over the page: the user scrolls (the bar moves the view
-    by its own setValue, which says nothing of who moved it). Its parent is the canvas:
-    SimCanvas._user_scrolled."""
-
-    def eventFilter(self, obj, ev):  # noqa: N802 -- Qt naming
-        if ev.type() == QtCore.QEvent.MouseButtonPress:
-            view = self.parent()
-            if isinstance(view, SimCanvas):
-                view._user_scrolled()
-        return False
 
 
 class SimCanvas(QtWidgets.QGraphicsView):
@@ -85,11 +64,9 @@ class SimCanvas(QtWidgets.QGraphicsView):
             | QtGui.QPainter.TextAntialiasing
             | QtGui.QPainter.SmoothPixmapTransform
         )
-        # the runtime draws its text unsmoothed (GDI): so does the simulated page, unless
-        # Simulate Settings say otherwise
-        from . import options as _opts
+        # the runtime draws its text unsmoothed (GDI): so does the simulated page
 
-        self.set_aliased_text(bool(_opts.get("aliased_text")), update=False)
+        self.set_aliased_text(True, update=False)
         # the scene paints the page; a view brush would short-circuit drawBackground
         self.setBackgroundBrush(QtGui.QBrush(QtCore.Qt.NoBrush))
         self.setViewportUpdateMode(QtWidgets.QGraphicsView.MinimalViewportUpdate)
@@ -113,11 +90,9 @@ class SimCanvas(QtWidgets.QGraphicsView):
         self._move_timer = QtCore.QTimer(self)
         self._move_timer.setSingleShot(True)
         self._move_timer.timeout.connect(self._flush_pointer)
-        # debugging: the objects whose code reported errors {AN: (count, last text, level)},
-        # drawn while show_errors; the object Show on Page points at (until the timer ends)
-        self.show_errors = True
+        # debugging: the objects whose code reported errors {AN: (count, last text, level)};
+        # the object Show on Page points at (until the timer ends)
         self.dimmed = False  # (set_dimmed)
-        self.show_numbers = False
         self._errors: dict = {}
         self._shown_an: Optional[int] = None
         self._shown_more: tuple = ()  # show_objects: the other objects marked
@@ -137,42 +112,18 @@ class SimCanvas(QtWidgets.QGraphicsView):
         if hasattr(scene, "workAreaChanged"):
             scene.workAreaChanged.connect(lambda *_a: self.sync_scene_rect())
         self._detent, self._detent_dir, self._detent_at = 0, 0, 0.0
-        # Settings > Canvas as on the editor's canvas: its scroll bars (thin ones over the
-        # page by default: ui/editor/overlay_scrollbars) and the glide of a zoom change (a Show on
+        # as on the editor's canvas: its scroll bars (thin ones over the page:
+        # ui/editor/overlay_scrollbars) and the glide of a zoom change (a Show on
         # Page that zooms out to its marks): (animation, (zoom, centre) start, end)
         self._glide = None
         from ..editor.overlay_scrollbars import OverlayScrollBars
 
         self.overlay_bars = OverlayScrollBars(self)
-        self.apply_canvas_options()
-        # a page shown at 100 % (show_actual_size) keeps the runtime's place as the view's
-        # size changes, until the user zooms, pans or scrolls (a scroll bar dragged, its
-        # track clicked: the thin bars over the page too)
-        self._auto_actual = False
-        for bar in (self.horizontalScrollBar(), self.verticalScrollBar()):
-            bar.actionTriggered.connect(self._user_scrolled)
-        self._bar_watch = _BarPress(self)
-        for bar in self.overlay_bars.bars():
-            bar.installEventFilter(self._bar_watch)
-
-    def apply_canvas_options(self) -> None:
-        """Settings > Canvas > "Scroll bars" (thin ones shown while the page scrolls, always or
-        never); a window drawn inside another or as a popup has none (set_fixed_view)."""
-        from ..editor.overlay_scrollbars import SCROLLBAR_MODES
-        from ..prefs.settings import choice
-
-        mode = (
-            "never" if self._fixed is not None else choice("view/canvas_scrollbars", SCROLLBAR_MODES, "auto")
-        )
-        self.overlay_bars.set_mode(mode)
 
     # -- the glide of a zoom change (as ui/editor/viewnav's) ---------------------------------
     def can_glide(self) -> bool:
-        """Settings > Canvas > "Animate zoom changes" (not while hidden, with CTG_NO_ANIMATION
-        set or with Windows' animations off: ui/editor/viewnav.glide_allowed)."""
-        from ..prefs.settings import option
-
-        return VN.glide_allowed(self, option("animate_zoom"))
+        """Not while hidden, with CTG_NO_ANIMATION set or with Windows' animations off."""
+        return VN.glide_allowed(self)
 
     def glide_to(self, zoom: float, centre: QtCore.QPointF) -> None:
         """Show scene point ``centre`` in the middle at ``zoom``: a glide as on the editor's
@@ -262,8 +213,7 @@ class SimCanvas(QtWidgets.QGraphicsView):
         if lv == "error":
             level = "error"
         self._errors[an] = (n + 1, text, level)
-        if self.show_errors:
-            self.viewport().update()
+        self.viewport().update()
 
     def clear_errors(self) -> None:
         self._errors = {}
@@ -288,10 +238,6 @@ class SimCanvas(QtWidgets.QGraphicsView):
         if bool(on) != self.dimmed:
             self.dimmed = bool(on)
             self.viewport().update()
-
-    def set_show_errors(self, on: bool) -> None:
-        self.show_errors = bool(on)
-        self.viewport().update()
 
     def _area_of(self, an: int) -> Optional[QtCore.QRectF]:
         sc = self.scene()
@@ -341,7 +287,6 @@ class SimCanvas(QtWidgets.QGraphicsView):
             vr = self.viewport().rect().adjusted(2, 2, -2, -2)
             z = min(vr.width() / max(fit.width(), 1.0), vr.height() / max(fit.height(), 1.0))
             self._auto_fit = False  # (a view fitted to the marks keeps its place)
-            self._auto_actual = False
             self.glide_to(z, box.center())
         else:
             self.centerOn(box.center())
@@ -358,11 +303,11 @@ class SimCanvas(QtWidgets.QGraphicsView):
         super().drawForeground(painter, rect)
         if self.dimmed:
             painter.fillRect(rect, theme.fixed("sim_ended"))
-        if not (self._errors and self.show_errors) and self._shown_an is None:
+        if not self._errors and self._shown_an is None:
             return
         painter.save()
         try:
-            if self.show_errors:
+            if self._errors:
                 # (the editor's change marks: their red and amber, a bold caption)
                 font = theme.font("caption_strong")
                 font.setPixelSize(max(1, int(round(10 / max(self._zoom, 0.05)))))
@@ -389,10 +334,9 @@ class SimCanvas(QtWidgets.QGraphicsView):
                     painter.setPen(theme.fixed("badge_text"))
                     painter.drawText(badge, QtCore.Qt.AlignCenter, label)
             if self._shown_an is not None:
-                # (Settings > Appearance > Selection colour and Selection outlines)
                 from ..style.theme import canvas_colour
 
-                pen = QtGui.QPen(canvas_colour("selection"), mark_pen_px())
+                pen = QtGui.QPen(canvas_colour("selection"), MARK_PEN_PX)
                 pen.setCosmetic(True)
                 painter.setPen(pen)
                 painter.setBrush(canvas_colour("selection", MARK_FILL_ALPHA))
@@ -430,7 +374,7 @@ class SimCanvas(QtWidgets.QGraphicsView):
 
     def fit_zoom(self) -> float:
         """The zoom Fit Page gives now (0: no page or no room): the editor's rule
-        (viewnav.fit_zoom: the page plus Settings > Canvas's margin in the viewport)."""
+        (viewnav.fit_zoom: the page and its margin in the viewport)."""
         r = self._page_rect()
         if r.isNull():
             return 0.0
@@ -438,8 +382,7 @@ class SimCanvas(QtWidgets.QGraphicsView):
 
     def fit_page(self, animate: bool = False, cap: Optional[float] = None) -> None:
         """Fit Page: the whole page in the view by the editor's rule (:meth:`fit_zoom`), at
-        most ``cap`` (a tab's first view: Settings > Canvas > the largest zoom a page opens
-        at). It follows the view's size until the user zooms or pans. ``animate``: it glides
+        most ``cap`` (a tab's first view). It follows the view's size until the user zooms or pans. ``animate``: it glides
         there (the Fit Page command; a refit is at once)."""
         f = self.fit_zoom()
         if f <= 0:
@@ -455,7 +398,6 @@ class SimCanvas(QtWidgets.QGraphicsView):
             self.centerOn(r.center())
         self._fitted = True
         self._auto_fit = True  # (it follows the view's size until the user zooms)
-        self._auto_actual = False
 
     # -- the editor's zoom commands ----------------------------------------------------
     def reset_zoom(self, animate: bool = True) -> None:
@@ -468,16 +410,10 @@ class SimCanvas(QtWidgets.QGraphicsView):
 
     def zoom_step(self, direction: int, animate: bool = True) -> None:
         """Zoom In (``direction`` > 0) / Zoom Out: the next round level of viewnav.ZOOM_LEVELS,
-        or x1.25 / x0.8 with Settings > Canvas > "Zoom In and Zoom Out: Zoom by 25 %", keeping
-        the middle of the view, as the editor's commands."""
-        from ..prefs.settings import choice
-
+        keeping the middle of the view, as the editor's commands."""
         self.finish_glide()
         z = self._zoom
-        if choice("opt/zoom_steps", VN.ZOOM_STEPS, "levels") == "factor":
-            target = z * (1.25 if direction > 0 else 0.8)
-        else:
-            target = VN.next_zoom_level(z, direction)
+        target = VN.next_zoom_level(z, direction)
         target = max(_MIN_ZOOM, min(_MAX_ZOOM, target))
         if abs(target - z) < 1e-9:
             return
@@ -490,7 +426,6 @@ class SimCanvas(QtWidgets.QGraphicsView):
     def _user_view(self) -> None:
         """The user zoomed or panned: the view keeps its place as the tab's size changes."""
         self._auto_fit = False
-        self._auto_actual = False
         self._fit_cap = None
 
     def set_fixed_view(self, rect: QtCore.QRectF, sx: float, sy: float) -> bool:
@@ -503,7 +438,7 @@ class SimCanvas(QtWidgets.QGraphicsView):
         self.finish_glide()
         if self._fixed is None:
             self.setFrameShape(QtWidgets.QFrame.NoFrame)
-            self.overlay_bars.set_mode("never")  # (the view's own bars go off too)
+            self.overlay_bars.turn_off()  # (the view's own bars go off too)
             self.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
             self.setResizeAnchor(QtWidgets.QGraphicsView.NoAnchor)
         self._fixed = key
@@ -515,53 +450,16 @@ class SimCanvas(QtWidgets.QGraphicsView):
         self._zoom = min(sx, sy)
         return True
 
-    #: Simulate Settings > Open a page at ('fit' or 'actual': options.open_zoom). Set on the
-    #: class by the Simulate window (every new tab of it)
-    open_zoom = "fit"
-
-    def show_actual_size(self) -> None:
-        """The page at 100 %, as the runtime shows it: in the middle of the view when it
-        fits, else its top left corner in view (8 px in). It stays so as the view's size
-        changes (a panel shown or hidden, the window resized: resizeEvent) until the user
-        zooms, pans or scrolls."""
-        vp = self.viewport().rect()
-        if self._page_rect().isNull() or vp.width() < 10 or vp.height() < 10:
-            return
-        if self._zoom != 1.0:
-            self.set_zoom(1.0)
-        self._place_actual()
-        self._fitted = True
-        self._auto_fit = False
-        self._auto_actual = True
-
     def _page_rect(self) -> QtCore.QRectF:
         sc = self.scene()
         return sc.page_rect() if hasattr(sc, "page_rect") else sc.itemsBoundingRect()
 
-    def _place_actual(self) -> None:
-        """The 100 % view's place (:meth:`show_actual_size`) for the view's size now."""
-        r = self._page_rect()
-        vp = self.viewport().rect()
-        if r.isNull() or vp.width() < 10 or vp.height() < 10:
-            return
-        cx = r.center().x() if r.width() + 16 <= vp.width() else r.left() - 8 + vp.width() / 2.0
-        cy = r.center().y() if r.height() + 16 <= vp.height() else r.top() - 8 + vp.height() / 2.0
-        self.centerOn(QtCore.QPointF(cx, cy))
-
-    def _user_scrolled(self, *_a) -> None:
-        """A scroll bar moved by the user: a 100 % view keeps the place they chose."""
-        self._auto_actual = False
-
     def _first_view(self) -> None:
         """A new tab's first view: fitted to it (at most the zoom a page opens at in the
-        editor: Settings > Canvas's "Largest zoom when a page opens"), or at 100 %
-        (:attr:`open_zoom`)."""
-        if self.open_zoom == "actual":
-            self.show_actual_size()
-        else:
-            from ..panels.doc_tabs import open_zoom_cap
+        editor)."""
+        from ..window.tab_views import OPEN_ZOOM_CAP
 
-            self.fit_page(cap=open_zoom_cap() or None)
+        self.fit_page(cap=OPEN_ZOOM_CAP)
 
     def showEvent(self, ev):  # noqa: N802 -- Qt naming
         super().showEvent(ev)
@@ -613,17 +511,13 @@ class SimCanvas(QtWidgets.QGraphicsView):
             if dy:
                 self.verticalScrollBar().setValue(int(round(self.verticalScrollBar().value() + dy)))
         else:
-            target = VN.wheel_zoom_target(self, self._zoom, intent[1], prefs, intent[2])
+            target = VN.wheel_zoom_target(self, self._zoom, intent[1], intent[2])
             if target is not None:
                 self.set_zoom(target, ev.position().toPoint())
 
     def resizeEvent(self, ev):  # noqa: N802 -- Qt naming
         super().resizeEvent(ev)
         self.sync_scene_rect()
-        if getattr(self, "_auto_actual", False) and self._fixed is None:
-            # a page at 100 % keeps the runtime's place: its top
-            # left corner, or the middle when it fits (the view's centre anchor moved it)
-            self._place_actual()
         # a page fitted to the view stays fitted when the view's size changes (a dock
         # resized, a panel shown)
         if getattr(self, "_auto_fit", False) and self._fixed is None:
@@ -914,11 +808,10 @@ class SimCanvas(QtWidgets.QGraphicsView):
     @staticmethod
     def mid_click_px() -> int:
         """A middle press that moves at most this far (screen px) is a click (the page's
-        MBUTTON commands), further it pans: Settings > Canvas > "A drag starts after the
-        pointer moves", as on the editor's canvas."""
-        from ..editor.canvas_look import drag_start
+        MBUTTON commands), further it pans, as on the editor's canvas."""
+        from ..editor.canvas_look import DRAG_START_PX
 
-        return drag_start()
+        return DRAG_START_PX
 
     def mouseReleaseEvent(self, ev):  # noqa: N802
         if getattr(self, "_in_field", False):
@@ -985,12 +878,7 @@ class SimCanvas(QtWidgets.QGraphicsView):
 
     def _middle_double_click(self, ev) -> bool:
         """Middle double-click on empty space: fit, as on the editor canvas."""
-        from ..prefs.settings import choice
-
         if self.input_at(ev.position().toPoint()):
-            return False
-        what = choice("opt/middle_double_click", VN.MIDDLE_DOUBLE_CLICK, "fit_all")
-        if what == "nothing":
             return False
         self.fit_page(animate=True)
         return True
@@ -1007,9 +895,6 @@ class SimCanvas(QtWidgets.QGraphicsView):
     #: sent to the simulation, they stay ctgedit's (its shortcuts); the mouse still is.
     #: Set on the class by the Simulate window (every page of it).
     keys_to_page = True
-    #: Simulate Settings > "Space + drag pans the page" (option space_pans); off: Space is a
-    #: key of the page like any other. Set on the class by the Simulate window
-    space_pans = True
 
     def event(self, ev):  # noqa: D401 -- Qt naming
         """The page owns the keyboard while it has the focus: its keyboard commands use F
@@ -1029,7 +914,7 @@ class SimCanvas(QtWidgets.QGraphicsView):
             # typing in a control's text field: the field takes the keys, not the page
             super().keyPressEvent(ev)
             return
-        if ev.key() == QtCore.Qt.Key_Space and self.space_pans:
+        if ev.key() == QtCore.Qt.Key_Space:
             # (held: the repeats are the pan's too, not keys of the page)
             if not ev.isAutoRepeat():
                 self._space = True
@@ -1060,7 +945,7 @@ class SimCanvas(QtWidgets.QGraphicsView):
         if self._field_focused():
             super().keyReleaseEvent(ev)
             return
-        if ev.key() == QtCore.Qt.Key_Space and not ev.isAutoRepeat() and (self.space_pans or self._space):
+        if ev.key() == QtCore.Qt.Key_Space and not ev.isAutoRepeat():
             self._space = False
             self.viewport().setCursor(QtCore.Qt.ArrowCursor)
             ev.accept()
@@ -1084,15 +969,11 @@ class SimCanvas(QtWidgets.QGraphicsView):
     def tooltip_at(self, viewpos: QtCore.QPoint) -> str:
         tip = self._runtime_tip(viewpos)
         extra = []
-        if self.show_errors and self._errors:
+        if self._errors:
             for an in self.ans_at(viewpos):
                 if an in self._errors:
                     n, text, _lv = self._errors[an]
                     extra.append("AN %d: %s. Last: %s" % (an, plural(n, "error"), text))
-        if self.show_numbers:
-            ans = self.ans_at(viewpos)
-            if ans:
-                extra.append("Objects here: " + ", ".join("AN %d" % a for a in ans[:8]))
         if extra:
             return "\n\n".join(([tip] if tip else []) + extra)
         return tip

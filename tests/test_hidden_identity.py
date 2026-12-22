@@ -7,16 +7,10 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
-from PySide6 import QtWidgets  # noqa: E402
 from qtkit import app as _app
 
 #: the hidden rectangle, another rectangle (before it), an earlier object, a genie
 HIDDEN, OTHER, EARLIER, GENIE = "FxPlainRect", "FxSame12", "FxSame05", "FxManyPump1"
-
-
-def _pump(n=6):
-    for _ in range(n):
-        QtWidgets.QApplication.processEvents()
 
 
 @pytest.fixture()
@@ -25,12 +19,7 @@ def win(fx_install):
     from ctgedit.ui.main_window import MainWindow
     from ctgedit.ui.prefs.settings import app_settings
 
-    for k in (
-        "auto_placeholder_missing",
-        "auto_update_genies",
-        "auto_update_symbols",
-        "auto_update_template",
-    ):
+    for k in ("auto_update",):
         app_settings().setValue("opt/" + k, False)
     w = MainWindow()
     w.resize(1280, 800)

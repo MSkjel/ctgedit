@@ -8,7 +8,6 @@ from ..main_window_base import (
     CLIPBOARD_MIME,
     QtCore,
     QtWidgets,
-    app_settings,
     option,
     os,
     paste_linked,
@@ -16,13 +15,17 @@ from ..main_window_base import (
 from ..main_window_base import (
     SPECIAL_TOOLS,
 )
-from ..editor.canvas_look import signed as _signed
+from ..editor.canvas_look import modifier_scheme, signed as _signed
 from ..messages import warn
 from .canvas_edits import (
     NudgeBurstFilter,
 )
 from ..notify import say
 from .texts import OPEN_PAGE_FIRST
+
+
+#: a large arrow key step (Ctrl + an arrow), in steps
+LARGE_STEPS = 10
 
 
 class NodeEditing:
@@ -147,7 +150,7 @@ class NodeEditing:
                 kw["text"] = "Text"
             elif tool == "button":
                 kw["text"] = "Button"
-                # Settings > XP style buttons by default (CtDraw XPButtonsDefault)
+                # the Button tool's XP style (CtDraw XPButtonsDefault)
                 kw["xp_button"] = option("xp_buttons")
             elif tool == "number":
                 # a number without an expression does not compile: ask first
@@ -227,41 +230,19 @@ class NodeEditing:
             if not (placed and getattr(self, "_keep_tool", False)):
                 self._set_tool("select")
 
-    _ARROWS = ("Left", "Right", "Up", "Down")
-
-    def _move_key(self, dx: int, dy: int, key: str) -> None:
-        """Move the selection by an arrow key."""
+    def _move_key(self, dx: int, dy: int, key: str, large: bool = False) -> None:
+        """Move the selection by an arrow key (``large``: Ctrl, one large step); with nothing
+        selected the page scrolls."""
         if self._nudge_nodes(dx, dy):
             return
         if not self._sel:
             self._pan_key(dx, dy, key)
             return
-        if key in self._ARROWS and option("arrow_grid") and self.act_snap.isChecked():
-            self._grid_nudge(dx, dy, pitch=False)
-            return
-        self.nudge(dx, dy)
-
-    def _ctrl_arrow(self, dx: int, dy: int, key: str) -> None:
-        """Ctrl + an arrow key: Settings > Editing 'Ctrl + arrow keys': move one step (the
-        Graphics Builder), one large step ('Large arrow key step', 10), or one grid pitch;
-        with nothing selected the page scrolls, as the plain arrows do."""
-        if self._nudge_nodes(dx, dy):
-            return
-        if not self._sel:
-            self._pan_key(dx, dy, key)
-            return
-        mode = str(app_settings().value("opt/ctrl_arrow", "move"))
-        if mode == "x10":
-            self.nudge(dx, dy, fast=True)
-        elif mode == "grid":
-            self._grid_nudge(dx, dy, pitch=True)
-        else:
-            self.nudge(dx, dy)
+        self.nudge(dx, dy, large=large)
 
     def _pan_key(self, dx: int, dy: int, key: str, page: bool = False) -> None:
-        """A move key with nothing selected: Page Up / Page Down scroll a page; with
-        'opt/arrows_pan' an arrow scrolls an eighth of the view (Settings 'Arrow keys scroll
-        by': a sixteenth or a quarter; ``page``: Shift, a whole view), Home / End show the
+        """A move key with nothing selected: Page Up / Page Down scroll a page; an arrow
+        scrolls an eighth of the view (``page``: Shift, a whole view), Home / End show the
         page's left / right edge 20 px from the canvas's."""
         view = self.view
         act = QtWidgets.QAbstractSlider.SliderAction
@@ -269,8 +250,6 @@ class NodeEditing:
             view.verticalScrollBar().triggerAction(
                 act.SliderPageStepSub if key == "PgUp" else act.SliderPageStepAdd
             )
-            return
-        if not option("arrows_pan"):
             return
         if key in ("Home", "End") and not page:
             sc = view.scene()
@@ -298,24 +277,8 @@ class NodeEditing:
             if page:
                 bar.triggerAction(act.SliderPageStepAdd if d > 0 else act.SliderPageStepSub)
             else:
-                step = max(1, int(size / getattr(self, "_pan_divisor", 8)))
+                step = max(1, size // 8)
                 bar.setValue(bar.value() + d * step)
-
-    def _grid_nudge(self, dx: int, dy: int, pitch: bool) -> None:
-        """Move the selection to the next grid line in the key's direction (``pitch``:
-        exactly one grid pitch), as part of the arrow-key burst."""
-        view = self.view
-        gx, gy, ox, oy = view.grid()
-        if pitch:
-            self.nudge(dx * gx, dy * gy, raw=True)
-            return
-        box = view.selection_model_box()
-        if box is None:
-            self.nudge(dx, dy)
-            return
-        mx = view.next_grid_line(box.left(), 0, dx) - box.left() if dx else 0
-        my = view.next_grid_line(box.top(), 1, dy) - box.top() if dy else 0
-        self.nudge(int(round(mx)), int(round(my)), raw=True)
 
     def _nudge_nodes(self, dx: int, dy: int) -> bool:
         """Move the selected nodes by an arrow key."""
@@ -335,16 +298,15 @@ class NodeEditing:
 
     def _shift_arrow(self, dx: int, dy: int) -> None:
         """Shift + an arrow / diagonal key: the Graphics Builder RESIZES the
-        selection (help 1172187, the default); Settings can make it move one
-        large step instead ('Large arrow key step', 10)."""
+        selection (help 1172187, the default); with the design tools' modifier keys
+        (Settings > Canvas) it moves the selection 10 steps."""
         if self._nudge_nodes(dx, dy):
             return
         if not self._sel:
             self._pan_key(dx, dy, "", page=True)  # (nothing selected: a page's scroll)
             return
-        mode = app_settings().value("opt/shift_arrow", "resize", type=str)
-        if mode == "nudge10":
-            self.nudge(dx, dy, fast=True)
+        if modifier_scheme() == "design":
+            self.nudge(dx, dy, large=True)
         else:
             self.resize_by_keys(dx, dy)
 
@@ -415,15 +377,13 @@ class NodeEditing:
     #: or selection)
     NUDGE_RUN_MS = 1000
 
-    def nudge(self, dx: int, dy: int, fast: bool = False, raw: bool = False) -> None:
+    def nudge(self, dx: int, dy: int, large: bool = False) -> None:
         """Nudge the selection by the key step. The presses are shown at once and reach the
         page together (:meth:`_land_nudge`); the moves of a run are one undo step."""
         if self.doc is None or not self._sel:
             return
-        # arrow keys move by the configured step; Slow Speed forces 1px;
-        # ``fast`` (Ctrl / Shift + arrow set to the large move) = Settings 'Large arrow key
-        # step' steps (10); ``raw``: (dx, dy) are pixels already (a grid step)
-        step = 1 if raw else self._key_step() * (getattr(self, "_big_nudge", 10) if fast else 1)
+        # arrow keys move by the configured step; Slow Speed forces 1px
+        step = self._key_step() * (LARGE_STEPS if large else 1)
         sel = self.view.selection()
         burst = self.__dict__.get("_nudge_burst")
         if burst is not None and (burst["doc"] is not self.doc or burst["sel"] != sel):
@@ -640,9 +600,8 @@ class NodeEditing:
             self._reveal_history_targets()
 
     def duplicate_selected(self) -> None:
-        """Edit > Duplicate (Ctrl+D): a copy next to the selection (Settings > Canvas >
-        Paste and duplicate offset). With Settings 'Duplicate repeats the last offset', a
-        copy that was moved before anything else changed tells the next Duplicate its
+        """Edit > Duplicate (Ctrl+D): a copy next to the selection (PASTE_OFFSET
+        px down and right). A copy that was moved before anything else changed tells the next Duplicate its
         offset: Ctrl+D, move the copy 120 px right, Ctrl+D puts the next one 120 px on."""
         self.commit_nudge()
         if self.doc is None or not self._sel:
@@ -653,7 +612,7 @@ class NodeEditing:
         doc = self.doc
         offset = self._smart_offset(sel)
         if offset is None:
-            po = getattr(self, "_paste_offset", 10)
+            po = self.PASTE_OFFSET
             new = doc.duplicate_objects(sel, offset=po)
             note = ""
             self._remember_duplicate(new, (po, po), smart=False)
@@ -663,9 +622,8 @@ class NodeEditing:
             self._remember_duplicate(new, offset, smart=True)
         self._sel = new
         self._refresh()
-        more = self._props_after_copy(self._sel)
         if new:
-            say(self, "Duplicated %s%s.%s" % (plural(len(new), "object"), note, more), "success", undo=True)
+            say(self, "Duplicated %s%s." % (plural(len(new), "object"), note), "success", undo=True)
 
     def _unit_boxes(self, roots) -> list:
         objs = self.doc.page.objects
@@ -692,13 +650,13 @@ class NodeEditing:
         }
 
     def _smart_offset(self, sel):
-        """The offset Duplicate uses now (Settings 'Duplicate repeats the last offset'):
+        """The offset Duplicate uses now:
         when the copies Duplicate or a drag copy made last are selected and were only moved
         since (a drag, the arrow keys, the Properties panel's X / Y), the offset from their
         originals to where they are now; None for the paste offset."""
         doc = self.doc
         memo = getattr(doc.ui, "smart_dup", None)
-        if memo is None or not app_settings().value("edit/smart_duplicate", True, type=bool):
+        if memo is None:
             return None
         objs = doc.parsed.page.objects
         if len(objs) != memo["count"] or len(doc._undo) < memo["undo"]:
@@ -728,7 +686,8 @@ class NodeEditing:
         return (ox + d[0], oy + d[1])
 
     def _on_objects_copied(self, indices: list, dx: int, dy: int) -> None:
-        """A move drag let go with the copy key (Ctrl, or Alt by Settings): the original
+        """A move drag let go with the copy key (Ctrl, or Alt with the
+        design tools' modifier keys): the original
         stays, a copy lands where the drag put it. Duplicate in place, then a move of the
         copy: one undo step."""
         self.commit_nudge()
@@ -744,69 +703,25 @@ class NodeEditing:
         self._sel = new
         self._remember_duplicate(new, (dx, dy), smart=True)
         self._refresh(units=dragged)
-        more = self._props_after_copy(self._sel)
         say(
             self,
-            "Duplicated %s by dragging (%s, %s).%s"
-            % (plural(len(new), "object"), _signed(dx), _signed(dy), more),
+            "Duplicated %s by dragging (%s, %s)." % (plural(len(new), "object"), _signed(dx), _signed(dy)),
             "success",
             undo=True,
         )
-
-    #: Display properties on copy opens at most this many windows for one
-    #: paste / duplicate (the rest are named on the status bar): the default of Settings >
-    #: Canvas 'Open the properties of at most' (opt/copy_sheets_max, 0 = no limit;
-    #: apply_editing_options keeps it in _copy_sheets_max)
-    COPY_SHEETS_MAX = 7
-
-    def _props_after_copy(self, indices) -> str:
-        """Settings > Display properties on copy; the note for the copy's message ('' or
-        ' Opened the properties of the first 7 of the 9 objects copied.')."""
-        if self.doc is None or not indices or not option("props_on_copy"):
-            return ""
-        from ...format import inputs
-
-        objs = self.doc.page.objects
-        roots = []
-        for i in self.doc.edit_units(indices):
-            if objs[i].raw.get("_type_code") not in inputs.INPUT_TCS:
-                roots.append(i)
-        most = getattr(self, "_copy_sheets_max", self.COPY_SHEETS_MAX)
-        shown = roots[:most] if most > 0 else roots
-        doc = self.doc
-        held = [(r, doc.parsed.page.objects[r]) for r in shown]
-
-        def open_all():
-            if self.doc is doc:
-                now = [self._index_now(po, r) for r, po in held]
-                self._open_sheets([i for i in now if i is not None], genie_forms=True)
-
-        QtCore.QTimer.singleShot(0, self, open_all)
-        if len(roots) > len(shown):
-            return " Opened the properties of the first %d of the %d objects copied." % (
-                len(shown),
-                len(roots),
-            )
-        return ""
 
     def delete_selected(self) -> None:
         self._delete_indices(self._sel)
 
     def _delete_indices(self, indices: list, done: str = "Deleted") -> None:
-        """Delete ``indices`` (one undo step), asking first when Settings says so; the
-        message says ``done`` ('Cut') with Undo."""
+        """Delete ``indices`` (one undo step); the message says ``done`` ('Cut') with
+        Undo."""
         self.commit_nudge()
         if self.doc is None or not indices:
             return
         indices = self._filter_template(indices, "delete")
         if not indices:
             return
-        if option("confirm_delete"):
-            n = len(self.doc.edit_units(indices))
-            from ..messages import confirm
-
-            if not confirm(self, "Delete", "Delete %s?" % (plural(n, "object")), "Delete"):
-                return
         units = len(self.doc.edit_units(indices))
         self.doc.delete_objects(indices)
         self._sel = []

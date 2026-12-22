@@ -155,12 +155,9 @@ BASE_FONT_PX = 12
 #: Settings > Appearance (``app_settings`` keys) and their defaults
 APPEARANCE_DEFAULTS = {
     "ui/style/theme": "dark",  # dark / light / system (the Windows app mode)
-    "ui/high_contrast": True,  # use Windows' high-contrast colours while it is on
     "ui/text_size": 100,  # percent of the 12 px base
-    "ui/follow_text_size": True,  # times Windows' 'Make text bigger' factor
     "ui/accent": "blue",  # ACCENTS, 'windows' or a custom '#rrggbb'
     "ui/density": "comfortable",  # DENSITY
-    "ui/focus_ring": "keyboard",  # FOCUS_RINGS: after keyboard use, or always
 }
 TEXT_SIZE_RANGE = (75, 200)
 
@@ -184,9 +181,6 @@ ACCENT_CHOICES = (
     ("windows", "Match Windows"),
     ("custom", "Custom"),
 )
-
-#: Settings > Appearance > Show the keyboard focus
-FOCUS_RINGS = (("keyboard", "After keyboard use"), ("always", "Always"))
 
 #: the type scale: role -> (px at 100 %, weight). theme.font(role) scales it with the text
 #: size; the application stylesheet has fs_<role> tokens; type_qss(role) for a widget's
@@ -276,7 +270,6 @@ _state = {
     "signature": None,
     "custom": False,
     "density": "comfortable",
-    "focus_ring": "keyboard",
     "accent": "blue",
 }
 
@@ -451,8 +444,6 @@ def appearance() -> dict:
     out["ui/accent"] = acc
     if out["ui/density"] not in DENSITY:
         out["ui/density"] = "comfortable"
-    if out["ui/focus_ring"] not in dict(FOCUS_RINGS):
-        out["ui/focus_ring"] = "keyboard"
     return out
 
 
@@ -545,18 +536,17 @@ def accent_for(choice: str, scheme: str) -> str:
 
 
 def resolve(settings: Optional[dict] = None) -> tuple:
-    """(scheme, scale) the stored choices give on this computer now."""
+    """(scheme, scale) the stored choices give on this computer now: Windows' high-contrast
+    colours while they are on, and the text size times Windows' own 'Make text bigger'."""
     a = dict(APPEARANCE_DEFAULTS)
     a.update(settings if settings is not None else appearance())
-    if a["ui/high_contrast"] and windows_high_contrast():
+    if windows_high_contrast():
         scheme = "contrast"
     elif a["ui/style/theme"] == "system":
         scheme = "light" if windows_light_apps() else "dark"
     else:
         scheme = a["ui/style/theme"] if a["ui/style/theme"] in ("dark", "light") else "dark"
-    scale = int(a["ui/text_size"]) / 100.0
-    if a["ui/follow_text_size"]:
-        scale *= windows_text_scale() / 100.0
+    scale = int(a["ui/text_size"]) / 100.0 * windows_text_scale() / 100.0
     return scheme, max(0.5, min(3.0, scale))
 
 
@@ -685,11 +675,6 @@ def density(key: str, name: Optional[str] = None):
     return table[key]
 
 
-def focus_ring() -> str:
-    """'keyboard' (the ring shows after keyboard use) or 'always'."""
-    return _state.get("focus_ring") or "keyboard"
-
-
 # --------------------------------------------------------------------------- shape, emphasis
 def radius(kind: str = "control") -> int:
     """The corner radius of ``kind`` ('control' or 'surface', :data:`RADIUS`) at the text
@@ -749,44 +734,14 @@ def row_height(role: str = "body", lines: int = 1) -> int:
 # --------------------------------------------------------------------------- canvas colours
 #: canvas overlay roles and the alpha each draws with (theme.canvas_colour)
 CANVAS_ALPHA = {"selection": 255, "hover": 170, "marquee": 40, "handle_edge": 255}
-_CANVAS = {"selection": None}
-
-
-def canvas_selection_setting() -> str:
-    """Settings > Canvas > Selection colour: 'accent' or '#rrggbb' (view/selection_colour;
-    a packed 0x00RRGGBB number is read as that colour)."""
-    from ..prefs.settings import app_settings
-
-    try:
-        v = app_settings().value("view/selection_colour", "accent")
-    except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as its default
-        return "accent"
-    s = str(v if v is not None else "accent").strip().lower()
-    if _HEX_COLOUR.fullmatch(s):
-        return s
-    try:
-        n = int(s, 0)
-    except ValueError:
-        return "accent"
-    if 0 <= n <= 0xFFFFFF:
-        return "#%06x" % n
-    return "accent"
-
-
-def reload_canvas_colours() -> None:
-    """Read Settings > Canvas > Selection colour again (after a change in Settings)."""
-    _CANVAS["selection"] = canvas_selection_setting()
 
 
 def canvas_colour(role: str = "selection", alpha: Optional[int] = None) -> QtGui.QColor:
     """The colour the canvas draws an overlay of ``role`` in: 'selection' (outlines),
     'hover' (the hover outline), 'marquee' (the rubber band's fill), 'handle_edge' (the
-    edge of the resize handles). The user's selection colour (Settings > Canvas), else
-    the accent; ``alpha`` replaces the role's own (:data:`CANVAS_ALPHA`)."""
-    if _CANVAS["selection"] is None:
-        reload_canvas_colours()
-    sel = _CANVAS["selection"]
-    c = QtGui.QColor(COLORS["accent"] if sel == "accent" else sel)
+    edge of the resize handles): the accent; ``alpha`` replaces the role's own
+    (:data:`CANVAS_ALPHA`)."""
+    c = QtGui.QColor(COLORS["accent"])
     c.setAlpha(int(CANVAS_ALPHA.get(role, 255) if alpha is None else alpha))
     return c
 
@@ -1433,7 +1388,6 @@ def apply_theme(
         custom=custom,
         recolour=_state["recolour"] or scheme != "dark" or custom,
         density=looks["ui/density"],
-        focus_ring=looks["ui/focus_ring"],
         accent=accent,
     )
     _install_style(app)
@@ -1444,7 +1398,6 @@ def apply_theme(
     _install_stylesheet_hook()
     app.setStyleSheet(_QSS % _tokens(c, scheme, scale) + arrow_qss(c))
     _update_tracked()
-    reload_canvas_colours()
     _GENERATION[0] += 1
     try:
         from ...render import scene as _scene
@@ -3166,5 +3119,3 @@ def write_app_ico(path: str) -> str:
 from ...infra import caches as _caches  # noqa: E402
 
 _caches.register("theme.icons", _ICON_CACHE, on=())
-# (the selection colour of Settings > Canvas, read once: emptied = read again)
-_caches.register("theme.canvas_colour", _CANVAS, clear=lambda: _CANVAS.update(selection=None), on=("tests",))

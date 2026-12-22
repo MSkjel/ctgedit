@@ -224,7 +224,7 @@ CUSTOM_REASONS = {
     "act_paste_composite": "A composite genie goes only into a page, a template or a super genie.",
 }
 #: what Align and Align... need (needs_text): one object with
-#: Settings > Editing 'Align to: The page', else two
+#: the Align window's Align to at The page, else two
 ALIGN_REASONS = {"page": "Select an object first.", "": "Select two or more objects first."}
 #: the prefixes listed under the empty field: (what to type, what it finds)
 PREFIX_HINTS = (
@@ -239,8 +239,7 @@ PREFIX_HINTS = (
     ("f:", "functions"),
     ("set:", "settings"),
 )
-#: the commands the palette lists at most for a query: the default of Settings > Keyboard >
-#: The command palette lists at most (ui/prefs/timing_options.PALETTE_ROWS)
+#: the commands the palette lists at most for a query
 MAX_COMMANDS = 40
 #: the settings, help sections and Quick Open rows of each kind a query without a prefix adds
 MIXED_SETTINGS = 3
@@ -852,7 +851,6 @@ class CommandPalette(QtWidgets.QFrame):
         self._commands: List[Command] = []
         self._built_from = None
         self._toolbox_mode = False
-        self._last_search = ""
         self._reason_shown = False
         from . import quick_open as QO
 
@@ -995,16 +993,8 @@ class CommandPalette(QtWidgets.QFrame):
         if self._toolbox_mode:
             self.toolbox.set_actions(self._pinned_actions())
         self.toolbox.setVisible(self._toolbox_mode)
-        # Settings > Keyboard: Ctrl+K opens with the last search, selected (typing
-        # replaces it); the tool box and a prefilled text never take it
-        last = ""
-        if not prefill and not self._toolbox_mode:
-            from ..prefs.window_options import palette_keep_search
-
-            if palette_keep_search():
-                last = self._last_search
         self._edit.blockSignals(True)
-        self._edit.setText(prefill or last)
+        self._edit.setText(prefill)
         self._edit.blockSignals(False)
         self._refill()
         self._fit_width()
@@ -1015,16 +1005,7 @@ class CommandPalette(QtWidgets.QFrame):
         self.move(self._on_screen(global_pos))
         self.show()
         self._edit.setFocus()
-        if last:
-            self._edit.selectAll()
-        else:
-            self._edit.end(False)
-
-    def hideEvent(self, e) -> None:  # noqa: N802 -- Qt naming
-        # (the search a later Ctrl+K opens with: Settings > Keyboard)
-        if not self._toolbox_mode:
-            self._last_search = self._edit.text()
-        super().hideEvent(e)
+        self._edit.end(False)
 
     #: the window's menus that are filled as they open (their rows are listed too: 'Recent
     #: Pages: Mixer', 'Window: Mixing_L3')
@@ -1213,12 +1194,7 @@ class CommandPalette(QtWidgets.QFrame):
             boost = pos_of.get(c.cid, len(mru) + 1)
             scored.append(((s, 0 if enabled else 1, boost, c.order), c, hits, alias))
         scored.sort(key=lambda t: t[0])
-        from ..prefs import timing_options
-
-        return [
-            command_row(self._window, c, hits, alias)
-            for _k, c, hits, alias in scored[: timing_options.PALETTE_ROWS]
-        ]
+        return [command_row(self._window, c, hits, alias) for _k, c, hits, alias in scored[:MAX_COMMANDS]]
 
     def _empty_rows(self) -> List[SR.Row]:
         """Nothing typed: Recently used, For the selection, Suggested, then every other

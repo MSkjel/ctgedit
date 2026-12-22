@@ -79,18 +79,16 @@ class ViewState:
         )
         self._page = self.doc.page
         self.view.set_pending(self._genies_updating(self.doc))
-        thumb = 0.5 if self._show_thumb else 0.0
         grid = self._grid_spec() if self._show_grid else 0
         if not self._shift_scene():
             changes = self._view_changes(self.scene, units)
             if changes is None or not self.scene.update_units(
                 self.doc.page,
                 changes,
-                thumbnail_opacity=thumb,
                 grid_size=grid,
                 kept=self._view_moves(self.scene, changes, units),
             ):
-                self.scene.set_page(self.doc.page, thumbnail_opacity=thumb, grid_size=grid)
+                self.scene.set_page(self.doc.page, grid_size=grid)
         self.scene.shown = (
             self.doc,
             getattr(self.doc, "derive_serial", 0),
@@ -320,7 +318,7 @@ class ViewState:
         if sp is None:
             return
         # (a restored session's tab whose page opens on the next turn: no start page)
-        # (Settings 'On start: Open nothing': no start page until a page has been open)
+        # (Settings 'When ctgedit starts: Open nothing': no start page until a page has been open)
         want = self.nothing_open() and not getattr(self, "_start_page_off", False)
         # isHidden, not isVisible: a page opened before the window is first
         # shown must still hide the start page
@@ -535,7 +533,6 @@ class ViewState:
         "act_slow_mouse",
         "act_pane_labels",
         "act_aliased_text",
-        "act_thumb",
         "act_cascade",
         "act_tile_h",
         "act_tile_v",
@@ -680,7 +677,7 @@ class ViewState:
             + list(getattr(self, "insert_actions", ()))
         ):
             a.setEnabled(has_doc or a is select)
-        # (Settings > Editing 'Align to: The page' aligns one object too)
+        # (Align to: The page aligns one object too)
         align = multi or (has_sel and getattr(self, "_align_to", "") == "page")
         for a in self.align_actions:
             a.setEnabled(align)

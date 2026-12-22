@@ -72,7 +72,6 @@ from .properties_parts import (
     panel_is_field,
     panel_option,
     parse_colour_pair,
-    search_keep,
     set_setting,
     show_private_keys,
     show_value_starts,
@@ -85,7 +84,6 @@ from .properties_widgets import (
     PanelSwatch,
     ValueSwatch,
     sheet_labels,
-    styles_strip_tip,
 )
 from .properties_search import PanelSearch
 from .properties_kept import KeptForms, ObjectControls, ObjectTarget
@@ -256,8 +254,6 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             # objects selected now)
             self.flush_pending_steps()
             self.preview_end()
-            if not search_keep() and self.search.text():
-                self.search.clear()
         self._doc = doc
         self._indices = indices
         if self._search_bar.isHidden() != (doc is None):
@@ -403,7 +399,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             page_colour_fn=win._page_colour,
         )
         g.setObjectName("panelStyles")
-        g.setToolTip(styles_strip_tip())
+        g.setToolTip("Click a style to apply it. Point at one to see it on the page")
         return g
 
     # -- the last used look -------------------------------------------------------------------
@@ -1647,7 +1643,6 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         cap.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
         th.addWidget(cap, 1)
         form.addRow(th)
-        scrub = panel_option("props_scrub")
         tips = tips or {}
         rows = [th]
         for pair in (("x", "y"), ("w", "h")):
@@ -1661,14 +1656,14 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
                     hi=32000,
                     suffix=" px",
                     grid_step=(lambda a=0 if k in ("x", "w") else 1: self._grid_pitch(a)),
-                    live_steps=panel_option("props_arrow_live"),
+                    live_steps=True,
                 )
                 sp.setProperty("propKey", k)
                 # (two to a row: a little narrower than other fields before they shrink)
                 sp.setMinimumWidth(GEOMETRY_MIN_WIDTH)
                 if k in tips:
                     sp.setToolTip(tips[k])
-                lab = ScrubLabel(k.upper(), sp, enabled=scrub)
+                lab = ScrubLabel(k.upper(), sp)
                 lab.setMinimumWidth(lab.fontMetrics().horizontalAdvance("W") + 2)
                 h.addWidget(lab)
                 h.addWidget(sp, 1)
@@ -3154,7 +3149,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             fl.setProperty("propKey", "filled")
             fl.clicked.connect(lambda _c=False, c=fl, t=list(closed): self._on_multi_filled(t, c))
             aform.addRow("Filled", fl)
-        wsp = MixedField(lo=1, hi=32, suffix=" px", live_steps=panel_option("props_arrow_live"))
+        wsp = MixedField(lo=1, hi=32, suffix=" px", live_steps=True)
         widths = [max(1, st.line_width or 1) for st in sts]
         wsp.set_mixed(_common_value(widths) is None, widths[0])
         wsp.setProperty("propKey", "line_width")
@@ -3203,7 +3198,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         fc.lineEdit().editingFinished.connect(lambda c=fc: self._on_multi_font(texts, c, c.currentText()))
         self._watch_font_typing(fc)
         tform.addRow("Font", fc)
-        szc = MixedField(lo=4, hi=96, suffix=" pt", live_steps=panel_option("props_arrow_live"))
+        szc = MixedField(lo=4, hi=96, suffix=" pt", live_steps=True)
         sizes = [st.font_size or 10 for st in sts]
         szc.set_mixed(_common_value(sizes) is None, sizes[0])
         szc.setProperty("propKey", "font_size")
@@ -3796,15 +3791,12 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             rf.mark_stored()
 
     def _number(self, lo: int, hi: int, suffix: str, value: int) -> NumberField:
-        """A NumberField with the panel's step rule (opt/props_arrow_live)."""
-        sp = NumberField(
-            lo=lo, hi=hi, suffix=suffix, value=value, live_steps=panel_option("props_arrow_live")
-        )
-        return sp
+        """A NumberField whose steps apply after a short pause."""
+        return NumberField(lo=lo, hi=hi, suffix=suffix, value=value, live_steps=True)
 
     def _scrub(self, text: str, field: NumberField) -> ScrubLabel:
-        """A number row's label you drag to change the value (opt/props_scrub)."""
-        return ScrubLabel(text, field, enabled=panel_option("props_scrub"))
+        """A number row's label you drag to change the value."""
+        return ScrubLabel(text, field)
 
     def _line(self, value) -> QtWidgets.QLineEdit:
         ed = QtWidgets.QLineEdit(str(value))

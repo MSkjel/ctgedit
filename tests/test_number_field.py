@@ -222,17 +222,6 @@ def test_scrub_escape_puts_the_value_back():
     assert f.value() == 10 and got == []
 
 
-def test_scrub_label_can_be_off():
-    from ctgedit.ui.number_field import ScrubLabel
-
-    f, _got = _field(lo=0, hi=1000, value=10)
-    lab = ScrubLabel("W", f, enabled=False)
-    assert not lab.scrub_enabled()
-    f.setReadOnly(True)
-    lab.set_scrub_enabled(True)
-    assert not lab.scrub_enabled()  # (a read-only field is not dragged)
-
-
 def test_optional_spin_is_a_number_field():
     _app()
     from ctgedit.ui.number_field import NumberField

@@ -19,7 +19,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 os.environ.setdefault("CTG_NO_CTF_PRECHECK", "1")
-os.environ.setdefault("CTG_NO_DISPLAY_CHECK", "1")
 # the native platform on Windows: its font engine synthesises bold like GDI (Lucida Console
 # has no bold face; the offscreen platform's engine draws it regular)
 os.environ.setdefault("QT_QPA_PLATFORM", "windows" if os.name == "nt" else "offscreen")

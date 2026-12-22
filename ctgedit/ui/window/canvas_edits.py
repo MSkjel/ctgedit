@@ -9,12 +9,9 @@ from ..names import plural
 
 from ..main_window_base import (
     CLIPBOARD_MIME,
-    PASTE_POINT_UNREAD,
     QtCore,
-    QtGui,
     QtWidgets,
     contextlib,
-    menu_just_closed,
     option,
     os,
 )
@@ -187,42 +184,6 @@ class CanvasEdits:
             if m < len(objs) and objs[m].raw.get("_type_code") not in inputs.INPUT_TCS
         ]
 
-    def _genie_object_forms(self, index: int) -> None:
-        """Open the property sheets for the objects that make up this genie."""
-        from ...model.document import ObjectKind
-
-        doc = self.doc
-        members = list(reversed(self._drawable_members(index)))
-        if not members:
-            self.object_properties(index)
-            return
-        shown = []
-        while members:
-            member = members.pop()
-            if doc.page.objects[member].kind == ObjectKind.GROUP:
-                children = self._drawable_members(member)
-                if children:
-                    members.extend(reversed(children))
-                    continue
-            shown.append(member)
-        self._open_sheets(shown)
-
-    def _open_sheets(self, indices, genie_forms: bool = False) -> None:
-        """One sheet per object of ``indices``: all but the last are pinned, so they stay.
-        ``genie_forms``: a genie shows its parameters."""
-        doc = self.doc
-        held = [(i, doc.parsed.page.objects[i]) for i in indices]
-        for k, (i, po) in enumerate(held):
-            i = self._index_now(po, i)
-            if i is None:
-                continue
-            obj = doc.page.objects[i]
-            if genie_forms and obj.is_genie:
-                self._edit_genie(i, obj)
-            else:
-                last = k == len(held) - 1
-                self.object_properties(i, activate=last, pin=not last)
-
     def edit_input(self, index: int) -> None:
         """The Properties dialog of the object, on its Input tab."""
         if self.doc is None or not 0 <= index < len(self.doc.page.objects):
@@ -243,7 +204,7 @@ class CanvasEdits:
             show(page_id)
 
     def _props_after_new(self, index: int) -> None:
-        """Settings > Display properties on new: the sheet that follows the selection shows
+        """Settings > "New objects open their properties": the sheet that follows the selection shows
         the new object (the canvas keeps the keyboard)."""
         self._sheet_later(index, activate=False)
 
@@ -582,9 +543,6 @@ class CanvasEdits:
         # (generated from the template XML) with the instance's CURRENT options
         if self._edit_composite(root, obj, bindings):
             return
-        if option("disable_genie_forms"):
-            self._genie_object_forms(root)
-            return
         # show EVERY template-declared parameter (CtDraw does), the instance's
         # values overlaid; fall back to just the instance bindings when the
         # template library isn't on the search path
@@ -612,14 +570,10 @@ class CanvasEdits:
             form=form,
             list_values=self.doc.form_list_values,
             an=self.doc.genie_an(root),
-            group_button=option("genie_group_button"),
             problems=problems,
             ref="%s.%s" % link[:2] if link is not None else "",
             pickers=self._genie_pickers(root),
             uses=self.doc.genie_param_uses(root),
-        )
-        dlg.groupRequested.connect(
-            lambda d=dlg, r=root: self._genie_object_forms(getattr(d, "_ctg_index", r))
         )
         dlg._ctg_loaded = dict(display)
 
@@ -935,40 +889,23 @@ class CanvasEdits:
         # (``reveal`` False: the caller moves the view itself, Goto Object frames the
         # object, and Previous View goes back to the view before it)
         if reveal and not from_canvas:
-            self._reveal_selection()
-
-    def _reveal_selection(self) -> None:
-        """Settings > Canvas 'Scroll to objects selected in a panel': a selection made in a
-        panel (the Objects tree, Goto Object, Find, Select Same ...) is scrolled into view,
-        the zoom kept."""
-        if option("reveal_selection"):
             self.view.reveal_selection()
 
     # -- editing settings ---------------------------------------------------------------
     def apply_editing_options(self) -> None:
-        """Settings > Editing, Mouse > Moving and copying, Pages: read here, when
+        """Settings > Editing and Pages: read here, when
         the window is made and after each change in Settings, and kept on the window (a key
         press, a paste or a drop never reads the settings)."""
         from ..prefs import settings as S
 
         self._keep_tool = S.option("keep_tool")
         self.view.KEEP_TOOL = self._keep_tool
-        self._big_nudge = S.whole("opt/big_nudge", S.BIG_NUDGE_RANGE)
-        self._pan_divisor = int(S.one_of("opt/arrows_pan_step", S.ARROWS_PAN_STEPS))
-        self._paste_at = S.one_of("canvas/paste_at", S.PASTE_AT)
-        self._copy_sheets_max = S.whole("opt/copy_sheets_max", S.COPY_SHEETS_RANGE)
-        self._align_to = S.one_of("opt/align_to", S.ALIGN_TO)
-        self._place_anchor = S.one_of("opt/place_anchor", S.PLACE_ANCHORS)
-        S.apply_backup_limits()
-        from .. import main_window as _main
+        S.apply_backup_limit()
+        self.use_align_to(S.one_of("opt/align_to", S.ALIGN_TO))
 
-        mru_before = _main.MainWindow.MRU_MAX
-        _main.MainWindow.MRU_MAX = S.whole("opt/mru_max", S.MRU_RANGE)
-        # (the start page shows as many cards as the list keeps)
-        sp = getattr(self, "start_page", None)
-        if sp is not None and mru_before != _main.MainWindow.MRU_MAX and sp.isVisible():
-            with contextlib.suppress(RuntimeError):  # swallow-ok: a window being closed
-                sp.refresh()
+    def use_align_to(self, key: str) -> None:
+        """What Align lines the objects up with: 'selection', 'last' or 'page'."""
+        self._align_to = key
         dlg = getattr(self, "_dialogs", {}).get("align")
         if dlg is not None:
             with contextlib.suppress(RuntimeError):  # swallow-ok: a window being closed
@@ -985,40 +922,16 @@ class CanvasEdits:
         if hasattr(self, "align_actions"):
             self._update_actions()
 
-    def paste_point(self):
-        """Where a paste lands with 'At the pointer'."""
-        if getattr(self, "_paste_at", "offset") != "pointer" or self.doc is None:
-            return None
-        pt = getattr(self, "_menu_paste_point", None)
-        if pt is None:
-            if menu_just_closed():
-                return None
-            vp = self.view.viewport()
-            gpos = QtGui.QCursor.pos()
-            pos = vp.mapFromGlobal(gpos)
-            if not vp.rect().contains(pos):
-                return None
-            on = self.view.childAt(self.view.mapFromGlobal(gpos))
-            if on is not None and on is not vp:
-                return None
-            sp = self.view.mapToScene(pos)
-            pt = (int(round(sp.x())), int(round(sp.y())))
-        sc = self.view.scene()
-        page = sc.page_rect() if sc is not None and hasattr(sc, "page_rect") else None
-        if page is not None and not page.isNull() and not page.contains(QtCore.QPointF(pt[0], pt[1])):
-            return None
-        return pt
+    #: a paste and a duplicate land this far down and to the right of the original (page px:
+    #: the Graphics Builder's step)
+    PASTE_OFFSET = 10
 
-    def paste_clipboard(self, at=PASTE_POINT_UNREAD) -> None:
-        """Paste the objects ctgedit copied: next to the originals (each further paste of the
-        same copy one more paste offset on), or with their top left corner at ``at`` (page
-        coordinates, grid-snapped when snapping is on; None = next to the originals; default:
-        :meth:`paste_point`, read now)."""
+    def paste_clipboard(self) -> None:
+        """Paste the objects ctgedit copied next to the originals (each further paste of the
+        same copy one more paste offset on)."""
         self.commit_nudge()
         if self.doc is None:
             return
-        if at is PASTE_POINT_UNREAD:
-            at = self.paste_point()
         mime = QtWidgets.QApplication.clipboard().mimeData()
         if mime is None or not mime.hasFormat(CLIPBOARD_MIME):
             return
@@ -1032,15 +945,8 @@ class CanvasEdits:
             self._paste_n += 1
         else:
             self._last_paste, self._last_paste_doc, self._paste_n = payload, self.doc, 1
-        if at is not None:
-            snap = getattr(self, "act_snap", None)
-            at = self.view.placement_point(
-                int(at[0]), int(at[1]), grid=bool(snap is not None and snap.isChecked())
-            )
         try:
-            new = self.doc.paste_payload(
-                payload, offset=getattr(self, "_paste_offset", 10) * self._paste_n, at=at
-            )
+            new = self.doc.paste_payload(payload, offset=self.PASTE_OFFSET * self._paste_n)
         except ValueError as e:
             # e.g. a composite genie pasted into a genie / symbol window
             inform(self, "Paste", str(e))
@@ -1050,8 +956,7 @@ class CanvasEdits:
             # the Objects tree and the Properties panel would work on each of them)
             self._sel = self._unit_roots(new)
             self._refresh()
-            more = self._props_after_copy(self._sel)
-            say(self, "Pasted %s.%s" % (plural(len(self._sel), "object"), more), "success", undo=True)
+            say(self, "Pasted %s." % plural(len(self._sel), "object"), "success", undo=True)
 
     def _unit_roots(self, indices) -> list:
         """The records of ``indices`` whose container is not among them: the
@@ -1082,7 +987,7 @@ class CanvasEdits:
         self._refresh()
 
     def align_reference(self, sel, *, genie_hotspots: bool = False):
-        """The box Align lines the units of ``sel`` up with (Settings > Editing 'Align to'):
+        """The box Align lines the units of ``sel`` up with (the Align window's Align to):
         None = the selection box (the default, as the Graphics Builder), the box of the
         object selected last (it stays where it is), or the page; False when there is
         nothing to align (one unit, unless to the page)."""

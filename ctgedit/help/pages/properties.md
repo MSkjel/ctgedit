@@ -70,7 +70,7 @@ current value: +20, *2, /2.
 ### Dragging labels
 
 Drag a number field's label sideways to change it: 1 per 2 pixels, 10 with [[Shift]], finer with
-[[Alt]]. [[Esc]] cancels. Settings > Editing turns this off or changes the speed.
+[[Alt]]. [[Esc]] cancels.
 
 ### Geometry
 
@@ -128,8 +128,6 @@ Expression and command fields colour their Cicode.
   project, a tag also shows its value.
 - [[Ctrl]]+click a project function, or press [[F12]] on it, to open its `.ci` file.
 - Type an equipment name and a dot (`Plant.Pump1.`) to choose from the level below it.
-
-Settings > Editing > Expressions turns the colours, underlines and argument hints on and off.
 
 ### Edit in a larger box
 

@@ -30,6 +30,8 @@ _NAME_BEFORE = re.compile(r"[%s.]*$" % _cn.PART_CHARS)
 #: the names "Did you mean" offers, and how alike they must be (difflib's ratio)
 SUGGESTIONS = 3
 SUGGEST_CUTOFF = 0.75
+#: the letters of a name typed before the list of names opens
+SUGGEST_AFTER = 2
 #: how often a hover with a simulated value reads it again (ms)
 LIVE_MS = 1000
 
@@ -44,15 +46,6 @@ class Problem(NamedTuple):
     message: str
     #: L.NAME or L.FUNCTION: a name the project does not have ('' any other problem)
     unknown: str = ""
-
-
-def option(key: str) -> bool:
-    try:
-        from ..prefs.settings import option as _option
-
-        return _option(key)
-    except Exception:  # noqa: BLE001  # swallow-ok: no settings: the defaults
-        return True
 
 
 # ------------------------------------------------------------------ problems
@@ -437,17 +430,16 @@ def open_definition(fn) -> bool:
 
 
 # ------------------------------------------------------------------ formats
-def char_keys(text: str, tokens: Sequence[L.Token], problems: Sequence[Problem], colour: bool) -> list:
+def char_keys(text: str, tokens: Sequence[L.Token], problems: Sequence[Problem]) -> list:
     """(colour role or None, problem level or None) of every character."""
     from ..style.syntax import ROLE
 
     keys: list = [(None, None)] * len(text)
-    if colour:
-        for t in tokens:
-            role = ROLE.get(t.kind)
-            if role is not None:
-                for i in range(t.start, min(t.end, len(text))):
-                    keys[i] = (role, None)
+    for t in tokens:
+        role = ROLE.get(t.kind)
+        if role is not None:
+            for i in range(t.start, min(t.end, len(text))):
+                keys[i] = (role, None)
     for p in sorted(problems, key=lambda p: p.level == "error"):  # an error over a warning
         for i in range(max(0, p.start), min(p.end, len(text))):
             keys[i] = (keys[i][0], p.level)
@@ -548,7 +540,6 @@ class CicodeAssist(QtCore.QObject):
 
     def __init__(self, widget: QtWidgets.QWidget, context, kind: str = "expr", complete: bool = False):
         super().__init__(widget)
-        _ALL.add(self)
         self._widget = weakref.ref(widget)
         self.context = context
         self.kind = kind
@@ -633,14 +624,8 @@ class CicodeAssist(QtCore.QObject):
         """(role, level) of each character (tests)."""
         self._ensure()
         if not self._keys and self._text:
-            on = option("colour_cicode")
-            self._keys = char_keys(
-                self._text, self._tokens, self.problems() if on else self._checked_only(), on
-            )
+            self._keys = char_keys(self._text, self._tokens, self.problems())
         return self._keys
-
-    def _checked_only(self) -> List[Problem]:
-        return self._checked if self._checked_text == self._text else []
 
     def _format(self, key: tuple) -> QtGui.QTextCharFormat:
         f = self._formats.get(key)
@@ -658,7 +643,7 @@ class CicodeAssist(QtCore.QObject):
         return [(s, n, self._format(k)) for s, n, k in runs(keys)]
 
     def refresh(self) -> None:
-        """Colour the field again (its text, a theme or an option changed)."""
+        """Colour the field again (its text or the theme changed)."""
         self._keys = []
         w = self.widget
         if w is None:
@@ -968,7 +953,7 @@ class CicodeAssist(QtCore.QObject):
 
     def update_hint(self) -> None:
         w = self.widget
-        if w is None or not w.hasFocus() or not option("function_hints"):
+        if w is None or not w.hasFocus():
             self.hide_hint()
             return
         call = L.call_at(self.text(), self._cursor(), self.tokens())
@@ -1013,13 +998,9 @@ class CicodeAssist(QtCore.QObject):
         w = self.widget
         if c is None or w is None or w.isReadOnly():
             return
-        from ..panels import panel_options as _panels
-
         start, tok = self._name_before()
-        need = _panels.TAG_SUGGEST_AFTER
         if (
-            need <= 0
-            or len(tok) < need
+            len(tok) < SUGGEST_AFTER
             or is_digits(tok[0])
             or not completes_names_at(self.text(), self.tokens(), start)
         ):
@@ -1054,21 +1035,6 @@ class CicodeAssist(QtCore.QObject):
         w.setTextCursor(cur)
         if add == ".":
             QtCore.QTimer.singleShot(0, self, self._update_completion)
-
-
-#: every live assist (refresh_all)
-_ALL: "weakref.WeakSet[CicodeAssist]" = weakref.WeakSet()
-
-
-def refresh_all() -> None:
-    """Colour every open field again (an option changed)."""
-    for a in list(_ALL):
-        try:
-            a._theme_changed()
-            if not option("function_hints"):
-                a.hide_hint()
-        except RuntimeError:  # swallow-ok: a field being deleted
-            continue
 
 
 # ------------------------------------------------------------------ completers

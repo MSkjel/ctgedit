@@ -31,7 +31,7 @@ def fake_compiler(monkeypatch, result=None, looks=0):
     """The compiler replaced by one that ends with ``result`` (None: a clean compile) after
     ``looks`` looks; never the real one. Returns the projects it compiled."""
     from ctgedit.backend import compiler
-    from ctgedit.ui.prefs import job_options
+    from ctgedit.ui.jobs import helper_job
 
     ran = []
 
@@ -59,7 +59,7 @@ def fake_compiler(monkeypatch, result=None, looks=0):
             )
 
     monkeypatch.setattr(compiler, "Compile", Compile)
-    monkeypatch.setattr(job_options, "poll_ms", lambda: 1)
+    monkeypatch.setattr(helper_job, "POLL_MS", 1)
     return ran
 
 

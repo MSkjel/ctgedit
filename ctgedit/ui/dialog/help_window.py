@@ -231,7 +231,8 @@ class HelpWindow(QtWidgets.QMainWindow):
         self.act_zoom_reset = QtGui.QAction("Text Size 100 %", self)
         self.act_zoom_reset.triggered.connect(lambda: self.set_zoom(0))
         self.addAction(self.act_zoom_reset)
-        self.apply_key_settings()
+        self.act_zoom_reset.setShortcut(QtGui.QKeySequence("Ctrl+0"))
+        self.act_zoom_reset.setToolTip("Text size 100 % (Ctrl+0)")
         self.act_print = tb.addAction(icon("print"), "Print…", self._print)
         self.act_print.setShortcut(QtGui.QKeySequence.Print)
         self.act_print.setToolTip("Print this page (Ctrl+P)")
@@ -358,15 +359,6 @@ class HelpWindow(QtWidgets.QMainWindow):
 
     def zoom_by(self, step: int) -> None:
         self.set_zoom(self._zoom + step)
-
-    def apply_key_settings(self) -> None:
-        """Settings > Keyboard > "Text size 100 % in the manual": Ctrl+0 (as in a browser)
-        or Ctrl+1 (as View > Zoom 100%)."""
-        from ..editor.view_consistency import help_reset_key
-
-        key = help_reset_key()
-        self.act_zoom_reset.setShortcut(QtGui.QKeySequence(key))
-        self.act_zoom_reset.setToolTip("Text size 100 %% (%s)" % key)
 
     def set_zoom(self, zoom: int) -> None:
         """The text size: 0 = as designed, each step 10 % (help/zoom)."""
@@ -834,6 +826,7 @@ CANVAS_KEYS = [
         "Shift + arrow keys",
         "Resize the selection from its top-left corner",
     ),
+    ("Ctrl + arrow keys", "Move the selection ten steps"),
     ("Ctrl+Shift + arrow keys", "Resize the selection keeping its proportions"),
     ("Insert, + (plus)", "Add a node where the pointer is on the selected line, pipe or polygon"),
     (
@@ -1001,13 +994,10 @@ def shortcut_reference_html(menubar: QtWidgets.QMenuBar) -> str:
 def other_window_keys() -> list:
     """The keys of the windows that are not the editor's commands (the manual, the Bitmap
     Editor and the magnifier, the Simulate window), as Settings > Keyboard has them now."""
-    from ..editor.view_consistency import bare_zoom_keys, help_reset_key
-
-    bare = ", + and -" if bare_zoom_keys() else ""
     out = [
         ("Ctrl+=, Ctrl+-", "Larger and smaller text in the manual"),
-        (help_reset_key(), "Text size 100 % in the manual"),
-        ("Ctrl+=, Ctrl+-" + bare, "Zoom in and out in the Bitmap Editor and the magnifier"),
+        ("Ctrl+0", "Text size 100 % in the manual"),
+        ("Ctrl+=, Ctrl+-, + and -", "Zoom in and out in the Bitmap Editor and the magnifier"),
     ]
     try:
         from ..prefs import keymap

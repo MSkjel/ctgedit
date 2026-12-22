@@ -51,8 +51,7 @@ Scheduler place those two directly.
 **Control Properties…** opens the control's own property pages. OK there stores the new settings
 as one undo step.
 
-A control that is registered on this computer draws itself on the page; others show as a box. To
-show every control as a box, turn off Settings > Drawing > "Draw embedded controls as they look".
+A control that is registered on this computer draws itself on the page; others show as a box.
 
 ### Tag association
 

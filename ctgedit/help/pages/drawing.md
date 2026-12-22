@@ -33,7 +33,7 @@ Modifier keys while drawing:
 - [[Ctrl]] keeps lines and segments horizontal or vertical, and makes rectangles square and
   ellipses circular.
 - [[Shift]] draws rectangles and ellipses from the centre.
-- With the design-tool keys (Settings > Mouse), [[Shift]] constrains and [[Alt]] draws from the
+- With the design-tool keys (Settings > Canvas), [[Shift]] constrains and [[Alt]] draws from the
   centre.
 - [[Alt]] turns snapping off while you drag.
 
@@ -71,7 +71,7 @@ Drag the bounding box. An ellipse can also be a pie slice or an arc (Appearance 
 ## Polygons
 
 Click each corner. Finish with a double-click, [[Enter]], [[Esc]] or a right-click; Undo removes it.
-[[Backspace]] removes the last corner. Settings > Editing can make [[Esc]] cancel instead. A polygon is closed and filled; Appearance > General > Open
+[[Backspace]] removes the last corner. A polygon is closed and filled; Appearance > General > Open
 (polyline) makes it open.
 
 ## Pipes
@@ -140,8 +140,7 @@ Guidelines are kept per page by ctgedit, not in the page file.
 ## Smart guides
 
 With View > Smart Guides on, a dragged object snaps its edges or centre to other objects and the
-page, with a dashed line showing what it lined up with. Hold [[Alt]] to drag freely. Settings >
-Canvas sets the snap radius.
+page, with a dashed line showing what it lined up with. Hold [[Alt]] to drag freely.
 
 ## Cross hairs and slow speeds
 
@@ -149,7 +148,7 @@ Canvas sets the snap radius.
 - View > Text Without Smoothing draws text as the runtime does.
 - Tools > Advanced > Mouse Slow Speed slows drags for fine placement.
 - Tools > Advanced > Cursor Keys Slow Speed makes arrow keys move 1 pixel instead of Settings >
-  Keyboard > "Arrow key move step".
+  Keyboard > "An arrow key moves the selection by".
 
 > **Coming from the Graphics Builder:** the tools, modifiers, type-then-click text, grid and
 > guidelines work the same way.

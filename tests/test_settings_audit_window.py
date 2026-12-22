@@ -2,7 +2,6 @@
 
 import os
 import shutil
-import types
 
 import pytest
 
@@ -10,25 +9,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
 from PySide6 import QtCore, QtTest, QtWidgets  # noqa: E402
-from qtkit import app as _app, compile_ended, fake_compiler
+from qtkit import app as _app
 
 #: FxMain's small page the tabs tests copy (A, B ...)
 SMALL = "FxThumb"
-
-KEYS = (
-    "ui/new_tab_place",
-    "ui/after_close",
-    "ui/ask_unpin",
-    "ui/tab_width",
-    "ui/menu_quick_row",
-    "ui/hud_buttons",
-    "ui/palette_keep_search",
-    "ui/quick_open_scope",
-    "opt/new_page_name",
-    "opt/compile_results",
-    "opt/single_instance",
-    "opt/explorer_session",
-)
 
 
 def _pump(n=6):
@@ -61,24 +45,12 @@ def win(fx_install):
     from ctgedit.ui.main_window import MainWindow
     from ctgedit.ui.prefs.settings import app_settings
 
-    for k in (
-        "auto_placeholder_missing",
-        "auto_update_genies",
-        "auto_update_symbols",
-        "auto_update_template",
-    ):
+    for k in ("auto_update",):
         app_settings().setValue("opt/" + k, False)
     w = MainWindow()
     w.resize(1400, 860)
     yield w
     _close_all()
-    # (the module values back at their defaults for the tests after these)
-    from ctgedit.ui.prefs import window_options
-
-    st = app_settings()
-    for k in KEYS:
-        st.remove(k)
-    window_options.load()
 
 
 def _copies(fx, names, src=SMALL):
@@ -153,130 +125,6 @@ def _row(dlg, key):
     return next(r for r in dlg._tabs.rows() if r.key == key)
 
 
-# ------------------------------------------------------------------- the declarations
-def test_every_new_setting_is_declared_with_todays_default_and_has_one_row(win):
-    from ctgedit.ui.panels import doc_tabs
-    from ctgedit.ui.prefs import window_options as WO
-    from ctgedit.ui.prefs.settings import OPTION_DEFAULTS, SETTINGS_KEYS, key_group
-
-    assert SETTINGS_KEYS["ui/new_tab_place"] == "end"
-    assert SETTINGS_KEYS["ui/after_close"] == "next"
-    assert SETTINGS_KEYS["ui/ask_unpin"] is True
-    assert SETTINGS_KEYS["ui/tab_width"] == "normal"
-    assert SETTINGS_KEYS["ui/menu_quick_row"] == [
-        "align.left",
-        "align.hcentre",
-        "align.right",
-        "act_group",
-        "act_front",
-        "act_back",
-    ]
-    assert SETTINGS_KEYS["ui/hud_buttons"] == [
-        "act_obj_props",
-        "act_group",
-        "act_front",
-        "act_back",
-        "act_del",
-    ]
-    assert SETTINGS_KEYS["ui/palette_keep_search"] is False
-    assert SETTINGS_KEYS["ui/quick_open_scope"] == "project"
-    assert SETTINGS_KEYS["opt/new_page_name"] == "NewPage"
-    assert SETTINGS_KEYS["opt/compile_results"] == "errors"
-    assert OPTION_DEFAULTS["single_instance"] is True
-    assert OPTION_DEFAULTS["explorer_session"] is False
-    # the module values at their defaults: the tab bar's 12 characters and 240 px
-    assert (doc_tabs.MIN_CHARS, doc_tabs.MAX_TAB_WIDTH) == (12, 240)
-    for k in ("ui/menu_quick_row", "ui/hud_buttons"):
-        assert key_group(k) == "Toolbars and menus"
-    # the rows offer the choices the code reads (one table each)
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    spec = {r.key: r for r in SettingsDialog.ROWS}
-    for key, table in (
-        ("ui/new_tab_place", WO.NEW_TAB_PLACE),
-        ("ui/after_close", WO.AFTER_CLOSE),
-        ("ui/tab_width", WO.TAB_WIDTHS),
-        ("ui/quick_open_scope", WO.QUICK_OPEN_SCOPES),
-        ("opt/compile_results", WO.COMPILE_RESULTS),
-    ):
-        assert tuple(spec[key].choices) == table, key
-    dlg = _dialog(win)
-    try:
-        where = {}
-        for p in dlg._tabs.pages:
-            for s in p.sections:
-                for r in s.rows:
-                    if r.key in KEYS:
-                        assert r.key not in where, r.key
-                        where[r.key] = (p.title, s.title)
-                        assert not r.modified, r.key
-        assert set(where) == set(KEYS)
-        assert where["ui/tab_width"] == ("Appearance", "Document tabs")
-        assert where["ui/hud_buttons"] == ("Appearance", "Selection toolbar")
-        assert where["opt/compile_results"] == ("Jobs", "Compile and run")
-        assert where["opt/single_instance"] == ("Pages", "Starting and switching pages")
-        # (one Document tabs section)
-        titles = [s.title for s in dlg._tabs.widget(dlg._tabs.indexOf("Appearance")).sections]
-        assert titles.count("Document tabs") == 1
-        assert "Default: Object Properties…" in _row(dlg, "ui/hud_buttons").field.toolTip()
-    finally:
-        dlg.close_live()
-
-
-# ------------------------------------------------------------------- Document tabs
-def test_open_a_new_tab_at_the_end_or_next_to_the_current_tab(win, fx_install):
-    a, b, c, d, e = _copies(fx_install, ["A", "B", "C", "D", "E"])
-    _open(win, [a, b, c])
-    win.show_tab(0)
-    _open(win, [d])  # default: at the end
-    assert _names(win) == ["A", "B", "C", "D"] and _shown(win) == "D"
-    dlg = _dialog(win)
-    _set(dlg, "ui/new_tab_place", "next")
-    dlg.close_live()
-    win.show_tab(0)
-    _open(win, [e])
-    assert _names(win) == ["A", "E", "B", "C", "D"] and _shown(win) == "E"
-    assert [win.doc_tabs.tabText(i) for i in range(5)] == ["A", "E", "B", "C", "D"]
-    # a pinned tab stays first: a page opened from it goes after the pinned tabs
-    win.show_tab(0)
-    win.act_pin_tab.trigger()
-    win.show_tab(1)
-    win.act_pin_tab.trigger()  # A and E pinned
-    win.show_tab(0)
-    (f,) = _copies(fx_install, ["F"])
-    _open(win, [f])
-    assert _names(win) == ["A", "E", "F", "B", "C", "D"]
-
-
-def test_after_closing_a_tab_its_neighbour_or_the_page_used_before(win, fx_install):
-    a, b, c, d = _copies(fx_install, ["A", "B", "C", "D"])
-    _open(win, [a, b, c, d])
-    win.show_tab(3)  # D, then B
-    win.show_tab(1)
-    win.act_close_doc.trigger()  # default: the neighbour
-    _pump()
-    assert _names(win) == ["A", "C", "D"] and _shown(win) == "C"
-    dlg = _dialog(win)
-    _set(dlg, "ui/after_close", "last")
-    dlg.close_live()
-    win.show_tab(2)  # D, then A
-    win.show_tab(0)
-    win.act_close_doc.trigger()  # the page used before: D
-    _pump()
-    assert _names(win) == ["C", "D"] and _shown(win) == "D"
-    # (the page used before, whatever order Ctrl+Tab goes in: the tip and the manual do not
-    # tie it to Ctrl+Tab)
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    tip = next(r.tip for r in SettingsDialog.ROWS if r.key == "ui/after_close")
-    assert "Ctrl+Tab" not in tip
-    import ctgedit.help as H
-
-    md = open(os.path.join(os.path.dirname(H.__file__), "pages", "settings.md"), encoding="utf-8").read()
-    para = md[md.index("**After closing a tab, show**") :][:200]
-    assert "Ctrl+Tab" not in para.split(";")[0]
-
-
 def test_ask_before_closing_a_pinned_tab(win, fx_install, monkeypatch):
     a, b = _copies(fx_install, ["A", "B"])
     _open(win, [a, b])
@@ -286,47 +134,25 @@ def test_ask_before_closing_a_pinned_tab(win, fx_install, monkeypatch):
     win.act_pin_tab.trigger()  # B pinned (it moves first)
     assert _names(win)[0] == "B" and win._docs[0].get("pinned")
     win.show_tab(0)
-    win.act_close_doc.trigger()  # default: asked, No keeps it
+    win.act_close_doc.trigger()  # asked, No keeps it
     assert asked == ["B"] and _names(win) == ["B", "A"]
-    dlg = _dialog(win)
-    _set(
-        dlg,
-        "ui/ask_unpin",
-        False,
-        cond=lambda: not __import__("ctgedit.ui.prefs.window_options", fromlist=["x"]).ask_unpin(),
-    )
-    dlg.close_live()
+    monkeypatch.setattr(type(win), "_ask_unpin", lambda self, name: asked.append(name) or True)
+    win.act_close_doc.trigger()
+    _pump()
+    assert asked == ["B", "B"] and _names(win) == ["A"]
+
+
+def test_a_new_tab_goes_to_the_end_and_a_closed_one_shows_its_neighbour(win, fx_install):
+    a, b, c = _copies(fx_install, ["A", "B", "C"])
+    _open(win, [a, b])
     win.show_tab(0)
-    win.act_close_doc.trigger()  # closes at once
+    _open(win, [c])
+    assert _names(win) == ["A", "B", "C"] and _shown(win) == "C"
+    win.show_tab(0)
+    win.show_tab(1)
+    win.act_close_doc.trigger()
     _pump()
-    assert asked == ["B"] and _names(win) == ["A"]
-
-
-def test_tab_width_narrow_normal_wide(win, fx_install):
-    from ctgedit.ui.panels import doc_tabs
-
-    long_name = "Tank_farm_overview_with_a_long_name_for_tabs"
-    (p,) = _copies(fx_install, [long_name])
-    _open(win, [p])
-    win.show()
-    _pump()
-    bar = win.doc_tabs
-    k = bar.currentIndex()
-
-    def sizes():
-        _pump()
-        return bar.tabSizeHint(k).width(), bar.minimumTabSizeHint(k).width()
-
-    normal = sizes()
-    assert normal[0] <= 240 + 1
-    dlg = _dialog(win)
-    _set(dlg, "ui/tab_width", "narrow", cond=lambda: doc_tabs.MAX_TAB_WIDTH == 160)
-    narrow = sizes()
-    _set(dlg, "ui/tab_width", "wide", cond=lambda: doc_tabs.MAX_TAB_WIDTH == 360)
-    wide = sizes()
-    dlg.close_live()
-    assert narrow[0] <= 160 + 1 < normal[0] < wide[0] <= 360 + 1
-    assert (doc_tabs.MIN_CHARS, doc_tabs.MAX_TAB_WIDTH) == (16, 360)
+    assert _names(win) == ["A", "C"] and _shown(win) == "C"
 
 
 # ------------------------------------------------------------------- the command lists
@@ -413,192 +239,6 @@ def test_selection_toolbar_commands(win, fx_install, monkeypatch):
     assert hud.actions_shown() == [] and not hud.isVisible()
 
 
-def test_the_command_palette_opens_with_the_last_search(win):
-    win.show()
-    pal = win.palette_popup
-    win.act_palette.trigger()
-    _pump()
-    QtTest.QTest.keyClicks(pal._edit, "grid")
-    pal.hide()
-    win.act_palette.trigger()  # default: empty
-    _pump()
-    assert pal._edit.text() == ""
-    QtTest.QTest.keyClicks(pal._edit, "grid")
-    pal.hide()
-    dlg = _dialog(win)
-    _set(dlg, "ui/palette_keep_search", True)
-    dlg.close_live()
-    win.act_palette.trigger()
-    _pump()
-    assert pal._edit.text() == "grid" and pal._edit.selectedText() == "grid"
-    QtTest.QTest.keyClicks(pal._edit, "snap")  # typing replaces it
-    assert pal._edit.text() == "snap"
-    pal.hide()
-
-
-def test_quick_open_searches_first(win):
-    win.show()
-    win.act_quick_open.trigger()
-    pop = win.quick_open_popup
-    assert pop.scope == "project"  # default: this project
-    pop.hide()
-    dlg = _dialog(win)
-    _set(dlg, "ui/quick_open_scope", "install", cond=lambda: pop.scope == "install")
-    assert pop.scope == "install"  # (the open popup follows)
-    win.act_quick_open.trigger()
-    assert pop.scope == "install"
-    pop._scope_btn.click()  # Tab's button: back to this project
-    assert pop.scope == "project"
-    pop.hide()
-    _set(dlg, "ui/quick_open_scope", "last")
-    dlg.close_live()
-    win.act_quick_open.trigger()
-    pop._scope_btn.click()  # all projects, used last
-    pop.hide()
-    from ctgedit.ui.main_window import MainWindow
-
-    w2 = MainWindow()
-    w2.show()
-    w2.act_quick_open.trigger()
-    assert w2.quick_open_popup.scope == "install"
-    w2.quick_open_popup.hide()
-
-
-# ------------------------------------------------------------------- Pages and libraries
-def test_name_new_pages(win, fx_install, monkeypatch):
-    from ctgedit.ui.dialog import quick_open as QO
-    from ctgedit.ui.prefs.settings import app_settings
-
-    (a,) = _copies(fx_install, ["A"])
-    _open(win, [a])
-    app_settings().setValue("pagebrowser/new/template", "fx_style|normal|1024x768|0")
-    win._update_actions()
-    made = []
-    monkeypatch.setattr(
-        type(win), "_create_page", lambda self, ref, linked, path: made.append(os.path.basename(path))
-    )
-    win.act_new_from_last.trigger()  # default: NewPage
-    assert made == ["NewPage.ctg"]
-    dlg = _dialog(win)
-    _set(dlg, "opt/new_page_name", "Unit")
-    dlg.close_live()
-    win.act_new_from_last.trigger()
-    shutil.copyfile(a, os.path.join(os.path.dirname(a), "Unit.ctg"))
-    win.act_new_from_last.trigger()  # taken: the next free one
-    QO.make_page_from_template(win, "fx_style", "normal@XGA")  # Quick Open's template row
-    assert made[1:] == ["Unit.ctg", "Unit_2.ctg", "Unit_2.ctg"]
-    app_settings().setValue("opt/new_page_name", "a:b")  # not a page name
-    win.act_new_from_last.trigger()
-    assert made[-1] == "NewPage.ctg"
-
-
-def test_after_compile_show_the_results(win, fx_install, monkeypatch):
-    from ctgedit.backend import compiler
-
-    m = _large(fx_install)
-    _open(win, [m])
-    win.doc.dirty = False
-    warn = types.SimpleNamespace(
-        severity="warning",
-        code="W1",
-        project="FxPerf",
-        file="FxLarge",
-        line=1,
-        message="Something",
-        context="",
-    )
-    res = types.SimpleNamespace(
-        project="FxPerf",
-        outcome="completed",
-        errors=[],
-        warnings=[warn],
-        seconds=1.0,
-        note="",
-        messages=[warn],
-    )
-    # (never the real compiler; the fake install's page counts as a project of the install)
-    monkeypatch.setattr(compiler, "root_project_for", lambda _d: "FxPerf")
-    fake_compiler(monkeypatch, res)
-    monkeypatch.setattr(type(win), "_outside_install", lambda self, _d, _v: False)
-    monkeypatch.setattr(type(win), "_settle_other_unsaved", lambda self, _c: True)
-    shown = []
-    monkeypatch.setattr(type(win), "_show_compile_results", lambda self, r, page="", **_k: shown.append(r))
-
-    def compile_now():
-        shown.clear()
-        win.act_compile.setEnabled(True)  # (a copy outside the install is not compiled)
-        win.act_compile.trigger()
-        compile_ended()
-        return bool(shown)
-
-    assert not compile_now()  # default: warnings only do not open it
-    res.errors = [warn]
-    assert compile_now()  # an error opens it
-    res.errors = []
-    dlg = _dialog(win)
-    _set(dlg, "opt/compile_results", "problems")
-    assert compile_now()  # warnings open it now
-    res.warnings = []
-    assert not compile_now()  # a clean compile does not
-    _set(dlg, "opt/compile_results", "always")
-    dlg.close_live()
-    assert compile_now()  # always
-    # the command hands the setting on; Run keeps its own (only a failed compile)
-    calls = []
-    monkeypatch.setattr(type(win), "compile_project", lambda self, show="always", **_k: calls.append(show))
-    win.act_compile.trigger()
-    assert calls == ["always"]
-
-
-def test_open_pages_in_the_ctgedit_already_running(win, monkeypatch):
-    from ctgedit import app as A
-
-    monkeypatch.delenv("CTG_NO_SINGLE_INSTANCE", raising=False)
-    assert A.hands_over(A.parse_args(["ctgedit", "x.ctg"]))  # default: hand over
-    assert not A.hands_over(A.parse_args(["ctgedit", "--new-instance"]))
-    dlg = _dialog(win)
-    _set(dlg, "opt/single_instance", False)
-    dlg.close_live()
-    assert not A.hands_over(A.parse_args(["ctgedit", "x.ctg"]))
-
-
-def test_a_page_opened_from_explorer_also_reopens_the_last_pages(win, fx_install):
-    from ctgedit import app as A
-    from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import app_settings
-
-    st = app_settings()
-    a, b = _copies(fx_install, ["A", "B"])
-    st.setValue("session/open_files", [a])
-    st.setValue("session/last_file", a)
-    MainWindow._session_seen.clear()
-    w = A.start_window(["ctgedit", b])  # default: only the page named
-    assert _names(w) == ["B"]
-    _close_all(keep=win)
-    dlg = _dialog(win)
-    _set(dlg, "opt/explorer_session", True)
-    dlg.close_live()
-    st.setValue("session/open_files", [a])
-    st.setValue("session/last_file", a)
-    MainWindow._session_seen.clear()
-    w = A.start_window(["ctgedit", b])
-    assert _names(w) == ["A", "B"] and _shown(w) == "B"
-    _close_all(keep=win)
-    # the editor's own start (the window first, its pages on the next turn) too
-    st.setValue("session/open_files", [a])
-    st.setValue("session/last_file", a)
-    MainWindow._session_seen.clear()
-    w = A.start_window(["ctgedit", b], defer=True)
-    _wait_live(lambda: len(w._docs) == 2 and _shown(w) == "B")
-    assert _names(w) == ["A", "B"] and _shown(w) == "B"
-    _close_all(keep=win)
-    # with On start: Open nothing the page alone opens
-    st.setValue("opt/startup", "none")
-    MainWindow._session_seen.clear()
-    w = A.start_window(["ctgedit", b])
-    assert _names(w) == ["B"]
-
-
 # ------------------------------------------------------------------- Appearance
 def test_the_grid_sizes_stay_in_the_command_lists_after_a_restart(win):
     """The grid sizes (View > Grid) are named before the selection toolbar looks
@@ -624,14 +264,14 @@ def test_the_grid_sizes_stay_in_the_command_lists_after_a_restart(win):
 
 
 def test_a_garbled_command_list_reads_as_its_default(win):
-    from ctgedit.ui.prefs import window_options as WO
+    from ctgedit.ui.prefs import toolbar_commands as TC
     from ctgedit.ui.prefs.settings import SETTINGS_KEYS, app_settings
 
     st = app_settings()
     st.setValue("ui/hud_buttons", "12345")
     st.setValue("ui/menu_quick_row", ["nothing", "at all"])
-    assert WO.hud_actions(win) == [win.act_obj_props, win.act_group, win.act_front, win.act_back, win.act_del]
-    assert WO.menu_quick_actions(win) == list(win.align_actions[:3]) + [
+    assert TC.hud_actions(win) == [win.act_obj_props, win.act_group, win.act_front, win.act_back, win.act_del]
+    assert TC.menu_quick_actions(win) == list(win.align_actions[:3]) + [
         win.act_group,
         win.act_front,
         win.act_back,
@@ -639,51 +279,45 @@ def test_a_garbled_command_list_reads_as_its_default(win):
     # the Settings window shows the default, not the junk
     dlg = _dialog(win)
     try:
-        for k in WO.LIST_KEYS:
+        for k in TC.LIST_KEYS:
             assert _list_field(dlg, k).value() == SETTINGS_KEYS[k], k
             assert not _row(dlg, k).modified, k
     finally:
         dlg.close_live()
     # an empty list is still no row; one command among junk is kept
     st.setValue("ui/menu_quick_row", [])
-    assert WO.menu_quick_actions(win) == []
+    assert TC.menu_quick_actions(win) == []
     st.setValue("ui/menu_quick_row", ["garbage", "act_redo"])
-    assert WO.menu_quick_actions(win) == [win.act_redo]
+    assert TC.menu_quick_actions(win) == [win.act_redo]
 
 
-def test_a_garbled_on_off_setting_reads_as_its_default(win, monkeypatch):
-    from ctgedit import app as A
-    from ctgedit.ui.prefs import window_options as WO
-    from ctgedit.ui.prefs.settings import app_settings
+def test_a_garbled_on_off_setting_reads_as_its_default(win):
+    from ctgedit.ui.prefs.settings import OPTION_DEFAULTS, app_settings, option
 
-    monkeypatch.delenv("CTG_NO_SINGLE_INSTANCE", raising=False)
     st = app_settings()
+    names = ("keep_tool", "props_on_new")  # (one on, one off by default)
     for junk in ("garbage", "", "2"):
-        for k in WO.FLAG_KEYS:
-            st.setValue(k, junk)
-        assert WO.ask_unpin() is True and WO.palette_keep_search() is False, junk
-        assert WO.single_instance() is True and WO.explorer_session() is False, junk
-        assert A.hands_over(A.parse_args(["ctgedit", "x.ctg"])), junk
+        for n in names:
+            st.setValue("opt/" + n, junk)
+            assert option(n) is OPTION_DEFAULTS[n], (n, junk)
     for raw, want in (
         ("true", True),
         ("1", True),
         ("false", False),
         ("0", False),
         (True, True),
-        (False, False),
         ("True", True),
     ):
-        st.setValue("opt/explorer_session", raw)
-        st.setValue("ui/ask_unpin", raw)
-        assert WO.explorer_session() is want and WO.ask_unpin() is want, raw
+        st.setValue("opt/props_on_new", raw)
+        assert option("props_on_new") is want, raw
     # the Settings window shows the defaults for the junk
-    for k in WO.FLAG_KEYS:
-        st.setValue(k, "garbage")
+    for n in names:
+        st.setValue("opt/" + n, "garbage")
     dlg = _dialog(win)
     try:
-        for k in WO.FLAG_KEYS:
-            assert dlg._row_widgets[k].isChecked() is WO.flag(k), k
-            assert not _row(dlg, k).modified, k
+        for n in names:
+            assert dlg._row_widgets["opt/" + n].isChecked() is OPTION_DEFAULTS[n], n
+            assert not _row(dlg, "opt/" + n).modified, n
     finally:
         dlg.close_live()
 
@@ -695,15 +329,15 @@ def test_undo_last_change_puts_back_only_the_latest_setting(win):
     dlg = _dialog(win)
     try:
         assert not dlg._btn_undo_last.isEnabled()
-        _set(dlg, "ui/palette_keep_search", True)
-        _set(dlg, "opt/explorer_session", True)
+        _set(dlg, "opt/props_on_new", True)
+        _set(dlg, "opt/keep_tool", False)
         assert dlg._btn_undo_last.isEnabled()
         dlg._btn_undo_last.click()
         st = app_settings()
-        assert not st.value("opt/explorer_session", False, type=bool)  # (the latest: back)
-        assert st.value("ui/palette_keep_search", False, type=bool)  # (the one before: kept)
+        assert st.value("opt/keep_tool", True, type=bool)  # (the latest: back)
+        assert st.value("opt/props_on_new", False, type=bool)  # (the one before: kept)
         dlg._btn_undo_last.click()
-        assert not st.value("ui/palette_keep_search", False, type=bool)
+        assert not st.value("opt/props_on_new", False, type=bool)
         assert not dlg._btn_undo_last.isEnabled()
     finally:
         dlg.close_live()

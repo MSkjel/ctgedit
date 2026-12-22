@@ -36,7 +36,6 @@ def _real_engine():
 def _install_env(mp, fx):
     """The fake install copy as THE install (what the fx_install fixture does per test)."""
     mp.setenv("CTG_SCADA_ROOT", fx.root)
-    mp.setenv("CTG_LIB_SIBLINGS", "0")
     for k in ("CTG_LIB_PATH", "CTG_SCADA_BIN", "CTG_AVEVA_HELP"):
         mp.delenv(k, raising=False)
 
@@ -239,7 +238,6 @@ def test_a_shared_install_is_read_through_the_share(tmp_path, monkeypatch):
         fh.write(text.replace("USER=%s" % fx.user, "USER=%s\\User" % SERVER).encode("cp1252"))
     monkeypatch.delenv("CTG_SCADA_ROOT", raising=False)
     monkeypatch.setenv("CTG_SCADA_SHARE", fx.root)
-    monkeypatch.setenv("CTG_LIB_SIBLINGS", "0")
     for k in ("CTG_LIB_PATH", "CTG_SCADA_BIN", "CTG_AVEVA_HELP", "CTG_PATH_MAP"):
         monkeypatch.delenv(k, raising=False)
     from ctgedit.infra import caches, install

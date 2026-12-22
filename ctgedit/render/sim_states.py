@@ -2581,10 +2581,7 @@ class SimLayer:
         # the runtime shows a label's native (or translated) text, never the editor's literal
         # '@(...)' (ui/simulate/window.runtime_label_mode)
         mode = reader.get_label_mode()
-        with reader.derive_options(
-            label_mode="native" if mode in ("literal", "") else None,
-            value_placeholder=getattr(self._scene, "value_placeholder", None),
-        ):
+        with reader.derive_options(label_mode="native" if mode in ("literal", "") else None):
             reader.expand_element(tmp, resolved, res, 0)
         if not tmp.children:
             return None

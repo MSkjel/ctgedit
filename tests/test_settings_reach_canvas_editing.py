@@ -5,7 +5,6 @@ import contextlib
 import gc
 import os
 import shutil
-import time
 import types
 
 import pytest
@@ -13,7 +12,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
-from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
+from PySide6 import QtCore, QtWidgets  # noqa: E402
 from qtkit import app as _app
 
 MB = 1024 * 1024
@@ -39,94 +38,12 @@ def view():
     v.deleteLater()
 
 
-class _Pens:
-    """A painter stand-in that keeps the width of every pen set (the canvas's paint methods
-    take any painter)."""
-
-    def __init__(self):
-        self.widths = []
-
-    def setPen(self, pen):  # noqa: N802 -- the painter's name
-        if isinstance(pen, QtGui.QPen):
-            self.widths.append(round(pen.widthF(), 3))
-
-    def testRenderHint(self, *_a):  # noqa: N802
-        return False
-
-    def __getattr__(self, name):
-        return lambda *a, **k: None
-
-
 def _doc(fx_install, name="FxCopy.ctg"):
     from ctgedit.editing import EditableDocument
 
     dst = os.path.join(fx_install.project("FxMain"), name)
     shutil.copyfile(fx_install.page("FxShapes"), dst)
     return EditableDocument.open(str(dst))
-
-
-# ------------------------------------------------------------------ Selection outlines
-def _mark_widths(v):
-    """The pen widths of the marks that follow Selection outlines, at zoom 1."""
-    from ctgedit.ui.panels import changes_dock, history_dock
-
-    accent = QtGui.QColor(0, 120, 215)
-    rect = QtCore.QRectF(-500, -500, 1000, 1000)
-    p = _Pens()
-    # the move held on one axis, the smart guides
-    v._constrain, v._moving = ("x", QtCore.QPointF(5, 5)), True
-    v._sg_active = [("v", 10.0), ("h", 20.0)]
-    v.SMART_GUIDE_OUTLINE = False
-    v._paint_smart_guides(p, rect, 1.0, accent)
-    v._constrain, v._moving, v._sg_active = None, False, []
-    # the selection box
-    v._marquee, v._marquee_touch = QtCore.QRectF(0, 0, 50, 40), False
-    v._paint_selection(p, rect, 1.0, accent)
-    v._marquee = None
-    # the rotate ghost, the zoom box, the drawing preview
-    v._rotating = {"box": QtCore.QRectF(0, 0, 40, 20), "centre": QtCore.QPointF(20, 10), "steps": 0}
-    v._paint_rotate_ghost(p, 1.0, accent)
-    v._rotating = None
-    v._zbox = {"origin": QtCore.QPoint(10, 10), "cur": QtCore.QPoint(80, 60)}
-    v._paint_zoom_box(p)
-    v._zbox = None
-    v._tool, v._nodes = "rectangle", []
-    v._draw_start, v._draw_cur = QtCore.QPointF(0, 0), QtCore.QPointF(40, 30)
-    v._draw_mods = QtCore.Qt.NoModifier
-    v._paint_draw_preview(p, rect, 1.0, accent)
-    v._draw_start = v._draw_cur = None
-    # the Undo flash and the change marks
-    history_dock._FLASH[v] = ([(0, 0, 10, 10)], time.monotonic() + 60)
-    changes_dock._MARKS[v] = ([("new", (0, 0, 10, 10))], (0, 0, 10, 10))
-    try:
-        history_dock._paint_flash(v, p, rect)
-        changes_dock._paint_marks(v, p, rect)
-    finally:
-        history_dock._FLASH.pop(v, None)
-        changes_dock._MARKS.pop(v, None)
-    return p.widths
-
-
-def test_selection_outlines_widen_the_other_canvas_marks(view):
-    """Medium and thick add 1 and 2 px to the smart guides, the selection and zoom boxes,
-    the drawing preview, the ghosts, the Undo flash and the change marks; thin adds nothing."""
-    from ctgedit.ui.editor import canvas_look as C_look
-
-    from ctgedit.ui.editor import canvas_look as C_look
-
-    try:
-        C_look.set_canvas_lines(outline="thin")
-        thin = _mark_widths(view)
-        C_look.set_canvas_lines(outline="thick")
-        thick = _mark_widths(view)
-        C_look.set_canvas_lines(outline="medium")
-        medium = _mark_widths(view)
-    finally:
-        C_look.set_canvas_lines()
-    assert len(thin) >= 8 and len(thin) == len(thick) == len(medium)
-    assert 1.0 in thin and 1.5 in thin and 2.0 in thin
-    assert thick == [w + 2.0 for w in thin], (thin, thick)
-    assert medium == [w + 1.0 for w in thin], (thin, medium)
 
 
 # ------------------------------------------------------------------ Messages stay
@@ -193,22 +110,6 @@ def test_text_size_sizes_the_canvas_readouts_and_the_page_chip(view, monkeypatch
     monkeypatch.setitem(theme._state, "scale", 1.5)
     big = sizes()
     assert all(b > s for b, s in zip(big, small)), (small, big)
-
-
-# ------------------------------------------------------------------ the focus frame
-def test_show_the_keyboard_focus_always_shows_the_canvas_frame(view, monkeypatch):
-    from ctgedit.ui.style import theme
-
-    view.activateWindow()
-    view.setFocus(QtCore.Qt.MouseFocusReason)
-    _pump()
-    if not view.hasFocus():
-        pytest.skip("the offscreen window does not take the focus")
-    view.focusInEvent(QtGui.QFocusEvent(QtCore.QEvent.FocusIn, QtCore.Qt.MouseFocusReason))
-    monkeypatch.setitem(theme._state, "focus_ring", "keyboard")
-    assert not view.keyboard_focus_shown()  # (a click: no frame)
-    monkeypatch.setitem(theme._state, "focus_ring", "always")
-    assert view.keyboard_focus_shown()
 
 
 # ------------------------------------------------------------------ the wheel
@@ -362,7 +263,7 @@ def test_dropped_pictures_land_the_paste_offset_apart(monkeypatch):
             pass
 
     class W:
-        doc, _paste_offset = Doc(), 25
+        doc, PASTE_OFFSET = Doc(), 10
 
         def _pictures_from(self, sources, trigger, failed):
             return [types.SimpleNamespace(path="") for _s in sources]
@@ -379,23 +280,16 @@ def test_dropped_pictures_land_the_paste_offset_apart(monkeypatch):
 
     w = W()
     MainWindow._import_files(w, ["a.png", "b.png", "c.png"], at=(100, 100), trigger="drop")
-    assert placed == [(100, 100), (125, 125), (150, 150)]
-    placed.clear()
-    w._paste_offset = 0
-    MainWindow._import_files(w, ["a.png", "b.png"], at=(100, 100), trigger="drop")
-    assert placed == [(100, 100), (100, 100)]
+    assert placed == [(100, 100), (110, 110), (120, 120)]
 
 
 # ------------------------------------------------------------------ Undo memory
 def test_undo_memory_caps_one_open_page(fx_install, monkeypatch):
-    """With one page open the page keeps two thirds of what Undo memory says: 256 MB at the
-    384 MB default, more at 4096 MB and less at 64 MB."""
+    """With one page open the page keeps two thirds of the undo memory: 256 MB of 384 MB."""
     from ctgedit import editing
-    from ctgedit.ui.prefs import settings
 
-    monkeypatch.setattr(editing, "UNDO_BYTES_TOTAL", editing.UNDO_BYTES_TOTAL)
+    assert editing.UNDO_BYTES_TOTAL == 384 * MB
     gc.collect()
-    st = settings.app_settings()
     doc = _doc(fx_install)
     root = doc.page.roots()[0]
 
@@ -406,20 +300,17 @@ def test_undo_memory_caps_one_open_page(fx_install, monkeypatch):
             c.nbytes = size
         doc.move_objects([root], 1, 0)  # (the newest step measures itself)
 
-    st.setValue("opt/undo_mb", 4096)
-    settings.apply_undo_budget()
+    monkeypatch.setattr(editing, "UNDO_BYTES_TOTAL", 4096 * MB)
     steps(20, 20 * MB)  # 400 MB of history: all kept
     assert len(doc._undo) == 21 and not getattr(doc, "undo_trimmed", 0)
     for c in doc._undo:
         c.nbytes = 0
-    st.setValue("opt/undo_mb", 64)
-    settings.apply_undo_budget()
+    monkeypatch.setattr(editing, "UNDO_BYTES_TOTAL", 64 * MB)
     steps(10, 4 * MB)  # 31 steps of 4 MB: 10 fit in 42.7 MB
     assert len(doc._undo) == 11
     assert editing._undo_total(doc) <= 64 * MB * 2 // 3
-    st.remove("opt/undo_mb")  # the default, 384 MB
-    settings.apply_undo_budget()
-    assert settings.undo_mb() == 384 and editing._undo_page_cap() == 256 * MB
+    monkeypatch.setattr(editing, "UNDO_BYTES_TOTAL", 384 * MB)  # (the default)
+    assert editing._undo_page_cap() == 256 * MB
     steps(20, 20 * MB)  # 31 steps of 20 MB: 12 fit in 256 MB
     assert len(doc._undo) == 13
     assert 240 * MB <= editing._undo_total(doc) <= 256 * MB

@@ -12,46 +12,16 @@ if TYPE_CHECKING:
     from .canvas import CanvasView
 
 _CTRL = QtCore.Qt.ControlModifier
-_SHIFT = QtCore.Qt.ShiftModifier
 _RETURN_KEYS = (QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter)
 
-# Settings > Editing > Text > "In a text, Enter" (opt/text_enter): False = Enter starts a new
-# line and Ctrl+Enter stores the text (the Graphics Builder's, help 1172129); True = Enter
-# stores it and Shift+Enter starts a new line. The canvas's editor and the caption fields
-# (ui/editor/caption_edit) read it; ui/editor/canvas_options.apply_canvas_settings sets it
-_ENTER = {"stores": False}
+#: how a new line is typed, for a tool tip
+ENTER_HINT = "Enter starts a new line."
 
 
-def enter_stores() -> bool:
-    """Enter stores the text (Settings > Editing > Text), else it starts a new line."""
-    return _ENTER["stores"]
-
-
-def set_enter_stores(on: bool) -> None:
-    _ENTER["stores"] = bool(on)
-
-
-def enter_hint() -> str:
-    """How a new line is typed, for a tool tip: 'Enter starts a new line.' or 'Shift+Enter
-    starts a new line.'"""
-    return "Shift+Enter starts a new line." if _ENTER["stores"] else "Enter starts a new line."
-
-
-def enter_action(e: QtGui.QKeyEvent) -> str:
-    """What an Enter key press does in a text: 'store', 'newline' (typed as a plain Enter)
-    or '' (not an Enter key; anything else the editor does as before)."""
-    if e.key() not in _RETURN_KEYS:
-        return ""
-    mods = e.modifiers()
-    if _ENTER["stores"]:
-        return "newline" if mods & _SHIFT and not mods & _CTRL else "store"
-    return "store" if mods & _CTRL else ""
-
-
-def plain_enter(e: QtGui.QKeyEvent) -> QtGui.QKeyEvent:
-    """A copy of the Enter key press ``e`` without its modifiers (Shift+Enter typed as the
-    plain Enter that starts a new line)."""
-    return QtGui.QKeyEvent(QtCore.QEvent.KeyPress, e.key(), QtCore.Qt.NoModifier, "\r")
+def enter_stores(e: QtGui.QKeyEvent) -> bool:
+    """Ctrl+Enter stores a text; Enter starts a new line in it (the Graphics Builder's, help
+    1172129)."""
+    return e.key() in _RETURN_KEYS and bool(e.modifiers() & _CTRL)
 
 
 class InplaceText(QtWidgets.QGraphicsTextItem):
@@ -109,16 +79,10 @@ class InplaceText(QtWidgets.QGraphicsTextItem):
             e.accept()
             QtCore.QTimer.singleShot(0, self, lambda: self._view._finish_from(self, False))
             return
-        act = enter_action(e)
-        if act == "store" or e.key() in (QtCore.Qt.Key_Tab, QtCore.Qt.Key_Backtab):
-            # Ctrl+Enter (or Enter, by Settings) = done; Tab leaves the text (a caption holds
-            # no tab)
+        if enter_stores(e) or e.key() in (QtCore.Qt.Key_Tab, QtCore.Qt.Key_Backtab):
+            # Ctrl+Enter = done; Tab leaves the text (a caption holds no tab)
             e.accept()
             QtCore.QTimer.singleShot(0, self, lambda: self._view._finish_from(self, True))
-            return
-        if act == "newline":
-            super().keyPressEvent(plain_enter(e))  # (Shift+Enter: a new line)
-            e.accept()
             return
         super().keyPressEvent(e)
 

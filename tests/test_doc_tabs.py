@@ -36,12 +36,7 @@ def win(fx_install, monkeypatch):
     from ctgedit.ui.prefs.settings import app_settings
 
     st = app_settings()
-    for k in (
-        "auto_placeholder_missing",
-        "auto_update_genies",
-        "auto_update_symbols",
-        "auto_update_template",
-    ):
+    for k in ("auto_update",):
         st.setValue("opt/" + k, False)
     w = MainWindow()
     w.resize(1280, 720)
@@ -128,11 +123,6 @@ def test_ctrl_tab_goes_to_the_page_used_before_and_ctrl_pgdown_along_the_tabs(wi
     win.switch_page(-1, via_tab=False)
     win.switch_page(-1, via_tab=False)  # wraps round to the last tab
     assert os.path.basename(win.doc.path) == "C.ctg"
-    from ctgedit.ui.prefs.settings import app_settings
-
-    app_settings().setValue("ui/ctrl_tab_order", "position")
-    win.switch_page(1, via_tab=True)  # Tab order: along the tabs
-    assert os.path.basename(win.doc.path) == "A.ctg"
     # the keys are the Window menu's
     keys = [s.toString() for s in win.act_next_page.shortcuts()]
     assert keys == ["Ctrl+Tab", "Ctrl+PgDown"]
@@ -410,9 +400,7 @@ def test_clicking_the_pin_unpins(win, tmp_path):
 
 
 # ------------------------------------------------------------------- the look
-def test_close_buttons_follow_the_setting_and_unsaved_tabs_show_a_dot(win, tmp_path):
-    from ctgedit.ui.prefs.settings import app_settings
-
+def test_close_buttons_on_the_current_tab_and_unsaved_tabs_show_a_dot(win, tmp_path):
     _open(win, _copies(tmp_path, ["A", "B", "C"]))
     bar = win.doc_tabs
     win.show_tab(0)
@@ -426,12 +414,6 @@ def test_close_buttons_follow_the_setting_and_unsaved_tabs_show_a_dot(win, tmp_p
     win._update_title()
     assert modes()[1] == "dot"  # unsaved: a dot, the cross on hover
     assert bar.tabText(1) == "B" and "unsaved" in bar.accessibleTabName(1)
-    app_settings().setValue("ui/tab_close_button", "always")
-    bar._sync_buttons()
-    assert modes() == ["cross", "dot", "cross"]
-    app_settings().setValue("ui/tab_close_button", "never")
-    bar._sync_buttons()
-    assert modes() == ["none", "mark", "none"]
 
 
 def test_kind_icons_and_the_project_of_tabs_that_share_a_name(win, tmp_path):

@@ -41,26 +41,6 @@ def test_an_automatic_step_is_listed_and_undone_from_the_bar(window):
     assert not doc.can_undo() and w._auto_bar.isHidden()
 
 
-def test_the_bar_can_be_turned_off(window):
-    """Settings > Pages > Show a bar listing the automatic updates: off, the bar
-    stays hidden; the step is still an automatic change and the close question knows it."""
-    from ctgedit.ui.prefs.settings import app_settings
-
-    w = window
-    doc = w.doc
-    st = app_settings()
-    st.setValue("opt/show_auto_changes", False)
-    try:
-        w._auto_step(doc, "a test update", doc.create_object, "rectangle", (5, 5, 30, 30))
-        assert doc.dirty and w._auto_bar.isHidden()
-        assert w._only_auto_changes(doc)
-        st.setValue("opt/show_auto_changes", True)
-        w._auto_bar.show_for(doc)
-        assert not w._auto_bar.isHidden()
-    finally:
-        st.remove("opt/show_auto_changes")
-
-
 def test_a_user_edit_after_it_is_not_an_automatic_change(window):
     w = window
     doc = w.doc

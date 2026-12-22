@@ -291,11 +291,9 @@ def test_the_options_dialog_sizes_each_picture(tmp_path):
     assert dlg.mode.currentData() == "colour" and dlg.preview.picking
     dlg.preview.picked.emit(0x123456)
     assert dlg.colour.pair()[0] & 0xFFFFFF == 0x123456 and not dlg.pick.isChecked()
-    dlg.again.setChecked(False)
     dlg.accept()
     st = app_settings()
     assert st.value("import/size_mode") == "custom"
-    assert st.value("opt/picture_options") == "never"
     pics = dlg.pictures()
     assert [p.size for p in pics] == [(100, 50), (100, 100)]
 
@@ -342,12 +340,6 @@ def test_import_through_the_options_places_the_chosen_size(win, tmp_path, monkey
     # a drop asks too (the same review step however a picture arrives): cancelled, nothing
     assert win._import_files([png], (5, 5), trigger="drop") == []
     assert len(win.doc.parsed.page.objects) == n
-    # Settings > Canvas 'At File > Import only': a drop places it as it is
-    from ctgedit.ui.prefs.settings import app_settings
-
-    app_settings().setValue("opt/picture_options", "import")
-    win._import_files([png], (5, 5), trigger="drop")
-    assert len(win.doc.parsed.page.objects) == n + 1
 
 
 def test_replace_picture_keeps_the_object_and_its_copies(win, tmp_path, monkeypatch):
@@ -425,10 +417,10 @@ def test_resample_picture_stores_a_stretched_bitmap_at_its_size(win, tmp_path):
     assert (l, t, r, b) == (0, 0, 24, 16)
 
 
-def test_objects_panel_shows_picture_sizes_and_flags_large_ones(win, tmp_path):
+def test_objects_panel_shows_picture_sizes_and_flags_large_ones(win, tmp_path, monkeypatch):
     _open(win, tmp_path)
+    from ctgedit.ui.dialog import picture_import
     from ctgedit.ui.panels import objects_dock as OD
-    from ctgedit.ui.prefs.settings import app_settings
 
     doc = win.doc
     import random
@@ -438,9 +430,9 @@ def test_objects_panel_shows_picture_sizes_and_flags_large_ones(win, tmp_path):
     i = doc.add_bitmap_object((0, 0, 400, 300), noisy, 400, 300)
     obj = doc.page.objects[i]
     assert OD.picture_text(obj).startswith("400 x 300, ")
-    app_settings().setValue("opt/large_picture_kb", 50)
+    monkeypatch.setattr(picture_import, "LARGE_BYTES", 50 * 1024)
     assert OD.picture_is_large(obj)
-    app_settings().setValue("opt/large_picture_kb", 65536)
+    monkeypatch.setattr(picture_import, "LARGE_BYTES", 65536 * 1024)
     assert not OD.picture_is_large(obj)
 
 

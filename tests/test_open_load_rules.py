@@ -250,17 +250,14 @@ def test_a_pasted_genie_takes_the_handles_ctdraw_gives(fx_install):
     assert [G.get_handle(p) for p in new[len(el.records) :]] == GP.alloc_handles(used, 2)
 
 
-def test_the_library_search_takes_sibling_projects_only_when_asked(fx_page, monkeypatch):
-    """The Graphics Builder looks in the page's project and the projects it includes; the
-    other projects of the install are an option (Settings > Libraries). FxMain
+def test_the_library_search_leaves_sibling_projects_out(fx_page, monkeypatch):
+    """The Graphics Builder looks in the page's project and the projects it includes; not
+    in the other projects of the install. FxMain
     includes FxLib and FxStyle, never FxSim."""
     from ctgedit.format.symbols import SymbolResolver
 
     page = fx_page("FxShapes")
     monkeypatch.delenv("CTG_LIB_PATH", raising=False)
-    monkeypatch.delenv("CTG_LIB_SIBLINGS", raising=False)
-    off = [os.path.normcase(p) for p in SymbolResolver.for_page(page).search_paths]
-    monkeypatch.setenv("CTG_LIB_SIBLINGS", "1")
-    on = [os.path.normcase(p) for p in SymbolResolver.for_page(page).search_paths]
+    paths = [os.path.normcase(p) for p in SymbolResolver.for_page(page).search_paths]
     example = os.path.normcase(os.path.join(os.path.dirname(os.path.dirname(page)), "FxSim"))
-    assert example not in off and example in on
+    assert paths and example not in paths

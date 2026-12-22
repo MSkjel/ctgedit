@@ -44,5 +44,4 @@ toggles it. View > Underlay > Remove Underlay takes it off.
 
 ## Remembered with the page
 
-With Settings > Canvas > "Remember each page's underlay" on, the underlay comes back when the page
-reopens. Settings > Canvas > Underlay sets the defaults (see [Settings](settings.md#canvas)).
+The underlay comes back when the page reopens.

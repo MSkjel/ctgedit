@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..messages import ask_with_again, inform
+from ..messages import inform
 
 from ...infra.logsetup import note_exception as _note_exc
 
@@ -45,7 +45,6 @@ class DiskChanges:
     def _check_disk_changes(self, paths=None) -> None:
         """Notice open documents whose file another program changed."""
         from ..prefs.settings import disk_reload
-        from ..editor.notices import disk_change_prompt
         from ..notify import notify
         from ..jobs.update_run import UpdatePagesRun
 
@@ -54,16 +53,9 @@ class DiskChanges:
         mode = disk_reload()
         if mode == "never":
             return
-        dialog = disk_change_prompt() == "dialog"
-        # a dialog is open: no question now, and no reload either (the page would change
-        # under the dialog and the code waiting for it); a notice can be added at once
-        busy = QtWidgets.QApplication.activeModalWidget() is not None or getattr(self, "_disk_asking", False)
-        if dialog and busy:
-            # not now: a dialog is open
-            self._disk_pending |= set(paths)
-            self._disk_timer.start(1500)
-            return
-        inactive = self.isVisible() and not self.isActiveWindow()
+        # a dialog is open: no reload (the page would change under the dialog and the code
+        # waiting for it); a notice can be added at once
+        busy = QtWidgets.QApplication.activeModalWidget() is not None
         later = set()
         keys = {path_key(p) for p in paths}
         for p in paths:
@@ -146,26 +138,8 @@ class DiskChanges:
                         key="disk:%s" % doc.path,
                     )
                 continue
-            if not dialog:
-                doc.ui.disk_asked = stamp
-                self._disk_notice(doc)
-                continue
-            if doc is self.doc and self.view.busy():
-                # (asked once the user has finished on the page: an in-place edit or
-                # arrow-key moves not committed yet are changes the box did not know of, and
-                # its Reload would throw them away)
-                later.add(doc.path)
-                continue
-            if inactive:
-                # (the user is in another program: asked when this window is active again)
-                later.add(doc.path)
-                continue
             doc.ui.disk_asked = stamp
-            self._disk_asking = True
-            try:
-                self._ask_reload(doc)
-            finally:
-                self._disk_asking = False
+            self._disk_notice(doc)
         if later:
             self._disk_pending |= later
             self._disk_timer.start(1500)
@@ -203,41 +177,6 @@ class DiskChanges:
         if doc is not win.doc:
             win.show_tab(k)
         return None if win.save() else False
-
-    def _ask_reload(self, doc) -> None:
-        name = doc.display_name if isinstance(doc, ElementDocument) else os.path.basename(doc.path)
-        if doc.dirty:
-            text = "%s was changed by another program, and you have unsaved changes to it here." % name
-            detail = "Reload discards your changes. Keep Mine leaves your version open."
-            ok_label = "Reload (Discard Mine)"
-        else:
-            text = "%s was changed by another program." % name
-            detail = "Reload it to see that version?"
-            ok_label = "Reload"
-        # (Don't ask again: remembered as Settings > Pages, reload it / do
-        # nothing; a page with unsaved changes is always asked about)
-        choice, again = ask_with_again(
-            self,
-            "Changed on Disk",
-            text,
-            [ok_label],
-            "Keep Mine" if doc.dirty else "Not Now",
-            detail=detail,
-            default=None if doc.dirty else ok_label,
-            again=not doc.dirty,
-            exec_=self._exec_disk_prompt,
-        )
-        if again:
-            from ..prefs.settings import set_disk_reload
-
-            set_disk_reload("always" if choice else "never")
-        if choice:
-            self.revert_document(doc, ask=False)
-
-    @staticmethod
-    def _exec_disk_prompt(box) -> None:
-        """Show the Changed on Disk question (a seam: tests answer it)."""
-        box.exec()
 
     def revert_document(self, doc=None, ask: bool = True) -> bool:
         """File > Revert to Saved."""

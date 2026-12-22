@@ -56,10 +56,7 @@ def check_page_name(stem: str, folder: str) -> None:
 
 def guard_text(*values) -> None:
     """Raise :class:`UnencodableTextError` naming every character in
-    ``values`` that the page code page cannot store (none when such text is stored as
-    '?', textcodec.replacing)."""
-    if textcodec.replacing():
-        return
+    ``values`` that the page code page cannot store."""
     bad: list = []
     for v in values:
         if v is None:

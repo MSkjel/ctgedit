@@ -208,7 +208,7 @@ class Ruler(QtWidgets.QWidget):
         # the guidelines: small triangles pointing at the canvas
         vert, horiz_g = v.guidelines()
         if v.guides_visible():
-            from .canvas_look import guide_colour  # (Settings > Appearance > Guideline colour)
+            from .canvas_look import guide_colour
 
             p.setPen(QtCore.Qt.NoPen)
             p.setBrush(guide_colour())
@@ -300,31 +300,16 @@ class Ruler(QtWidgets.QWidget):
 
 
 class RulerCorner(QtWidgets.QWidget):
-    """The square where the rulers meet: a double-click fits the page (Settings > Canvas >
-    "Double-click the navigator or the ruler corner": Fit All Objects or nothing instead)."""
+    """The square where the rulers meet: a double-click fits the page."""
 
     def __init__(self, view, owner: "Rulers"):
         super().__init__(view)
         self._view = view
         self.setObjectName("RulerCorner")
         self.setAccessibleName("Rulers corner")
+        self.setToolTip("Double-click to fit the page")
         self.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
         self.customContextMenuRequested.connect(owner.context_menu)
-
-    def event(self, e) -> bool:  # noqa: N802 -- Qt naming
-        if e.type() == QtCore.QEvent.ToolTip:
-            self.setToolTip(self.tip_text())
-        return super().event(e)
-
-    def tip_text(self) -> str:
-        """What a double-click does now (the setting)."""
-        from ..prefs.settings import choice
-        from .viewnav import CORNER_DOUBLE_CLICK
-
-        what = choice("opt/corner_double_click", CORNER_DOUBLE_CLICK, "fit_page")
-        if what == "nothing":
-            return "The rulers meet here"
-        return "Double-click to %s" % ("fit all objects" if what == "fit_all" else "fit the page")
 
     def paintEvent(self, _e) -> None:
         from ..style.theme import color
@@ -339,9 +324,7 @@ class RulerCorner(QtWidgets.QWidget):
 
     def mouseDoubleClickEvent(self, e) -> None:
         if e.button() == QtCore.Qt.LeftButton:
-            from .viewnav import corner_double_click
-
-            corner_double_click(self._view)
+            self._view.fit_page()
             e.accept()
 
 

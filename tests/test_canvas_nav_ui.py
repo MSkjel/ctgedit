@@ -255,17 +255,13 @@ def test_it_fades_near_the_pointer_and_during_a_drag(win):
     assert not nav.faded() and not nav.testAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
 
 
-def test_the_surface_follows_the_theme_and_the_opacity_setting():
+def test_the_surface_follows_the_theme():
     from ctgedit.ui.editor.navbar import surface_qss
-    from ctgedit.ui.prefs.settings import app_settings
     from ctgedit.ui.style.theme import COLORS, radius_qss
 
-    c = QtGui.QColor(COLORS["popup"])
     qss = surface_qss("NavBar")
-    assert "rgba(%d, %d, %d, 255)" % (c.red(), c.green(), c.blue()) in qss
+    assert "background: %s;" % COLORS["popup"] in qss
     assert radius_qss("surface") in qss and COLORS["border"] in qss
-    app_settings().setValue("ui/overlay_opacity", 60)
-    assert ", 153)" in surface_qss("NavBar")
 
 
 # ------------------------------------------------------------------ menus and keys
@@ -305,44 +301,6 @@ def test_the_navigator_panel_dock_hosts_the_same_map(win):
     assert isinstance(win.dock_navigator.widget(), NavigatorMap)
     assert isinstance(win.navigator.map, NavigatorMap)
     assert win.dock_navigator.isHidden()
-
-
-# ------------------------------------------------------------------ Settings > Canvas
-def test_settings_canvas_navigation_round_trip(win):
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-    from ctgedit.ui.prefs.settings import app_settings, option
-
-    dlg = SettingsDialog(win)
-    try:
-        for key, value in (
-            ("opt/wheel_zoom_step", 25),
-            ("opt/touchpad_pans", True),  # (off by default)
-            ("opt/zoom_steps", "factor"),
-            ("opt/middle_double_click", "fit_page"),
-            ("view/canvas_scrollbars", "always"),
-            ("view/navbar_pos", "top_centre"),
-            ("opt/crosshair_style", "short"),
-            ("opt/drag_autoscroll", False),
-        ):
-            dlg._set_row_value(key, value)
-        dlg._apply(accept=False)
-        st = app_settings()
-        assert int(st.value("opt/wheel_zoom_step")) == 25 and option("touchpad_pans")
-        v = win.view
-        assert v.WHEEL_ZOOM_STEP == 25 and v.TOUCHPAD_PANS
-        assert v.ZOOM_STEPS == "factor" and v.MIDDLE_DOUBLE_CLICK == "fit_page"
-        assert v.CROSSHAIR_STYLE == "short" and not v.DRAG_AUTOSCROLL
-        assert v.overlay_bars.mode == "always"
-        assert win.navbar.position() == "top_centre"
-        dlg.restore_defaults()
-        assert dlg._row_value("opt/wheel_zoom_step") == 15 and not dlg._row_value("opt/touchpad_pans")
-        assert dlg._row_value("view/canvas_scrollbars") == "auto"
-        dlg._apply(accept=False)
-        assert v.WHEEL_ZOOM_STEP == 15 and v.overlay_bars.mode == "auto"
-        assert not v.TOUCHPAD_PANS and not option("touchpad_pans")
-        assert win.navbar.position() == "bottom_centre"
-    finally:
-        dlg.close()
 
 
 def test_canvas_keys_list_the_new_keys():

@@ -67,8 +67,7 @@ A named style keeps a look: line, fill, colours, gradient, corners, border, font
 Styles show as tiles in the Properties panel, and by name in Edit > Styles.
 
 - **Click** a tile to apply it to the selection.
-- **Point** at a tile to preview it on the page. Settings > Editing > "Preview a style on the
-  page when you point at it" turns this off.
+- **Point** at a tile to preview it on the page.
 - **Right-click** a tile for more commands.
 
 Edit > Styles has **Save Appearance as Style…**, **Set as Default for New Objects** (see

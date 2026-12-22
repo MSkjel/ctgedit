@@ -15,14 +15,8 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from .. import pixmaps
 from ..browser.thumbs import CARD_SIZE
 from ..flow_layout import FlowLayout
-from ..prefs.settings import MRU_RANGE, app_settings, whole
+from ..prefs.settings import app_settings
 from ..style.theme import COLORS, color, font, note_label, section_heading
-
-
-def max_cards() -> int:
-    """The recent pages shown: as many as File > Recent Pages keeps (Settings > Pages >
-    Recent pages kept)."""
-    return whole("opt/mru_max", MRU_RANGE)
 
 
 def _qss() -> str:
@@ -54,7 +48,7 @@ QToolButton#card[kbdFocus="true"] { border: 2px solid %(accent)s; padding: 5px; 
 
 def recent_pages(limit: Optional[int] = None) -> List[str]:
     """The recent pages that are still there (``.ctg`` files), newest first; at most
-    ``limit`` (None: :func:`max_cards`, the Recent pages kept setting)."""
+    ``limit`` (None: every one kept)."""
     try:
         mru = [str(p) for p in (app_settings().value("mru", [], type=list) or [])]
     except Exception:  # noqa: BLE001  # swallow-ok: a garbled setting must not break the start page
@@ -63,7 +57,7 @@ def recent_pages(limit: Optional[int] = None) -> List[str]:
     for p in mru:
         if p.lower().endswith(".ctg") and os.path.isfile(p) and p not in out:
             out.append(p)
-    return out[: max_cards() if limit is None else limit]
+    return out[:limit]
 
 
 def remove_recent(path: str) -> None:

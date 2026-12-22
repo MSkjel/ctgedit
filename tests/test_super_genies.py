@@ -24,11 +24,6 @@ def _records_sha(objects):
     return hashlib.sha256(b"".join(writer.object_payload(o) for o in objects)).hexdigest()
 
 
-def _lib_dir():
-    """FxLib of the test's copy (the ``fx_install`` fixture made it the install)."""
-    return os.path.join(os.environ["CTG_SCADA_ROOT"], "User", "FxLib")
-
-
 @pytest.fixture
 def fxlib(fx_install, monkeypatch):
     """FxLib of the test's copy, on the include path (CTG_LIB_PATH) of the pages and
@@ -1057,18 +1052,18 @@ def test_browser_has_a_super_genie_tab(fx_install):
         dlg.deleteLater()
 
 
-def test_window_placement_creates_the_page_with_a_thumbnail(fxlib, tmp_path):
+def test_window_placement_creates_the_page_with_a_thumbnail(fxlib, tmp_path, monkeypatch):
     """The editor's placement (Library panel / Paste Genie) creates the super
     genie page with a rendered thumbnail and says so on the status bar."""
     _qt()
     from ctgedit.format.page import parse_ctg
+    from PySide6 import QtWidgets
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import app_settings
 
     proj = _project(fxlib, tmp_path)
     host = _host(proj)
     host.save()
-    app_settings().setValue("opt/disable_genie_forms", True)
+    monkeypatch.setattr(QtWidgets.QDialog, "exec", lambda self: QtWidgets.QDialog.Accepted)
     w = MainWindow()
     try:
         w.open_document(host.path)

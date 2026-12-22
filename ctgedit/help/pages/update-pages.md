@@ -82,12 +82,11 @@ since it keeps the old library elements in memory.
 ## Progress figures
 
 The progress window shows what it's doing, the time left, and how many pages were updated,
-unchanged, skipped or failed. Settings > Jobs > Progress figures turns these off or tunes the
-estimate.
+unchanged, skipped or failed.
 
 ## Helper processes
 
-Pages are updated in helper processes so the editor stays usable. Settings > Jobs > Helper
+Pages are updated in helper processes so the editor stays usable. Settings > General > Helper
 processes sets how many (see [Helper processes](settings.md#helper-processes)).
 
 ## When a page cannot be updated
@@ -118,7 +117,7 @@ library files back. See [Restore a backup](troubleshooting.md#restore-a-backup).
 ## Other ways a page catches up
 
 - Opening a page updates its changed template, symbols and genies. You can undo it, and turn it
-  off in Settings > Libraries. See
+  off in Settings > Pages. See
   [When you save a genie](library-elements.md#when-you-save-a-genie).
 - Saving a template, symbol or super genie offers to run Update Pages.
 - Tools > Update Template on This Page reapplies the current page's template.

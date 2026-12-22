@@ -164,7 +164,7 @@ def test_a_genie_saved_with_never_says_its_users_were_not_updated(win, monkeypat
     from ctgedit.ui import notify as N
     from ctgedit.ui.prefs import settings as S
 
-    S.set_genie_save_pages("never")
+    S.set_element_save_pages("never")
     told = []
     monkeypatch.setattr(N, "notify", lambda w, text, level="info", **k: told.append((text, level, k)))
     monkeypatch.setattr(type(win), "_saved_kind", lambda self, d: "genie")
@@ -258,9 +258,11 @@ def test_while_a_compile_runs_nothing_writes_what_it_reads(win, monkeypatch, fx_
 def test_a_compile_that_ends_leaves_the_keyboard_where_it_is(win, monkeypatch, fx_install):
     """Its messages show in the Findings panel, which does not take the keyboard."""
     from ctgedit.backend import compiler
+    from ctgedit.backend.compiler import CompileMessage, CompileResult
 
     win.open_document(fx_install.page("FxShapes"))
-    fake_compiler(monkeypatch)
+    m = CompileMessage("FxMain", "FxShapes", None, "Tag not defined", "E2027", "error", "AN 1")
+    fake_compiler(monkeypatch, CompileResult("FxMain", "completed", 0, 1.0, [m]))
     monkeypatch.setattr(compiler, "root_project_for", lambda d: "FxMain")
     monkeypatch.setattr(type(win), "_outside_install", lambda self, _d, _v: False)
     win.show()

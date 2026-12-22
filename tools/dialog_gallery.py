@@ -66,10 +66,8 @@ def main(argv=None) -> int:
                 os.environ[k] = v
         os.environ["CTG_NO_MODAL_QUESTIONS"] = "1"
         os.environ["CTG_SCADA_ROOT"] = root
-        os.environ["CTG_LIB_SIBLINGS"] = "0"
         os.environ["CTG_SETTINGS_INI"] = os.path.join(work, "settings.ini")
         os.environ["CTG_DATA_DIR"] = os.path.join(work, "data")
-        os.environ["CTG_NO_DISPLAY_CHECK"] = "1"
         from PySide6 import QtWidgets
 
         import dialog_gallery as G

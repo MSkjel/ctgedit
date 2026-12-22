@@ -156,30 +156,6 @@ def test_the_armed_tool_reaches_the_panel_and_the_tool_colour(win):
     assert win.props.section("New Rectangle") is None
 
 
-def test_settings_show_the_new_rows_once(win):
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    dlg = SettingsDialog(win, "Editing")
-    try:
-        keys = [r.key for r in dlg._tabs.rows() if r.key]
-        for k in (
-            "draw/colour_mode",
-            "opt/new_object_style",
-            "props/multi_apply",
-            "props/search_keep",
-            "styles/shared_file",
-        ):
-            assert keys.count(k) == 1, k
-        ch = dlg._choices()
-        assert ch["draw/colour_mode"] == "auto" and ch["styles/shared_file"] == ""
-        dlg._row_widgets["draw/colour_mode"].buttons["fill"].set_pair((0x123456, 0x123456))
-        dlg._row_widgets["draw/colour_mode"]._picked()
-        assert dlg._choices()["draw/colour_mode"] == "fixed"
-        assert dlg._choices()["draw/fill_colour"] == 0x123456
-    finally:
-        dlg.reject()
-
-
 # ------------------------------------------------------------------ the styles
 def test_a_tile_previews_on_hover_and_applies_on_click(win):
     from ctgedit.ui.panels.styles_gallery import StylesGallery

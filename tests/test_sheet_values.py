@@ -104,21 +104,6 @@ def test_the_sheet_opened_over_typed_values_is_the_objects_own(win, change, how)
         assert shown.current_page_id() == "visibility"
 
 
-def test_the_sheets_of_copies_are_the_copies_own(win, monkeypatch):
-    from ctgedit.ui.window import node_editing
-
-    monkeypatch.setattr(node_editing, "option", lambda key: key == "props_on_copy")
-    a, b, c = _rects(win, 3)
-    held = [_record(win, b), _record(win, c)]
-    _type_touch(_first_sheet(win, a), "Beep(1)")
-    win._props_after_copy([b, c])
-    assert win.doc.create_object("rectangle", (400, 20, 440, 50), None, colour=1) is not None
-    win.doc.delete_objects([a])  # (the page changes before they open)
-    win._refresh()
-    _pump()
-    assert {id(s._ctg_target) for s in _sheets(win)} == {id(po) for po in held}
-
-
 # -- Save from the sheet -------------------------------------------------------------------------
 def _type_width(sheet, text: str):
     sheet.show_page("general")

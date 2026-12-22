@@ -139,10 +139,9 @@ class _Design(QtWidgets.QGraphicsView):
         if ev.key() in steps and self.selected_items():
             dc, dl = steps[ev.key()]
             if ev.modifiers() & QtCore.Qt.ShiftModifier:
-                from ..prefs import settings as S
+                from ..window.node_editing import LARGE_STEPS
 
-                n = S.whole("opt/big_nudge", S.BIG_NUDGE_RANGE)
-                dc, dl = dc * n, dl * n
+                dc, dl = dc * LARGE_STEPS, dl * LARGE_STEPS
             self.editor.move_items(self.selected_items(), dc, dl)
             return
         if ev.key() == QtCore.Qt.Key_Delete:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from ..style.theme import set_note_role
 
-from ...infra.paths import path_key
 
 from ..names import plural
 
@@ -17,7 +16,6 @@ from typing import Optional
 from PySide6 import QtCore, QtWidgets
 
 from ...infra import logsetup
-from ..prefs.settings import option
 from ...editing import ui_state
 from ..messages import inform
 from .. import notify
@@ -121,11 +119,6 @@ class UnresolvedReferencesDialog(QtWidgets.QDialog):
 
 class DiagnosticsMixin:
     """MainWindow's diagnostics (see the module docstring)."""
-
-    #: ms between display-check polls, and between tries while another runs
-    DISPLAY_CHECK_DELAY_MS = 1500
-    #: (normcase path, file stamp) of every page checked by this process
-    _display_checked: set = set()
 
     # -- the status bar -----------------------------------------------------------
     def _build_diag_chips(self, lay) -> tuple:
@@ -317,15 +310,6 @@ class DiagnosticsMixin:
             logsetup.remember("close", "%s (%s)" % (doc.path, state))
         except Exception:  # noqa: BLE001
             logsetup.note_exception("diag_ui._log_close")
-        chk = getattr(self, "__dict__", {}).get("_display_running")
-        if chk is not None and chk[0] is doc:
-            chk[1].cancel()
-            self._display_running = None
-            from ..jobs import tasks
-
-            tasks.drop(self.__dict__.pop("_display_task", None))  # (nothing to tell)
-        q = self.__dict__.get("_display_queue") or []
-        q[:] = [d for d in q if d is not doc]
 
     # -- automatic changes of the open checks --------------------------------------------
     def _auto_step(self, doc, what: str, fn, *args):
@@ -388,203 +372,9 @@ class DiagnosticsMixin:
         return res
 
     # -- the display check -----------------------------------------------------------------
-    @staticmethod
-    def _display_check_problem(doc) -> str:
-        """'' when ``doc``'s display can be checked against its FILE (a page,
-        unmodified since it was opened, the file still the one it read)."""
-        if not _is_page_doc(doc):
-            return "not a page"
-        if doc.dirty or doc.can_undo():
-            return "the page has been changed since it was opened"
-        if getattr(doc, "damage", None):
-            return "the page file is damaged"
-        stamp = doc.disk_stamp(doc.path)
-        if stamp is None or stamp != getattr(doc, "_disk_stamp", None):
-            return "the page file changed since it was opened"
-        return ""
-
-    @staticmethod
-    def _display_key(doc):
-        return (path_key(doc.path), getattr(doc, "_disk_stamp", None))
-
-    @staticmethod
-    def _display_memo_key(doc) -> str:
-        """The persistent key of a page's display verdict: the file version, the code
-        version and the label mode (a new build or another label mode checks again)."""
-        import hashlib
-        from ... import buildinfo
-        from ...io import reader
-
-        stamp = getattr(doc, "_disk_stamp", None)
-        raw = repr(
-            (
-                path_key(doc.path),
-                stamp,
-                buildinfo.version_string(),
-                reader.get_label_mode(),
-            )
-        )
-        return hashlib.sha1(raw.encode("utf-8")).hexdigest()
-
-    @staticmethod
-    def _display_memo_path() -> str:
-        from ...infra.paths import data_dir
-
-        return os.path.join(data_dir(), "display_checks.json")
-
-    def _display_known_identical(self, doc) -> bool:
-        import json
-
-        try:
-            with open(self._display_memo_path(), encoding="utf-8") as fh:
-                return self._display_memo_key(doc) in json.load(fh)
-        except OSError, ValueError, TypeError:
-            return False
-
-    def _remember_display_identical(self, doc) -> None:
-        import json
-        import time
-
-        p = self._display_memo_path()
-        try:
-            with open(p, encoding="utf-8") as fh:
-                memo = dict(json.load(fh))
-        except OSError, ValueError, TypeError:
-            memo = {}
-        memo[self._display_memo_key(doc)] = time.time()
-        memo = dict(sorted(memo.items(), key=lambda kv: kv[1])[-2000:])
-        tmp = p + ".tmp"
-        try:
-            with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump(memo, fh)
-            os.replace(tmp, p)
-        except OSError:
-            pass
-
-    def _display_check_wanted(self, doc) -> bool:
-        if os.environ.get("CTG_NO_DISPLAY_CHECK") == "1" or not option("display_check"):
-            return False
-        if getattr(getattr(doc, "ui", None), "version_view", None) is not None:
-            return False  # (an earlier version: the page's file is not what it shows)
-        if self._display_check_problem(doc):
-            return False
-        if self._display_key(doc) in DiagnosticsMixin._display_checked:
-            return False
-        # (this file version showed identical before, with this build: not again)
-        return not self._display_known_identical(doc)
-
-    def _queue_display_check(self, doc) -> None:
-        """Check ``doc``'s display in a separate process when the editor is
-        idle (after the .ctF check), one page at a time, each file version once."""
-        if not self._display_check_wanted(doc):
-            return
-        q = self.__dict__.setdefault("_display_queue", [])
-        if not any(d is doc for d in q):
-            q.append(doc)
-        self._display_timer_start()
-
-    def _display_timer_start(self) -> None:
-        t = self.__dict__.get("_display_timer")
-        if t is None:
-            t = self._display_timer = QtCore.QTimer(self)
-            t.setSingleShot(True)
-            t.timeout.connect(self._display_tick)
-        if not t.isActive():
-            t.start(self.DISPLAY_CHECK_DELAY_MS)
-
-    def _display_tick(self) -> None:
-        run = self.__dict__.get("_display_running")
-        if run is not None:
-            doc, chk, key = run
-            res = chk.poll()
-            if res is None:
-                self._display_timer_start()
-                return
-            self._display_running = None
-            from ..jobs import tasks
-
-            # (a check that runs by itself: its result is in the Problems chip and the log)
-            tasks.end(self.__dict__.pop("_display_task", None), ok="error" not in res, tell=False)
-            try:
-                self._display_result(doc, chk, key, res)
-            except Exception:  # noqa: BLE001 -- a diagnostic never breaks the editor
-                logsetup.note_exception("diag_ui._display_result", page=doc.path)
-        q = self.__dict__.get("_display_queue") or []
-        open_docs = [e["doc"] for e in getattr(self, "_docs", [])]
-        q[:] = [d for d in q if any(d is x for x in open_docs) and self._display_check_wanted(d)]
-        jobs = self.__dict__.get("_genie_jobs")
-        genie_busy = jobs is not None and jobs.busy()
-        if q and not self.__dict__.get("_display_manual") and not genie_busy:
-            # the .ctF trust checks go first (a save waits for them); a genie update of
-            # the page first too (one helper process at a time)
-            from ...editing import CtfPrecheck
-
-            ctf_q = self.__dict__.get("_ctf_queue") or []
-            if not CtfPrecheck.busy() and not ctf_q:
-                from ...diag.display_check import DisplayCheck
-
-                doc = q[0]
-                chk = DisplayCheck(doc.path)
-                if chk.start():
-                    q.pop(0)
-                    key = self._display_key(doc)
-                    DiagnosticsMixin._display_checked.add(key)
-                    self._display_running = (doc, chk, key)
-                    from ..jobs import tasks
-
-                    tasks.drop(self.__dict__.pop("_display_task", None))  # (never two)
-                    self._display_task = tasks.begin(
-                        "display",
-                        "Checking the display of %s…" % os.path.splitext(os.path.basename(doc.path))[0],
-                        cancel=self._cancel_display_check,
-                        window=self,
-                        quiet=True,
-                    )
-        if q or self.__dict__.get("_display_running") is not None:
-            self._display_timer_start()
-
-    def _cancel_display_check(self) -> None:
-        """The display check task's Cancel: its process stops (the page is not checked again
-        this run)."""
-        from ..jobs import tasks
-
-        run = self.__dict__.get("_display_running")
-        self._display_running = None
-        if run is not None:
-            with contextlib.suppress(Exception):
-                run[1].cancel()
-        # (the task goes even when its check already ended: it never stays behind)
-        tasks.end(self.__dict__.pop("_display_task", None), tell=False)
-
-    def _display_result(self, doc, chk, key, res: dict):
-        """A finished automatic check: compare, record, log (moot when the page
-        changed meanwhile). A check process that failed is logged, not redone
-        here (it would block the editor)."""
-        from ...diag.display_check import outcome_of
-
-        if not any(e["doc"] is doc for e in getattr(self, "_docs", [])):
-            return None
-        if "error" in res:
-            logsetup.get("check").warning(
-                "the display check of %s could not run: %s", doc.path, res.get("error")
-            )
-            return None
-        if self._display_check_problem(doc) or self._display_key(doc) != key:
-            logsetup.get("check").info(
-                "display check of %s dropped: %s",
-                doc.path,
-                self._display_check_problem(doc) or "the file changed",
-            )
-            return None
-        out = outcome_of(doc.page, res, doc.path)
-        self._record_display_outcome(doc, out)
-        return out
-
     def _record_display_outcome(self, doc, out) -> None:
         out.serial = getattr(doc, "derive_serial", 0)
         doc.ui.display_check = out
-        if out.identical and not out.error:
-            self._remember_display_identical(doc)
         log = logsetup.get("check")
         if out.error:
             log.warning(out.text())
@@ -633,11 +423,7 @@ class DiagnosticsMixin:
         chk = DisplayCheck(doc.path, data=doc.serialize() if changed else None)
         res = None
         if not in_process:
-            self._display_manual = True
-            try:
-                res = self._wait_for_check(chk)
-            finally:
-                self._display_manual = False
+            res = self._wait_for_check(chk)
             if res is False:
                 notify.say(self, "Check Page Display cancelled.")
                 return None
@@ -661,20 +447,20 @@ class DiagnosticsMixin:
     def _wait_for_check(self, chk):
         """Run a check's process with a progress window."""
         from ..jobs import taskbar
-        from ..prefs.job_options import poll_ms
+        from ..jobs.helper_job import POLL_MS
         from ..jobs.job_progress import JobProgress
 
         prog = JobProgress(self, "Check Page Display", "Checking the page display…")
         bar = taskbar.ProgressReporter(prog.prog, self)
         try:
             while not chk.start():
-                if not prog.wait(poll_ms()):
+                if not prog.wait(POLL_MS):
                     return False
             while True:
                 res = chk.poll()
                 if res is not None:
                     return res
-                if not prog.wait(poll_ms()):
+                if not prog.wait(POLL_MS):
                     chk.cancel()
                     return False
         finally:

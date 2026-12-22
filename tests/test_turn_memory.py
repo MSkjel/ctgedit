@@ -554,28 +554,3 @@ def test_a_turned_texts_held_box_is_for_positionat_only(fx_install):
     assert doc.selection_extent([text], bounds=True) == stored
     held = doc.selection_extent([text], bounds=True, held=True)
     assert held != stored and held == doc._turned_points([text])[text][3]
-
-
-def test_reversible_turns_give_the_start_back(fx_install, monkeypatch):
-    """Settings > Editing > exact quarter turns: a selection turned again keeps its centre,
-    so four turns (and two back, two on) give every record back byte for byte, a save
-    between them too (FxArrange's FxPointGenie and FxLoneText)."""
-    from ctgedit.doc.geometry import GeometryEdits
-    from ctgedit.format import writer
-
-    monkeypatch.setattr(GeometryEdits, "REVERSIBLE_TURNS", True)
-    names = ["FxPointGenie", "FxLoneText"]
-    doc = _open(fx_install.page("FxArrange"))
-
-    def snap():
-        return [writer.object_payload(po) for po in doc.parsed.page.objects]
-
-    s0 = snap()
-    for n in range(4):
-        doc.rotate_objects(_roots(doc, names))
-        if n == 1:
-            doc.save()
-    assert snap() == s0
-    for cw in (False, False, True, True):
-        doc.rotate_objects(_roots(doc, names), clockwise=cw)
-    assert snap() == s0

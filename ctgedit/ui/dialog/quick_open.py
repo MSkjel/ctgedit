@@ -78,10 +78,10 @@ OBJECT_ICON = {
 }
 #: the library extension of each element kind
 ELEMENT_EXT = {"symbol": "ctl", "genie": "ctm", "supergenie": "ctm", "template": "ctt"}
-#: the rows shown, the tags and the objects a search looks at: the defaults of Settings >
-#: Keyboard > Quick Open shows at most (ui/prefs/timing_options.quick_open_limits: the tags
-#: and objects follow the rows)
+#: the rows shown, and the tags and the objects one search looks at
 MAX_ROWS = 40
+MAX_TAGS = 200
+MAX_OBJECTS = 60
 #: the two scopes Tab switches between
 SCOPES = ("project", "install")
 SCOPE_LABEL = {"project": "This project", "install": "All projects"}
@@ -89,13 +89,6 @@ SCOPE_TIP = {
     "project": "Searching this project and the projects it includes. Tab: every project of the install",
     "install": "Searching every project of the install. Tab: this project and its includes",
 }
-
-
-def _limits() -> tuple:
-    """(rows, tags, objects): what Quick Open shows and searches at most (the setting)."""
-    from ..prefs import timing_options
-
-    return timing_options.quick_open_limits()
 
 
 @dataclasses.dataclass
@@ -207,7 +200,7 @@ def tag_hits(
     if not text:
         return []
     if limit is None:
-        limit = _limits()[1]
+        limit = MAX_TAGS
     from ...io import project as PR
 
     out = []
@@ -337,7 +330,7 @@ class Sources:
         setting's rows)."""
         self._ensure()
         if limit is None:
-            limit = _limits()[0]
+            limit = MAX_ROWS
         scored = []
         pool = []
         if "page" in kinds:
@@ -364,7 +357,7 @@ class Sources:
         (an empty query would skip them)."""
         self._ensure()
         if limit is None:
-            limit = _limits()[0]
+            limit = MAX_ROWS
         pool = []
         if "page" in kinds:
             pool += self.pages
@@ -488,7 +481,7 @@ class ObjectSource:
         setting's)."""
         q = (text or "").strip()
         if limit is None:
-            limit = _limits()[2]
+            limit = MAX_OBJECTS
         rx = matcher if matcher is not None and q else None
         out = []
         for po in self.objects(doc):
@@ -657,9 +650,8 @@ def select_objects(window, indices) -> None:
 
 def make_page_from_template(window, style: str, element: str) -> None:
     """A new page of the current project from template ``style.element`` (named 'NewPage'
-    or as Settings > Pages 'Name new pages:' says, or the first free
-    'NewPage_2' ...), linked as File > New links it."""
-    from ..browser.naming import unique_page_name
+    or the first free 'NewPage_2' ...), linked as File > New links it."""
+    from ..browser.naming import NEW_PAGE_NAME, unique_page_name
     from ..prefs.settings import app_settings
 
     pdir = window._current_project_dir()
@@ -668,9 +660,7 @@ def make_page_from_template(window, style: str, element: str) -> None:
     except OSError:
         existing = []
     existing += window.open_page_names(pdir)
-    from ..prefs.window_options import new_page_name
-
-    name = unique_page_name(new_page_name(), existing)
+    name = unique_page_name(NEW_PAGE_NAME, existing)
     linked = bool(app_settings().value("newpage/linked", True, type=bool))
     window._create_page("%s.%s.<ctt" % (style, element), linked, os.path.join(pdir, name + ".ctg"))
 
@@ -801,11 +791,7 @@ class QuickOpen(QtWidgets.QFrame):
         self._list.selectionModel().currentChanged.connect(self._current_changed)
         self._thumbs = None
         self._apply_qss()
-        # (Settings > Keyboard 'Quick Open searches first:'; Tab changes it while
-        # the window lives)
-        from ..prefs.window_options import quick_open_scope
-
-        self._sources.scope = quick_open_scope()
+        self._sources.scope = "project"  # (Tab changes it while the window lives)
         self._show_scope()
         from ..help import set_help
 
@@ -882,13 +868,9 @@ class QuickOpen(QtWidgets.QFrame):
         return self._sources.scope
 
     def toggle_scope(self) -> None:
-        """Tab: this project and its includes, or every project of the install (kept for
-        Settings > Keyboard 'Quick Open searches first: The one used last')."""
+        """Tab: this project and its includes, or every project of the install."""
         new = "install" if self._sources.scope == "project" else "project"
         self._sources.set_project_dir(self._project_dir, new)
-        from ..prefs.window_options import remember_quick_open_scope
-
-        remember_quick_open_scope(new)
         self._show_scope()
         self._refill()
 
@@ -973,7 +955,7 @@ class QuickOpen(QtWidgets.QFrame):
             if h is not None and p not in seen and p != cur_key:
                 out.append(("Recent", h))
                 seen.add(p)
-        most = _limits()[0] * 4
+        most = MAX_ROWS * 4
         for h in sorted(pages, key=lambda h: h.name.lower()):
             p = path_key(h.data)
             if p in seen:

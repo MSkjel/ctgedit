@@ -153,16 +153,12 @@ def test_a_window_made_without_restore_session_follows_the_mouse_wheel(pages):
 
 def test_a_window_made_without_restore_session_reads_the_window_choices(pages):
     """The other choices the Settings window put on its own window only, and restore_session
-    read: the smart guides, the arrow-key step, the paste offset, the opening zoom."""
+    read: the arrow-key step, the opening zoom."""
     st = _settings()
-    st.setValue("view/smart_guide_tol", 20.0)
-    st.setValue("view/smart_guide_outline", False)
     st.setValue("view/nudge_step", 7)
-    st.setValue("opt/paste_offset", 25)
     st.setValue("opt/open_zoom", "fit")
     w = _window()
-    assert w.view.SMART_GUIDE_TOL == 20.0 and w.view.SMART_GUIDE_OUTLINE is False
-    assert w._nudge_step == 7 and w._paste_offset == 25 and w._open_zoom == "fit"
+    assert w._nudge_step == 7 and w._open_zoom == "fit"
 
 
 def test_a_settings_change_reaches_every_open_window(pages):
@@ -183,12 +179,8 @@ def test_a_settings_change_reaches_every_open_window(pages):
         assert ratio == pytest.approx(1.0) and dv > 0  # (the other window scrolls)
         # the canvas options (Settings > Canvas's navigation choices) too
         dlg._set_row_value("opt/touchpad_pans", True)
-        dlg._set_row_value("opt/wheel_zoom_step", 30)
         # and the choices each window keeps on itself
         dlg._row_widgets["view/nudge_step"].setValue(9)
-        dlg._row_widgets["view/smart_guide_tol"].setValue(20)
-        dlg._row_widgets["view/smart_guide_outline"].setChecked(False)
-        dlg._row_widgets["opt/paste_offset"].setValue(30)
         other = next(
             dlg._row_widgets["opt/open_zoom"].itemData(k)
             for k in range(dlg._row_widgets["opt/open_zoom"].count())
@@ -197,9 +189,8 @@ def test_a_settings_change_reaches_every_open_window(pages):
         dlg._set_row_value("opt/open_zoom", other)
         dlg._apply(accept=False)
         for w in (w1, w2):
-            assert w.view.TOUCHPAD_PANS and w.view.WHEEL_ZOOM_STEP == 30
-            assert w._nudge_step == 9 and w._paste_offset == 30 and w._open_zoom == other
-            assert w.view.SMART_GUIDE_TOL == 20.0 and w.view.SMART_GUIDE_OUTLINE is False
+            assert w.view.TOUCHPAD_PANS
+            assert w._nudge_step == 9 and w._open_zoom == other
         dlg._set_row_value("opt/wheel_scrolls", False)
         dlg._apply(accept=False)
         assert not w1.view.WHEEL_SCROLLS and not w2.view.WHEEL_SCROLLS
@@ -208,18 +199,18 @@ def test_a_settings_change_reaches_every_open_window(pages):
 
 
 def test_the_canvas_options_apply_to_every_open_window(pages):
-    from ctgedit.ui.editor.canvas_options import apply_canvas_nav_everywhere
+    from ctgedit.ui.editor.canvas_options import apply_canvas_nav
 
     w1, w2 = _window(pages[0]), _window(pages[1])
     st = _settings()
     st.setValue("opt/wheel_scrolls", True)
     st.setValue("opt/touchpad_pans", True)
-    apply_canvas_nav_everywhere()
+    apply_canvas_nav()
     for w in (w1, w2):
         assert w.view.WHEEL_SCROLLS and w.view.TOUCHPAD_PANS
     st.setValue("opt/wheel_scrolls", False)
     st.setValue("opt/touchpad_pans", False)
-    apply_canvas_nav_everywhere(w1)
+    apply_canvas_nav(w1)
     for w in (w1, w2):
         assert not w.view.WHEEL_SCROLLS and not w.view.TOUCHPAD_PANS
 
@@ -303,7 +294,7 @@ def test_the_touchpad_choice_sits_under_mouse_wheel(pages):
     dlg = SettingsDialog(w)
     touchpad = dlg._row_widgets["opt/touchpad_pans"]
     try:
-        page = next(p for p in dlg._tabs.pages if p.title == "Mouse")
+        page = next(p for p in dlg._tabs.pages if p.title == "Canvas")
         mouse = next(s for s in page.sections if s.title == "Mouse")
         assert mouse.rows[0].field is dlg._row_widgets["opt/wheel_scrolls"]
         row = mouse.rows[1]
@@ -313,8 +304,6 @@ def test_the_touchpad_choice_sits_under_mouse_wheel(pages):
             assert words in TOUCHPAD_TEXT
         assert "Remote Desktop" in row.field.toolTip()
         assert "Default: Off" in row.field.toolTip()
-        zoom = next(s for s in page.sections if s.title == "Zoom and scroll")
-        assert all(r.field is not touchpad for r in zoom.rows)
     finally:
         dlg.close()
 
@@ -348,7 +337,7 @@ def test_the_simulate_window_page_follows_the_default_and_the_stored_choice(page
 
 
 # ------------------------------------------------------------------ the View toggles
-#: Settings > Canvas > "Grid and guidelines"'s rows that are View menu toggles: (the key, the
+#: Settings > Canvas > "Page and grid" and "Guidelines"'s rows that are View menu toggles: (the key, the
 #: action, what the window or its canvas has)
 TOGGLES = (
     ("view/grid", "act_grid", lambda w: w._show_grid),

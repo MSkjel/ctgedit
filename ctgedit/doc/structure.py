@@ -1464,9 +1464,7 @@ class StructureEdits:
             data["element"] = True  # copied from an element window
         return json.dumps(data)
 
-    def paste_payload(
-        self, payload: str, offset: int = 10, at: Optional[Tuple[int, int]] = None
-    ) -> List[int]:
+    def paste_payload(self, payload: str, offset: int = 10) -> List[int]:
         """Insert objects from a clipboard payload. Returns the new indices."""
         try:
             data = json.loads(payload)
@@ -1494,10 +1492,7 @@ class StructureEdits:
         ):
             raise ValueError(COMPOSITE_NOT_HERE)
         self._refuse_pasted_cycle(recs)
-        box = self._detached_box(recs) if at is not None else None
-        if box is not None:
-            self._translate_detached(recs, int(at[0]) - box[0], int(at[1]) - box[1])
-        elif offset:
+        if offset:
             self._translate_detached(recs, offset, offset)
         from_element = bool(self._COPY_RELINK and data.get("element"))
         if from_element:
@@ -1565,33 +1560,6 @@ class StructureEdits:
         if chain is not None:
             host = "%s.%s" % (os.path.splitext(os.path.basename(self.path))[0], ref[1])
             raise ValueError(nesting_refusal(chain, host, "template" if tpl else "genie"))
-
-    @staticmethod
-    def _detached_box(recs: List[PageObject]) -> Optional[Tuple[int, int, int, int]]:
-        """The box of a detached block's top-level units (DFS order: each root's own box, as
-        :meth:`_obj_bbox`; Touch / Keyboard records left out), None when none has one."""
-        from ..format import placement as P
-
-        parents = P.forest_parents(recs)
-        boxes = []
-        for k, po in enumerate(recs):
-            if parents[k] is not None or po.type_code in geom.INPUT_TYPE_CODES:
-                continue
-            gh = geom.parse_geom_header(po.body_raw)
-            if gh is None:
-                continue
-            r = geom.norm_rect(gh.rect1)
-            if r[2] - r[0] <= 1 and r[3] - r[1] <= 1:
-                r = geom.norm_rect(gh.rect2)
-            boxes.append(r)
-        if not boxes:
-            return None
-        return (
-            min(b[0] for b in boxes),
-            min(b[1] for b in boxes),
-            max(b[2] for b in boxes),
-            max(b[3] for b in boxes),
-        )
 
     def _page_form_from_element(self, recs: List[PageObject]) -> List[PageObject]:
         """Records copied from an element window, as a page holds them (see paste)."""

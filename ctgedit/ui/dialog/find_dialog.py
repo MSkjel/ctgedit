@@ -805,7 +805,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         }
         # (several helper processes, each on every n-th page, when there are enough pages
         # for each to be worth its start and the budget of every job's helpers has room:
-        # Settings > Jobs > Helper processes)
+        # Settings > General > Helper processes)
         from ..jobs import helper_budget
 
         total = len(ans["stale"])
@@ -835,7 +835,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             )
         # (the figures of the search: the time so far, the estimate and the rate over every
         # helper, ui/jobs/run_stats)
-        self._job_stats = RunStats.from_settings(workers=parts)
+        self._job_stats = RunStats(workers=parts)
         self._job_stats.begin_phase("search", total)
         if not self._helper.run(
             job,
@@ -1737,7 +1737,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             label="Replace All in closed pages",
             writes="Replace All",
         )
-        self._job_stats = RunStats.from_settings()
+        self._job_stats = RunStats()
         self._job_stats.begin_phase("replace", len(closed))
         # (what was confirmed: the open pages of the project now, the text typed now)
         plan = {"opts": opts, "repl": repl, "docs": list(docs), "backup": self._backup_folder}

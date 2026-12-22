@@ -434,14 +434,14 @@ class _FontSection(_Section):
     def build(self, form, st, stored, caption: str, button: bool):
         s = self.sheet
         from ..editor.caption_edit import CaptionEdit
-        from ..editor.inplace_text import enter_hint  # (Settings > Editing > Text)
+        from ..editor.inplace_text import ENTER_HINT
 
         self._button = button
         box = QtWidgets.QGroupBox("Text" if not button else "Caption")
         f = QtWidgets.QFormLayout(box)
         s._ed_caption = self.add(CaptionEdit(caption))
         more = " '^n' also breaks the line on a button." if button else ""
-        s._ed_caption.set_tip(lambda: enter_hint() + more)  # (follows the setting)
+        s._ed_caption.setToolTip(ENTER_HINT + more)
         f.addRow("Text:", s._ed_caption)
         s._cb_font = self.add(_expanding(QtWidgets.QFontComboBox()))
         s._cb_font.setEditable(True)

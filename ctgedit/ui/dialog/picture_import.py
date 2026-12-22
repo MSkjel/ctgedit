@@ -11,50 +11,15 @@ from ..style import theme
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from . import bitmap_import as B
-from ..prefs.settings import app_settings, choice
+from ..prefs.settings import app_settings
 
-#: Settings > Canvas: when the picture options open
-WHEN = (
-    ("all", "At every import, paste and drop"),
-    ("import", "At File > Import only"),
-    ("never", "Never (place them at their own size)"),
-)
-WHEN_KEY = "opt/picture_options"
-#: Settings > Canvas: what Ctrl+V pastes when another program copied a drawing and a picture
-PASTE_KINDS = (("bitmap", "A bitmap"), ("drawing", "A drawing, when there is one (stays sharp)"))
-PASTE_KIND_KEY = "opt/paste_drawing"
-#: Settings > Canvas: a picture stored with more bytes than this is flagged (KB)
-LARGE_KEY = "opt/large_picture_kb"
-LARGE_DEFAULT = 1024
-LARGE_RANGE = (50, 65536)
+#: a picture stored with more bytes than this is flagged
+LARGE_BYTES = 1024 * 1024
 #: the dialog's last choices
 SIZE_MODE_KEY = "import/size_mode"
 STORE_KEY = "import/store_at_size"
 TOLERANCE_KEY = "import/tolerance"
 THRESHOLD_KEY = "import/threshold"
-
-
-def when() -> str:
-    return choice(WHEN_KEY, WHEN, "all")
-
-
-def asks(trigger: str) -> bool:
-    """The options open for ``trigger`` ('import' = File > Import; 'paste', 'drop')."""
-    w = when()
-    return w == "all" or (w == "import" and trigger == "import")
-
-
-def paste_kind() -> str:
-    return choice(PASTE_KIND_KEY, PASTE_KINDS, "bitmap")
-
-
-def large_bytes() -> int:
-    lo, hi = LARGE_RANGE
-    try:
-        v = int(str(app_settings().value(LARGE_KEY, LARGE_DEFAULT)).strip())
-    except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as its default
-        v = LARGE_DEFAULT
-    return max(lo, min(hi, v)) * 1024
 
 
 def size_text(n: int) -> str:
@@ -327,12 +292,7 @@ class PictureImportDialog(QtWidgets.QDialog):
         right.addWidget(tbox)
 
     def _build_footer(self, lay: QtWidgets.QVBoxLayout, action: str) -> None:
-        """Under the columns: show the options at every import, the problem note and the
-        buttons (OK named ``action``)."""
-
-        self.again = QtWidgets.QCheckBox("Show these options at every import")
-        self.again.setChecked(when() != "never")
-        lay.addWidget(self.again)
+        """Under the columns: the problem note and the buttons (OK named ``action``)."""
         self.problem = theme.note_label("", "danger", self)
         self.problem.setVisible(False)
         lay.addWidget(self.problem)
@@ -530,7 +490,7 @@ class PictureImportDialog(QtWidgets.QDialog):
             self.stored.setText(
                 "Stored as %d x %d pixels, about %s in the page." % (pic.width, pic.height, size_text(n))
             )
-        big = n > large_bytes()
+        big = n > LARGE_BYTES
         self.large.setText(
             "A large picture. Store it at its size on the page, or make it smaller." if big else ""
         )
@@ -547,8 +507,6 @@ class PictureImportDialog(QtWidgets.QDialog):
         st.setValue(THRESHOLD_KEY, self.threshold.value())
         if self.favourite.isVisible():
             B.set_favourite(self.sources[0].path, self.favourite.isChecked())
-        if self.again.isChecked() != (when() != "never"):
-            st.setValue(WHEN_KEY, "import" if self.again.isChecked() else "never")
         super().accept()
 
     def pictures(self) -> List[B.Picture]:

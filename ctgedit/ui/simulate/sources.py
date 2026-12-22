@@ -593,8 +593,7 @@ class FakeSimulation:
                 self._running = False
             elif mode == "step":
                 self._running = False
-                # (``value``: the simulated seconds to run, Simulate Settings > Step runs;
-                # none: one scan)
+                # (``value``: the simulated seconds to run; none: one scan)
                 self._advance(max(1, int(round(float(value) * 1000.0 / self.scan_ms))) if value else 1)
             elif mode == "speed" and value:
                 self._speed = max(0.01, float(value))

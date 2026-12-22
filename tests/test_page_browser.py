@@ -572,10 +572,7 @@ def test_keyboard_search_and_accept(catalog):
     from PySide6 import QtCore, QtWidgets
     from PySide6.QtTest import QTest
     from ctgedit.ui.browser import PageBrowserDialog
-    from ctgedit.ui.prefs.settings import set_option
 
-    # every page listed ('!' pages are hidden by default, as in CtDraw)
-    set_option("list_system_pages", True)
     dlg = PageBrowserDialog(PageBrowserDialog.OPEN, catalog=catalog, start_path=START, kinds=("page",))
     try:
         dlg.show()
@@ -631,7 +628,7 @@ def _dlg(mode, catalog, **kw):
 
 def test_system_pages_filter_starts_on_all_pages_and_is_remembered(catalog):
     from ctgedit.ui.browser import PageBrowserDialog
-    from ctgedit.ui.prefs.settings import app_settings, set_option
+    from ctgedit.ui.prefs.settings import app_settings
 
     dlg = _dlg(PageBrowserDialog.OPEN, catalog, start_path=START, kinds=("page",))
     try:
@@ -648,13 +645,11 @@ def test_system_pages_filter_starts_on_all_pages_and_is_remembered(catalog):
         dlg.reject()
         dlg.deleteLater()
     assert app_settings().value("pagebrowser/popups") == "hide"
-    for opt in (True, False):  # Settings > List system pages: not read here
-        set_option("list_system_pages", opt)
-        dlg = _dlg(PageBrowserDialog.OPEN, catalog, start_path=START, kinds=("page",))
-        try:
-            assert dlg.cb_popups.currentData() == "hide"
-        finally:
-            dlg.deleteLater()
+    dlg = _dlg(PageBrowserDialog.OPEN, catalog, start_path=START, kinds=("page",))
+    try:
+        assert dlg.cb_popups.currentData() == "hide"
+    finally:
+        dlg.deleteLater()
 
 
 def test_unregistered_pages_shown_by_default_and_remembered(catalog):

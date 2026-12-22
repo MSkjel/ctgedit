@@ -15,9 +15,6 @@ from ..messages import warn
 HELP_TOPIC = "opening-and-saving#earlier-versions-of-a-page"
 VERSIONS_KEY = "opt/history_versions"
 MB_KEY = "opt/history_mb"
-#: the least time between two earlier versions (minutes; 0 = every
-#: save)
-EVERY_KEY = "opt/history_every_min"
 
 
 def is_version(doc) -> bool:
@@ -33,7 +30,7 @@ VERSION_SAVE_TEXT = (
 
 
 def configure_from_settings() -> None:
-    """Settings > Editing > Safety -> infra/history (at start and when they change)."""
+    """Settings > Pages -> infra/history (at start and when they change)."""
     from ..prefs.settings import app_settings
 
     st = app_settings()
@@ -45,9 +42,7 @@ def configure_from_settings() -> None:
         mb = int(str(st.value(MB_KEY, 200)).strip())
     except TypeError, ValueError:  # swallow-ok: a garbled setting reads as its default
         mb = 200
-    from ..prefs.settings import HISTORY_EVERY_RANGE, whole
-
-    H.configure(versions, mb, whole(EVERY_KEY, HISTORY_EVERY_RANGE))
+    H.configure(versions, mb)
 
 
 def _apply_settings(_window) -> None:
@@ -60,7 +55,7 @@ def _apply_settings(_window) -> None:
 def _register_settings_hooks() -> None:
     from ..prefs import settings_pages as SP
 
-    for key in (VERSIONS_KEY, MB_KEY, EVERY_KEY):
+    for key in (VERSIONS_KEY, MB_KEY):
         if _apply_settings not in SP.APPLY_HOOKS.get(key, []):
             SP.register_apply(key, _apply_settings)
 
@@ -83,7 +78,7 @@ def size_text(n: int) -> str:
 
 
 def disk_use_text() -> str:
-    """'12.3 MB in 30 versions' (Settings > Editing > Safety, Page History)."""
+    """'12.3 MB in 30 versions' (Settings > Pages, Page History)."""
     total, count = H.disk_use()
     if not count:
         return "No earlier versions are kept now."
@@ -91,7 +86,7 @@ def disk_use_text() -> str:
 
 
 def clear_all_versions(parent) -> bool:
-    """Clear… (Settings > Editing > Safety, Page History): asks, then removes the earlier
+    """Clear… (Settings > Pages, Page History): asks, then removes the earlier
     versions of every page. True when they went."""
     n = H.disk_use()[1]
     if not n:
@@ -235,7 +230,7 @@ class PageHistoryDialog(QtWidgets.QDialog):
             self.btn_settings,
         ) = bb.extra
         # the room the versions of every page take; Clear… here removes this page's only
-        # (every page's: Settings > Editing > Safety)
+        # (every page's: Settings > Pages)
         use = QtWidgets.QHBoxLayout()
         self.use_label = note_label("", "text_dim")
         use.addWidget(self.use_label, 1)
@@ -316,12 +311,12 @@ class PageHistoryDialog(QtWidgets.QDialog):
         open_folder(folder if os.path.isdir(folder) else H.history_root())
 
     def open_settings(self) -> None:
-        """Settings > Editing > Safety, on 'Keep earlier versions of each page'."""
+        """Settings > Pages, on 'Keep earlier versions of each page'."""
         from .palette import show_setting
 
         show_setting(
             self.parentWidget() or self,
-            "Editing",
+            "Pages",
             "Keep earlier versions of each page",
             key="opt/history_versions",
         )
@@ -545,9 +540,7 @@ class VersionCommands:
         path, element = _doc_source(doc)
         try:
             return (
-                H.keep_version(
-                    path, doc.version_bytes(), element=element, force=True, unsaved=True, protect=v.file
-                )
+                H.keep_version(path, doc.version_bytes(), element=element, unsaved=True, protect=v.file)
                 is not None
             )
         except Exception:  # noqa: BLE001

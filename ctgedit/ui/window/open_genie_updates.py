@@ -24,6 +24,10 @@ from .files import NESTED_DONE
 from ..notify import say
 from ..prefs.keymap import command_text
 
+#: how long an automatic update of an open tab waits for the user's steps to redo, which it
+#: would clear (s, from its first wait)
+REDO_WAIT_S = 60.0
+
 
 class OpenGenieUpdates:
     """The open pages and elements updated after a library save, and the automatic changes that wait for the user."""
@@ -34,16 +38,17 @@ class OpenGenieUpdates:
             self._propagate_symbol(doc)
             # the copies of the symbol nested in placed genies and in open element tabs, in
             # every window, as after a genie save
-            if option("auto_update_genies"):
+            if option("auto_update"):
                 with self._updates_for("save"):
                     self._queue_open_genie_updates()
             return
-        auto = option("auto_update_genies")
+        auto = option("auto_update")
         # (every editor window's pages, as a symbol save does)
         for w in type(self).instances or [self]:
             with contextlib.suppress(RuntimeError):  # a window being destroyed
                 w._open_pending_placing(doc.element_name)
-                w._update_by_previous_version(doc, auto)
+                if not auto:
+                    w._update_by_previous_version(doc)
         # every open page and element tab whose genies are now out of date gets the changed
         # genies' copies composed again (CtDraw's page load), after this save returns: the
         # page shown first, then the other open pages, in every window
@@ -53,16 +58,13 @@ class OpenGenieUpdates:
                 self._queue_open_genie_updates()
         self._update_title()
 
-    def _update_by_previous_version(self, doc, auto: bool) -> int:
+    def _update_by_previous_version(self, doc) -> int:
         """Update this window's page tabs that place the saved genie."""
         from .open_tabs import page_tab
 
         data = doc.previous_bytes() if callable(getattr(doc, "previous_bytes", None)) else None
         if data is None:
             return 0
-        held = auto and self._runs_hold_tabs()
-        if auto and not held:
-            return 0  # (the update of every out of date genie takes them now)
         key = (doc.library_name, doc.element_name)
         low = (key[0].lower(), key[1].lower())
         n = 0
@@ -104,10 +106,10 @@ class OpenGenieUpdates:
     def _note_left_by_previous(self, doc, job) -> None:
         """A genie save's update of ``doc`` by the genie's previous version
         (:meth:`_update_by_previous_version`) landed and left instances it did not
-        reproduce: with Settings' Update changed genies off nothing updates them later, so
+        reproduce: with Settings' automatic update off nothing updates them later, so
         the window says so (with it on, the update of every out of date genie takes them)."""
         left = int(getattr(job, "left", 0) or 0)
-        if not left or not getattr(job, "previous", None) or option("auto_update_genies"):
+        if not left or not getattr(job, "previous", None) or option("auto_update"):
             return
         from ..names import plural
         from ..notify import notify
@@ -184,7 +186,7 @@ class OpenGenieUpdates:
 
     def _look_at_open_genies_again(self) -> None:
         """Check open pages and element tabs for genie updates again."""
-        genies = option("auto_update_genies")
+        genies = option("auto_update")
         if genies:
             for w in [self] + [w for w in (type(self).instances or ()) if w is not self]:
                 try:
@@ -224,7 +226,7 @@ class OpenGenieUpdates:
             # what uses a saved element, under which the open tabs take the save at once:
             # what is open comes first)
             return False
-        if waited < redo_wait_s() and self._user_can_redo(doc):
+        if waited < REDO_WAIT_S and self._user_can_redo(doc):
             return False
         if doc is self.doc:
             view = getattr(self, "view", None)
@@ -317,9 +319,6 @@ class OpenGenieUpdates:
     def _update_stale_genies(self, doc, first: bool = False) -> list:
         """Bring the genies of ``doc`` up to date."""
         if ui_state(doc).steps_after_template:
-            return []
-        if self._runs_hold_tabs():
-            self._after_library_run(doc)
             return []
         if self._waits_until_idle(doc):
             return []
@@ -580,12 +579,9 @@ class OpenGenieUpdates:
 
     def _update_placed_symbols(self, doc, gate: bool = True) -> list:
         """Update an open tab's placed symbols whose element changed."""
-        if not option("auto_update_symbols"):
+        if not option("auto_update"):
             return []
         if ui_state(doc).steps_after_template:
-            return []
-        if self._runs_hold_tabs():
-            self._after_library_run(doc)
             return []
         element = isinstance(doc, ElementDocument)
         try:
@@ -653,7 +649,7 @@ class OpenGenieUpdates:
 
     def _follow_symbols_in_tabs(self) -> int:
         """Update placed symbols in every editor window's tabs."""
-        if not option("auto_update_symbols"):
+        if not option("auto_update"):
             return 0
         n = 0
         for w in [self] + [w for w in (type(self).instances or ()) if w is not self]:
@@ -671,15 +667,6 @@ class OpenGenieUpdates:
     def _bring_up_to_date(self, doc, first: bool = False, gate: bool = True) -> list:
         """Update ``doc``'s symbols and genies that changed since its tab took them."""
         took = list(self._update_placed_symbols(doc, gate=gate))
-        if option("auto_update_genies"):
+        if option("auto_update"):
             self._update_stale_genies(doc, first=first)
         return took
-
-
-def redo_wait_s() -> int:
-    """How long an automatic update of an open tab waits for the user's steps to redo, which
-    it would clear (s, counted from its first wait; 0: it does not wait): Settings > Pages and
-    libraries > When a page opens, read at each look."""
-    from ..prefs.settings import WHOLE_SPANS, whole
-
-    return whole("opt/auto_update_redo_wait_s", WHOLE_SPANS["opt/auto_update_redo_wait_s"])

@@ -46,32 +46,18 @@ POSITIONS = (
 )
 #: the zoom menu's levels (percent)
 MENU_LEVELS = (10, 25, 50, 100, 200, 400, 800, 1600)
-#: faded while a drag runs or the pointer is near, to Settings > Canvas > Navigation >
-#: "Faded to" (ui/prefs/timing_options.NAVBAR_FADED_PCT; NEAR_PX: the default of "Fade the
-#: navigation bar when the pointer is within", NAVBAR_FADE_PX)
-NEAR_PX = 40
-OPACITY_RANGE = (40, 100)
-
-
-def overlay_opacity() -> int:
-    """'ui/overlay_opacity' (percent, 100 = opaque)."""
-    from ..prefs.settings import app_settings
-
-    try:
-        v = int(app_settings().value("ui/overlay_opacity", 100))
-    except TypeError, ValueError:  # swallow-ok: a garbled value reads as opaque
-        v = 100
-    lo, hi = OPACITY_RANGE
-    return max(lo, min(hi, v))
+#: faded to this opacity while a drag runs or the pointer is this near (screen px), so the
+#: page under it can be seen
+FADED = 0.35
+FADE_NEAR_PX = 40
 
 
 def overlay_background() -> str:
-    """The ground of a surface over the canvas: the theme's popup colour at Settings >
-    Canvas > "Overlay opacity" (the navigation bar, the HUD, the navigator, toasts)."""
+    """The ground of a surface over the canvas (the navigation bar, the HUD, the navigator,
+    toasts): the theme's popup colour."""
     from ..style.theme import COLORS
 
-    bg = QtGui.QColor(COLORS["popup"])
-    return "rgba(%d, %d, %d, %d)" % (bg.red(), bg.green(), bg.blue(), round(overlay_opacity() * 2.55))
+    return COLORS["popup"]
 
 
 def surface_qss(name: str) -> str:
@@ -495,13 +481,11 @@ class NavBar(QtWidgets.QFrame):
         self.reposition()
 
     def _set_effect(self) -> None:
-        """A soft shadow; while faded, the "Faded to" opacity instead (one effect at a
+        """A soft shadow; while faded, the FADED opacity instead (one effect at a
         time)."""
         if self._faded:
-            from ..prefs import timing_options
-
             eff = QtWidgets.QGraphicsOpacityEffect(self)
-            eff.setOpacity(timing_options.NAVBAR_FADED_PCT / 100.0)
+            eff.setOpacity(FADED)
         else:
             from ..style.theme import color, current_scheme
 
@@ -648,9 +632,7 @@ class NavBar(QtWidgets.QFrame):
             # effect swapped would repaint the whole canvas twice)
             dragging = buttons != QtCore.Qt.NoButton and t == QtCore.QEvent.MouseMove
             inside = g.contains(pos)
-            from ..prefs import timing_options
-
-            px = timing_options.NAVBAR_FADE_PX
+            px = FADE_NEAR_PX
             near = g.adjusted(-px, -px, px, px).contains(pos) and not inside
             self.set_faded(dragging or near, dragging)
         elif t == QtCore.QEvent.Leave:

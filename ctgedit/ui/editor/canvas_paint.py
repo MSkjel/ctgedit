@@ -7,11 +7,9 @@ from ...format import geometry as _geom
 from .canvas_look import (
     NODE_BOX_PX,
     guide_colour,
-    guide_width,
-    handle_size,
-    mark_width,
-    outline_width,
-    pointer_reach,
+    GUIDE_PX,
+    HANDLE_PX,
+    OUTLINE_PX,
     wash,
 )
 from PySide6 import QtCore, QtGui
@@ -70,7 +68,7 @@ class CanvasPainting:
             return None
         page = getattr(self.scene(), "_page", None)
         width = page.objects[idx].style.line_width if page is not None else 1
-        tol = max((4.0 + pointer_reach()) / max(self.zoom(), 0.01), (width or 1) / 2.0)
+        tol = max(4.0 / max(self.zoom(), 0.01), (width or 1) / 2.0)
         return _geom.node_insert_point(info, (sp.x(), sp.y()), tol)
 
     # -- overlay painting ----------------------------------------------------
@@ -88,7 +86,7 @@ class CanvasPainting:
         sel = self._node_sel if idx == self._node_owner else set()
         if self._node_drag is not None and self._node_drag["moved"]:
             pen = QtGui.QPen(accent)
-            pen.setWidthF(mark_width(1.5) / z)
+            pen.setWidthF(1.5 / z)
             pen.setStyle(QtCore.Qt.DashLine)
             painter.setPen(pen)
             painter.setBrush(QtCore.Qt.NoBrush)
@@ -100,7 +98,7 @@ class CanvasPainting:
         from ..style.theme import fixed
 
         white = fixed("handle_fill")
-        r = max(NODE_BOX_PX, handle_size()) / 2.0 / z
+        r = max(NODE_BOX_PX, HANDLE_PX) / 2.0 / z
         pen = QtGui.QPen(accent)
         pen.setWidthF(1.3 / z)
         painter.setPen(pen)
@@ -159,7 +157,7 @@ class CanvasPainting:
         self, painter: QtGui.QPainter, rect: QtCore.QRectF, z: float, accent: QtGui.QColor
     ) -> None:
         """Draw the selected units' dashed outlines."""
-        ow = outline_width()
+        ow = OUTLINE_PX
         m = (3.0 + ow) / z
         boxes: list = []
         shapes: list = []
@@ -202,10 +200,10 @@ class CanvasPainting:
             return
         from ..style.theme import color
 
-        line = guide_colour(170)  # (Settings > Appearance > Guideline colour)
+        line = guide_colour(170)
         rect = self._line_span(rect)
         pen = QtGui.QPen(line)
-        pen.setWidthF(guide_width() / z)
+        pen.setWidthF(GUIDE_PX / z)
         pen.setStyle(QtCore.Qt.DashLine)
         painter.setPen(pen)
         # (a guideline being moved is drawn where it is dragged, below; a
@@ -222,7 +220,7 @@ class CanvasPainting:
         if gd is not None:
             # solid accent; red where the drop deletes it (the page edge)
             pen = QtGui.QPen(color("danger") if self._guide_deletes(gd["axis"], gd["pos"]) else accent)
-            pen.setWidthF((guide_width() + 0.5) / z)
+            pen.setWidthF((GUIDE_PX + 0.5) / z)
             painter.setPen(pen)
             p = gd["pos"]
             if gd["axis"] == "v":
@@ -245,7 +243,7 @@ class CanvasPainting:
         changed = self._changed
         if changed:
             pen = QtGui.QPen(fixed("changed_edge"))
-            pen.setWidthF(mark_width(1.5) / z)
+            pen.setWidthF(1.5 / z)
             painter.setPen(pen)
             painter.setBrush(fixed("changed_wash"))
             m = 4.0 / z
@@ -262,25 +260,22 @@ class CanvasPainting:
         from ..style.theme import canvas_colour
 
         painter.setBrush(QtCore.Qt.NoBrush)
-        # (Settings > Canvas > "Outline the object under the pointer" off: only the Objects
-        # panel's highlight)
-        hover = self._hover_unit if self.HOVER_OUTLINE else []
-        for unit, alpha in ((hover, 110), (self._highlight, 160)):
+        for unit, alpha in ((self._hover_unit, 110), (self._highlight, 160)):
             if not unit or self._moving or self._marquee is not None:
                 continue
             outline = self._unit_outline(unit)
             if outline is None:
                 continue
             pen = QtGui.QPen(canvas_colour("hover", alpha))
-            pen.setWidthF(outline_width() / z)
+            pen.setWidthF(OUTLINE_PX / z)
             painter.setPen(pen)
             painter.drawPath(outline)
         if self._marquee is not None and self._box_preview:
             pen = QtGui.QPen(canvas_colour("hover", 200))
             pen.setCosmetic(True)
-            pen.setWidthF(outline_width() + 0.5)
+            pen.setWidthF(OUTLINE_PX + 0.5)
             painter.setPen(pen)
-            m = (3.5 + outline_width()) / z
+            m = (3.5 + OUTLINE_PX) / z
             for unit in self._box_preview:
                 outline = self._unit_outline(unit)
                 if outline is not None and rect.intersects(outline.boundingRect().adjusted(-m, -m, m, m)):
@@ -301,7 +296,7 @@ class CanvasPainting:
             painter.save()
             pen = QtGui.QPen(accent)
             pen.setCosmetic(True)
-            pen.setWidthF(outline_width())
+            pen.setWidthF(OUTLINE_PX)
             painter.setPen(pen)
             painter.setBrush(QtCore.Qt.NoBrush)
             painter.setRenderHint(QtGui.QPainter.Antialiasing, False)
@@ -325,7 +320,7 @@ class CanvasPainting:
             painter.restore()
         if self._resizing is not None:
             pen = QtGui.QPen(accent)
-            pen.setWidthF(mark_width(1.5) / z)
+            pen.setWidthF(1.5 / z)
             painter.setPen(pen)
             painter.setBrush(QtGui.QBrush(canvas_colour("marquee")))
             painter.drawRect(self._resize_rect.normalized())
@@ -337,7 +332,7 @@ class CanvasPainting:
             if outline is not None:
                 pen = QtGui.QPen(accent)
                 pen.setCosmetic(True)
-                pen.setWidthF(outline_width() + 1.0)
+                pen.setWidthF(OUTLINE_PX + 1.0)
                 painter.setPen(pen)
                 painter.setBrush(canvas_colour("selection", 77))
                 painter.drawPath(outline)
@@ -347,7 +342,7 @@ class CanvasPainting:
             mc = fixed("marquee_touch") if self._marquee_touch else QtGui.QColor(accent)
             pen = QtGui.QPen(mc)
             pen.setCosmetic(True)
-            pen.setWidthF(mark_width(1.0))
+            pen.setWidthF(1.0)
             if self._marquee_touch:
                 pen.setDashPattern([4.0, 3.0])
             painter.setPen(pen)
@@ -407,7 +402,7 @@ class CanvasPainting:
         painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
         r = 4.5 / z
         stem = QtCore.QPointF(p.x(), p.y() + r)
-        top = QtCore.QPointF(p.x(), box.top() - (handle_size() / 2.0) / z)
+        top = QtCore.QPointF(p.x(), box.top() - (HANDLE_PX / 2.0) / z)
         if top.y() > stem.y():
             painter.drawLine(stem, top)
         painter.setBrush(QtGui.QBrush(fixed("handle_fill")))
@@ -430,7 +425,7 @@ class CanvasPainting:
             return
         pen = QtGui.QPen(accent)
         pen.setCosmetic(True)
-        pen.setWidthF(mark_width(1.5))
+        pen.setWidthF(1.5)
         painter.setPen(pen)
         painter.setBrush(wash(accent))
         for outline, _ in self._align_preview.values():
@@ -463,7 +458,7 @@ class CanvasPainting:
             ghost = QtCore.QRectF(b)
         pen = QtGui.QPen(accent)
         pen.setCosmetic(True)
-        pen.setWidthF(mark_width(1.5))
+        pen.setWidthF(1.5)
         pen.setDashPattern([4.0, 3.0])
         painter.setPen(pen)
         painter.setBrush(QtGui.QBrush(canvas_colour("marquee")))
@@ -610,7 +605,7 @@ class CanvasPainting:
         polyline are never filled."""
         if self._draw_start is not None and self._draw_cur is not None:
             pen = QtGui.QPen(accent)
-            pen.setWidthF(mark_width(1.5) / z)
+            pen.setWidthF(1.5 / z)
             painter.setPen(pen)
             painter.setBrush(QtCore.Qt.NoBrush)
             # the preview is the CONSTRAINED result (Ctrl / Shift), snapped
@@ -632,7 +627,7 @@ class CanvasPainting:
                 box = QtCore.QRectF(a, end).normalized()
                 if box.width() >= 1 and box.height() >= 1:
                     dpen = QtGui.QPen(accent)
-                    dpen.setWidthF(mark_width(1.0) / z)
+                    dpen.setWidthF(1.0 / z)
                     dpen.setStyle(QtCore.Qt.DashLine)
                     painter.setPen(dpen)
                     painter.drawRect(box)
@@ -656,7 +651,7 @@ class CanvasPainting:
             painter.setBrush(self._preview_fill(accent))
             painter.drawPolygon(QtGui.QPolygonF(pts))
         pen = QtGui.QPen(accent)
-        pen.setWidthF(mark_width(1.5) / z)
+        pen.setWidthF(1.5 / z)
         painter.setPen(pen)
         painter.setBrush(QtCore.Qt.NoBrush)
         path = QtGui.QPainterPath(pts[0])
@@ -665,7 +660,7 @@ class CanvasPainting:
         painter.drawPath(path)
         if closed:
             dpen = QtGui.QPen(accent)
-            dpen.setWidthF(mark_width(1.0) / z)
+            dpen.setWidthF(1.0 / z)
             dpen.setStyle(QtCore.Qt.DashLine)
             painter.setPen(dpen)
             painter.drawLine(pts[-1], pts[0])
@@ -678,8 +673,8 @@ class CanvasPainting:
 
     def _paint_crosshair(self, painter) -> None:
         """View > Cross Hair Cursor: lines through the point a click lands on (snapped to
-        the grid with Snap to Grid on, where a small circle marks it), across the view or
-        short (Settings > Canvas); the theme's accent with a 1 px contrasting halo, so they
+        the grid with Snap to Grid on, where a small circle marks it), across the
+        view; the theme's accent with a 1 px contrasting halo, so they
         read on any page colour; the position next to the pointer."""
         if not (self._crosshair and self._cross_pos is not None):
             return
@@ -690,11 +685,7 @@ class CanvasPainting:
         acc = color("accent")
         halo = self._halo_for(acc)
         vp = self.viewport().rect()
-        if self.CROSSHAIR_STYLE == "short":
-            r = 40
-            segs = [(c.x() - r, c.y(), c.x() + r, c.y()), (c.x(), c.y() - r, c.x(), c.y() + r)]
-        else:
-            segs = [(vp.left(), c.y(), vp.right(), c.y()), (c.x(), vp.top(), c.x(), vp.bottom())]
+        segs = [(vp.left(), c.y(), vp.right(), c.y()), (c.x(), vp.top(), c.x(), vp.bottom())]
         painter.setRenderHint(QtGui.QPainter.Antialiasing, False)
         for colour, width in ((halo, 3), (acc, 1)):
             pen = QtGui.QPen(colour)
@@ -710,7 +701,7 @@ class CanvasPainting:
                 pen.setWidthF(width)
                 painter.setPen(pen)
                 painter.drawEllipse(QtCore.QPointF(c), 5.0, 5.0)
-        if self.CROSSHAIR_READOUT and not self._pill:
+        if not self._pill:
             self._paint_pill(
                 painter, self.mapFromScene(self._cross_pos), self._crosshair_readout_text(self._cross_pos)
             )
@@ -730,7 +721,7 @@ class CanvasPainting:
         painter.setRenderHint(QtGui.QPainter.Antialiasing, False)
         painter.setBrush(wash(acc))
         pen = QtGui.QPen(acc)
-        pen.setWidthF(mark_width(1.0))
+        pen.setWidthF(1.0)
         pen.setStyle(QtCore.Qt.DashLine)
         painter.setPen(pen)
         painter.drawRect(box)

@@ -16,12 +16,7 @@ def win(fx_install):
     from ctgedit.ui.main_window import MainWindow
     from ctgedit.ui.prefs.settings import app_settings
 
-    for k in (
-        "auto_placeholder_missing",
-        "auto_update_genies",
-        "auto_update_symbols",
-        "auto_update_template",
-    ):
+    for k in ("auto_update",):
         app_settings().setValue("opt/" + k, False)
     w = MainWindow()
     yield w

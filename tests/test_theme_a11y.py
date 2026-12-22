@@ -140,13 +140,12 @@ def test_resolve_follows_windows_high_contrast_app_mode_and_text_size(theme, mon
     monkeypatch.setattr(theme, "windows_text_scale", lambda: 125)
     base = dict(theme.APPEARANCE_DEFAULTS)
     assert theme.resolve(base) == ("dark", 1.25)  # Windows' 'Make text bigger'
-    assert theme.resolve(dict(base, **{"ui/follow_text_size": False, "ui/text_size": 150})) == ("dark", 1.5)
+    assert theme.resolve(dict(base, **{"ui/text_size": 200})) == ("dark", 2.5)  # times the user's own
     assert theme.resolve(dict(base, **{"ui/style/theme": "system"}))[0] == "light"
     monkeypatch.setattr(theme, "windows_light_apps", lambda: False)
     assert theme.resolve(dict(base, **{"ui/style/theme": "system"}))[0] == "dark"
     monkeypatch.setattr(theme, "windows_high_contrast", lambda: True)
     assert theme.resolve(dict(base, **{"ui/style/theme": "light"}))[0] == "contrast"
-    assert theme.resolve(dict(base, **{"ui/style/theme": "light", "ui/high_contrast": False}))[0] == "light"
 
 
 def test_high_contrast_uses_the_windows_system_colours(theme):
@@ -214,13 +213,12 @@ def test_settings_appearance_tab_applies_the_theme(theme, win):
     assert dialog_topic(dlg) == "settings#appearance"
     assert dlg._row_value("ui/style/theme") == "dark" and dlg._row_widgets["ui/text_size"].value() == 100
     dlg._set_row_value("ui/style/theme", "light")
-    dlg._row_widgets["ui/high_contrast"].setChecked(False)
-    dlg._row_widgets["ui/follow_text_size"].setChecked(False)
+    dlg._row_widgets["ui/text_size"].setValue(120)
     dlg._apply(accept=False)
     assert theme.current_scheme() == "light" and theme.appearance()["ui/style/theme"] == "light"
     # Restore Defaults puts the Appearance choices back too
     dlg.restore_defaults()
-    assert dlg._row_value("ui/style/theme") == "dark" and dlg._row_widgets["ui/follow_text_size"].isChecked()
+    assert dlg._row_value("ui/style/theme") == "dark" and dlg._row_widgets["ui/text_size"].value() == 100
     dlg.close()
 
 
@@ -230,7 +228,7 @@ def test_imported_appearance_applies_at_once(theme, win, tmp_path, monkeypatch):
 
     monkeypatch.setattr(theme, "windows_high_contrast", lambda: False)
     path = str(tmp_path / "exported.ini")
-    export_groups(path, overrides={"ui/style/theme": "light", "ui/follow_text_size": False})
+    export_groups(path, overrides={"ui/style/theme": "light", "ui/text_size": 110})
     dlg = SettingsDialog(win)
     assert dlg.import_from(path)
     assert theme.current_scheme() == "light" and dlg._row_value("ui/style/theme") == "light"

@@ -938,17 +938,6 @@ class SymbolResolver:
         except Exception:  # noqa: BLE001 -- never let topology kill resolution
             _note_exc("symbols.SymbolResolver.for_page", page=page_path)
             pass
-        # sibling projects (refs outside the include chain; lowest priority): the Graphics
-        # Builder looks in the include chain only, so it is an option
-        if os.environ.get("CTG_LIB_SIBLINGS") == "1":
-            parent = os.path.dirname(d)
-            try:
-                for sib in sorted(os.listdir(parent)):
-                    sp = os.path.join(parent, sib)
-                    if sp != d and os.path.isdir(sp) and sp not in paths:
-                        paths.append(sp)
-            except OSError:
-                pass
         return cls(paths)
 
     @classmethod

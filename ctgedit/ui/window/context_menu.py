@@ -101,21 +101,7 @@ def build_canvas_menu(win, global_pos: QtCore.QPoint, indices: list) -> QtWidget
 
 def show_canvas_menu(win, global_pos: QtCore.QPoint, indices: list) -> None:
     menu = build_canvas_menu(win, global_pos, indices)
-    # with Settings > Canvas 'Paste puts the objects: At the pointer', the menu's Paste
-    # lands where the menu was opened (MainWindow.paste_point)
-    point = None
-    view = getattr(win, "view", None)
-    if view is not None:
-        try:
-            sp = view.mapToScene(view.viewport().mapFromGlobal(global_pos))
-            point = (int(round(sp.x())), int(round(sp.y())))
-        except RuntimeError:  # swallow-ok: a view being destroyed, no point then
-            point = None
-    win._menu_paste_point = point
-    try:
-        menu.exec(global_pos)
-    finally:
-        win._menu_paste_point = None
+    menu.exec(global_pos)
 
 
 # ------------------------------------------------------------------ the built-in sections
@@ -139,11 +125,11 @@ def _guide(win, menu, ctx) -> None:
 
 def _quick(win, menu, ctx) -> None:
     """The quick row: a mini toolbar atop the menu, of the commands of
-    Settings > Appearance > Right-click menu (Align Left, Centres and Right, Group, Bring to
+    Settings > Appearance > Toolbars (Align Left, Centres and Right, Group, Bring to
     Front, Send to Back; none: no row)."""
     if not ctx["indices"]:
         return
-    from ..prefs.window_options import menu_quick_actions
+    from ..prefs.toolbar_commands import menu_quick_actions
 
     actions = menu_quick_actions(win)
     if not actions:

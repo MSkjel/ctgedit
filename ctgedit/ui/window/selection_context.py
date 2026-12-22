@@ -5,6 +5,9 @@ from __future__ import annotations
 from ..main_window_base import QtCore, QtGui, QtWidgets, os
 from ..notify import say
 
+#: the selection toolbar comes back this long after the last scroll, zoom or edit
+HUD_DELAY_MS = 250
+
 
 class SelectionContext:
     """The selection's kinds, its context menu and commands, and the selection toolbar."""
@@ -58,10 +61,7 @@ class SelectionContext:
             t.timeout.connect(self._show_hud)
         if hud.isVisible() and _args:
             hud.hide()  # moving view: hide until it settles
-        # (Settings > Appearance > Selection toolbar > Show it again after the view settles for)
-        from ..prefs import timing_options
-
-        t.start(timing_options.HUD_DELAY_MS)
+        t.start(HUD_DELAY_MS)
 
     def _show_hud(self) -> None:
         if (

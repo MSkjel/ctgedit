@@ -357,9 +357,7 @@ class TabMenu:
         act.setProperty("ctg_last_key", None)
         if self._text_has_focus() or len(self._docs) < 2:
             return
-        from ..panels.doc_tabs import ctrl_tab_order
-
-        if via_tab and ctrl_tab_order() == "mru":
+        if via_tab:
             order = self._mru_order()
             held = bool(QtGui.QGuiApplication.queryKeyboardModifiers() & QtCore.Qt.ControlModifier)
             if held and self.isVisible():

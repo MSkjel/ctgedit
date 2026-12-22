@@ -299,7 +299,7 @@ class Commands:
                 if not result.errors and result.outcome == "completed":
                     self._run_compiled(target, result.project or os.path.basename(target[0]), True)
 
-            self.compile_project(show="errors", then=compiled)
+            self.compile_project(then=compiled)
             return
         from ...backend.compiler import root_project_for
 
@@ -400,7 +400,7 @@ class Commands:
         import threading
 
         from ...backend import runtime
-        from ..prefs.job_options import poll_ms
+        from ..jobs.helper_job import POLL_MS
         from ..jobs.job_progress import JobProgress
         from ..notify import notify
 
@@ -426,7 +426,7 @@ class Commands:
             activate=False,
         )
         timer = QtCore.QTimer(self)
-        timer.setInterval(poll_ms())
+        timer.setInterval(POLL_MS)
         waiting = [True]
 
         def look():

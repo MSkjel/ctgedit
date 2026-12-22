@@ -3,8 +3,7 @@
 ## Start ctgedit
 
 - `ctgedit` reopens the pages you had open last time, or shows the start page.
-- `ctgedit MyPage.ctg` opens that page, in the ctgedit already running if there is one (Settings >
-  Pages > "Open pages in the ctgedit already running").
+- `ctgedit MyPage.ctg` opens that page, in the ctgedit already running if there is one.
 - `ctgedit --new-instance` starts a separate editor.
 
 If ctgedit did not close normally, it offers the unsaved changes it kept (see
@@ -52,7 +51,7 @@ See [Compile and run](compile-and-run.md).
 
 When a new version is out, the status bar says so; click it to see what's new. **Install**
 updates and restarts ctgedit, asking about unsaved pages first. Help > Check for Updates checks
-now; Settings > Advanced > Updates turns the check off.
+now; Settings > General turns the check off.
 
 ## Next steps
 

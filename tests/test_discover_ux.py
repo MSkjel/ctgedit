@@ -430,7 +430,7 @@ def test_page_history_offers_settings_and_the_folder(win, monkeypatch):
     monkeypatch.setattr(H, "enabled", lambda: False)  # (versions off)
     dlg = PageHistoryDialog(win.doc, win)
     try:
-        assert "Settings…" in dlg.intro.text() and "Editing > Safety" not in dlg.intro.text()
+        assert "Settings…" in dlg.intro.text()
         assert dlg.btn_settings is not None and dlg.btn_folder is not None
         assert H.history_root() in dlg.use_label.text()
         assert not dlg.btn_clear.isEnabled()
@@ -441,7 +441,7 @@ def test_page_history_offers_settings_and_the_folder(win, monkeypatch):
             lambda w, page, search="", key="", exec_=True: shown.append((page, search, key)),
         )
         dlg.btn_settings.click()
-        assert shown == [("Editing", "Keep earlier versions of each page", "opt/history_versions")]
+        assert shown == [("Pages", "Keep earlier versions of each page", "opt/history_versions")]
         opened = []
         from ctgedit.ui import messages
 
@@ -471,28 +471,6 @@ def test_update_pages_tips_name_the_backup_folder_and_automatic(fx_install):
     tip = next(r.tip for r in ROWS if r.key == "opt/helper_processes")
     assert "Automatic: half the processors, at most 4" in tip
     assert "%d MB" % max(HELPER_MB.values()) in tip
-
-
-# ---------------------------------------------------- 12: the settings choices carry their figures
-def test_settings_choices_carry_their_figures():
-    from ctgedit.ui.editor import navigator, viewnav
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    rows = {r.key: r for r in SettingsDialog.ROWS}
-    labels = {v: lab for v, lab in rows["view/handle_size"].choices}
-    from ctgedit.ui.editor import canvas_look
-
-    for name, px in canvas_look.HANDLE_SIZES.items():
-        assert "(%d px)" % px in labels[name], labels
-    labels = {v: lab for v, lab in rows["canvas/pointer_reach"].choices}
-    assert "(" in labels["near"] and "3 px more" in labels["medium"]
-    labels = {v: lab for v, lab in rows["view/navigator_size"].choices}
-    for name, (w, h) in navigator.MAP_SIZES.items():
-        assert "(%d x %d px)" % (w, h) in labels[name], labels
-    labels = {v: lab for v, lab in rows["opt/edge_scroll_speed"].choices}
-    for name, f in viewnav.EDGE_SPEED_FACTORS.items():
-        assert "%d px" % int(viewnav.EDGE_SPEED * f) in labels[name], labels
-    assert "Update Pages" in rows["opt/backup_keep"].tip
 
 
 # ---------------------------------------------------- 16: the recovery note offers the pages

@@ -102,20 +102,16 @@ def test_ctdraw_softlock_bit4_blocks_until_break_lock(fx_page):
 
 
 def test_lean_surface_and_optional_tools():
-    """The
-    V3/V4 creation tools and the developer tools are hidden until enabled in
-    Settings -- and then appear, without a restart."""
+    """The V3/V4 creation tools are hidden until enabled in Settings, and then
+    appear without a restart."""
     w = _win()
     try:
         w.show()
         assert all(not a.isVisible() for a in w.legacy_actions)
         assert all(a.isVisible() for a in w.modern_v34_actions)  # Trend, Cicode
-        assert not w.act_thumb.isVisible()
         app_settings().setValue("opt/show_legacy_tools", True)
-        app_settings().setValue("opt/developer_tools", True)
         w._apply_surface_options()
         assert all(a.isVisible() for a in w.legacy_actions)
-        assert w.act_thumb.isVisible()
         # the Insert menu offers only kinds with an engine seed
         from ctgedit.format import factory
 

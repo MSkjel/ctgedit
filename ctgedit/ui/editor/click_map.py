@@ -42,7 +42,7 @@ def _paint(view, painter, exposed) -> None:
     targets = _TARGETS.get(view)
     if not targets:
         return
-    from .canvas_look import mark_width, wash
+    from .canvas_look import wash
 
     accent = theme.color("accent")
     bad = theme.fixed("change_gone")
@@ -52,13 +52,13 @@ def _paint(view, painter, exposed) -> None:
         if not exposed.intersects(r.adjusted(-4, -4, 4, 4)):
             continue
         if t.blocked:
-            pen = QtGui.QPen(bad, mark_width(2.0), QtCore.Qt.DashLine)
+            pen = QtGui.QPen(bad, 2.0, QtCore.Qt.DashLine)
             pen.setCosmetic(True)
             painter.setPen(pen)
             painter.setBrush(QtGui.QBrush(wash(bad), QtCore.Qt.BDiagPattern))
             painter.drawRect(r)
             continue
-        pen = QtGui.QPen(accent, mark_width(1.5), QtCore.Qt.SolidLine if t.clicks else QtCore.Qt.DashLine)
+        pen = QtGui.QPen(accent, 1.5, QtCore.Qt.SolidLine if t.clicks else QtCore.Qt.DashLine)
         pen.setCosmetic(True)
         painter.setPen(pen)
         if t.clicks:

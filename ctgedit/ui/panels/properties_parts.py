@@ -84,9 +84,8 @@ PRIVATE_KEYS_KEY = "props/show_private_keys"
 LOCK_ASPECT_KEY = "props/lock_aspect"
 REFERENCE_KEY = "ui/geometry_reference"
 #: several objects: X / Y / W / H apply to the selection box ('selection') or to each object
-#: ('each'); the property search keeps its text when the selection changes
+#: ('each')
 MULTI_APPLY_KEY = "props/multi_apply"
-SEARCH_KEEP_KEY = "props/search_keep"
 #: a text's 3D effect (set_text_effect: the style block's effects nibble) and a shape's
 #: (set_effect), in the object sheet's order (objprops.appearance.EFFECTS)
 panel_EFFECTS = (("None", 0), ("Shadowed", 3), ("Raised", 1), ("Lowered", 2), ("Embossed", 4))
@@ -453,11 +452,6 @@ def multi_apply() -> str:
     'each' (every object takes the value)."""
     v = str(panel_setting(MULTI_APPLY_KEY, "selection") or "selection")
     return v if v in ("selection", "each") else "selection"
-
-
-def search_keep() -> bool:
-    v = panel_setting(SEARCH_KEEP_KEY, True)
-    return v is True or str(v).lower() in ("true", "1")
 
 
 def panel_option(name: str) -> bool:

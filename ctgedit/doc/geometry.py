@@ -663,16 +663,8 @@ class GeometryEdits:
     # across the width): a CW turn sends the left edge to the top. CtDraw's
     # own bake of a rectangle or ellipse leaves the gradient mode alone,
     # so its gradient keeps pointing the old way; ctgedit turns it with the
-    # shape unless TURN_GRADIENTS is off (Settings > Editing). A line keeps
+    # shape. A line keeps
     # its true direction in both
-    #: turn a gradient with its shape (opt/turn_gradients, ui.settings.apply_drawing_options)
-    TURN_GRADIENTS = True
-    #: a quarter turn about a half-pixel centre shifts onto whole pixels so that four turns
-    #: give the start back, instead of CtDraw's truncation (opt/reversible_turns)
-    REVERSIBLE_TURNS = False
-    #: a text resized unevenly keeps the stretch as a matrix, as CtDraw does; off: its point
-    #: size follows the new height (opt/stretch_texts, ui.settings.apply_drawing_options)
-    STRETCH_TEXTS = True
     _GRADIENT_TURN = {
         "cw": {1: 3, 2: 4, 3: 2, 4: 1, 5: 7, 6: 8, 7: 5, 8: 6},
         "acw": {1: 4, 2: 3, 3: 1, 4: 2, 5: 7, 6: 8, 7: 5, 8: 6},
@@ -707,8 +699,6 @@ class GeometryEdits:
                 geom.set_ellipse_angles(po, s, e)
                 tail = geom.parse_shape_tail(po) or tail
         mode = tail.get("grad_mode") or 0
-        if not type(self).TURN_GRADIENTS:
-            return
         new = self._GRADIENT_TURN.get(op, {}).get(mode, mode)
         if new != mode:
             geom.set_gradient(po, new)
@@ -1254,10 +1244,6 @@ class GeometryEdits:
         from ..format import placement
 
         objs = self.parsed.page.objects
-        if type(self).REVERSIBLE_TURNS:
-            c = self._kept_turn_centre(roots)
-            if c is not None:
-                return self._turn_about((c[0], c[1], c[0], c[1]), op, points=points)
         boxes, exact = [], []
         for u in self._units_from(roots):
             ubox = self._unit_bbox(u)
@@ -1581,8 +1567,6 @@ class GeometryEdits:
         after = {i: (bytes(objs[i].body_raw), objs[i].subtype_size) for i in before}
         if points is not None:
             self._keep_true_positions(points, turned, carriers, after)
-        self._turn_centre = (tuple(roots), {i: self._turn_key(*after[i]) for i in after}, fn.pivot)
-
         parses_after = {i: writer.parse_state(objs[i]) for i in after}
 
         def apply(state, parses):
@@ -1609,18 +1593,6 @@ class GeometryEdits:
                     else [m[0], m[1], new_m[2], m[3], new_m[4]]
                 )
         self._remember_turned(kept, after)
-
-    def _kept_turn_centre(self, roots):
-        """The centre of the last turn or mirror when it was of the same selection and none
-        of its records changed since (REVERSIBLE_TURNS)."""
-        kept = getattr(self, "_turn_centre", None)
-        if not kept or kept[0] != tuple(roots):
-            return None
-        objs = self.parsed.page.objects
-        for i, key in kept[1].items():
-            if i >= len(objs) or self._turn_key(objs[i].body_raw, objs[i].subtype_size) != key:
-                return None
-        return kept[2]
 
     @staticmethod
     def _turn_key(body: bytes, flags: int):
@@ -1734,7 +1706,6 @@ class GeometryEdits:
         from ..format import placement
 
         memo = getattr(self, "_turn_memo", None)
-        self._turn_centre = None
         if not memo:
             self._turn_memo = None
             return
@@ -1846,7 +1817,7 @@ class GeometryEdits:
                 geom.refresh_bags(po)
                 return ok
             info = self._link_info(po) if placement.is_linked_symbol(po) else None
-            geom.resize_object(po, rect, link_info=info, held=held, stretch=self.STRETCH_TEXTS)
+            geom.resize_object(po, rect, link_info=info, held=held)
 
         self._body_edit("resize", index, mutate)
 
@@ -1878,7 +1849,7 @@ class GeometryEdits:
             turn = points.turn()
             if turn is None:
                 return None, None
-            if geom.text_resize_bakes(po, rect, held=turn, from_box=points.box(), stretch=self.STRETCH_TEXTS):
+            if geom.text_resize_bakes(po, rect, held=turn, from_box=points.box()):
                 return turn, None
             return turn, points
         held = points.local(stored)
@@ -1923,7 +1894,6 @@ class GeometryEdits:
             self._link_info,
             lambda k: self._ancestor_chain(order[k]),
             conts,
-            stretch_texts=self.STRETCH_TEXTS,
         )
         for i in sorted((i for k, i in enumerate(order) if k in conts), reverse=True):
             # a group / genie root re-derives its hotspot (l, b-1); a symbol

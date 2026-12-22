@@ -54,7 +54,7 @@ _STATUS = [
     (
         r"^Options",
         "x",
-        "Tools > Settings: every CtDraw Options dialog option mapped to a ctgedit setting on the page of what it does (ui/prefs/settings.CTDRAW_OPTIONS; a search for its CtDraw name finds it; Fast runtime display = citect.ini [Animator] FastDisplay; ActiveX automatic page saving n/a) + ctgedit's own options, Restore Defaults, Export / Import",
+        "Tools > Settings: the CtDraw Options dialog options that are a choice here, each on the page of what it does (ui/prefs/settings.CTDRAW_OPTIONS says where the others went; a search for its CtDraw name finds it; Fast runtime display = citect.ini [Animator] FastDisplay; ActiveX automatic page saving n/a) + ctgedit's own options, Restore Defaults, Export / Import",
     ),
     (
         r"Plant SCADA Studio|Cicode Editor|Setup Wizard|Setup Editor|Runtime Manager",
@@ -71,7 +71,7 @@ _STATUS = [
     (
         r"Show Zoom",
         "x",
-        "View > Zoom > Magnifier (F10): floating magnifier, Zoom In / Out buttons, Ctrl+= / Ctrl+- (Num+/- while Settings > Keyboard keeps the bare keys) and the wheel (2x-16x)",
+        "View > Zoom > Magnifier (F10): floating magnifier, Zoom In / Out buttons, Ctrl+= / Ctrl+- (Num+/- too) and the wheel (2x-16x)",
     ),
     (r"Genie Parameters", "x", "incl. classic %template% re-substitution of members"),
     (r"Properties\s+\[page properties\]", "x", "PagePropertiesDialog, 6 tabs 1:1"),

@@ -49,20 +49,7 @@ def test_the_wheel_zooms_or_scrolls():
         view.close()
 
 
-def test_the_paste_offset_setting_is_clamped(monkeypatch, tmp_path):
-    from ctgedit.ui.prefs import settings
-
-    st = settings.app_settings()
-    assert settings.paste_offset() == 10
-    st.setValue("opt/paste_offset", 25)
-    assert settings.paste_offset() == 25
-    st.setValue("opt/paste_offset", 999)
-    assert settings.paste_offset() == settings.PASTE_OFFSET_RANGE[1]
-    st.setValue("opt/paste_offset", "x")
-    assert settings.paste_offset() == 10
-
-
-def test_duplicate_and_paste_use_the_offset():
+def test_duplicate_uses_the_offset():
     class Doc:
         page = type("Page", (), {"objects": [None] * 4})()
 
@@ -74,7 +61,8 @@ def test_duplicate_and_paste_use_the_offset():
             return i
 
     class W:
-        doc, _sel, _paste_offset = Doc(), [3], 0
+        doc, _sel = Doc(), [3]
+        PASTE_OFFSET = MainWindow.PASTE_OFFSET
         _filter_template = lambda self, s, what: s  # noqa: E731
         _refresh = _props_after_copy = lambda self, *a: None  # noqa: E731
         commit_nudge = lambda self: False  # noqa: E731
@@ -84,28 +72,7 @@ def test_duplicate_and_paste_use_the_offset():
 
     w = W()
     MainWindow.duplicate_selected(w)
-    assert w.doc.offset == 0
-
-
-def test_the_drawing_choices_reach_the_reader():
-    from ctgedit.io import reader
-    from ctgedit.ui.prefs import settings
-
-    st = settings.app_settings()
-    try:
-        st.setValue("opt/stacked_labels", "all")
-        st.setValue("opt/composite_genies", "cache")
-        settings.apply_drawing_options()
-        assert reader.get_render_option("stacked_labels") == "all"
-        assert reader.get_composite_members() is False
-        st.setValue("opt/stacked_labels", "nonsense")  # (an unknown value: the default)
-        st.setValue("opt/composite_genies", "members")
-        settings.apply_drawing_options()
-        assert reader.get_render_option("stacked_labels") == "top"
-        assert reader.get_composite_members() is True
-    finally:
-        reader.set_render_option("stacked_labels", "top")
-        reader.set_composite_members(True)
+    assert w.doc.offset == 10
 
 
 def test_every_copy_of_a_stacked_label_with_the_graphics_builder_choice():
@@ -126,32 +93,18 @@ def test_every_copy_of_a_stacked_label_with_the_graphics_builder_choice():
     p = page()
     reader._suppress_overlapping_duplicates(p)
     assert p.objects[0].raw.get("_dup_suppressed")
-    try:
-        reader.set_render_option("stacked_labels", "all")
-        p = page()
-        reader._suppress_overlapping_duplicates(p)
-        assert not any(o.raw.get("_dup_suppressed") for o in p.objects)
-    finally:
-        reader.set_render_option("stacked_labels", "top")
 
 
-def test_the_value_placeholder_in_the_runtime_look(fx_page):
+def test_a_text_whose_value_comes_from_code_shows_abc_in_the_runtime_look(fx_page):
     """FxTextKinds (the fake install) holds FxStrLeftover, a string display whose shown
-    text comes from code: the placeholder replaces it, as it does every such text."""
+    text comes from code: abc replaces it, as it does every such text."""
     from ctgedit.editing import EditableDocument
     from ctgedit.io import reader
 
-    def texts(holder):
-        with reader.derive_options(label_mode="native", value_placeholder=holder):
-            doc = EditableDocument.open(fx_page("FxTextKinds"))
-        return doc, [o.style.text for o in doc.page.objects]
-
-    doc, with_abc = texts("abc")
-    _doc, blank = texts("")
-    changed = [k for k, (a, b) in enumerate(zip(with_abc, blank)) if a != b]
-    assert changed
-    assert all(with_abc[k] == "abc" and blank[k] == "" for k in changed)
-    assert doc.find_objects_by_name("FxStrLeftover")[0] in changed
+    with reader.derive_options(label_mode="native"):
+        doc = EditableDocument.open(fx_page("FxTextKinds"))
+    (i,) = doc.find_objects_by_name("FxStrLeftover")
+    assert doc.page.objects[i].style.text == "abc"
 
 
 def test_a_page_opens_at_100_percent_when_asked():
@@ -187,23 +140,6 @@ def test_a_page_opens_at_100_percent_when_asked():
         dict(settings.OPEN_ZOOM)["fit"]
         and settings.choice("opt/open_zoom", settings.OPEN_ZOOM, "fit") == "fit"
     )
-
-
-def test_the_undo_memory_setting():
-    from ctgedit import editing
-    from ctgedit.ui.prefs import settings
-
-    st = settings.app_settings()
-    before = editing.UNDO_BYTES_TOTAL
-    try:
-        assert settings.undo_mb() == 384
-        st.setValue("opt/undo_mb", 1024)
-        settings.apply_undo_budget()
-        assert editing.UNDO_BYTES_TOTAL == 1024 * 1024 * 1024
-        st.setValue("opt/undo_mb", 1)
-        assert settings.undo_mb() == settings.UNDO_MB_RANGE[0]
-    finally:
-        editing.UNDO_BYTES_TOTAL = before
 
 
 def test_extra_library_folders_join_the_ones_the_process_started_with(monkeypatch, tmp_path):

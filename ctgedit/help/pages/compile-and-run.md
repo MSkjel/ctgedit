@@ -25,8 +25,7 @@ The editor stays usable while the project compiles. Save, Update Pages and the o
 change project files wait until it has finished. The results open behind your work, and **Show
 Results** in the message opens them again.
 
-By default the panel opens only when the compile has errors or didn't finish. Settings > Jobs >
-"After Compile, show the results" can show it for warnings too, or always. See
+By default the panel opens only when the compile has errors or didn't finish. See
 [Compile Messages](aveva:1096199) in the AVEVA help for the codes.
 
 ## Run
@@ -39,7 +38,7 @@ running, it starts one.
 A library element can't run on its own: the command is **Open Runtime Manager** then. **Simulate
 Page** ([[Ctrl+F5]]) runs a page without the runtime.
 
-Settings > Jobs can make Run ask before compiling, offering **Run Without
+Settings > General can make Run ask before compiling, offering **Run Without
 Compiling**.
 
 ## The fast-display file

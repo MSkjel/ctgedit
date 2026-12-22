@@ -17,6 +17,7 @@ from typing import Dict, List, Optional
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from .. import tables
+from .options import LOG_LINES, TAG_ROWS
 from ..number_field import DecimalField
 from ..style import theme
 from .sources import (
@@ -890,9 +891,7 @@ class InputsPanel(QtWidgets.QWidget):
         if not m.empty:
             tags = [t for t in tags if tag_matches(t, m)]
         total = len(tags)
-        from .options import tag_rows
-
-        cap = tag_rows()  # (Settings > Simulate > Tags listed at most)
+        cap = TAG_ROWS
         if server_total is not None and len(tags) >= cap:
             total = max(total, server_total)
         # the tags the project does not define go last, in a group of their own, then the
@@ -1523,10 +1522,7 @@ class OutputsPanel(QtWidgets.QWidget):
         self.not_sim.currentItemChanged.connect(lambda *_a: self._show_not_sim_details())
         self._calls: Dict[str, QtWidgets.QTreeWidgetItem] = {}
         # every line (the flat view, and a rebuild), and the groups in the order they began
-        from .options import log_lines
-
-        # (Log lines kept, any value of its span; apply_settings resizes it)
-        self._all: "collections.deque" = collections.deque(maxlen=log_lines())
+        self._all: "collections.deque" = collections.deque(maxlen=LOG_LINES)
         self._groups: "collections.OrderedDict[tuple, _Group]" = collections.OrderedDict()
         # what the filters leave out: types turned off, messages hidden (remembered)
         self._types_off = {t.strip() for t in str(options.get("log_types_off")).split(",") if t.strip()}
@@ -2083,18 +2079,6 @@ class OutputsPanel(QtWidgets.QWidget):
                 it.addChild(ch)
         finally:
             self.log.setUpdatesEnabled(True)
-
-    def apply_settings(self) -> None:
-        """Settings > Simulate > Log lines kept changed: the lines kept take the new limit
-        (the oldest go when it is lower), and the view shows what is kept."""
-        from .options import log_lines
-
-        n = log_lines()
-        if n == self._all.maxlen:
-            return
-        self._all = collections.deque(self._all, maxlen=n)
-        self._trim_groups()
-        self._rebuild()
 
     def _rebuild(self) -> None:
         """The view again from every line kept (Group repeats switched)."""

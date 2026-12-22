@@ -1080,7 +1080,7 @@ class PageField(QtWidgets.QComboBox):
         *,
         value: str = "",
         exclude: str = "",
-        system_pages: Optional[bool] = None,
+        system_pages: bool = False,
         limit: int = 0,
         pages=None,
     ):
@@ -1093,10 +1093,6 @@ class PageField(QtWidgets.QComboBox):
         self.setMinimumContentsLength(16)
         # a page name field grows with its dialog
         self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, self.sizePolicy().verticalPolicy())
-        if system_pages is None:
-            from .prefs.settings import option
-
-            system_pages = option("list_system_pages")
         self.addItem(NONE_TEXT, "")
         # (what fill() lists)
         self._source = (

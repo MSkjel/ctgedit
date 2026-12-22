@@ -643,7 +643,7 @@ def test_compile_results_are_replaced_by_the_next_compile(win, fx_install, monke
     # one that opens nothing (warnings only) is there to look at too
     win.dock_findings.hide()
     msg.severity, res.errors, res.warnings = "warning", [], [msg]
-    win.compile_project(show="errors")
+    win.compile_project()
     compile_ended()
     assert win.dock_findings.isHidden() and [r.level for r in rows()] == ["warning"]
 

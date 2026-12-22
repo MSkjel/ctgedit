@@ -73,7 +73,6 @@ def _nested_page(base_page, tmp_path, monkeypatch):
 def test_a_nested_change_composes_the_genie_again_in_full(base_page, tmp_path, monkeypatch):
     from ctgedit.editing import EditableDocument
 
-    monkeypatch.delenv("CTG_GENIE_NESTED_COPIES", raising=False)
     doc = EditableDocument.open(_nested_page(base_page, tmp_path, monkeypatch))
     assert doc.genie_changes() == {("_nf", "p"): frozenset({("_nf", "n0")})}
     assert doc.apply_open_updates() == ["1 genies"]
@@ -81,24 +80,6 @@ def test_a_nested_change_composes_the_genie_again_in_full(base_page, tmp_path, m
     # the spoiled member is its library's again; the nested copy moved with n0
     assert (p, x) == ("P", "X")
     assert x_rect[0] == 103
-
-
-def test_the_nested_copies_setting_leaves_the_other_members(base_page, tmp_path, monkeypatch):
-    from ctgedit.editing import EditableDocument
-
-    monkeypatch.setenv("CTG_GENIE_NESTED_COPIES", "1")
-    doc = EditableDocument.open(_nested_page(base_page, tmp_path, monkeypatch))
-    assert doc.apply_open_updates() == ["1 genies"]
-    (p, _), (x, x_rect) = _texts(doc.parsed.page.objects)
-    assert (p, x) == ("Z", "X")
-    assert x_rect[0] == 103
-
-
-def test_the_no_change_memo_tells_the_two_ways_apart():
-    from ctgedit.infra import noop_memo
-
-    args = (b"page", {("lib", "g"): frozenset({("lib", "n")})}, {"lib.g": [["f", 1, 2]]})
-    assert noop_memo.key(*args, mode="full") != noop_memo.key(*args, mode="copies")
 
 
 def test_a_stale_stripped_text_is_measured_again_on_save(base_page, tmp_path, monkeypatch):

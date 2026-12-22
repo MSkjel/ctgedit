@@ -3,15 +3,6 @@
 import os
 import struct
 
-import pytest
-
-
-def _walk(children):
-    for c in children:
-        yield c
-        if c.children:
-            yield from _walk(c.children)
-
 
 # ------------------------------------------------------------- projects.py
 def _write_dbf(path, fields, rows):
@@ -160,49 +151,6 @@ def test_rest_eval_unknowables_yield_none():
     assert visible_at_rest("Custom_Function() AND FALSE") is True
 
 
-# ------------------------------------------------------- reader expansion
-@pytest.mark.usefixtures("composite_cache")
-def test_composite_cache_glyphs_expand_with_real_art(fx_page):
-    """FxComposites' nine composite genies resolve their composition caches: each is
-    drawn from the cache element with children."""
-    from ctgedit.io.reader import read_page
-    from ctgedit.model.document import ObjectKind
-
-    page = read_page(fx_page("FxComposites"))
-    roots = [o for o in page.objects if o.kind is ObjectKind.COMPOSITE_GENIE and o.parent is None]
-    composites = [o for o in roots if o.children]
-    assert len(roots) == 9 and len(composites) == 9, "a composite genie lost its cache"
-    assert all(list(_walk(o.children)) for o in composites)
-
-
-@pytest.mark.usefixtures("composite_cache")
-def test_composite_cache_nested_members_expand_and_repair(fx_page):
-    """The nested art-stripped members inside the cache expand from their library refs: a
-    valve bowtie polygon gets repaired vertex nodes (3) and a static black fill, and
-    symbol-set slots reduce to one drawn state (_state_hidden on the others). FxComposites'
-    FxComp9 (FxStatusC: fxparts.fx_sets, fx_alarm and fx_bowtie, two black triangles)."""
-    from ctgedit.io.reader import read_page
-    from ctgedit.model.document import ObjectKind
-
-    page = read_page(fx_page("FxComposites"))
-    root = next(
-        o for o in page.objects if o.kind is ObjectKind.COMPOSITE_GENIE and o.raw.get("_name") == "FxComp9"
-    )
-    assert root.children, "FxComp9 did not resolve its cache"
-    repaired = [
-        c
-        for c in _walk(root.children)
-        if c.kind is ObjectKind.POLYGON
-        and len(c.geometry.nodes or []) == 3
-        and c.style.fill_colour == 0x000000
-    ]
-    nested = [c for c in _walk(root.children) if c.members and c.children]
-    hidden = sum(1 for c in _walk(root.children) if c.raw.get("_state_hidden"))
-    assert nested, "no nested cache member expanded from its library"
-    assert hidden > 0, "symbol-set state selection did not run"
-    assert len(repaired) == 2, "the bowtie triangles lost their vertices or black fill"
-
-
 def test_plain_genie_with_artless_members_expands_from_library(fx_page):
     """A GENIE container whose ref is a plain .ctm and whose inline members are
     art-stripped gets the library element as children (FxParts' FxSets1, fxparts.fx_sets);
@@ -344,93 +292,3 @@ def test_composite_genie_options_are_read_only(fx_page):
     assert doc.set_genie_binding(idx, "Tag", eq + "_X") is False
     assert doc.set_genie_bindings(idx, {"Tag": eq + "_X"}) is False
     assert doc.serialize() == before and not doc._undo
-
-
-@pytest.mark.usefixtures("composite_cache")
-def test_composite_genie_hit_test_resolves_to_root(fx_page):
-    """Hits on a composite genie resolve to its root."""
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
-    from ctgedit.io.reader import read_page
-    from ctgedit.model.document import ObjectKind
-    from ctgedit.render.scene import PageScene
-
-    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])  # noqa: F841
-    page = read_page(fx_page("FxComposites"))
-    scene = PageScene()
-    scene.set_page(page)
-
-    def own(item, above):
-        d = item.data(0)
-        return d if isinstance(d, int) and d in scene._items else above
-
-    checked = 0
-    groups = 0
-    for idx, o in enumerate(page.objects):
-        if o.kind is not ObjectKind.COMPOSITE_GENIE or not o.children:
-            continue
-        group = scene._items.get(idx)
-        if group is None:
-            continue
-        groups += 1
-        top = own(group, None)
-        assert top == idx
-        stack = [(it, top) for it in group.childItems()]
-        while stack:
-            it, above = stack.pop()
-            got = own(it, above)
-            assert got == idx, "item inside composite #%d hit-tests to %r" % (idx, got)
-            stack.extend((c, got) for c in it.childItems())
-            checked += 1
-    assert groups == 9
-    assert checked > 0, "no composite group items checked"
-
-
-@pytest.mark.usefixtures("composite_cache")
-def test_composite_genie_subtree_moves_as_unit(fx_page):
-    """Moving a composite's subtree shifts the record geometry AND the cached
-    placement transform that positions the resolved art -- without the latter
-    the art snaps back to the old spot on the next scene rebuild (FxComposites' FxComp1)."""
-    from ctgedit.editing import EditableDocument
-    from ctgedit.model.document import ObjectKind
-
-    doc = EditableDocument.open(fx_page("FxComposites"))
-    (idx,) = doc.find_objects_by_name("FxComp1")
-    assert doc.page.objects[idx].kind is ObjectKind.COMPOSITE_GENIE
-    assert doc.page.objects[idx].children
-    o = doc.page.objects[idx]
-    before = (o.geometry.x, o.geometry.y)
-    xf_before = o.raw["_symbol_xform"]
-    cxf_before = o.children[0].raw["_symbol_xform"]
-
-    doc.move_objects(doc.expand_to_subtrees([idx]), 7, 11)
-    o2 = doc.page.objects[idx]
-    assert (o2.geometry.x, o2.geometry.y) == (before[0] + 7, before[1] + 11)
-    assert o2.raw["_symbol_xform"] == (xf_before[0] + 7, xf_before[1] + 11, xf_before[2], xf_before[3])
-    assert o2.children[0].raw["_symbol_xform"] == (
-        cxf_before[0] + 7,
-        cxf_before[1] + 11,
-        cxf_before[2],
-        cxf_before[3],
-    )
-
-    doc.undo()
-    o3 = doc.page.objects[idx]
-    assert (o3.geometry.x, o3.geometry.y) == before
-    assert o3.raw["_symbol_xform"] == xf_before
-
-
-@pytest.mark.usefixtures("composite_cache")
-def test_rerender_after_edit_keeps_composite_art(fx_page):
-    """A body edit re-derives the page; the resolver must still walk the real
-    project's include chain or the composite loses its glyph art after any
-    edit (FxComposites' FxComp1)."""
-    from ctgedit.editing import EditableDocument
-
-    doc = EditableDocument.open(fx_page("FxComposites"))
-    (idx,) = doc.find_objects_by_name("FxComp1")
-    n_before = len(doc.page.objects[idx].children)
-    assert n_before
-    doc.move_objects([idx], 8, 0)
-    assert len(doc.page.objects[idx].children) == n_before, "composite art lost across the re-derive"
-    doc.undo()

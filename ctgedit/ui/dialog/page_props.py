@@ -912,7 +912,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
             self._check_timer.start()
 
     # -- General ------------------------------------------------------------------
-    def _page_field(self, col: str, system_pages=None) -> PageField:
+    def _page_field(self, col: str, system_pages: bool = False) -> PageField:
         cb = PageField(
             self._project_dir(),
             value=self._dbf_value(col),
@@ -973,11 +973,10 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         form.addRow(_buddy("&Description:", self._desc), drow)
         self._dbf_edits["COMMENT"] = self._desc
 
-        # Settings > List system pages (CtDraw's ListSystemPages) drives the
-        # Previous / Next lists only; the Parent list has them
+        # (the Previous / Next lists leave the system pages out; the Parent list has them)
         for label, col, tip, system in (
-            ("&Previous page:", "PREV_PAGE", "The page PagePrev() opens from this page", None),
-            ("&Next page:", "NEXT_PAGE", "The page PageNext() opens from this page", None),
+            ("&Previous page:", "PREV_PAGE", "The page PagePrev() opens from this page", False),
+            ("&Next page:", "NEXT_PAGE", "The page PageNext() opens from this page", False),
             ("Parent page:", "PARENT", "The parent page in the page hierarchy", True),
         ):
             cb = self._page_field(col, system)

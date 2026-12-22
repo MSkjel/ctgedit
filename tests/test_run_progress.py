@@ -184,29 +184,6 @@ def test_the_counts_so_far():
     assert st.lines()[2] == "So far: 2 updated, 2 unchanged, 2 skipped, 1 failed"
 
 
-def test_the_figures_can_be_turned_off(app):
-    from ctgedit.ui.prefs.settings import app_settings, run_figures
-
-    st = app_settings()
-    assert run_figures() == (True, 3, 5, 10)
-    st.setValue("opt/run_figures", False)
-    st.setValue("opt/run_estimate_items", 7)
-    st.setValue("opt/run_estimate_seconds", "garbled")
-    st.setValue("opt/run_estimate_smoothing", 30)
-    assert run_figures() == (False, 7, 5, 30)
-    s = RS.RunStats.from_settings(clock=Clock())
-    assert (s.show, s.min_items, s.min_seconds, s.smoothing_s) == (False, 7, 5, 30)
-    s.begin_phase("check", 10)
-    assert s.lines() == [] and s.short_text() == "" and s.total_text() == ""
-    for k in (
-        "opt/run_figures",
-        "opt/run_estimate_items",
-        "opt/run_estimate_seconds",
-        "opt/run_estimate_smoothing",
-    ):
-        st.remove(k)
-
-
 def test_total_text_is_the_whole_run():
     c = Clock()
     st = _stats(c)
@@ -557,8 +534,6 @@ def test_step_text_names_the_step():
     c.t += 10
     st.update(10)
     assert st.step_text() == "updating composite genies, about 30 s left"
-    st.show = False
-    assert st.step_text() == "updating composite genies"
 
 
 def test_the_task_names_its_step_and_stops_estimating_on_cancel(app, monkeypatch):

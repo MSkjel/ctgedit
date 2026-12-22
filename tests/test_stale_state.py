@@ -197,38 +197,6 @@ def test_a_same_named_library_put_in_a_nearer_project_is_noticed(fx_install, win
     assert _key(near) in doc._derivation.resolver.opened
 
 
-def test_the_library_watch_follows_its_settings(fx_install, win):
-    from ctgedit.ui.prefs.settings import app_settings
-
-    win.open_document(fx_install.page("FxSymbols"))
-    assert win._lib_watch is not None
-    st = app_settings()
-    st.setValue("opt/library_watch_delay_ms", 2500)
-    win._apply_library_watch()
-    assert win._lib_timer.interval() == 2500
-    st.setValue("opt/library_watch", False)
-    win._apply_library_watch()
-    assert win._lib_watch is None
-    st.setValue("opt/library_watch", True)
-    win._apply_library_watch()
-    assert win._lib_watch is not None
-    st.remove("opt/library_watch")
-    st.remove("opt/library_watch_delay_ms")
-
-
-def test_the_watch_settings_are_declared_with_rows_and_a_hook():
-    from ctgedit.ui.prefs.settings import OPTION_DEFAULTS
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    assert OPTION_DEFAULTS["library_watch"] is True
-    assert OPTION_DEFAULTS["library_watch_delay_ms"] == 1000
-    rows = {r.key: r for r in SettingsDialog.ROWS}
-    assert rows["opt/library_watch"].apply == "window:_apply_library_watch"
-    delay = rows["opt/library_watch_delay_ms"]
-    assert delay.kind == "int" and delay.span == (100, 10000) and delay.suffix == " ms"
-    assert delay.apply == "window:_apply_library_watch"
-
-
 def test_a_tab_show_watches_the_folders_of_the_pages_open_now(fx_install, win, monkeypatch):
     """The watched folders follow the open documents: a page of another project opened in
     a second tab adds its folders; the tab show compares the folders too."""

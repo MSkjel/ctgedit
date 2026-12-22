@@ -30,9 +30,8 @@ File > Save As… saves it into another library or under another name (at most 3
 > Graphics Builder).
 
 > **Warning:** libraries that ship with Plant SCADA (Include, the style projects, SA_Library …)
-> are replaced on upgrade and shared by every project. ctgedit warns before saving into one
-> (Settings > Libraries > "Warn before saving into a library supplied with Plant
-> SCADA"). Save a copy into your own library instead.
+> are replaced on upgrade and shared by every project. ctgedit warns before saving into one.
+> Save a copy into your own library instead.
 
 ## Hot spot
 
@@ -117,8 +116,8 @@ Pages and genies that use the genie pick up the new version without Update Users
 
 - **Open pages** and **genies open in a tab** update right after the save. Your unsaved edits
   stay. The update is one undo step.
-- **Library genies and closed pages** follow Settings > Libraries > Genies and closed
-  pages that use a saved genie: ask, update in the background, or leave them. Every file is
+- **Library genies and closed pages** follow Settings > Libraries > Closed pages
+  that use a saved symbol, genie or template: ask, update in the background, or leave them. Every file is
   backed up first. The result stays in the bell, with what was skipped under Details.
 - **Pages left out of date** show in the status bar until they are updated. Click there to update
   them.
@@ -129,8 +128,7 @@ Pages and genies that use the genie pick up the new version without Update Users
 Project > Update Pages with "Save the library genies and templates in the chain first" saves every
 changed genie of the projects at once (see [The chain](update-pages.md#the-chain)).
 
-Saving a symbol works the same way, per Settings > Libraries > Genies and closed pages
-that use a saved symbol.
+Saving a symbol works the same way.
 
 <!-- limit:WP31 -->
 Saving a genie made with an older Graphics Builder can shift a caption or extent slightly.

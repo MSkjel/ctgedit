@@ -1,4 +1,4 @@
-"""One budget for every job's helper processes (Settings > Jobs > Helper
+"""One budget for every job's helper processes (Settings > General > Helper
 processes): what Automatic gives, a page job's share, the open tabs' extra helpers."""
 
 import json
@@ -68,8 +68,6 @@ def test_a_page_job_gets_a_helper_for_each_few_pages(monkeypatch):
     assert HB.parts_for(1000, "find") == 16
     assert HB.parts_for(20, "find") == 2  # (8 pages a helper at least)
     assert HB.parts_for(7, "find") == 1 and HB.parts_for(0, "find") == 1
-    st.setValue("opt/pages_per_helper", 2)
-    assert HB.parts_for(20, "find") == 10
 
 
 def test_the_helpers_of_every_job_share_the_budget(monkeypatch):

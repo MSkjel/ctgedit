@@ -10,7 +10,6 @@ from ..main_window_base import (
     TransformError,
     app_settings,
     contextlib,
-    option,
 )
 from ..messages import warn
 from ..notify import say
@@ -47,7 +46,7 @@ class ArrangeCommands:
             self._refresh()
 
     def set_surround_mode(self, mode: str, store: bool = True) -> None:
-        """View > Outside the Page (also Settings > Editing): what the canvas
+        """View > Outside the Page (also Settings > Canvas): what the canvas
         paints around the page -- 'desk' (the page as a card), 'shaded', 'page' (the
         Graphics Builder) or 'workspace'. Editor-only; saved in the settings
         (view/surround). Every tab's scene follows."""
@@ -92,11 +91,11 @@ class ArrangeCommands:
         self._sync_selection_windows()
 
     def _align_to_chosen(self, key: str) -> None:
-        """The Align window's Align to box: the same setting as Settings > Editing."""
+        """The Align window's Align to box: kept in opt/align_to."""
         from ..prefs.settings import app_settings
 
         app_settings().setValue("opt/align_to", key)
-        self._align_to = key
+        self.use_align_to(key)
         self._sync_selection_windows()
 
     def _align_units(self, doc, indices) -> int:
@@ -147,7 +146,7 @@ class ArrangeCommands:
         hotspots = dlg.genie_hotspots.isChecked()
         ref = self.align_reference(sel, genie_hotspots=hotspots)
         if ref is False:
-            # (Settings > Editing 'Align to: The page' aligns one object too)
+            # (Align to: The page aligns one object too)
             if getattr(self, "_align_to", "") == "page":
                 msg = "Select the objects to align."
             else:
@@ -728,42 +727,24 @@ class ArrangeCommands:
         self._schedule_hud()
         self._note_selection_history(self._sel)
         if reveal and self._sel:
-            self._reveal_selection()
+            self.view.reveal_selection()
 
     # ------------------------------------------------- selecting and transforming
     def apply_select_options(self) -> None:
-        """Settings > Canvas / Editing / Appearance: the canvas's selecting, moving and
-        handle choices (read again after every change in Settings)."""
+        """Settings > Canvas: the modifier keys and the padlock pointer (read again after
+        every change in Settings)."""
 
         from ..editor import canvas_look as _canvas_look
 
         st = app_settings()
-
-        def flag(key, default):
-            try:
-                return bool(st.value(key, default, type=bool))
-            except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as its default
-                return default
-
-        _canvas_look.set_handle_size(st.value("view/handle_size", "medium"))
-        _canvas_look.set_canvas_lines(
-            st.value("view/guide_width", "thin"),
-            st.value("view/guide_reach", "near"),
-            st.value("view/outline_width", "thin"),
-        )
-        _canvas_look.set_modifier_scheme(
-            str(st.value("canvas/modifier_scheme", "builder")), str(st.value("canvas/drag_copy_key", "ctrl"))
-        )
+        _canvas_look.set_modifier_scheme(str(st.value("canvas/modifier_scheme", "builder")))
         v = self.view
-        v.SELECTION_BOX = flag("view/selection_box", True)
-        v.BOX_PREVIEW = flag("canvas/box_preview", True)
-        v.LOCKED_POINTER = flag("canvas/locked_pointer", False)
+        try:
+            v.LOCKED_POINTER = bool(st.value("canvas/locked_pointer", False, type=bool))
+        except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as its default
+            v.LOCKED_POINTER = False
         if not v.LOCKED_POINTER:
             v.clear_locked_hover()
-        shift_drag = str(st.value("canvas/ctrl_shift_drag", "zoom"))
-        v.CTRL_SHIFT_DRAG = "touch" if shift_drag == "touch" else "zoom"
-        v.TAB_SELECTS = option("tab_selects_objects")
-        v.TAB_ORDER = "drawing" if str(st.value("sel/tab_order", "reading")) == "drawing" else "reading"
         v.set_multi_box_source(self._multi_box_of)
         v.set_unit_labeler(self._unit_label)
         v.set_locked_probe(self._locked_root_of)
@@ -773,7 +754,7 @@ class ArrangeCommands:
         if sg is not None:
             sg.setToolTip(
                 "Snap to other objects while you drag (hold %s to drag freely)"
-                % ("Alt+Shift" if _canvas_look.drag_copy_key() == "alt" else "Alt")
+                % _canvas_look.free_drag_keys()
             )
         v.viewport().update()
 

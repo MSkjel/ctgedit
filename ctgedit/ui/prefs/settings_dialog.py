@@ -16,8 +16,9 @@ from typing import Dict, List, Optional
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...infra import logsetup
+from ..editor.canvas_look import HANDLE_PX, OUTLINE_PX
 from ..style import theme
-from .setting_rows import ROWS, PAGE_NOTES, SECTION_NOTES, SettingRow, resolve
+from .setting_rows import ROWS, PAGE_NOTES, SettingRow, resolve
 from .settings import OPTION_DEFAULTS, SETTINGS_KEYS, VIEW_DEFAULTS, SettingsFileError, app_settings
 from ..messages import warn
 
@@ -25,10 +26,8 @@ from ..messages import warn
 HELP_TOPICS = {"Simulate": "simulate#simulate-settings"}
 
 
-def live_delay_ms() -> int:
-    from .settings import SETTINGS_LIVE_DELAY_RANGE, whole
-
-    return whole("ui/settings_live_delay_ms", SETTINGS_LIVE_DELAY_RANGE)
+#: a change applies after this pause (typing runs together)
+LIVE_DELAY_MS = 150
 
 
 def _sim_names() -> Dict[str, str]:
@@ -180,14 +179,11 @@ class AppearancePreview(QtWidgets.QWidget):
 
         c["selection"] = mix(0.45)
         c["checked"] = mix(0.18)
-        sel = v("view/selection_colour")
-        c["canvas_sel"] = acc if sel in (None, "accent") else str(sel)
         c["scheme"] = scheme
         return c
 
     def paintEvent(self, _e):  # noqa: N802 -- Qt naming
         c = self.tokens()
-        v = self._dlg.row_value
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.Antialiasing, True)
         s = self.width() / float(self.BASE.width())
@@ -238,41 +234,30 @@ class AppearancePreview(QtWidgets.QWidget):
         p.drawRoundedRect(QtCore.QRectF(198, 1, W - 199, H - 2), rs, rs)
         page = QtCore.QRectF(214, 14, W - 214, H - 14)
         ink = theme.fixed("mark_edge")
-        if v("opt/page_shadow") is not False:
-            for k, alpha in enumerate((40, 25, 12, 6)):
-                ink.setAlpha(alpha)
-                p.fillRect(page.translated(2 + k * 0.6, 2 + k * 0.6), ink)
+        for k, alpha in enumerate((40, 25, 12, 6)):
+            ink.setAlpha(alpha)
+            p.fillRect(page.translated(2 + k * 0.6, 2 + k * 0.6), ink)
         p.fillRect(page, theme.fixed("element_well"))
-        edge = v("view/page_edge") or "dotted"
-        if edge != "none":
-            ink.setAlpha(140)
-            p.setPen(QtGui.QPen(ink, 1, QtCore.Qt.DotLine if edge == "dotted" else QtCore.Qt.SolidLine))
-            p.drawLine(page.topLeft(), page.topRight())
-            p.drawLine(page.topLeft(), page.bottomLeft())
+        ink.setAlpha(140)
+        p.setPen(QtGui.QPen(ink, 1, QtCore.Qt.DotLine))
+        p.drawLine(page.topLeft(), page.topRight())
+        p.drawLine(page.topLeft(), page.bottomLeft())
         step = 8
-        if (v("view/grid_style") or "lines") == "dots":
-            ink.setAlpha(90)
-            p.setPen(QtGui.QPen(ink, 1))
-            for x in range(int(page.left()) + step, W, step):
-                for y in range(int(page.top()) + step, H, step):
-                    p.drawPoint(x, y)
-        else:
-            ink.setAlpha(28)
-            p.setPen(QtGui.QPen(ink, 1))
-            for x in range(int(page.left()) + step, W, step):
-                p.drawLine(x, int(page.top()), x, H)
-            for y in range(int(page.top()) + step, H, step):
-                p.drawLine(int(page.left()), y, W, y)
+        ink.setAlpha(28)
+        p.setPen(QtGui.QPen(ink, 1))
+        for x in range(int(page.left()) + step, W, step):
+            p.drawLine(x, int(page.top()), x, H)
+        for y in range(int(page.top()) + step, H, step):
+            p.drawLine(int(page.left()), y, W, y)
         rect = QtCore.QRectF(250, 34, 64, 34)
         p.setPen(QtGui.QPen(theme.fixed("underlay_blue_dark"), 1))
         p.setBrush(theme.fixed("underlay_blue_light"))
         p.drawRect(rect)
-        sel = QtGui.QColor(c["canvas_sel"])
-        ow = {"medium": 2, "thick": 3}.get(v("view/outline_width") or "thin", 1)
-        p.setPen(QtGui.QPen(sel, ow, QtCore.Qt.DashLine))
+        sel = QtGui.QColor(c["accent"])
+        p.setPen(QtGui.QPen(sel, OUTLINE_PX, QtCore.Qt.DashLine))
         p.setBrush(QtCore.Qt.NoBrush)
         p.drawRect(rect.adjusted(-2, -2, 2, 2))
-        hs = {"small": 6, "medium": 8, "large": 11}.get(v("view/handle_size") or "medium", 8)
+        hs = HANDLE_PX
         p.setPen(QtGui.QPen(sel, 1))
         p.setBrush(theme.fixed("handle_fill"))
         for pt in (rect.topLeft(), rect.topRight(), rect.bottomLeft(), rect.bottomRight()):
@@ -361,10 +346,10 @@ class SettingsDialog(QtWidgets.QDialog):
             self._tabs.show_page(page)
         sc = QtGui.QShortcut(QtGui.QKeySequence.Find, self)
         sc.activated.connect(lambda: (self._tabs.search.setFocus(), self._tabs.search.selectAll()))
-        # live apply: one pause after the last change (Advanced > Apply after a pause of)
+        # live apply: one pause after the last change
         self._live_timer = QtCore.QTimer(self)
         self._live_timer.setSingleShot(True)
-        self._live_timer.setInterval(live_delay_ms())
+        self._live_timer.setInterval(LIVE_DELAY_MS)
         self._live_timer.timeout.connect(self._live_apply)
         self._armed = False
         self._bind_rows()
@@ -409,10 +394,6 @@ class SettingsDialog(QtWidgets.QDialog):
                 sec.sub(w, spec.extra, key=spec.key, label=label)
             else:
                 sec.row(label, w, spec.extra, key=spec.key if spec.kind != "action" else "")
-        for (pname, sname), text in SECTION_NOTES.items():
-            sec = sections.get((pname, sname))
-            if sec is not None:
-                sec.note(text)
         for key, spec in self._row_specs.items():
             self._set_row_value(key, self._row_stored(spec))
         for spec in self._row_specs.values():
@@ -488,23 +469,14 @@ class SettingsDialog(QtWidgets.QDialog):
         if name is not None:
             from ..simulate import options
 
-            v = options.get(name)
-            if key == "sim/open_zoom":
-                return options.open_zoom(v)
-            if key == "sim/start_speed":
-                return options.start_speed(v)
-            if key == "sim/step":
-                return options.step(v)
-            return v
+            return options.get(name)
         from .settings import WHOLE_SPANS, whole
-        from . import window_options as WO
+        from . import toolbar_commands as TC
 
         if key in WHOLE_SPANS:
             return whole(key, WHOLE_SPANS[key])
-        if key in WO.FLAG_KEYS:
-            return WO.flag(key)
-        if key in WO.LIST_KEYS and self.editor is not None:
-            return WO.command_ids(self.editor, key)
+        if key in TC.LIST_KEYS and self.editor is not None:
+            return TC.command_ids(self.editor, key)
         d = declared_default(key)
         return _stored(key, fallback if d is None else d)
 
@@ -995,8 +967,6 @@ class SettingsDialog(QtWidgets.QDialog):
 
         keys = [x for k in changed for x in self._row_specs[k].all_keys()]
         run_apply_hooks(keys)
-        if "ui/settings_live_delay_ms" in changed:
-            self._live_timer.setInterval(live_delay_ms())  # (this window's own pause)
 
     # the 'dialog:' applies ------------------------------------------------------------
     def apply_appearance(self) -> None:
@@ -1018,20 +988,9 @@ class SettingsDialog(QtWidgets.QDialog):
                 continue
 
     def apply_canvas_nav(self) -> None:
-        from ..editor.canvas_options import apply_canvas_nav_everywhere
+        from ..editor.canvas_options import apply_canvas_nav
 
-        apply_canvas_nav_everywhere(self.editor)
-
-    def apply_canvas_look(self) -> None:
-        """The grid, the page edge and shadow, the selection colour: every canvas."""
-        theme.reload_canvas_colours()
-        wins = editor_windows(self.editor)
-        _each(wins, "apply_canvas_look")
-        _each(wins, "_sync_grid_dialog")  # an open Grid Setup shows the new look
-        self._redraw_canvases()
-        sw = self._simulate_window()
-        if sw is not None:
-            sw.apply_settings(None)
+        apply_canvas_nav(self.editor)
 
     def apply_surround(self) -> None:
         mode = self.row_value("view/surround")
@@ -1043,55 +1002,28 @@ class SettingsDialog(QtWidgets.QDialog):
                 except RuntimeError:  # swallow-ok: a window being closed
                     continue
 
-    def apply_labels(self) -> None:
-        labels = self.row_value("view/label_mode")
+    def apply_libraries(self) -> None:
+        """The library search: the open pages derive again when their libraries changed."""
+        from .settings import apply_library_folders
+
+        if not apply_library_folders():
+            return
+        from ...infra import caches
+
+        caches.clear("libraries")
+        # (the open pages' genies composed as the new folders say)
+        _each([self.editor], "_look_at_open_genies_again")
         for win in editor_windows(self.editor):
             try:
-                if labels != getattr(win, "_label_mode", None):
-                    win._set_label_mode(labels)  # re-renders the page
+                _redraw_pages(win, False)
             except RuntimeError:  # swallow-ok: a window being closed
                 continue
-
-    def apply_page_options(self) -> None:
-        """The drawing choices and the library search: the open pages derive again when what
-        they show changed."""
-        from ...io import reader as _reader
-        from ...doc.library import composition_environment
-        from .settings import apply_drawing_options, apply_library_folders
-
-        drawn_before = (_reader.get_render_option("stacked_labels"), _reader.get_composite_members())
-        composed_before = composition_environment()
-        apply_drawing_options()
-        libs = apply_library_folders()
-        if libs:
-            # (the libraries are looked for again: the pages derive with the new folders)
-            from ...infra import caches
-
-            caches.clear("libraries")
-        if composition_environment() != composed_before:
-            # (the open pages' genies composed as the new settings say)
-            _each([self.editor], "_look_at_open_genies_again")
-        drawn = (_reader.get_render_option("stacked_labels"), _reader.get_composite_members())
-        if libs or drawn != drawn_before:
-            for win in editor_windows(self.editor):
-                try:
-                    _redraw_pages(win, False)
-                except RuntimeError:  # swallow-ok: a window being closed
-                    continue
-            self._status("Open pages are drawn again with the new drawing choices")
+        self._status("Open pages are drawn again with the new library folders")
 
     def apply_shared_styles(self) -> None:
         from ..panels.styles_gallery import store
 
         store().reload()
-
-    def apply_dyn_badges(self) -> None:
-        from .settings import option
-
-        if option("developer_tools") and option("dyn_badges"):
-            os.environ["CTG_DYN_BADGES"] = "1"
-        else:
-            os.environ.pop("CTG_DYN_BADGES", None)
 
     @staticmethod
     def _simulate_window():
@@ -1103,23 +1035,21 @@ class SettingsDialog(QtWidgets.QDialog):
             return None
 
     def apply_simulate(self) -> None:
-        """The Simulate options to the Simulate window when one is open (a changed ctsim.exe
-        restarts its simulations: setting_fields.EngineField)."""
+        """The Simulate options to the Simulate window when one is open."""
         sw = self._simulate_window()
         if sw is None:
             return
-        sw.apply_settings(None)
+        sw.apply_settings()
 
     def _keymap_preset_changed(self, name: str) -> None:
-        """A keymap's own choices with it (Design tools: Shift+arrow moves one large step),
-        and the default again for a choice only the keymap before made."""
+        """A keymap's own choices with it (Design tools: its modifier keys), and the default
+        again for a choice only the keymap before made."""
         from . import keymap
 
         old = getattr(self, "_keymap_shown", keymap.preset_name())
         self._keymap_shown = name
-        sa = keymap.preset_switch_settings(old, name).get("opt/shift_arrow")
-        if sa:
-            self._set_row_value("opt/shift_arrow", sa)
+        for k, v in keymap.preset_switch_settings(old, name).items():
+            self._set_row_value(k, v)
 
     @staticmethod
     def _windows() -> list:

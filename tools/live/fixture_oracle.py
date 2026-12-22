@@ -3051,7 +3051,7 @@ def list_steps(out=_say) -> None:
 #: the deterministic environment of the helper process (as tools/make_fixtures.py)
 def prepare_env(work: str) -> dict:
     env = dict(os.environ)
-    for k in ("CTG_LIB_PATH", "CTG_SCADA_BIN", "CTG_AVEVA_HELP", "CTG_LIB_SIBLINGS"):
+    for k in ("CTG_LIB_PATH", "CTG_SCADA_BIN", "CTG_AVEVA_HELP"):
         env.pop(k, None)
     env.update(
         {
@@ -3066,7 +3066,6 @@ def prepare_env(work: str) -> dict:
             "CTG_NO_STUDIO": "1",
             "CTG_NO_SIM_ENGINE": "1",
             "CTG_NO_CTF_PRECHECK": "1",
-            "CTG_NO_DISPLAY_CHECK": "1",
             "CTG_NO_ANIMATION": "1",
             "CTG_NO_DIALOG_REAP": "1",
             "QT_QPA_PLATFORM": "offscreen",

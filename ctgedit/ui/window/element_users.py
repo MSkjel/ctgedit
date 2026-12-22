@@ -160,8 +160,7 @@ class ElementUsers:
     def _element_users_read(self, lib_path: str, element: str, title: str = "Used By"):
         """(usage, why it's None: '', 'stopped' or 'failed')."""
         from ...io import genieusage as GU
-        from ..prefs.job_options import users_read_window_ms
-        from ..jobs.job_progress import JobProgress
+        from ..jobs.job_progress import SLOW_STEP_MS, JobProgress
 
         stem = os.path.splitext(os.path.basename(lib_path))[0]
         name = "%s.%s" % (stem, element)
@@ -170,9 +169,9 @@ class ElementUsers:
             title,
             "Finding what uses %s…" % name,
             phase="index",
-            show_after_ms=users_read_window_ms(),
+            show_after_ms=SLOW_STEP_MS,
             status_bar=self.statusBar(),
-            lets_tabs_update=not self._tabs_wait_for_runs(),
+            lets_tabs_update=True,
         )
 
         def tick(i, n, label):
@@ -241,7 +240,7 @@ class ElementUsers:
         # (the pages open in a tab the run may change: a read-only one is a closed page here,
         # as for the chain after a library save)
         open_paths = self._open_page_paths()
-        stats = RunStats.from_settings()
+        stats = RunStats()
         backup = updatepages.backup_dir()
         marks = self._open_tab_marks()
         open_at_start = page_mtimes(
@@ -334,9 +333,8 @@ class ElementUsers:
         run's report."""
         from ...io import genieusage as GU
         from ...render import headless_thumb
-        from ..jobs.job_progress import JobProgress
+        from ..jobs.job_progress import SLOW_STEP_MS, JobProgress
         from ..jobs.update_run import UpdatePagesRun
-        from ..prefs.job_options import users_read_window_ms
 
         try:
             from ...backend.graphics_builder import open_pages
@@ -352,7 +350,7 @@ class ElementUsers:
             "Updating…",
             stats=stats,
             cancel="Stop After This Page",
-            show_after_ms=users_read_window_ms(),
+            show_after_ms=SLOW_STEP_MS,
             status_bar=self.statusBar(),
         )
 
@@ -630,7 +628,7 @@ class ElementUsers:
                         w._chain_templates_in_tabs(saved)
                 with contextlib.suppress(Exception):
                     self._follow_symbols_in_tabs()
-            if saved and option("auto_update_genies"):
+            if saved and option("auto_update"):
                 # (a tab that took the save: its update finishes that step, files.
                 # _fold_into_save_step)
                 with contextlib.suppress(Exception), self._updates_for("follow"):
@@ -986,8 +984,8 @@ class ElementUsers:
             "Update the genies and pages that use it? Each file is backed up first.",
             "Update the pages that use it? Each page is backed up first.",
         ),
-        # (the open pages took it at its save, with Settings 'Apply a changed template
-        # again': _TEMPLATE_TABS_TEXT says so then)
+        # (the open pages took it at its save, when they follow their libraries:
+        # _TEMPLATE_TABS_TEXT says so then)
         "template": (
             "Template Saved",
             "Update the templates and pages that use it? Each file is backed up first.",
@@ -1004,12 +1002,7 @@ class ElementUsers:
         from ..dialog.library_dialogs import shipped_library
 
         kind = self._saved_kind(doc)
-        get, put = {
-            "genie": (S.genie_save_pages, S.set_genie_save_pages),
-            "symbol": (S.symbol_save_pages, S.set_symbol_save_pages),
-            "template": (S.template_save_pages, S.set_template_save_pages),
-        }[kind]
-        mode = get()
+        mode = S.element_save_pages()
         if shipped_library(doc.path):
             return  # (a shipped one: every project includes it)
         if mode == "never":
@@ -1019,8 +1012,6 @@ class ElementUsers:
             outdated_chip.watch(doc.path, doc.element_name)
             self._follow_used_by_windows()
             return
-        if kind == "template" and mode == "ask" and not option("save_template_warning"):
-            return  # (the Graphics Builder's warning is off: no question)
         title, with_elements, pages_only = self._SAVED_TEXT[kind]
         # (asked, or run, only when the chain has something to update: open pages take it in
         # their tabs, a page not registered in its project is left)
@@ -1061,20 +1052,20 @@ class ElementUsers:
                 x
                 for x in (
                     with_elements if genies else pages_only,
-                    self._TEMPLATE_TABS_TEXT if kind == "template" and option("auto_update_template") else "",
+                    self._TEMPLATE_TABS_TEXT if kind == "template" and option("auto_update") else "",
                     self._users_left_text(usage, doc.display_name, open_paths),
                 )
                 if x
             ),
             icon="information",
             default="Update in Background",
-            properties={"ctg_lets_open_tabs_update": not self._tabs_wait_for_runs()},
+            properties={"ctg_lets_open_tabs_update": True},
             exec_=self._exec_prompt,
         )
         if again and choice in ("Update in Background", None):
             # (the choice is remembered; Show Users and Update Pages are no answer to the
             # question: it stays asked. Settings > Libraries changes it)
-            put("always" if choice else "never")
+            S.set_element_save_pages("always" if choice else "never")
         if choice == "Update in Background":
             self._update_closed_pages(doc)
         elif choice == "Show Users…":
@@ -1187,15 +1178,15 @@ def warm_element_users(lib_path: str) -> None:
 
 def _shared_pages_step(pages, **kw):
     """Update Users' pages step: this window does its share and helper processes the rest,
-    as far as the budget of every job's helpers goes (Settings > Jobs >
+    as far as the budget of every job's helpers goes (Settings > General >
     Helper processes); with no room, or few pages, this window does them all."""
     from ...io import genieusage as GU
     from ...workers import genie_worker as GW
     from ..jobs import helper_budget
-    from ..prefs.settings import pages_per_helper
+    from ..prefs.settings import PAGES_PER_HELPER
 
     pages = list(pages)
-    n = max(1, min(1 + helper_budget.room("update"), len(pages) // pages_per_helper()))
+    n = max(1, min(1 + helper_budget.room("update"), len(pages) // PAGES_PER_HELPER))
     if n == 1:
         return GU.update_user_pages(pages, **kw)
     return GW.pages_in_parts(pages, n, **kw)

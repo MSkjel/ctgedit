@@ -6,8 +6,6 @@ import shutil
 
 import pytest
 
-ALL = ["expr", "name", "page", "param", "text"]
-
 
 def _req(opts, projects):
     from ctgedit.workers import find_worker as FW
@@ -140,9 +138,9 @@ def test_other_switches_or_another_build_read_the_pages_again(indexed, monkeypat
     _main, pages = indexed
     opts = FR.FindOptions("e")
     assert FI.KeptSearch(opts).rows(pages[0]) is not None
-    monkeypatch.setenv("CTG_TEXT_REPLACE", "a=b")
+    monkeypatch.setenv("CTG_CODEPAGE", "1250")
     assert FI.KeptSearch(opts).rows(pages[0]) is None
-    monkeypatch.delenv("CTG_TEXT_REPLACE")
+    monkeypatch.delenv("CTG_CODEPAGE")
     monkeypatch.setattr(FI, "_code", "another build")
     assert FI.KeptSearch(opts).rows(pages[0]) is None
 

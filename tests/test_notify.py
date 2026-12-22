@@ -237,7 +237,7 @@ def test_every_open_check_message_is_kept_in_the_list(win, fx_install, monkeypat
     monkeypatch.setattr(EditableDocument, "template_status", lambda self: ("stale", "tpl.normal"))
     from ctgedit.ui.prefs.settings import app_settings
 
-    app_settings().setValue("opt/auto_update_template", False)
+    app_settings().setValue("opt/auto_update", False)
     p = _small(fx_install)
     win.open_document(p)
     _pump()
@@ -314,7 +314,7 @@ def test_opening_a_content_page_keeps_every_open_check_message(win, fx_install, 
     monkeypatch.setattr(MainWindow, "_open_in_builder", staticmethod(lambda p: True))
     from ctgedit.ui.prefs.settings import app_settings
 
-    app_settings().setValue("opt/auto_update_genies", False)
+    app_settings().setValue("opt/auto_update", False)
     win.open_document(fx_install.page("FxSaContent", "FxSa"))
     _pump(20)
     texts = [m.text for m in N.centre(win).entries]

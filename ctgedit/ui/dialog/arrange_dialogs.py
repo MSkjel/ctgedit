@@ -20,9 +20,9 @@ class AlignDialog(QtWidgets.QDialog):
     previewChanged = QtCore.Signal()
     #: Apply / OK: align the selection now
     applyRequested = QtCore.Signal()
-    #: the Align to box changed: 'selection', 'last' or 'page' (Settings > Editing keeps it)
+    #: the Align to box changed: 'selection', 'last' or 'page' (opt/align_to keeps it)
     referenceChosen = QtCore.Signal(str)
-    #: Settings > Editing 'Align to' as the tips name it
+    #: Align to as the tips name it
     REFERENCES = {"selection": "the selection", "last": "the object selected last", "page": "the page"}
 
     VERTICAL = (
@@ -127,7 +127,7 @@ class AlignDialog(QtWidgets.QDialog):
         return self._units
 
     def set_reference(self, reference: str) -> None:
-        """Settings > Editing 'Align to': 'selection' (the selection box, the Graphics
+        """Align to: 'selection' (the selection box, the Graphics
         Builder's), 'last' (the object selected last) or 'page'. The tips name it."""
         if reference not in self.REFERENCES:
             reference = "selection"

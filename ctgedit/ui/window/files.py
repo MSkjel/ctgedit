@@ -9,8 +9,6 @@ from ..messages import ask_with_again, warn
 from ...infra.logsetup import note_exception as _note_exc
 
 
-from ..prefs.settings import option
-
 from ..main_window_base import (
     EditableDocument,
     ElementDocument,
@@ -23,6 +21,7 @@ from ..main_window_base import (
     ui_state,
 )
 from ..notify import say
+from ..prefs.settings import element_save_pages
 from ..prefs.keymap import menu_path
 
 #: a new template's page with no page open and no named size in the Page Defaults (never
@@ -64,8 +63,7 @@ class PageFiles:
 
     def new_page_from_last_template(self) -> bool:
         """File > New Page from the Last Template (the '+' button's menu): a new page in this
-        project ('NewPage' or Settings > Pages 'Name new pages:', or the first
-        free 'NewPage_2' ...) from the template File > New
+        project ('NewPage' or the first free 'NewPage_2' ...) from the template File > New
         used last, linked as it was then, without the New window."""
         lt = self.last_template()
         if lt is None:
@@ -76,7 +74,7 @@ class PageFiles:
                 "warning",
             )
             return False
-        from ..browser.naming import unique_page_name
+        from ..browser.naming import NEW_PAGE_NAME, unique_page_name
 
         pdir = self._current_project_dir()
         try:
@@ -85,9 +83,7 @@ class PageFiles:
             existing = []
         # a new page is on disk only after its first Save: the open tabs' names are taken too
         existing += self.open_page_names(pdir)
-        from ..prefs.window_options import new_page_name
-
-        name = unique_page_name(new_page_name(), existing)
+        name = unique_page_name(NEW_PAGE_NAME, existing)
         linked = bool(app_settings().value("newpage/linked", True, type=bool))
         before = len(self._docs)
         self._create_page("%s.%s.<ctt" % lt, linked, os.path.join(pdir, name + ".ctg"))
@@ -454,7 +450,7 @@ class PageFiles:
         if not (target or "").lower().endswith((".ctt", ".ctl", ".ctm")):
             return True
         proj = shipped_project(target)
-        if proj is None or ui_state(doc).shipped_ok or not option("warn_shipped_template"):
+        if proj is None or ui_state(doc).shipped_ok:
             return True
         what = {".ctt": "template", ".ctl": "symbol", ".ctm": "genie"}[os.path.splitext(target)[1].lower()]
         from ..messages import OVERWRITE, SAVE_AS, ask_save_over
@@ -488,9 +484,9 @@ class PageFiles:
             if getattr(doc, "save_files", None):
                 self._users_saved_prompt(doc)
             return
-        if not option("save_template_warning"):
+        if element_save_pages() == "never":
             return
-        choice, again = ask_with_again(
+        choice, _again = ask_with_again(
             self,
             "Template Saved",
             "The pages that use template %s still show its old version." % doc.display_name,
@@ -499,10 +495,9 @@ class PageFiles:
             detail="Run Update Pages now to update them?",
             default="Update Pages…",
             icon="information",
+            again=False,
             exec_=self._exec_prompt,
         )
-        if again:
-            app_settings().setValue("opt/save_template_warning", False)
         if choice:
             # (the chain box ticked for this run, as the question of a template of the
             # user's own: the templates built on it are saved first)
@@ -551,9 +546,9 @@ class PageFiles:
                 % (plural(n_open, "open page"), doc.display_name),
                 "success",
             )
-        if not option("save_supergenie_warning"):
+        if element_save_pages() == "never":
             return
-        choice, again = ask_with_again(
+        choice, _again = ask_with_again(
             self,
             "Super Genie Saved",
             "The pages created from super genie %s still show its old version." % doc.display_name,
@@ -562,10 +557,9 @@ class PageFiles:
             detail="Run Update Pages now to update them?",
             default="Update Pages…",
             icon="information",
+            again=False,
             exec_=self._exec_prompt,
         )
-        if again:
-            app_settings().setValue("opt/save_supergenie_warning", False)
         if choice:
             self._update_pages()
 

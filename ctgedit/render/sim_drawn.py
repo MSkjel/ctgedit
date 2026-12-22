@@ -1080,10 +1080,7 @@ class DrawnLayer:
         # the element's texts as the runtime shows them: the native (or translated) string,
         # never the editor's literal '@(...)' (ui/simulate/window.runtime_label_mode)
         mode = reader.get_label_mode()
-        with reader.derive_options(
-            label_mode="native" if mode in ("literal", "") else None,
-            value_placeholder=getattr(self._scene, "value_placeholder", None),
-        ):
+        with reader.derive_options(label_mode="native" if mode in ("literal", "") else None):
             try:
                 reader.set_page_context(self._page_path())
             except Exception:  # noqa: BLE001

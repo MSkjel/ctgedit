@@ -86,10 +86,7 @@ def test_background_signature_covers_every_look_key():
     for key, value in (
         ("grid_major", 4),
         ("grid_style", "dots"),
-        ("grid_outside", True),
         ("pixel_grid", False),
-        ("page_edge", "line"),
-        ("page_shadow", False),
     ):
         assert S.EDITOR_LOOK[key] != value
         sc.set_look(**{key: value})
@@ -100,7 +97,7 @@ def test_background_signature_covers_every_look_key():
     assert sc.background_signature() not in seen
     # garbage is ignored, not stored
     before = sc.background_signature()
-    sc.set_look(grid_style="hatched", page_edge="wavy", grid_major="x", nothing=1)
+    sc.set_look(grid_style="hatched", grid_major="x")
     assert sc.background_signature() == before
     sc.set_look(grid_major=1000)
     assert sc.look("grid_major") == S.GRID_MAJOR_MAX
@@ -125,12 +122,9 @@ def test_render_and_exports_never_draw_the_editor_look():
         dict(
             grid_major=2,
             grid_style="dots",
-            grid_outside=True,
             pixel_grid=True,
-            page_edge="line",
-            page_shadow=True,
         ),
-        dict(grid_major=0, pixel_grid=False, page_edge="none", page_shadow=False),
+        dict(grid_major=0, pixel_grid=False),
     ]
     plain, page_only, sel = [], [], []
     for look in looks:
@@ -163,7 +157,7 @@ def test_thumbnail_and_preview_are_unchanged():
 
     saved = dict(S.EDITOR_LOOK)
     try:
-        S.EDITOR_LOOK.update(grid_style="dots", pixel_grid=True, page_edge="line")
+        S.EDITOR_LOOK.update(grid_style="dots", pixel_grid=True)
         b = render_page_image(_page(), 200, 150)
     finally:
         S.EDITOR_LOOK.clear()
@@ -184,35 +178,22 @@ def test_desk_shadow_lies_down_and_right_of_the_page():
         assert c.lightness() < desk.lightness(), c.name()
     # nothing above or left of the page
     assert at(200, -3) == desk and at(-3, 150) == desk
-    sc.set_look(page_shadow=False)
-    _img, at = _bg(sc, 1.0)
-    assert at(200, 302) == desk and at(402, 150) == desk
 
 
-def test_shadow_in_the_other_surrounds_follows_its_option():
+def test_the_shadow_in_the_other_surrounds():
     sc = _scene(grid=0)
     sc.set_surround("workspace")
     _img, at = _bg(sc, 1.0)
     assert at(200, 302).lightness() < QtGui.QColor("#2a2d31").lightness()
-    sc.set_look(page_shadow=False)
-    _img, at = _bg(sc, 1.0)
-    assert at(200, 302) == QtGui.QColor("#2a2d31")
 
 
 # --------------------------------------------------------------------- the page edge
-def test_page_edge_dotted_line_none():
-    sc = _scene(grid=0, page_shadow=False)
+def test_the_page_edge_is_dotted():
+    sc = _scene(grid=0)
     sc.set_surround("workspace")
     _img, at = _bg(sc, 1.0)
     run = [at(x, -1) for x in range(10, 22)]
     assert all(run[k] != run[k + 1] for k in range(len(run) - 1))  # CtDraw's dots
-    sc.set_look(page_edge="line")
-    _img, at = _bg(sc, 1.0)
-    run = {at(x, -1).rgba() for x in range(10, 22)}
-    assert len(run) == 1 and QtGui.QColor.fromRgba(run.pop()) != QtGui.QColor("#2a2d31")
-    sc.set_look(page_edge="none")
-    _img, at = _bg(sc, 1.0)
-    assert {at(x, -1).rgba() for x in range(10, 22)} == {QtGui.QColor("#2a2d31").rgba()}
 
 
 # --------------------------------------------------------------------- the grid
@@ -221,7 +202,7 @@ def _alpha_on_white(c: QtGui.QColor) -> int:
 
 
 def test_major_lines_stay_when_the_minor_grid_is_too_fine():
-    sc = _scene(grid=8, page_shadow=False)
+    sc = _scene(grid=8)
     # 40 %: minor lines 3.2 px apart (not drawn); majors 25.6 px apart
     img, at = _bg(sc, 0.4, origin=(0.0, 0.0), size=(160, 120))
     majors = [x for x in range(160) if QtGui.QColor(img.pixel(x, 60)).red() < 250]
@@ -241,7 +222,7 @@ def test_minor_lines_fade_in_and_majors_are_stronger():
 
     assert PageScene._grid_fade(4.0) == 0.0 and PageScene._grid_fade(12.0) == 1.0
     assert 0.0 < PageScene._grid_fade(8.0) < 1.0
-    sc = _scene(grid=8, page_shadow=False)
+    sc = _scene(grid=8)
     weak, strong = {}, {}
     for z in (0.7, 1.0, 2.0):
         _img, at = _bg(sc, z, origin=(0.0, 0.0), size=(400, 300))
@@ -253,7 +234,7 @@ def test_minor_lines_fade_in_and_majors_are_stronger():
 
 
 def test_dots_style_marks_only_the_crossings():
-    sc = _scene(grid=8, page_shadow=False, grid_style="dots", grid_major=0)
+    sc = _scene(grid=8, grid_style="dots", grid_major=0)
     img, at = _bg(sc, 2.0, origin=(0.0, 0.0), size=(200, 200))
     white = QtGui.QColor(255, 255, 255)
     assert at(16, 16) != white  # a crossing
@@ -262,11 +243,11 @@ def test_dots_style_marks_only_the_crossings():
 
 
 def test_major_line_every_1_makes_every_line_major():
-    sc = _scene(grid=8, page_shadow=False, grid_major=1)
+    sc = _scene(grid=8, grid_major=1)
     _img, at = _bg(sc, 0.7, origin=(0.0, 0.0), size=(400, 300))
     # 5.6 px apart: every line drawn in the major colour, as strong as a major one is
     assert _alpha_on_white(at(8, 21)) == _alpha_on_white(at(64, 21)) > 0
-    ref = _scene(grid=8, page_shadow=False)
+    ref = _scene(grid=8)
     _img, rat = _bg(ref, 0.7, origin=(0.0, 0.0), size=(400, 300))
     assert _alpha_on_white(at(8, 21)) == _alpha_on_white(rat(64, 21))
     # too fine (3.2 px at 40 %): nothing drawn, and grid_visible_at says so
@@ -284,7 +265,7 @@ def test_grid_alphas_on_light_and_dark_pages():
 
 
 def test_dots_with_majors_and_one_device_pixel_at_any_ratio():
-    sc = _scene(grid=8, page_shadow=False, page_edge="none", grid_style="dots", grid_major=2)
+    sc = _scene(grid=8, grid_style="dots", grid_major=2)
     _img, at = _bg(sc, 2.0, origin=(0.0, 0.0), size=(200, 200))
     white = QtGui.QColor(255, 255, 255)
     assert _alpha_on_white(at(32, 32)) > _alpha_on_white(at(24, 32)) > 0  # major, minor
@@ -348,11 +329,11 @@ def _line_widths(img):
 def test_grid_lines_and_pixel_grid_one_device_pixel_at_any_ratio(dpr):
     """A grid line and a pixel grid line are one DEVICE pixel wide at 125 / 150 / 200 %
     Windows scaling too, not 1 logical pixel."""
-    sc = _scene(grid=10, page_shadow=False, page_edge="none")
+    sc = _scene(grid=10)
     for zoom in (1.0, 2.0):
         v, h = _line_widths(_device_bg(sc, zoom, dpr))
         assert v == {1} and h == {1}, (dpr, zoom, v, h)
-    px = _scene(grid=0, page_shadow=False, page_edge="none")
+    px = _scene(grid=0)
     img = _device_bg(px, 10.0, dpr, origin=(100.0, 100.0), size=(200, 150))
     v, h = _line_widths(img)
     assert v == {1} and h == {1}, (dpr, v, h)
@@ -362,17 +343,13 @@ def test_grid_lines_and_pixel_grid_one_device_pixel_at_any_ratio(dpr):
     assert marks in (19, 20), marks
 
 
-def test_grid_on_the_page_only_unless_asked():
-    sc = _scene(grid=8, page_shadow=False)
+def test_the_grid_is_on_the_page_only():
+    sc = _scene(grid=8)
     sc.set_surround("workspace")
     desk = QtGui.QColor("#2a2d31")
     img, at = _bg(sc, 2.0, origin=(-40.0, -40.0), size=(200, 200))
     row = {QtGui.QColor(img.pixel(x, 20)).rgba() for x in range(0, 60)}  # y = -30
     assert row == {desk.rgba()}
-    sc.set_look(grid_outside=True)
-    img, at = _bg(sc, 2.0, origin=(-40.0, -40.0), size=(200, 200))
-    row = {QtGui.QColor(img.pixel(x, 20)).rgba() for x in range(0, 60)}
-    assert len(row) > 1
     # the desk never has the grid around the page
     sc.set_surround("desk")
     img, at = _bg(sc, 2.0, origin=(-40.0, -40.0), size=(200, 200))
@@ -394,7 +371,7 @@ def test_snapping_keeps_the_minor_pitch():
 
 # --------------------------------------------------------------------- the pixel grid
 def test_pixel_grid_from_800_percent_on_the_page_only():
-    sc = _scene(grid=0, page_shadow=False, page_edge="none")
+    sc = _scene(grid=0)
     img, at = _bg(sc, 10.0, origin=(100.0, 100.0), size=(200, 200))
     line = QtGui.QColor(img.pixel(50, 5))  # x = 105: a pixel boundary
     inside = QtGui.QColor(img.pixel(55, 5))
@@ -411,7 +388,7 @@ def test_pixel_grid_from_800_percent_on_the_page_only():
 
 
 def test_pixel_grid_is_lighter_on_dark_pages():
-    sc = _scene(_page(bg=0x000000), grid=0, page_shadow=False)
+    sc = _scene(_page(bg=0x000000), grid=0)
     img, _at = _bg(sc, 10.0, origin=(100.0, 100.0), size=(200, 200))
     assert QtGui.QColor(img.pixel(50, 5)).red() > 0  # a white line on black
     assert QtGui.QColor(img.pixel(55, 5)).red() == 0
@@ -453,7 +430,7 @@ def test_cached_background_equals_direct_paint_with_the_new_look():
         assert not bad, (tag, bad[:5])
 
     try:
-        for look in (dict(), dict(grid_style="dots"), dict(grid_outside=True, page_edge="line")):
+        for look in (dict(), dict(grid_style="dots")):
             sc.set_look(**look)
             for z in (0.4, 1.0, 10.0):
                 cached.set_zoom(z)

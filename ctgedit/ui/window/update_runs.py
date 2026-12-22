@@ -25,7 +25,6 @@ from ..main_window_base import (
     ElementDocument,
     QtCore,
     QtWidgets,
-    app_settings,
     contextlib,
     editing_mod,
     os,
@@ -77,8 +76,7 @@ class UpdateRuns:
         the 'tabs' phase of ``stats``: the run's figures, ui/jobs/job_progress) with Cancel
         between the pages, shown without the keyboard once the step takes a while; no window
         when no page of ``dirs`` is open in a tab."""
-        from ..jobs.job_progress import JobProgress
-        from ..prefs.job_options import users_read_window_ms
+        from ..jobs.job_progress import SLOW_STEP_MS, JobProgress
 
         docs = self._open_documents_in(dirs, only)
         if not docs:
@@ -92,7 +90,7 @@ class UpdateRuns:
             stats=stats,
             total=n,
             cancel="Stop After This Page",
-            show_after_ms=users_read_window_ms(),
+            show_after_ms=SLOW_STEP_MS,
             activate=False,
         )
 
@@ -372,29 +370,13 @@ class UpdateRuns:
             owed.add("templates")
         if st.steps_after_template:
             st.steps_after_template = False
-            if not opts.get("symbols", genies) and app_settings().value(
-                "opt/auto_update_symbols", True, type=bool
-            ):
+            if not opts.get("symbols", genies) and option("auto_update"):
                 owed.add("symbols")
             if not genies:
                 owed.add("placeholders")
-                if option("auto_update_genies"):
+                if option("auto_update"):
                     owed.add("genies")
         return frozenset(owed)
-
-    def apply_lock_waits(self) -> None:
-        """Settings > Jobs > Busy projects: the new waits take effect
-        (settings.apply_lock_waits)."""
-        from ..prefs.settings import apply_lock_waits
-
-        apply_lock_waits()
-
-    def apply_job_options(self) -> None:
-        """Settings > Jobs > Long jobs (and Find's pages per helper): the
-        new timings take effect for the next job (ui/prefs/job_options.load)."""
-        from ..prefs.job_options import load
-
-        load()
 
     def _update_pages(self, *, chain=None) -> None:
         """Project > Update Pages."""
@@ -436,7 +418,7 @@ class UpdateRuns:
             return
         dlg, opts, dirs = asked
         # (the whole run's time, for the result box: the chain and the pages)
-        clock = RunStats.from_settings()
+        clock = RunStats()
         free = self._update_pages_free_projects(dirs)
         if free is None:
             return
@@ -1038,7 +1020,7 @@ class UpdateRuns:
         from ...io import genieusage as GU
         from ..jobs.run_stats import RunStats
 
-        stats = RunStats.from_settings()
+        stats = RunStats()
         from ..jobs.job_progress import JobProgress
 
         prog = JobProgress(

@@ -34,7 +34,7 @@ from ...infra import logsetup
 from ..banner import Banner
 from ..command_buttons import CommandButton, MenuButton
 from ..overflow_row import OverflowRow, RowBar
-from .strip import STEP_TIPS, Shown, StatusStrip, set_tip as _set_tip
+from .strip import Shown, StatusStrip, set_tip as _set_tip
 from ..messages import DISCARD, ask_save, choose, confirm, warn
 
 #: the window polls its simulations this often (ms)
@@ -46,7 +46,7 @@ EMPTY_NOTE = "No page is simulated. Simulate Page in the editor opens one here."
 def overlay_qss(name: str, padded: bool = True) -> str:
     """A note over the page (#<name>: Reloading the page, the simulator not found): the
     surface of the editor canvas' own overlays (ui/editor/navbar.surface_qss: the theme's popup
-    colour, see-through by Settings > Mouse > Overlay opacity); ``padded`` = a line of text."""
+    colour); ``padded`` = a line of text."""
     from ..editor.navbar import surface_qss
 
     out = surface_qss(name)
@@ -56,8 +56,8 @@ def overlay_qss(name: str, padded: bool = True) -> str:
 
 
 class _OverlayNote(QtWidgets.QLabel):
-    """A note over the page ('Reloading the page…'): styled again when the theme or
-    Settings > Mouse > Overlay opacity changes."""
+    """A note over the page ('Reloading the page…'): styled again when the theme
+    changes."""
 
     def __init__(self, name: str, parent):
         super().__init__(parent)
@@ -296,13 +296,8 @@ def _auto_only(sp) -> bool:
 def runtime_page(page_path: str, parsed=None, doc=None):
     """The page model the Simulate window draws."""
     from ...io import reader
-    from . import options as _options
 
-    with reader.derive_options(
-        label_mode=runtime_label_mode(),
-        composite_members=True,
-        value_placeholder=_options.get("value_placeholder"),
-    ):
+    with reader.derive_options(label_mode=runtime_label_mode()):
         if parsed is not None:
             der0 = getattr(doc, "_derivation", None) if doc is not None else None
             page, der = reader.derive_page(parsed, page_path, shadows=der0)
@@ -400,11 +395,10 @@ class SimulatedPage(QtWidgets.QWidget):
         self.page = page
         self._init_tab_state(page, doc, attach_window)
         self._build_view(page)
-        new_simulation = sim is None and attach_window is None
         self.sim = sim if sim is not None else S.default_simulation(engine_path=engine_setting() or None)
         self._apply_sim_options()
         self._give_sim_model(model, doc, attach_window, project)
-        self._start_clock(new_simulation, run)
+        self._start_clock(run)
         self.sim.start(self.page_path, page)
         self._note_file()
         self._note_libraries()
@@ -471,9 +465,6 @@ class SimulatedPage(QtWidgets.QWidget):
         """The page's scene in the runtime look, the page view over it and the fields of its
         ActiveX text boxes."""
         self.scene = PageScene(self)
-        # Simulate Settings: what a code-valued text shows until its value comes (the genies
-        # the page's code places read it from the scene: render/sim_states, sim_drawn)
-        self.scene.value_placeholder = options.get("value_placeholder")
         # (the runtime look before the page: the scene builds every copy of a stacked
         # label, the simulator's states decide which one shows)
         self.scene.set_runtime_look(True)
@@ -493,19 +484,11 @@ class SimulatedPage(QtWidgets.QWidget):
 
     def _apply_sim_options(self) -> None:
         """The Simulate settings the simulation takes before it starts (the user, the
-        startup, the breaks, the outside access, the demo values, the SA workspace)."""
+        startup, the outside access)."""
         if hasattr(self.sim, "want_user"):
             self.sim.want_user = user_setting()
         if hasattr(self.sim, "run_startup"):
             self.sim.run_startup = bool(options.get("run_startup"))
-        if hasattr(self.sim, "trend_history"):
-            self.sim.trend_history = bool(options.get("seed_trend_history"))
-        if hasattr(self.sim, "foreground_break"):
-            self.sim.foreground_break = bool(options.get("foreground_break"))
-        if hasattr(self.sim, "foreground_error_break"):
-            self.sim.foreground_error_break = bool(options.get("foreground_error_break"))
-        if hasattr(self.sim, "fast_startup"):
-            self.sim.fast_startup = bool(options.get("fast_startup"))
         if hasattr(self.sim, "set_outside"):
             self.sim.set_outside(
                 options.access("dll_access"),
@@ -514,10 +497,6 @@ class SimulatedPage(QtWidgets.QWidget):
                 options.get_list("sql_allowed"),
                 options.dll_timeout(),
             )
-        if hasattr(self.sim, "demo_values") and options.get("demo_values"):
-            self.sim.demo_values = True  # (the developer option: made-up values)
-        if hasattr(self.sim, "sa_workspace"):
-            self.sim.sa_workspace = bool(options.get("sa_workspace"))
 
     def _give_sim_model(self, model, doc, attach_window: Optional[int], project: str) -> None:
         """The page model the engine runs (made in a helper process unless given), the
@@ -543,20 +522,8 @@ class SimulatedPage(QtWidgets.QWidget):
             if project:
                 self.sim._project = project
 
-    def _start_clock(self, new_simulation: bool, run: bool) -> None:
-        """The clock before the simulation connects: the speed at start of a new simulation,
-        and running when asked."""
-        if new_simulation:
-            # Simulate Settings > Clock speed at start, before it connects (the connection
-            # sends it with the clock; a tab that joins a running simulation keeps its speed)
-            speed = options.start_speed()
-            if speed != 1.0:
-                try:
-                    self.sim.clock("speed", speed)
-                except Exception:  # noqa: BLE001 -- the clock starts at real time
-                    from ...infra import logsetup
-
-                    logsetup.note_exception("sim.window.start_speed")
+    def _start_clock(self, run: bool) -> None:
+        """The clock running before the simulation connects, when asked."""
         if run:
             # (before it connects: the connection sends the clock it finds, else the startup
             # code would run on a paused clock when the server is up already)
@@ -566,10 +533,7 @@ class SimulatedPage(QtWidgets.QWidget):
                 pass
 
     def apply_canvas_look(self) -> None:
-        """Settings applied: the canvas's scroll bars (Settings > Canvas), the notes over the
-        page in the overlays' look (Overlay opacity) and the Show on Page mark (Selection
-        colour, Selection outlines). The debugger's pause is a banner: opaque, it must be read."""
-        self.canvas.apply_canvas_options()
+        """Settings applied: the notes over the page and the Show on Page mark in the theme."""
         for w in (self._reload_overlay, getattr(self, "_missing", None)):
             if w is not None:
                 w.restyle()
@@ -870,9 +834,8 @@ class SimulatedPage(QtWidgets.QWidget):
                 new = []
             if new:
                 self.log.extend(new)
-                keep = options.log_lines()  # (any value of its span)
-                if len(self.log) > keep:
-                    del self.log[: len(self.log) - keep]
+                if len(self.log) > options.LOG_LINES:
+                    del self.log[: len(self.log) - options.LOG_LINES]
                 self._mark_errors(new)
                 return new
         return []
@@ -1017,11 +980,6 @@ class PageBar(RowBar):
 
     def __init__(self, parent=None):
         super().__init__("Page", "SimulatePageBar", OverflowRow("Page"), self._row_metrics, parent)
-        # the debugging options live in Simulate Settings (kept as actions: the window reads them)
-        self.act_errors = QtGui.QAction("Show errors on the page", self)
-        self.act_errors.setCheckable(True)
-        self.act_numbers = QtGui.QAction("Show object numbers (AN) in tool tips", self)
-        self.act_numbers.setCheckable(True)
         self._build_simulation_commands()
         self._build_scenario_menu()
         self._build_view_commands()
@@ -1339,9 +1297,6 @@ class SimulateWindow(QtWidgets.QMainWindow):
         """The page bar, its commands wired to the window."""
         self.page_bar = PageBar(self)
         self.addToolBar(QtCore.Qt.TopToolBarArea, self.page_bar)
-        self.page_bar.act_errors.setChecked(bool(options.get("show_errors")))
-        self.page_bar.act_numbers.setChecked(bool(options.get("show_numbers")))
-        self.page_bar.act_errors.toggled.connect(self._debug_toggled)
         self.page_bar.act_settings.triggered.connect(self.open_settings)
         self.page_bar.act_reload_cicode.triggered.connect(self.reload_cicode)
         self.page_bar.act_open_page.triggered.connect(lambda: self.open_other_page())
@@ -1393,7 +1348,6 @@ class SimulateWindow(QtWidgets.QMainWindow):
         # (Ctrl+I likewise: the editor's Ctrl+I is Italic)
         self.addAction(self.page_bar.act_inspect)
         self.page_bar.act_inspect.setShortcutContext(QtCore.Qt.WidgetWithChildrenShortcut)
-        self.page_bar.act_numbers.toggled.connect(self._debug_toggled)
 
     def _build_panels(self) -> None:
         """The Inputs dock (Tags, Alarms, Equipment, Watch) and the Outputs dock, with their
@@ -1454,9 +1408,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
             self.addAction(a)
         self._key_eater = _KeyEater(self)
         # the commands' keys by Settings > Keyboard (keymap.SIM_COMMANDS), again when they
-        # change there; the page's view and Space by Simulate Settings
-        SimCanvas.open_zoom = options.open_zoom()
-        SimCanvas.space_pans = bool(options.get("space_pans"))
+        # change there
         self.apply_keys()
         from ..prefs import keymap as _keymap
 
@@ -2085,77 +2037,21 @@ class SimulateWindow(QtWidgets.QMainWindow):
         finally:
             dlg.deleteLater()  # (not a hidden child of its window from now on)
 
-    def apply_settings(self, engine_path: Optional[str] = None) -> None:
-        """The stored Simulate options to the open tabs and windows (Settings applies them);
-        ``engine_path`` = the ctsim.exe chosen (None: unchanged)."""
+    def apply_settings(self) -> None:
+        """The stored Simulate options to the open tabs and windows (Settings applies them)."""
         # the options shown elsewhere follow
-        self.page_bar.act_errors.setChecked(bool(options.get("show_errors")))
-        self.page_bar.act_numbers.setChecked(bool(options.get("show_numbers")))
         self.inputs.simulate_undefined.setChecked(bool(options.get("simulate_undefined")))
-        aliased = bool(options.get("aliased_text"))
         for sp in self.pages():
-            with contextlib.suppress(Exception):
-                sp.canvas.set_aliased_text(aliased)
-            # (Settings > Canvas and Appearance: the scroll bars, the notes over the page)
+            # (Settings > Appearance: the notes over the page)
             try:
                 sp.apply_canvas_look()
             except RuntimeError:  # swallow-ok: a page closing while the settings apply
                 continue
-        fgb = bool(options.get("foreground_break"))
-        for sp in self.pages():
-            fn = getattr(sp.sim, "set_foreground_break", None)
-            if fn is not None and getattr(sp.sim, "foreground_break", fgb) != fgb:
-                fn(fgb)
-        feb = bool(options.get("foreground_error_break"))
-        fast = bool(options.get("fast_startup"))
-        holder = options.get("value_placeholder")
-        for sp in self.pages():
-            fn = getattr(sp.sim, "set_foreground_error_break", None)
-            if fn is not None and getattr(sp.sim, "foreground_error_break", feb) != feb:
-                fn(feb)
-            if hasattr(sp.sim, "fast_startup"):
-                sp.sim.fast_startup = fast  # (the next start of its simulation)
-            if getattr(sp.scene, "value_placeholder", holder) != holder:
-                # (the page is read again with the new placeholder)
-                sp.scene.value_placeholder = holder
-                fn = getattr(sp, "reload_page", None) or getattr(sp, "reload", None)
-                if fn is not None:
-                    with contextlib.suppress(Exception):
-                        fn()
-        trends = bool(options.get("seed_trend_history"))
-        for sp in self.pages():
-            fn = getattr(sp.sim, "set_trend_history", None)
-            if fn is not None and sp.sim.trend_history != trends:
-                fn(trends)
         self.apply_outside_settings()
         want = options.get("user")
         k = self.strip.user.findData(want)
         if k >= 0 and k != self.strip.user.currentIndex():
             self.strip.user.setCurrentIndex(k)
-        # (the view of the pages opened from now; Space at once; Step's tool tip; with no
-        # simulation shown, the Speed box shows what the next one starts at)
-        SimCanvas.open_zoom = options.open_zoom()
-        SimCanvas.space_pans = bool(options.get("space_pans"))
-        _set_tip(self.strip.act_step, STEP_TIPS[options.step()])
-        if self.current() is None:
-            k = self.strip.speed.findData(options.start_speed())
-            if k >= 0 and k != self.strip.speed.currentIndex():
-                self.strip.speed.blockSignals(True)
-                self.strip.speed.setCurrentIndex(k)
-                self.strip.speed.blockSignals(False)
-        if engine_path is not None and engine_path != engine_setting():
-            self.set_engine_path(engine_path)
-        # the log lines kept, the reload pauses, the Inspector's and the
-        # Watch tab's refresh, the panels' tabs and title bars
-        self.outputs.apply_settings()
-        self.live.apply_settings()
-        self.watch.apply_settings()
-        if self._inspector is not None:
-            with contextlib.suppress(RuntimeError):  # swallow-ok: an Inspector being closed
-                self._inspector.apply_settings()
-        from ..panels import docking
-
-        docking.apply_settings(self)
 
     def sim_actions(self) -> dict:
         """The window's commands that Settings > Keyboard lists (keymap.SIM_COMMANDS): id ->
@@ -2324,8 +2220,6 @@ class SimulateWindow(QtWidgets.QMainWindow):
 
     def _add_tab(self, sp: SimulatedPage, tip: str) -> int:
         sp.navigation_handler = self._navigate_in_new_tab
-        sp.canvas.set_show_errors(self.page_bar.act_errors.isChecked())
-        sp.canvas.show_numbers = self.page_bar.act_numbers.isChecked()
         k = self.tabs.addTab(sp, sp.title())
         sp.titleChanged.connect(lambda sp=sp: self._retitle(sp))
         sp.canvas.inputEvent.connect(lambda e, sp=sp: self._clicked(sp, e))
@@ -2430,7 +2324,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
         if not path or not os.path.isfile(path):
             return None
         if how is None:
-            how = winhost.placement(w, bool(options.get("tab_per_window")))
+            how = winhost.placement(w)
         osim = owner.sim
         # the pane an SA page went to (its tab's own page, opened in its workspace): drawn as
         # the tab had it, not read again from the file
@@ -2488,8 +2382,6 @@ class SimulateWindow(QtWidgets.QMainWindow):
             sp.parent_view = owner
             owner.child_views.append(sp)
             self._views.append(sp)
-            sp.canvas.set_show_errors(self.page_bar.act_errors.isChecked())
-            sp.canvas.show_numbers = self.page_bar.act_numbers.isChecked()
             sp.canvas.inputEvent.connect(lambda e, sp=sp: self._clicked(sp, e))
             sp.titleChanged.connect(lambda sp=sp: self._retitle(sp))
             if how == winhost.EMBEDDED:
@@ -2550,12 +2442,11 @@ class SimulateWindow(QtWidgets.QMainWindow):
         self._layout_children(sp)
 
     def _zoom_popup(self, sp: SimulatedPage, steps: float) -> None:
-        """The wheel over a popup: it scales itself, the page under it stays (by the wheel
-        zoom step of Settings > Canvas: ``steps`` = notches)."""
-        from ..editor.viewnav import WheelPrefs
+        """The wheel over a popup: it scales itself, the page under it stays (``steps`` =
+        notches of the wheel)."""
+        from ..editor.viewnav import WHEEL_ZOOM
 
-        step = 1.0 + WheelPrefs.from_settings().step / 100.0
-        self._set_popup_zoom(sp, self._popup_zoom_now(sp) * (step**steps))
+        self._set_popup_zoom(sp, self._popup_zoom_now(sp) * (WHEEL_ZOOM**steps))
 
     def _popup_resized(self, sp: SimulatedPage, size: QtCore.QSize) -> None:
         """The corner grip: the popup's page fits the new size (its shape kept)."""
@@ -2857,7 +2748,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
         saved = bool(cur is not None and getattr(cur, "file_changed", False))
         # (the editor's own update of the page, not reloaded by itself: _live_tick)
         behind = bool(cur is not None and getattr(cur, "auto_behind", False))
-        on = ((edited or saved) and not options.get("reload_page")) or behind
+        on = ((edited or saved) and not options.get("reload_changes")) or behind
         if on:
             self.edit_note.setText(
                 "The page changed in the editor."
@@ -2964,7 +2855,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
             self._lib_generation = self._library_generation()
             self._doc_lib_generation = self._lib_generation
         _MODEL_CACHE.clear()
-        if not options.get("reload_page"):
+        if not options.get("reload_changes"):
             return
         for p in self.pages():
             if p.libraries_changed(paths):
@@ -2975,7 +2866,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
         from .live_reload import editor_documents, file_stamp
 
         keys = {path_key(p) for p in paths}
-        auto = bool(options.get("reload_page"))
+        auto = bool(options.get("reload_changes"))
         for p in self.pages():
             if getattr(p, "left", False) or not p.page_path or path_key(p.page_path) not in keys:
                 continue
@@ -3041,9 +2932,9 @@ class SimulateWindow(QtWidgets.QMainWindow):
     def _schedule_reload(self, sp: "SimulatedPage", why: str, library: bool = False) -> None:
         """``sp`` reloads after the reload pause; ``library``: for a library change, which
         waits while the editor runs something that writes libraries (_live_tick)."""
-        from .live_reload import page_delay_s
+        from .live_reload import PAGE_DEBOUNCE_S
 
-        sp.reload_due = time.monotonic() + page_delay_s()
+        sp.reload_due = time.monotonic() + PAGE_DEBOUNCE_S
         sp.reload_why = why
         sp.reload_lib = library
 
@@ -3076,9 +2967,8 @@ class SimulateWindow(QtWidgets.QMainWindow):
         from .live_reload import library_run_going, run_holds_documents
 
         running = library_run_going()
-        # (the tabs that follow an editor document wait for the run too: a run in this
-        # process, or with Settings 'Open tabs wait for the update of what uses a saved
-        # genie'; else they follow the editor's tabs, which take each library write at once)
+        # (the tabs that follow an editor document wait for a run in this process too;
+        # during one in a helper they follow the editor's tabs, which take each library write at once)
         docs_held = running and run_holds_documents()
         if self._lib_held and not running:
             # the editor's run that wrote libraries has ended: what changed meanwhile (its
@@ -3086,7 +2976,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
             held, self._lib_held = list(self._lib_held.values()), {}
             self._libraries_changed(held)
         gen = self._library_generation()
-        auto = bool(options.get("reload_page"))
+        auto = bool(options.get("reload_changes"))
         if gen != self._lib_generation and not running:
             # (while such a run goes on, its saves move the generation one by one: the pages
             # reload once, at its end)
@@ -3122,7 +3012,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
                 self._show_edit_note()
         if not auto:
             return
-        from .live_reload import editor_genie_update_pending, editor_library_check_pending, page_delay_s
+        from .live_reload import editor_genie_update_pending, editor_library_check_pending, PAGE_DEBOUNCE_S
 
         for p in list(self.pages()):
             if getattr(p, "left", False):
@@ -3146,7 +3036,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
                     p.doc_key = _doc_key(p.doc)
                     p.doc_steps = _doc_steps(p.doc)
                 self._schedule_reload(p, why, library=True)
-            if p.doc_changed() and not options.get("reload_auto_updates") and _auto_only(p):
+            if p.doc_changed() and _auto_only(p):
                 # the editor updated the page by itself (its genie update came after the
                 # simulation started, the genies' libraries had changed): the simulation goes
                 # on with the page the user saw, and the note offers Reload Page (a reload
@@ -3161,7 +3051,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
                 if key != p.reload_key:
                     # (each new edit puts the reload off: it comes after the last one)
                     p.reload_key = key
-                    p.reload_due = now + page_delay_s()
+                    p.reload_due = now + PAGE_DEBOUNCE_S
                     p.reload_why = p.pending_why or "it changed in the editor"
                     p.reload_lib = False
                     p.pending_why = ""
@@ -3467,9 +3357,6 @@ class SimulateWindow(QtWidgets.QMainWindow):
         cur = self.current()
         if cur is None:
             return
-        if mode == "step" and value is None:
-            # Simulate Settings > Step runs (one scan: the simulator's own step)
-            value = options.step_seconds()
         try:
             cur.sim.clock(mode, value)
         except Exception:  # noqa: BLE001
@@ -3477,17 +3364,6 @@ class SimulateWindow(QtWidgets.QMainWindow):
         if mode == "step":
             self.tick()
         self._show_strip()
-
-    def _debug_toggled(self, _on=None) -> None:
-        errs, nums = self.page_bar.act_errors.isChecked(), self.page_bar.act_numbers.isChecked()
-        try:
-            options.put("show_errors", errs)
-            options.put("show_numbers", nums)
-        except Exception:  # noqa: BLE001  # swallow-ok: a setting is a convenience
-            pass
-        for p in self.pages():
-            p.canvas.set_show_errors(errs)
-            p.canvas.show_numbers = nums
 
     # -- scenarios and snapshots (sim_tools) ---------------------------------------------------
     def _sim_tools(self, say: bool = True):
@@ -3929,11 +3805,9 @@ class SimulateWindow(QtWidgets.QMainWindow):
             w.refresh(force=force)
 
     def confirm_close(self) -> bool:
-        """Closing stops every simulation in the window: with the Simulate setting on, a
-        question first when a scenario is being recorded or tags were set by hand (the
-        dock's X sits next to its float button)."""
-        if not options.get("confirm_close"):
-            return True
+        """Closing stops every simulation in the window: a question first when a scenario is
+        being recorded or tags were set by hand (the dock's X sits next to its float
+        button)."""
         recording = bool(self.page_bar.act_record.isChecked())
         writes = sum(int(getattr(p.sim, "user_writes", 0) or 0) for p in self.pages())
         if not recording and not writes:

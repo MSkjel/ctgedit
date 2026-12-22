@@ -135,10 +135,5 @@ def test_a_page_with_trends_never_moves_the_clock(engine, fx_install):
         wait_for(lambda: engine.requests("fillTrendHistory"), timeout=5)
         assert not engine.requests('"step"') and sim.clock_state().time < 5.0
         assert len(engine.requests("fillTrendHistory")) == 1
-        # turned on again in Settings: filled again, still without a step
-        sim.set_trend_history(False)
-        sim.set_trend_history(True)
-        assert wait_for(lambda: len(engine.requests("fillTrendHistory")) == 2)
-        assert not engine.requests('"step"')
     finally:
         sim.stop()

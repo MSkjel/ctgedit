@@ -8,7 +8,6 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from .. import pixmaps
 from ...format.cnum import c_atoi, is_digits
-from ...infra import caches as _caches
 from . import modules as M
 from . import registry as R
 from .expression import ExpressionContext, ExpressionField
@@ -17,7 +16,6 @@ from .range_field import RangeField
 from .scroll import FitTabWidget, ensure_visible, scroll_page, set_tab_mark, unwrap_page
 from .sections import flatten_page
 from ..banner import Banner
-from ..panels import panel_options as _panels
 from ..style.theme import color, set_note_role
 from ...infra.logsetup import note_exception as _note_exc
 
@@ -25,8 +23,6 @@ from ...infra.logsetup import note_exception as _note_exc
 #: the next sheet of that kind opens with Settings 'Object Properties opens on: The tab used
 #: last' (this session only; emptied for each test module: a sheet a test opened must not
 #: choose the next test's tab)
-_LAST_PAGE: dict = {}
-_caches.register("objprops.sheet._LAST_PAGE", _LAST_PAGE, on=("tests",))
 
 #: the choice widgets (QComboBox calls)
 _CHOICES = (QtWidgets.QComboBox, RadioChoice)
@@ -553,16 +549,13 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             self._tabs.addTab(note, "General")
 
     def _show_wanted(self) -> None:
-        """The page to show first to the front: the one chosen in this window, else the one
-        a sheet of this kind showed last (Settings > Editing > Objects), else the first."""
-        last = _LAST_PAGE.get(self._kind, "") if _panels.OPEN_TAB == "last" else ""
-        for wanted in (self._page_wanted, last):
-            for p, w, k in self._pages:
-                if p.id == wanted:
-                    self._tabs.setCurrentWidget(w)
-                    w.setCurrentIndex(k)
-                    QtCore.QTimer.singleShot(0, self, self.fit_page_width)
-                    return
+        """The page chosen in this window to the front (none: the first)."""
+        for p, w, k in self._pages:
+            if p.id == self._page_wanted:
+                self._tabs.setCurrentWidget(w)
+                w.setCurrentIndex(k)
+                QtCore.QTimer.singleShot(0, self, self.fit_page_width)
+                return
 
     _ROOT_DROP_WHY = "Set this in the genie definition."
 
@@ -773,7 +766,7 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             self._build_shown()
             pid = self.current_page_id()
             if pid:
-                _LAST_PAGE[self._kind] = self._page_wanted = pid
+                self._page_wanted = pid
 
     def current_page_id(self) -> str:
         """The registry id of the page shown ('' = none: an object without pages)."""

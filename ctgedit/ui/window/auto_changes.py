@@ -13,7 +13,6 @@ from ..prefs.settings import option
 from ..main_window_base import (
     ElementDocument,
     QtCore,
-    app_settings,
     contextlib,
     editing_mod,
     os,
@@ -25,7 +24,7 @@ from ..main_window_base import (
 
 from .files import NESTED_DONE
 from .open_genie_updates import (
-    redo_wait_s,
+    REDO_WAIT_S,
 )
 from ..messages import OVERWRITE, SAVE_AS, ask_save_over, confirm_destructive, notice_box, warn
 from ..notify import hint, say
@@ -52,12 +51,12 @@ class AutoChanges:
         if not self._user_can_redo(doc):
             return False
         since = next((item[1] for item in self.__dict__.get("_idle_docs") or () if item[0] is doc), None)
-        return (time.monotonic() - since if since is not None else 0.0) < redo_wait_s()
+        return (time.monotonic() - since if since is not None else 0.0) < REDO_WAIT_S
 
     def _wait_until_idle(self, doc, redraw: bool = False, templates=(), since=None, reload: str = "") -> None:
         """Wait until the user is done, then update ``doc``."""
         import time
-        from ..prefs.job_options import poll_ms
+        from ..jobs.helper_job import POLL_MS
 
         labels = {str(x).lower() for x in templates or () if x}
         waits = self.__dict__.setdefault("_idle_docs", [])
@@ -76,7 +75,7 @@ class AutoChanges:
             timer = self._idle_timer = QtCore.QTimer(self)
             timer.timeout.connect(self._idle_tick)
         if not timer.isActive():
-            timer.setInterval(poll_ms())
+            timer.setInterval(POLL_MS)
             timer.start()
 
     def _waits_until_idle(self, doc) -> bool:
@@ -156,11 +155,6 @@ class AutoChanges:
                 self._redraw_waited(doc, e)
             if not self._genie_may_land(doc, now - since):
                 self._idle_docs.append(item)  # (steps to redo: for up to a minute)
-                continue
-            if labels and self._runs_hold_tabs():
-                # (the template step waits for a run that saves library elements, as the
-                # symbol and genie steps do: it reads the template's library)
-                self._idle_docs.append(item)
                 continue
             ready.append(item)
         for item in ready:
@@ -245,40 +239,9 @@ class AutoChanges:
             logsetup.note_exception("ui.window.files.reload_that_waited", page=getattr(doc, "path", ""))
         return False
 
-    def _hold_tab_updates_for_run(self) -> int:
-        """Hold the open tabs' automatic updates while a chain runs."""
-        n = 0
-        for w in [self] + [w for w in (type(self).instances or ()) if w is not self]:
-            try:
-                jobs, entries = w.__dict__.get("_genie_jobs"), list(w._docs)
-            except RuntimeError:  # swallow-ok: a window being destroyed
-                continue
-            if jobs is None:
-                continue
-            for e in entries:
-                d = e["doc"]
-                if isinstance(d, PendingPage):
-                    continue
-                try:
-                    if not jobs.cancel_automatic(d, templates=False):
-                        continue
-                    # (composed again at the run's end, from the files as they are then)
-                    ui_state(d).genie_sources_done.clear()
-                    w._genies_updated(d)
-                    w._clear_auto_update_line(d, templates=False)
-                    w._after_library_run(d)
-                    n += 1
-                except Exception:  # noqa: BLE001 -- the tab lands its update as before
-                    from ...infra import logsetup
-
-                    logsetup.note_exception(
-                        "ui.window.files.hold_tab_updates_for_run", page=getattr(d, "path", "")
-                    )
-        return n
-
     def _after_library_run(self, doc) -> None:
         """Update ``doc`` after a run that saves library genies."""
-        from ..prefs.job_options import poll_ms
+        from ..jobs.helper_job import POLL_MS
 
         waiting = self.__dict__.setdefault("_after_run_docs", [])
         if not any(d is doc for d in waiting):
@@ -288,7 +251,7 @@ class AutoChanges:
             timer = self._after_run_timer = QtCore.QTimer(self)
             timer.timeout.connect(self._library_run_over)
         if not timer.isActive():
-            timer.setInterval(poll_ms())
+            timer.setInterval(POLL_MS)
             timer.start()
 
     def _when_chain_names(self, doc) -> None:
@@ -297,7 +260,7 @@ class AutoChanges:
 
         if not UpdatePagesRun.chain_progress:
             return
-        from ..prefs.job_options import poll_ms
+        from ..jobs.helper_job import POLL_MS
 
         waiting = self.__dict__.setdefault("_chain_named_docs", [])
         if not any(d is doc for d in waiting):
@@ -307,7 +270,7 @@ class AutoChanges:
             timer = self._chain_named_timer = QtCore.QTimer(self)
             timer.timeout.connect(self._chain_named_tick)
         if not timer.isActive():
-            timer.setInterval(poll_ms())
+            timer.setInterval(POLL_MS)
             timer.start()
 
     def _chain_named_tick(self) -> list:
@@ -349,9 +312,7 @@ class AutoChanges:
         """The worker refused a nested genie job because the library changed."""
         with contextlib.suppress(Exception):
             ui_state(doc).genie_sources_done.pop(NESTED_DONE, None)
-        if getattr(doc, "read_only", False) or not app_settings().value(
-            "opt/auto_update_genies", True, type=bool
-        ):
+        if getattr(doc, "read_only", False) or not option("auto_update"):
             return
         try:
             self._update_stale_genies(doc, first=doc is self.doc)
@@ -375,7 +336,7 @@ class AutoChanges:
         if not any(w is self for w in type(self).instances or ()):
             return []  # (the window was closed)
         gen = editing_mod.LIBRARY_GENERATION[0]
-        genies = option("auto_update_genies")
+        genies = option("auto_update")
         done = []
         for doc in waiting:
             e = next((e for e in self._docs if e["doc"] is doc), None)
@@ -395,12 +356,7 @@ class AutoChanges:
 
     def _genie_answer_before_derive(self, doc) -> bool:
         """Apply a remembered genie answer before the page's derive."""
-        if (
-            isinstance(doc, ElementDocument)
-            or doc.read_only
-            or not option("auto_update_genies")
-            or self._runs_hold_tabs()
-        ):
+        if isinstance(doc, ElementDocument) or doc.read_only or not option("auto_update"):
             return False
         from ..jobs import genie_jobs
 
@@ -599,7 +555,7 @@ class AutoChanges:
                 # (the open's symbol, placeholder genie and genie steps, which waited for
                 # it: CtDraw's load order, tabs._open_steps_after_template)
                 self._open_steps_after_template(doc)
-            elif not doc.read_only and option("auto_update_genies"):
+            elif not doc.read_only and option("auto_update"):
                 self._update_stale_genies(doc, first=doc is self.doc)
         finally:
             held = self.__dict__.pop("_refresh_hold", None) if own_hold else None

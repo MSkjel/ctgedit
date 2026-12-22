@@ -1,5 +1,5 @@
-"""One budget for the helper processes of every job in this process: Settings > Pages and
-libraries > Helper processes is the most that work at once (settings.helper_limit).
+"""One budget for the helper processes of every job in this process: Settings > General
+> Helper processes is the most that work at once (settings.helper_limit).
 
 What counts is what runs: every job helper process (infra/workers.track) and the open tabs'
 genie helpers computing a request. The open tabs come first: each window always has its own
@@ -57,7 +57,7 @@ def room(kind: str) -> int:
 
 def parts_for(pages: int, kind: str) -> int:
     """How many helpers a ``kind`` job over ``pages`` pages starts: one for each
-    pages_per_helper pages, as far as the room goes, at least one."""
+    settings.PAGES_PER_HELPER pages, as far as the room goes, at least one."""
     from ..prefs.settings import page_job_parts
 
     return max(1, min(page_job_parts(pages), room(kind)))

@@ -154,13 +154,10 @@ def start_window(argv: list[str], files: Optional[List[str]] = None, defer: bool
     files = list(argv[1:] if files is None else files)
     w = MainWindow()
     failed = []
-    # Settings > Pages 'On start:': the last pages, the start page or nothing
-    # (a page named on the command line always opens; with 'A page opened from Explorer also
-    # reopens the last pages' the last pages come back with it)
+    # Settings > General 'When ctgedit starts:': the last pages, the start page or nothing
+    # (a page named on the command line opens alone)
     mode = startup_mode()
-    from .ui.prefs.window_options import explorer_session
-
-    reopen = (not files or explorer_session()) and mode == "session"
+    reopen = not files and mode == "session"
     if not files and mode == "none":
         w._start_page_off = True
 
@@ -485,13 +482,8 @@ _timer_period: list = []
 
 def hands_over(opts: Options) -> bool:
     """This start gives its pages to the editor already running (and becomes the one later
-    starts give theirs to): not with --new-instance, CTG_NO_SINGLE_INSTANCE=1 or Settings >
-    Pages 'Open pages in the ctgedit already running' off."""
-    if opts.new_instance or os.environ.get("CTG_NO_SINGLE_INSTANCE") == "1":
-        return False
-    from .ui.prefs.window_options import single_instance
-
-    return single_instance()
+    starts give theirs to): not with --new-instance or CTG_NO_SINGLE_INSTANCE=1."""
+    return not opts.new_instance and os.environ.get("CTG_NO_SINGLE_INSTANCE") != "1"
 
 
 def _run_editor(argv: List[str], opts: Options) -> int:
@@ -561,13 +553,11 @@ def _run_editor(argv: List[str], opts: Options) -> int:
 
 
 def editor_waits() -> None:
-    """The lock waits from Settings > Jobs > Busy projects."""
-    try:
-        from .ui.prefs.settings import apply_lock_waits
+    """The editor's lock waits (format/projectlock, the composition cache's: the project's)."""
+    from .format import composer_store, projectlock
 
-        apply_lock_waits()
-    except Exception:  # noqa: BLE001 -- swallow-ok: the module defaults then
-        pass
+    projectlock.set_waits(*projectlock.EDITOR_WAITS)
+    composer_store.set_lock_wait(projectlock.EDITOR_WAITS[0])
 
 
 def pending_rows_notes() -> list:

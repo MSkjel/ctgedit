@@ -116,7 +116,7 @@ def test_no_note_of_an_update_that_updated_nothing(fx_install, win, monkeypatch)
 
 
 def test_the_previous_version_update_runs_in_the_worker_and_is_automatic(fx_install, win, monkeypatch):
-    """Settings' Update changed genies off: the open page that places the saved genie takes
+    """The automatic update off: the open page that places the saved genie takes
     the edit where the genie's version before the save reproduces the instance, composed in
     the genie worker (a real event loop: nothing is composed in this process), as one
     automatic step (the bar, the close question); the instance it leaves is said."""
@@ -126,7 +126,7 @@ def test_the_previous_version_update_runs_in_the_worker_and_is_automatic(fx_inst
 
     pd = _two_instances(win, fx_install)
     a, b = [i for i, _k in pd.genie_instances()][-2:]
-    app_settings().setValue("opt/auto_update_genies", False)
+    app_settings().setValue("opt/auto_update", False)
     d = _genie_text(fx_install.project("FxLib"), "EDITED")
     notes, here = [], []
     real_notify = N.notify
@@ -151,25 +151,7 @@ def test_the_previous_version_update_runs_in_the_worker_and_is_automatic(fx_inst
     assert [c for _w, c in pd.ui.auto_changes] == [pd._undo[-1]]
     assert any("1 placed fxgenie.fx_value on FxShapes is left out of date" in t for t in notes), notes
     assert not any("Updated 0" in t or "update in full" in t for t in notes), notes
-    app_settings().setValue("opt/auto_update_genies", True)
-
-
-def test_a_run_the_tabs_wait_for_still_lets_the_saves_own_update_land(fx_install, win, monkeypatch):
-    """Settings 'Open tabs wait for the update of what uses a saved genie' on and a run going:
-    the page that places the saved genie takes the edit at the save, from the worker (here at
-    once: no event loop), the rest at the run's end, and the page stays out of date for the
-    run's end."""
-    from ctgedit.ui.main_window import MainWindow
-
-    pd = _two_instances(win, fx_install)
-    monkeypatch.setattr(MainWindow, "_runs_hold_tabs", classmethod(lambda cls: True))
-    queued = []
-    monkeypatch.setattr(win, "_queue_open_genie_updates", lambda: queued.append(1))
-    win._propagate_element(_genie_text(fx_install.project("FxLib"), "EDITED"))
-    a, b = [i for i, _k in pd.genie_instances()][-2:]
-    assert _count(pd, a, b"EDITED") == 1 and _count(pd, b, b"EDITED") == 0
-    assert queued == [1] and pd.genie_changes() == {KEY: None}
-    assert [c for _w, c in pd.ui.auto_changes] == [pd._undo[-1]]
+    app_settings().setValue("opt/auto_update", True)
 
 
 def test_the_workers_update_by_the_previous_version_is_the_editors(fx_install):
@@ -258,9 +240,8 @@ def test_a_large_element_save_runs_its_normalisation_in_the_helper(fx_install, w
     the element stored is the one the window's own normalisation gives."""
     from ctgedit.format import genie_norm as GN
     from ctgedit.ui.dialog import element_save
-    from ctgedit.ui.prefs.settings import app_settings
 
-    app_settings().setValue("opt/save_helper_records", 1)
+    monkeypatch.setattr(element_save, "HELPER_RECORDS", 1)
     win._open_element(fx_install.file("FxLib", "fxparts.ctm"), "fx_row")
     d = win.doc
     d.move_objects([list(d.page.roots())[0]], 6, 0)
@@ -294,7 +275,6 @@ def test_a_large_element_save_runs_its_normalisation_in_the_helper(fx_install, w
         assert not d.dirty
     finally:
         element_save.stop(win)
-        app_settings().setValue("opt/save_helper_records", 1000)
 
 
 def test_a_small_element_or_a_script_saves_in_the_window(fx_install, win):
@@ -322,16 +302,6 @@ def test_the_tab_being_saved_takes_no_automatic_update(fx_install, win):
     finally:
         win._saving_doc = None
     assert win._genie_may_land(d)
-
-
-def test_the_save_settings_are_rows_of_long_jobs():
-    from ctgedit.ui.prefs import job_options
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    rows = {r.key: r for r in SettingsDialog.ROWS}
-    for key in ("opt/save_helper_records", "opt/save_window_ms"):
-        assert rows[key].section == "Long jobs" and key in job_options.KEYS
-    assert job_options.save_helper_records() == 1000 and job_options.save_window_ms() == 10000
 
 
 def test_a_progress_window_waits_for_its_delay_past_qts_own(win):
@@ -392,7 +362,7 @@ def test_two_saves_before_the_pages_update_starts_keep_the_version_it_holds(fx_i
     pd = win.doc
     pd.place_library_element(*KEY, "ctm", (100, 500), {"Description": "D0"})
     root = list(pd.genie_instances())[-1][0]
-    app_settings().setValue("opt/auto_update_genies", False)
+    app_settings().setValue("opt/auto_update", False)
     jobs = win._genie_job_runner()
     monkeypatch.setattr(jobs, "MAX_RUNNING", 0)  # (the page's job waits in the queue)
     notes, state = [], {"sent": False}
@@ -453,8 +423,8 @@ def test_a_save_that_brings_a_nested_copy_up_to_date_draws_it_in_the_helper(fx_i
     from ctgedit.ui.dialog import element_save
     from ctgedit.ui.prefs.settings import app_settings
 
-    app_settings().setValue("opt/save_helper_records", 1)
-    app_settings().setValue("opt/auto_update_genies", False)  # (the tab keeps the old copy)
+    monkeypatch.setattr(element_save, "HELPER_RECORDS", 1)
+    app_settings().setValue("opt/auto_update", False)  # (the tab keeps the old copy)
     n1 = ElementDocument.open_element(fx_install.file("FxLib", "fxnest.ctm"), "n1")
     n1.move_objects([list(n1.page.roots())[-1]], 0, 9)
     n1.save()
@@ -493,6 +463,4 @@ def _settings_back():
     yield
     from ctgedit.ui.prefs.settings import app_settings
 
-    for k in ("opt/save_helper_records", "opt/save_window_ms"):
-        app_settings().remove(k)
-    app_settings().setValue("opt/auto_update_genies", True)
+    app_settings().setValue("opt/auto_update", True)

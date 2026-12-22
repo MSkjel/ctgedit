@@ -173,8 +173,6 @@ def file_date(path: str) -> str:
         return ""
 
 
-#: one page scan of the engine (what a clock step counts in)
-SCAN_SECONDS = 0.25
 #: the Simulate canvas's input kinds -> the engine's
 INPUT_KINDS = {"double": "dblclick"}
 
@@ -2162,7 +2160,6 @@ class Session:
         scenario: Optional[str] = None,
         startup: Optional[str] = None,
         start_page: bool = False,
-        fast_startup: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """Arguments for ``load``."""
         args: Dict[str, Any] = {"project": project or self.hello.get("project") or self.project}
@@ -2176,9 +2173,6 @@ class Session:
             args["startup"] = startup
         if start_page:
             args["startPage"] = True
-        if fast_startup is False:
-            # (the startup code at the clock's own speed; the default is fast)
-            args["fastStartup"] = False
         return args
 
     def navigate(

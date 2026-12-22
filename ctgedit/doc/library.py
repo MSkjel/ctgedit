@@ -62,34 +62,12 @@ _KEPT_STORED = frozenset(
 )
 
 
-def nested_in_full() -> bool:
-    """A placed genie where only a genie or symbol nested in it changed is composed again in
-    full (CtDraw's load, the default), not just its nested copies (Settings > Pages and
-    libraries: off sets CTG_GENIE_NESTED_COPIES)."""
-    import os
-
-    return os.environ.get("CTG_GENIE_NESTED_COPIES") != "1"
-
-
 def _libraries_moved() -> bool:
     """A library the current composition read (its symbols.held_libraries) was written
     since: what it composed is not what the files hold now, so it is not remembered as the
     files' answer."""
     hold = current_hold()
     return hold is not None and bool(hold.changed())
-
-
-#: the environment switches a genie composition reads (Settings > Pages and Libraries,
-#: ui/prefs/settings.apply_library_folders): the nested-copies mode, the extra library folders,
-#: the sibling libraries, the text replacement
-COMPOSITION_ENV = ("CTG_GENIE_NESTED_COPIES", "CTG_LIB_PATH", "CTG_LIB_SIBLINGS", "CTG_TEXT_REPLACE")
-
-
-def composition_environment() -> tuple:
-    """The values of :data:`COMPOSITION_ENV` now ('' for one not set)."""
-    import os
-
-    return tuple(os.environ.get(k, "") for k in COMPOSITION_ENV)
 
 
 def _keep_root_name(out: list, name: str) -> list:
@@ -1767,8 +1745,7 @@ class LibraryEdits:
     def library_element_size(self, library: str, element: str, ext: str) -> Optional[Tuple[int, int]]:
         """(width, height) of ``library.element`` as a placement lands it: its root's box
         (placement.element_info, read without composing the genie). None when it does not
-        resolve. Settings > Editing 'A placed symbol or genie lands with: Its centre at the
-        pointer' centres it with this."""
+        resolve."""
         from ..format import placement as P
 
         try:
@@ -2465,168 +2442,6 @@ class LibraryEdits:
         stale = updatepages.stale_symbol_entries(self.parsed.page.link_table_raw, updatepages.Current(res))
         return stale & placed
 
-    def _instances_misaligned(self, key) -> bool:
-        """An instance of the placed genie ``key`` ((library, element), lower case) stores
-        another record structure (type + child count) than its element composes to now."""
-        from ..format import genie_place as GP
-        from ..format.symbols import reference_from_object
-
-        res = self._resolver()
-        if res is None:
-            return False
-        objs = self.parsed.page.objects
-        sig = None
-        for i, (lib, elem) in self.genie_instances():
-            if (lib.lower(), elem.lower()) != key:
-                continue
-            if sig is None:
-                try:
-                    ref = reference_from_object(objs[i])
-                    el = GP.load_element(res.resolve(ref).library_path, ref.element, compose=True)
-                except Exception:  # noqa: BLE001  # swallow-ok: left to the nested path
-                    return False
-                sig = [(po.type_code, po.class_flag) for po in el.records]
-            idx = self.subtree(i)
-            if [(objs[k].type_code, objs[k].class_flag) for k in idx] != sig:
-                return True
-        return False
-
-    @one_read
-    def update_nested_genie_copies(
-        self, changed, label: str = "update changed genies", skip=frozenset()
-    ) -> int:
-        """Recompose copies of the ``changed`` genies nested in this page's genies."""
-        from ..format import genie_place as GP
-
-        only = frozenset((a.lower(), b.lower()) for a, b in changed)
-        res = self._resolver()
-        if res is None or not only:
-            return 0
-        self._use_tag_formats()
-        objs = list(self.parsed.page.objects)
-        used = set(self._used_handles())
-        page_name = self.page.name if self.page is not None else ""
-        repl = []  # (start, end, new records) in page indexes
-        for i, (lib, elem) in self.genie_instances():
-            if (lib.lower(), elem.lower()) in only or (lib.lower(), elem.lower()) in skip:
-                continue  # placed directly / composed in full
-            idx = self.subtree(i)
-            if idx != list(range(idx[0], idx[0] + len(idx))):
-                continue
-            inst = [objs[k] for k in idx]
-            info = {}
-            try:
-                new = GP.refresh_instance(inst, res, page_name, used, only=only, info=info)
-            except Exception:  # noqa: BLE001 -- unresolvable / malformed: keep it
-                from ..infra import logsetup
-
-                logsetup.note_exception("editing.update_nested_genie_copies")
-                new = None
-            if not new or not info.get("spans"):
-                continue
-            for k, end in info["spans"]:
-                root = new[k]
-                h = geom.get_handle(root)
-                s = next(
-                    (
-                        j
-                        for j, po in enumerate(inst)
-                        if geom.get_handle(po) == h and po.type_code == root.type_code and po.class_flag
-                    ),
-                    None,
-                )
-                if s is None:
-                    continue
-                n, pending = s, 1
-                while pending and n < len(inst):
-                    pending -= 1
-                    pending += inst[n].class_flag
-                    n += 1
-                old_sub, new_sub = inst[s:n], new[k:end]
-
-                # a record the stored copy has keeps its handle (CtDraw's load links
-                # records by AN string + class): the outer genie's other copies keep
-                # their stored structure, so the composition gave records outside its
-                # lined-up handles new ones
-                # (AN strings repeat inside one copy -- each nested instrument copy
-                # numbers its own states alike -- so the key is the AN-string path from
-                # the copy's root down to the record, with its type)
-                def paths(recs):
-                    from ..format import placement as P
-
-                    par = P.forest_parents(recs)
-                    out = []
-                    for j, po in enumerate(recs):
-                        key, q = [], j
-                        while q is not None:
-                            key.append(recs[q].an_str)
-                            q = par[q]
-                        out.append((tuple(key), po.type_code))
-                    return out
-
-                if len(old_sub) == len(new_sub) and all(
-                    o.type_code == n_.type_code and o.class_flag == n_.class_flag
-                    for o, n_ in zip(old_sub, new_sub)
-                ):
-                    # the same structure: every record keeps its stored AN string and
-                    # handle (the stored numbering of records a composition adds is the
-                    # outer genie's, over ALL its nested copies -- composing only this
-                    # copy would number them differently)
-                    for o, po in zip(old_sub, new_sub):
-                        po.an_str = o.an_str
-                        h0 = geom.get_handle(o)
-                        if h0 is not None and geom.get_handle(po) != h0:
-                            geom.set_handle(po, h0)
-                else:
-                    stored = {}
-                    for key, po in zip(paths(old_sub), old_sub):
-                        stored.setdefault(key, []).append(geom.get_handle(po))
-                    for key, po in zip(paths(new_sub), new_sub):
-                        q = stored.get(key)
-                        h0 = q.pop(0) if q else None
-                        if h0 is not None and geom.get_handle(po) != h0:
-                            geom.set_handle(po, h0)
-                merged = self._merge_instance(old_sub, new_sub, keep_stored=True)
-                if [writer.object_payload(p) for p in merged] == [writer.object_payload(p) for p in old_sub]:
-                    continue
-                used |= {geom.get_handle(p) for p in merged if geom.get_handle(p) is not None}
-                repl.append((idx[0] + s, idx[0] + n, merged, i))
-        if not repl:
-            return 0
-        order = list(objs)
-        for a, b, new, _i in sorted(repl, key=lambda r: -r[0]):
-            order[a:b] = new
-        pb = self.parsed.page
-        old = (list(objs), pb.link_table_raw, pb.link_count)
-        raw, cnt = pb.link_table_raw, pb.link_count
-        from ..format import links as _links
-
-        t = _links.parse_link_table(raw) if cnt else None
-        if t is not None:
-            # (the labels of the texts the copies bring in, after their host genie's entry)
-            ents = list(t[1])
-            for _a, _b, new, i in sorted(repl, key=lambda r: r[0]):
-                try:
-                    host = GP.decode(objs[i]).link
-                except Exception:  # noqa: BLE001 -- then at the end
-                    from ..infra import logsetup
-
-                    logsetup.note_exception("editing.update_nested_genie_copies/labels")
-                    host = None
-                ents = GP.add_record_labels(ents, new, after=host)
-            if ents != list(t[1]):
-                raw, cnt = _links.serialize_link_table(t[0], ents)
-
-        def apply(state):
-            o, r, c = state
-            pb.objects[:] = o
-            pb.object_count = len(o)
-            pb.link_table_raw, pb.link_count = r, c
-            self._rerender_page()
-
-        self._apply(label, lambda: apply((order, raw, cnt)), lambda: apply(old))
-        return len(repl)
-
     def apply_record_ops(
         self,
         ops,
@@ -2945,14 +2760,10 @@ class LibraryEdits:
         #: caller tries again later (genie_worker: no remembered answer; the tab's
         #: genie_sources_done is emptied)
         self.genie_update_unfinished = False
-        direct = {k for k, v in changes.items() if v is None}
-        full = nested_in_full()
-        if full:
-            # a genie where only a genie or symbol nested in it changed is composed again in
-            # full too, as CtDraw's load does: its other members are derived again with it
-            # (its input records move to their library twins' points; the nested copies
-            # alone would leave them as stored)
-            direct |= {k for k, v in changes.items() if v is not None}
+        # (a genie where only a genie or symbol nested in it changed is composed again in full
+        # too, as CtDraw's load does: its other members are derived again with it, its input
+        # records move to their library twins' points)
+        direct = set(changes)
         if not changes and not placeholders:
             return 0
         memo_key = None if force else self.genie_noop_key(changes)
@@ -2961,34 +2772,13 @@ class LibraryEdits:
 
             if noop_memo.known(memo_key):
                 return 0  # (composed before with these files: no change)
-        if not full:
-            # a genie whose element now composes to another structure than an instance of
-            # it stores (a nested genie gained or lost records) is composed again in full, as
-            # CtDraw's load does (the nested copies alone cannot be spliced into a stored
-            # instance that no longer lines up)
-            direct |= {k for k, v in changes.items() if v is not None and self._instances_misaligned(k)}
-        nested = set()
-        for k, v in changes.items():
-            if v is not None and k not in direct:
-                nested |= set(v)
-        if not direct and not nested and not placeholders:
-            return 0
         steps = len(self._undo)
         n = 0
         from ..infra import logsetup
 
         with logsetup.error_scope() as errors:
             with self.batch("update genies from library"):
-                if direct or placeholders:
-                    n += self.update_genie_instances(direct, placeholders=placeholders) or 0
-                if nested:
-                    if getattr(self, "_rerender_pending", False):
-                        # the copies are found through the derived model (subtree, the
-                        # parents), which the batch re-derives only at its end: the
-                        # instances above may have changed the record count
-                        self._rerender_pending = False
-                        self._derive()
-                    n += self.update_nested_genie_copies(nested, skip=direct) or 0
+                n += self.update_genie_instances(direct, placeholders=placeholders) or 0
         # 'nothing changes' is remembered only for a run that composed everything it was
         # asked: an instance left (its library unreadable at that moment, a composition
         # that failed) or a swallowed error makes no undo step either, and the memo (a file
@@ -3016,7 +2806,6 @@ class LibraryEdits:
                 changes,
                 {"%s.%s" % k: [list(x) for x in v] for k, v in sources.items()},
                 page_sha1=dig,
-                mode="full" if nested_in_full() else "copies",
                 context=self._genie_memo_context(),
             )
         except Exception:  # noqa: BLE001 -- no memo, the work is done
@@ -3037,7 +2826,7 @@ class LibraryEdits:
         """The inputs besides the page that a genie composition depends on."""
         from ..format import textmetrics
 
-        env = composition_environment() + (textmetrics.measure_context(),)
+        env = (os.environ.get("CTG_LIB_PATH", ""), textmetrics.measure_context())
         tags: tuple = ()
         path = getattr(self, "path", "") or ""
         if path:

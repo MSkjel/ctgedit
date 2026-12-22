@@ -102,7 +102,6 @@ def test_a_composition_that_failed_is_not_remembered_as_nothing_to_do(fx_install
 
 def test_nested_copies_are_found_after_a_genie_composed_in_full(fx_install, monkeypatch):
     """Nested copies are found after a genie is composed in full."""
-    monkeypatch.setenv("CTG_GENIE_NESTED_COPIES", "1")
     from ctgedit.editing import EditableDocument, ElementDocument, libraries_changed
     from ctgedit.format import genie_place as GP
 

@@ -112,24 +112,20 @@ def test_the_wheel_does_the_same_in_the_editor_and_the_simulate_window(scrolls):
             v.close()
 
 
-def test_the_simulate_window_takes_the_zoom_step_and_the_stop_at_100():
+def test_the_simulate_window_zooms_by_the_same_step_and_stops_at_100():
     _app()
-    from ctgedit.ui.prefs.settings import app_settings
-
-    st = app_settings()
-    st.setValue("opt/wheel_zoom_step", 40)
     ed, sim = _views()
     try:
         sim.set_zoom(0.5)
         _wheel(sim, 0, 120)
-        assert abs(sim.zoom() - 0.5 * 1.4) < 1e-6  # (the step: 40 %)
+        assert abs(sim.zoom() - 0.5 * 1.15) < 1e-6
         sim.set_zoom(0.9)
         _wheel(sim, 0, 120)
         assert sim.zoom() == pytest.approx(1.0)  # (it stops at 100 % ...)
         _wheel(sim, 0, 120)
         assert sim.zoom() == pytest.approx(1.0)  # (... for one notch)
         _wheel(sim, 0, 120)
-        assert sim.zoom() == pytest.approx(1.4)
+        assert sim.zoom() == pytest.approx(1.15)
     finally:
         for v in (ed, sim):
             v.close()

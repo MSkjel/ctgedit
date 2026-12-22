@@ -133,21 +133,6 @@ def test_undo_selects_and_shows_what_it_changed(win):
     assert win._sel == [target]
 
 
-def test_the_reveal_setting_turns_it_off(win):
-    from ctgedit.ui.prefs.settings import app_settings
-
-    doc = win.doc
-    target = doc.page.roots()[0]
-    _select_and_move(win, [target], 6, 0)
-    win._on_canvas_selection([])
-    app_settings().setValue("ui/undo_reveal", False)
-    try:
-        win.undo()
-        assert win._sel == []
-    finally:
-        app_settings().remove("ui/undo_reveal")
-
-
 def test_a_property_edit_from_a_window_is_found_without_a_selection(win):
     """No selection: the step's objects are the units the page says it changed."""
     doc = win.doc
@@ -163,19 +148,6 @@ def test_a_property_edit_from_a_window_is_found_without_a_selection(win):
     win._refresh()
     win.undo()
     assert win._sel == [rect]
-
-
-def test_settings_rows_and_keys():
-    from ctgedit.ui.prefs import settings as ST
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    assert ST.SETTINGS_KEYS["ui/undo_reveal"] is True
-    assert ST.SETTINGS_KEYS["opt/history_versions"] == 10
-    assert ST.SETTINGS_KEYS["opt/history_mb"] == 200
-    rows = {r.key: r for r in SettingsDialog.ROWS}
-    assert (rows["ui/undo_reveal"].page, rows["ui/undo_reveal"].section) == ("Editing", "Undo and redo")
-    assert rows["opt/history_versions"].page == "Pages"
-    assert rows["opt/history_versions"].section == rows["opt/history_mb"].section == "Recovery and history"
 
 
 def test_the_help_has_the_sections():

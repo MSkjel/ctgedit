@@ -10,7 +10,6 @@ from ..main_window_base import main_window_class
 from ..prefs.settings import option
 
 from ..main_window_base import (
-    app_settings,
     os,
 )
 
@@ -36,18 +35,15 @@ def page_label(paths):
 
 def follow_words(saved=(), kinds_of=None) -> str:
     """What the automatic update brings up to date after a run."""
-    st = app_settings()
     kinds = {str((kinds_of or {}).get(str(s), "genie")) for s in saved or ()}
     words = []
-    if "template" in kinds and option("auto_update_template"):
+    follow = option("auto_update")
+    if "template" in kinds and follow:
         words.append("templates")
     if "super genie" in kinds:
         words.append("super genies")
-    words += [
-        w
-        for w, key in (("genies", "opt/auto_update_genies"), ("symbols", "opt/auto_update_symbols"))
-        if st.value(key, True, type=bool)
-    ]
+    if follow:
+        words += ["genies", "symbols"]
     return main_window_class()._and_list(words)
 
 

@@ -178,12 +178,6 @@ def test_settings_of_the_panel_are_declared():
         "ui/geometry_reference",
     ):
         assert k in ST.SETTINGS_KEYS
-    assert ST.OPTION_DEFAULTS["props_arrow_live"] is True
-    assert ST.OPTION_DEFAULTS["props_scrub"] is True
-    from ctgedit.ui.prefs.setting_rows import ROWS
-
-    keys = {r.key for r in ROWS}
-    assert "opt/props_arrow_live" in keys and "opt/props_scrub" in keys
 
 
 def test_a_fixed_field_loses_its_frame_while_another_tab_has_a_problem(fx_page, fx_project):

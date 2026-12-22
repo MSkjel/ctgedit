@@ -149,7 +149,7 @@ def test_ctrl_wheel_zooms_by_the_size_of_the_turn(win):
     v = win.view
     v.set_zoom(0.5)
     _wheel(v, angle=(0, 8), mods=CTRL)
-    step = 1 + v.WHEEL_ZOOM_STEP / 100.0
+    step = 1.15
     assert v.zoom() == pytest.approx(0.5 * step ** (8 / 120.0), rel=1e-6)
     # a pinch on a touchpad arrives as Ctrl + the wheel: it zooms too
     z = v.zoom()
@@ -186,10 +186,6 @@ def test_the_wheel_zoom_stops_at_100_for_one_notch(win):
     assert v.zoom() == pytest.approx(1.0)  # the notch it holds
     _wheel(v, angle=(0, 120))
     assert v.zoom() == pytest.approx(1.15)
-    v.WHEEL_STOP_AT_100 = False
-    v.set_zoom(0.9)
-    _wheel(v, angle=(0, 120))
-    assert v.zoom() == pytest.approx(0.9 * 1.15)
 
 
 def test_wheel_scrolls_setting_still_scrolls(win):
@@ -226,13 +222,6 @@ def test_zoom_in_from_55_goes_to_66_then_100(win):
     assert v.zoom() == pytest.approx(1.0)
     win.act_zoom_out.trigger()
     assert v.zoom() == pytest.approx(2 / 3)
-    v.ZOOM_STEPS = "factor"
-    try:
-        v.set_zoom(1.0)
-        win.act_zoom_in.trigger()
-        assert v.zoom() == pytest.approx(1.25)
-    finally:
-        v.ZOOM_STEPS = "levels"
 
 
 # ------------------------------------------------------------------ the glide
@@ -258,7 +247,6 @@ def test_a_zoom_change_glides_and_ends_exactly_on_the_target(win, monkeypatch):
     # ended, and the glide then shows only its end
     monkeypatch.setattr(VN, "GLIDE_MS", 1500)
     v = win.view
-    v.ANIMATE_ZOOM = True
     v.set_zoom(1.0)  # (the start, gliding)
     v.finish_view_animation()
     start = v.zoom()
@@ -281,8 +269,8 @@ def test_a_zoom_change_glides_and_ends_exactly_on_the_target(win, monkeypatch):
     v.set_zoom(2.0)
     v.finish_view_animation()
     assert v.zoom() == pytest.approx(2.0)
-    # no glide when the setting is off
-    v.ANIMATE_ZOOM = False
+    # no glide when Windows' animations are off
+    monkeypatch.setattr(VN, "windows_animations_on", lambda: False)
     v.set_zoom(3.0)
     assert not v.view_animating() and v.zoom() == pytest.approx(3.0)
 
@@ -510,11 +498,6 @@ def test_a_middle_double_click_fits_all_objects(win):
     v.set_zoom(5.0)
     win.act_zoom_all.trigger()
     assert v.zoom() == pytest.approx(zoom_all)
-    v.MIDDLE_DOUBLE_CLICK = "nothing"
-    v.set_zoom(5.0)
-    v.mouseDoubleClickEvent(e)
-    assert v.zoom() == pytest.approx(5.0)
-    v.MIDDLE_DOUBLE_CLICK = "fit_all"
 
 
 # ------------------------------------------------------------------ Hand and Space
@@ -607,20 +590,12 @@ def test_a_move_held_at_the_edge_scrolls_and_moves_further(win):
     assert len(win.doc._undo) == undo + 1  # one undo step
 
 
-def test_no_edge_scroll_without_a_drag_or_with_the_setting_off(win):
+def test_no_edge_scroll_without_a_drag(win):
     v = win.view
     v.set_zoom(1.0)
     vp = v.viewport()
     _move(v, (vp.width() - 5, vp.height() // 2), buttons=QtCore.Qt.NoButton)
     assert not v._edge_timer.isActive()
-    v.DRAG_AUTOSCROLL = False
-    try:
-        _press(v, (vp.width() // 2, vp.height() // 2))
-        _move(v, (vp.width() - 5, vp.height() // 2))
-        assert not v._edge_timer.isActive()
-        _release(v, (vp.width() - 5, vp.height() // 2))
-    finally:
-        v.DRAG_AUTOSCROLL = True
 
 
 # ------------------------------------------------------------------ the rulers
@@ -737,13 +712,7 @@ def test_the_cross_hairs_cross_at_the_snapped_point_with_its_position(win):
         acc = color("accent")
         c = QtGui.QColor(img.pixel(line.x(), 40))
         assert abs(c.blue() - acc.blue()) < 50 and abs(c.red() - acc.red()) < 50
-        v.CROSSHAIR_STYLE = "short"
-        v.viewport().update()
-        img = v.viewport().grab().toImage()
-        far = QtGui.QColor(img.pixel(line.x(), max(2, line.y() - 120)))
-        assert not (abs(far.blue() - acc.blue()) < 30 and abs(far.red() - acc.red()) < 30)
     finally:
-        v.CROSSHAIR_STYLE = "full"
         win.act_crosshair.setChecked(False)
         win._toggle_crosshair()
 
@@ -776,7 +745,6 @@ def test_the_page_chip_shows_far_from_the_page_and_fits(win):
 def test_thin_overlay_scroll_bars(win):
     v = win.view
     bars = v.overlay_bars
-    assert bars.mode == "auto"
     assert v.horizontalScrollBarPolicy() == QtCore.Qt.ScrollBarAlwaysOff
     m = v.viewportMargins()
     fw = v.frameWidth()
@@ -785,19 +753,12 @@ def test_thin_overlay_scroll_bars(win):
     v.horizontalScrollBar().setValue(v.horizontalScrollBar().value() + 30)
     _pump()
     assert bars.h.isVisible() and bars.h.height() <= 12
-    bars.set_mode("always")
-    assert v.horizontalScrollBarPolicy() == QtCore.Qt.ScrollBarAsNeeded
-    assert not bars.h.isVisible()
-    bars.set_mode("never")
-    v.horizontalScrollBar().setValue(v.horizontalScrollBar().value() + 30)
-    assert not bars.h.isVisible()
-    bars.set_mode("auto")
 
 
 # ------------------------------------------------------------------ touch
 def test_touch_on_takes_touch_and_a_pinch_zooms_about_its_centre(win):
     v = win.view
-    v.apply_touch("on")
+    v.set_touch(True)
     try:
         assert v.touch_enabled()
         assert v.viewport().testAttribute(QtCore.Qt.WA_AcceptTouchEvents)
@@ -837,21 +798,21 @@ def test_touch_on_takes_touch_and_a_pinch_zooms_about_its_centre(win):
         assert v.viewportEvent(te)
         assert got[-1] == QtCore.QPoint(140, 140)
     finally:
-        v.apply_touch("off")
+        v.set_touch(False)
     assert not v.viewport().testAttribute(QtCore.Qt.WA_AcceptTouchEvents)
 
 
-def test_auto_touch_follows_the_devices(monkeypatch):
+def test_touch_follows_the_devices(monkeypatch):
     _app()
     import ctgedit.ui.editor.viewnav as VN
     from ctgedit.ui.editor.canvas import CanvasView
 
     v = CanvasView()
     monkeypatch.setattr(VN, "touch_screen_present", lambda: True)
-    v.apply_touch("auto")
+    v.apply_nav_options()
     assert v.touch_enabled()
     monkeypatch.setattr(VN, "touch_screen_present", lambda: False)
-    v.apply_touch("auto")
+    v.apply_nav_options()
     assert not v.touch_enabled()
     assert math.isfinite(v.zoom())
 
@@ -862,7 +823,6 @@ def test_a_second_zoom_in_during_a_glide_steps_on(win, monkeypatch):
 
     monkeypatch.setattr(VN, "windows_animations_on", lambda: True)
     v = win.view
-    v.ANIMATE_ZOOM = True
     v.set_zoom(1.0)
     v.finish_view_animation()
     v.zoom_step(1)
@@ -933,7 +893,7 @@ class _GestureEvent:
 
 def test_a_mouse_button_held_still_opens_no_menu(win, monkeypatch):
     v = win.view
-    v.apply_touch("on")
+    v.set_touch(True)
     try:
         calls = []
         monkeypatch.setattr(v, "long_press", lambda vp, g: calls.append(g))
@@ -971,7 +931,7 @@ def test_a_mouse_button_held_still_opens_no_menu(win, monkeypatch):
         assert calls == [QtCore.QPoint(130, 130)]
         _release(v, (50, 50))
     finally:
-        v.apply_touch("off")
+        v.set_touch(False)
 
 
 def test_a_middle_click_that_moves_nothing_is_no_history_step(win):
@@ -1087,7 +1047,6 @@ def test_the_cross_hair_readout_is_repainted_where_it_flips(win, monkeypatch):
     vp = v.viewport()
     regions = []
     monkeypatch.setattr(vp, "update", lambda *a: regions.append(a[0] if a else None))
-    v.CROSSHAIR_READOUT = True
     v._crosshair = True
     try:
         near = QtCore.QPoint(vp.width() - 30, vp.height() - 30)
@@ -1211,7 +1170,6 @@ def _glide_on(v, monkeypatch):
     import ctgedit.ui.editor.viewnav as VN
 
     monkeypatch.setattr(VN, "windows_animations_on", lambda: True)
-    v.ANIMATE_ZOOM = True
     assert v.can_animate()
 
 
@@ -1546,9 +1504,8 @@ def test_a_view_past_the_limit_is_not_said_to_be_saved(win, monkeypatch):
     """At the page's most (40), a new name is refused and said so, a known name still
     replaces its view, and Manage Saved Views' Add is off."""
     from ctgedit.ui.editor import saved_views as SV
-    from ctgedit.ui.prefs import timing_options
 
-    n = timing_options.SAVED_VIEWS_MAX
+    n = SV.SAVED_VIEWS_MAX
     SV.store_views(win.doc, [SV.current_view(win.view, "Position %d" % k) for k in range(1, n + 1)])
     told = []
     monkeypatch.setattr(QtWidgets.QMessageBox, "information", staticmethod(lambda *a, **k: told.append(a[2])))

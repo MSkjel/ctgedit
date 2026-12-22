@@ -29,12 +29,7 @@ def win(fx_install):
     from ctgedit.ui.main_window import MainWindow
     from ctgedit.ui.prefs.settings import app_settings
 
-    for k in (
-        "auto_placeholder_missing",
-        "auto_update_genies",
-        "auto_update_symbols",
-        "auto_update_template",
-    ):
+    for k in ("auto_update",):
         app_settings().setValue("opt/" + k, False)
     w = MainWindow()
     w.resize(1280, 720)
@@ -210,17 +205,6 @@ def test_a_small_page_opens_at_most_at_200_percent(win, fx_install):
     assert abs(win.view.zoom() - win._fit_zoom()) < 0.01
 
 
-def test_no_limit_fits_and_the_setting_is_read_each_time(win, fx_install):
-    from ctgedit.ui.prefs.settings import app_settings
-
-    app_settings().setValue("view/open_zoom_max", "0")
-    win.show()
-    _pump()
-    assert win.open_page(_copy(fx_install, "Small"))
-    _pump(10)
-    assert abs(win.view.zoom() - win._fit_zoom()) < 0.01
-
-
 def test_a_page_opens_where_it_was_left(win, fx_install):
     win.show()
     _pump()
@@ -391,55 +375,6 @@ def test_on_start_open_nothing_or_the_start_page(fx_install):
             if w in MainWindow.instances:
                 MainWindow.instances.remove(w)
             w.deleteLater()
-        _delete_now()
-
-
-# ------------------------------------------------------------------- Settings
-def test_the_settings_rows():
-    _app()
-    from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import OPEN_ZOOM, SETTINGS_KEYS, app_settings
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    assert OPEN_ZOOM[0][0] == "last" and SETTINGS_KEYS["opt/open_zoom"] == "last"
-    for key, default in (
-        ("view/open_zoom_max", "200"),
-        ("view/open_zoom_max_element", "400"),
-        ("ui/tab_close_button", "hover"),
-        ("ui/ctrl_tab_order", "mru"),
-        ("opt/startup", "session"),
-        ("ui/pinned_tab_compact", True),
-        ("session/tabs", ""),
-        ("session/current", -1),
-    ):
-        assert SETTINGS_KEYS[key] == default, key
-    w = MainWindow()
-    try:
-        dlg = SettingsDialog(w)
-        v = dlg._row_value
-        assert v("view/open_zoom_max") == "200" and v("opt/startup") == "session"
-        assert v("opt/open_zoom") == "last"
-        dlg._set_row_value("ui/tab_close_button", "never")
-        dlg._set_row_value("ui/ctrl_tab_order", "position")
-        dlg._set_row_value("ui/pinned_tab_compact", False)
-        dlg._apply()
-        st = app_settings()
-        assert st.value("ui/tab_close_button") == "never"
-        assert st.value("ui/ctrl_tab_order") == "position"
-        assert st.value("ui/pinned_tab_compact", True, type=bool) is False
-        dlg = SettingsDialog(w)
-        dlg.restore_defaults()
-        assert dlg._row_value("ui/tab_close_button") == "hover"
-        assert dlg._row_value("ui/pinned_tab_compact") and dlg._row_value("opt/open_zoom") == "last"
-        # the Settings search finds them
-        labels = []
-        for lab in dlg.findChildren(QtWidgets.QLabel):
-            labels.append(lab.text())
-        for want in ("Largest zoom when a page opens:", "Tab close buttons:", "On start:", "Ctrl+Tab order:"):
-            assert want in labels, want
-    finally:
-        MainWindow.instances.remove(w)
-        w.deleteLater()
         _delete_now()
 
 

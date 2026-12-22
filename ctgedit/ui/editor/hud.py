@@ -19,14 +19,14 @@ class SelectionHUD(QtWidgets.QFrame):
         #: the button of Properties (Genie Parameters for a genie: set_primary)
         self._primary = None
         self._window = window
-        from ..prefs.window_options import hud_actions
+        from ..prefs.toolbar_commands import hud_actions
 
         self.set_actions(hud_actions(window))
         self.hide()
         view.viewport().installEventFilter(self)
 
     def set_actions(self, actions) -> None:
-        """The bar's commands, in order (Settings > Appearance > Selection toolbar)."""
+        """The bar's commands, in order (Settings > Appearance > Toolbars)."""
         lay = self.layout()
         for b in self._buttons:
             lay.removeWidget(b)

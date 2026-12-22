@@ -37,7 +37,6 @@ from ..browser import search as _search
 from ..browser.project_tree import FLAT, TREE
 from ..rows import LabelRole, NoteRole, NoteRowDelegate, StyleRole
 from ..browser.thumbs import ThumbnailService
-from . import panel_options as _panels
 from ..style import theme as _theme
 from ..prefs.settings import app_settings
 from ..style.theme import (
@@ -93,6 +92,8 @@ _KIND_NOUN = {"symbol": ("symbol", "symbols"), "genie": ("genie", "genies")}
 
 _S = "librarypanel/"
 HOME_RECENT = 12
+#: the elements placed or dragged last that the Recent section keeps
+RECENT_KEPT = 40
 CARD_MIN, CARD_MAX, CARD_DEFAULT = 56, 184, 100
 
 EntryRole = QtCore.Qt.UserRole + 40
@@ -792,12 +793,7 @@ class _GridView(QtWidgets.QListView):
         if ev.type() == QtCore.QEvent.ToolTip:
             idx = self.indexAt(ev.pos())
             e = idx.data(EntryRole) if idx.isValid() else None
-            if e is not None and not self._panel.preview_on():
-                # (Settings turned the large preview off: a plain tool tip with the name)
-                QtWidgets.QToolTip.showText(
-                    ev.globalPos(), e.reference, self.viewport(), self.visualRect(idx)
-                )
-            elif e is not None:
+            if e is not None:
                 r = self.visualRect(idx)
                 self._panel.show_preview(e, QtCore.QRect(self.viewport().mapToGlobal(r.topLeft()), r.size()))
             else:
@@ -824,17 +820,9 @@ class _GridView(QtWidgets.QListView):
 
 # --------------------------------------------------------------------------- hover preview
 class _HoverPreview(QtWidgets.QFrame):
-    """Large thumbnail + facts, shown next to the hovered card (Settings > Pages and
-    libraries > Library panel > Preview of a card you point at: Off, Normal = :attr:`BOX`,
-    Large; panel_options.LIBRARY_PREVIEW)."""
+    """Large thumbnail + facts, shown next to the hovered card."""
 
     BOX = QtCore.QSize(248, 180)
-
-    @classmethod
-    def box(cls) -> QtCore.QSize:
-        """The picture's box at the size Settings chose."""
-        w, h = _panels.LIBRARY_PREVIEW_BOX.get(_panels.LIBRARY_PREVIEW, (cls.BOX.width(), cls.BOX.height()))
-        return QtCore.QSize(w, h)
 
     def __init__(self, parent: QtWidgets.QWidget):
         super().__init__(parent, QtCore.Qt.ToolTip | QtCore.Qt.FramelessWindowHint)
@@ -871,7 +859,7 @@ class _HoverPreview(QtWidgets.QFrame):
 
     def _fit_box(self) -> QtCore.QSize:
         """The picture and the facts at the box Settings chose (again when it changed)."""
-        b = self.box()
+        b = self.BOX
         if self._sized != b:
             self._sized = b
             self.image.setFixedSize(b.width() + 12, b.height() + 12)
@@ -1773,28 +1761,12 @@ class LibraryPanel(QtWidgets.QWidget):
         self._recent = [(ext, library, element)] + [
             r for r in self._recent if (r[0], r[1].lower(), r[2].lower()) != low
         ]
-        from ..prefs import timing_options
-
-        del self._recent[timing_options.LIBRARY_RECENT_KEPT :]
+        del self._recent[RECENT_KEPT:]
         self._recent_ver += 1
         self._save("recent", json.dumps([list(r) for r in self._recent]))
         self._update_fixed_counts()
         # the grid's Recent section refreshes on the next rebuild (no jump
         # under the cursor right after a double-click)
-
-    def trim_recent(self) -> None:
-        """Settings > Libraries > Recent elements kept lowered: the oldest beyond
-        it go now (the Settings window's hook), not after the next placement."""
-        from ..prefs import timing_options
-
-        keep = timing_options.LIBRARY_RECENT_KEPT
-        if len(self._recent) <= keep:
-            return
-        del self._recent[keep:]
-        self._recent_ver += 1
-        self._save("recent", json.dumps([list(r) for r in self._recent]))
-        self._update_fixed_counts()
-        self._rebuild(keep=self.current_entry(), keep_scroll=True)
 
     def remove_recent(self, e: Entry) -> None:
         low = (KIND_EXT.get(e.kind, "ctl"), e.library.lower(), e.name.lower())
@@ -2323,9 +2295,8 @@ class LibraryPanel(QtWidgets.QWidget):
         return out
 
     def _ranks(self) -> list:
-        """Per-entry rank tuple (None = no match) for the current query, cached (with the
-        letters in order matches or without: Settings > Pages > Open and Save As)."""
-        key = (self._kind, " ".join(self._tokens), self._regex, _search.FUZZY)
+        """Per-entry rank tuple (None = no match) for the current query, cached."""
+        key = (self._kind, " ".join(self._tokens), self._regex)
         if self._scores and self._scores[0] == key:
             return self._scores[1]
         preps = self._kind_data().get("preps", [])
@@ -2372,16 +2343,6 @@ class LibraryPanel(QtWidgets.QWidget):
         self._update_tree_counts()
         self._rebuild(keep=None, select_first=bool(self._tokens))
         self._grid.scrollToTop()
-
-    def refresh_search(self) -> None:
-        """The results again for the search typed (Settings changed how a search matches:
-        'Also find names with the letters in order')."""
-        self.hide_preview()
-        if not (self._tokens and self._chain):
-            return
-        self._update_fixed_counts()
-        self._update_tree_counts()
-        self._rebuild(keep=None, select_first=True)
 
     def _in_sections(self, row: int) -> bool:
         """True when ``row`` lies in the home view's Favourites / Recent sections."""
@@ -2697,25 +2658,16 @@ class LibraryPanel(QtWidgets.QWidget):
         return "<br>".join(ln if ln.startswith("<span") else html.escape(ln) for ln in lines)
 
     def _preview_pixmap(self, e: Entry) -> Optional[QtGui.QPixmap]:
-        b = _HoverPreview.box()
+        b = _HoverPreview.BOX
         return self.card_pixmap(e, b.width(), b.height())
 
-    @staticmethod
-    def preview_on() -> bool:
-        """Settings > Libraries > Library panel > Preview of a card you point at
-        is not Off."""
-        return _panels.LIBRARY_PREVIEW != "off"
-
     def show_preview(self, e: Entry, anchor_global: QtCore.QRect) -> None:
-        if not self.preview_on():
-            self.hide_preview()
-            return
         self._preview_anchor = anchor_global
         self._preview.show_for(e, self._preview_pixmap(e), self._preview_info(e), anchor_global)
 
     def _refresh_preview(self, e: Entry) -> None:
         anchor = getattr(self, "_preview_anchor", None)
-        if anchor is not None and self.preview_on():
+        if anchor is not None:
             self._preview.show_for(e, self._preview_pixmap(e), self._preview_info(e), anchor)
 
     def hide_preview(self) -> None:

@@ -45,8 +45,7 @@ menu, and [[Esc]] goes back to the page.
 ### Tool tips
 
 Point at a button for its name, its key and what it does. A greyed command's tool tip says what
-it needs. Press [[F1]] while pointing at a command for its help. Settings > Appearance turns the
-longer tips off.
+it needs. Press [[F1]] while pointing at a command for its help.
 
 ## The canvas
 
@@ -56,7 +55,7 @@ Page Properties. An accent frame round the canvas means the keyboard is on the p
 ## Zoom and pan
 
 - **Mouse wheel**: zooms about the pointer. [[Alt]] + wheel zooms finely, [[Shift]] + wheel
-  scrolls sideways. Settings > Mouse can make the wheel scroll instead.
+  scrolls sideways. Settings > Canvas can make the wheel scroll instead.
 - **Touchpad**: pinch zooms. Settings > Canvas turns on two-finger panning.
 - **Touch screen and pen**: two fingers pan and pinch, a long press opens the context menu.
 - **Pan**: drag with the middle button, hold [[Space]] and drag, or use the **Hand** tool
@@ -103,8 +102,7 @@ You can draw and move objects outside the page too, within -32000 to 32000.
 - View > Zoom > Zoom to Selection ([[Ctrl+2]]) centres the selection.
 - View > Zoom > Zoom 100% ([[Ctrl+1]]).
 
-View > Outside the Page chooses what surrounds the page. Settings > Canvas sets the page edge and
-shadow.
+View > Outside the Page chooses what surrounds the page.
 
 Animation points (old records that reserve an AN) show as a small cross with their AN.
 
@@ -126,8 +124,7 @@ Double-click a floating panel's title to dock it again.
 ## Document tabs
 
 Each open page or library element has a tab with its own undo history, selection and zoom. A
-lock means read-only; a dot means unsaved changes. A middle click closes a tab. Settings >
-Appearance can open new tabs next to the current one.
+lock means read-only; a dot means unsaved changes. A middle click closes a tab.
 
 Right-click a tab for:
 

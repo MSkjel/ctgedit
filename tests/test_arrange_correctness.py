@@ -158,12 +158,7 @@ def test_send_backward_stops_at_the_page_template(fx_page):
 
 # ------------------------------------------------------------ rotate / mirror
 @pytest.mark.parametrize("name", ["FxBigGroup", "FxCarrier"])  # a nested plain group, a genie
-def test_rotate_undo_is_byte_identical_and_four_turns_are_identity(arrange, name, monkeypatch):
-    """(four turns are exact with Settings > Editing > reversible turns; the Graphics
-    Builder's own truncation drifts a pixel, as ctgedit does by default)"""
-    from ctgedit.doc.geometry import GeometryEdits
-
-    monkeypatch.setattr(GeometryEdits, "REVERSIBLE_TURNS", True)
+def test_rotate_undo_is_byte_identical(arrange, name):
     doc = _open(arrange)
     root = _named(doc, name)
     doc._rerender_page = lambda: None  # structure is unchanged; keep it fast
@@ -176,15 +171,6 @@ def test_rotate_undo_is_byte_identical_and_four_turns_are_identity(arrange, name
     assert _snap(doc) == s0
     doc.redo()
     assert _snap(doc) == s1
-    doc.undo()
-    for _ in range(4):
-        doc.rotate_objects([root], clockwise=True)
-    assert _snap(doc) == s0
-    for _ in range(2):
-        doc.rotate_objects([root], clockwise=False)
-    for _ in range(2):
-        doc.rotate_objects([root], clockwise=True)
-    assert _snap(doc) == s0
 
 
 def test_mirror_twice_of_a_plain_group_is_identity(arrange):

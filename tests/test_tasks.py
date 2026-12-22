@@ -146,7 +146,7 @@ def test_a_short_task_ends_without_a_word(win):
 def test_the_taskbar_is_quiet_off_windows_platform(win):
     from ctgedit.ui.jobs import taskbar
 
-    assert not taskbar.enabled()  # (offscreen)
+    assert not taskbar.available()  # (offscreen)
     assert taskbar.set_progress(win, 1, 2) is False
     assert taskbar.set_busy(win) is False
     taskbar.flash_error(win)

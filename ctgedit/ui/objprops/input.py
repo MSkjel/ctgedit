@@ -190,9 +190,9 @@ class CommandEdit(LinesMixin, QtWidgets.QPlainTextEdit):
         if self._checked_text is not None and self.verdict.isVisible():
             self.verdict.hide()  # (the verdict was the old text's)
         if self._checker is not None and not self.isReadOnly():
-            from ..prefs import timing_options
+            from .expression import CHECK_PAUSE_MS
 
-            self._check_timer.start(timing_options.EXPRESSION_CHECK_MS)  # (a pause: the check)
+            self._check_timer.start(CHECK_PAUSE_MS)  # (a pause: the check)
 
     def value(self) -> str:
         text = self.toPlainText()

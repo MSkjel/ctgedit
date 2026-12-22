@@ -42,6 +42,10 @@ class CloseGuard(QtCore.QObject):
             pass
 
 
+#: a step that is usually quick shows its window after this (ms)
+SLOW_STEP_MS = 2000
+
+
 class JobProgress:
     """The progress window of a long job."""
 
@@ -63,7 +67,7 @@ class JobProgress:
         """``modal`` False: the editor stays usable while the job runs (its window cannot
         close until the job ends: :class:`CloseGuard`). ``activate`` False: the window shows
         without taking the keyboard."""
-        self.stats = stats if stats is not None else RunStats.from_settings()
+        self.stats = stats if stats is not None else RunStats()
         self.phase = phase
         self.head = head
         self._cancelled = False

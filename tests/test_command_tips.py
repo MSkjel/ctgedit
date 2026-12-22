@@ -61,12 +61,7 @@ def test_the_rectangle_tip_names_its_key_and_says_what_it_does(win):
     assert ">Rectangle<" in text and ">R<" in text
     assert "Drag on the page to draw a filled rectangle." in text
     assert "F1 for help" in text
-    # the plain tip with the setting off
-    from ctgedit.ui.prefs.settings import app_settings
-
-    app_settings().setValue(tips.SETTING, False)
-    assert tips.tip_for(_button(win, a)) == "Rectangle (R)"
-    app_settings().setValue(tips.SETTING, True)
+    assert tips.tip_for(_button(win, a)) == text
 
 
 def test_a_greyed_command_says_what_it_needs(win):

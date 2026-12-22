@@ -130,11 +130,19 @@ def test_every_ctdraw_option_is_mapped_or_explained():
             if key == "props_on_new":
                 # (off here: the Properties panel shows a new object already)
                 assert S.OPTION_DEFAULTS[key] is False and o.default == 1
-            elif key != "transparent_paste":
+            elif key != "element_save_pages":  # (a choice, not on or off)
                 assert S.OPTION_DEFAULTS[key] == bool(o.default), o.label
         elif not o.setting:
             assert "Not needed" in o.note  # the n/a one says why
-    assert [o.label for o in opts if not o.setting] == ["ActiveX automatic page saving"]
+    assert [o.label for o in opts if not o.setting] == [
+        "Display properties on copy",
+        "Disable genie forms",
+        "Display group button",
+        "List system pages",
+        "XP style buttons by default",
+        "Transparent paste",
+        "ActiveX automatic page saving",
+    ]
     from ctgedit.ui.prefs.setting_rows import ROWS
 
     keys = {r.key for r in ROWS}
@@ -150,40 +158,26 @@ def test_settings_dialog_tabs_and_graphics_builder_options(win):
     tabs = [dlg._tabs.tabText(i) for i in range(dlg._tabs.count())]
     assert tabs == [
         "Appearance",
+        "General",
         "Canvas",
-        "Mouse",
         "Keyboard",
         "Editing",
-        "Drawing",
         "Pages",
         "Libraries",
-        "Jobs",
         "Simulate",
-        "Advanced",
     ]
     for title, key in (
         ("Editing", "opt/props_on_new"),
-        ("Mouse", "opt/props_on_copy"),
-        ("Libraries", "opt/save_template_warning"),
+        ("Libraries", "opt/element_save_pages"),
         ("Editing", "opt/modify_an"),
-        ("Editing", "opt/disable_genie_forms"),
-        ("Jobs", "opt/compile_enquiry"),
+        ("General", "opt/compile_enquiry"),
         ("Libraries", "citect/fast_display"),
-        ("Pages", "opt/list_system_pages"),
         ("Editing", "opt/show_legacy_tools"),
-        ("Drawing", "opt/xp_buttons"),
-        ("Drawing", "opt/transparent_paste"),
     ):
         page = dlg._tabs.widget(tabs.index(title))
         assert page.isAncestorOf(dlg._row_widgets[key]), (title, key)
     assert not hasattr(dlg, "_na_note")  # (ActiveX page saving: not offered)
-    # CtDraw's defaults
-    assert (
-        not dlg._row_widgets["opt/props_on_new"].isChecked()
-        and dlg._row_widgets["opt/xp_buttons"].isChecked()
-    )
-    assert not dlg._row_widgets["opt/props_on_copy"].isChecked()
-    assert not dlg._row_widgets["opt/list_system_pages"].isChecked()
+    assert not dlg._row_widgets["opt/props_on_new"].isChecked()
     # a search for a Graphics Builder name finds its option
     for o in S.CTDRAW_OPTIONS:
         if not o.setting:
@@ -205,45 +199,41 @@ def test_settings_dialog_tabs_and_graphics_builder_options(win):
 
 
 def test_restore_defaults_and_export_import(win, tmp_path, monkeypatch):
-    from ctgedit.ui.dialog.bitmap_import import transparent_colour
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
     monkeypatch.setattr(QtWidgets.QMessageBox, "warning", lambda *a, **k: None)
     dlg = SettingsDialog(win)
-    dlg._row_widgets["opt/props_on_copy"].setChecked(True)
+    dlg._row_widgets["opt/modify_an"].setChecked(True)
     dlg._row_widgets["opt/props_on_new"].setChecked(True)
     dlg._row_widgets["view/nudge_step"].setValue(9)
-    dlg._set_row_value("opt/transparent_paste", "00ff00")
     dlg._apply()
-    assert S.option("props_on_copy") and S.option("props_on_new")
-    assert transparent_colour() == 0x00FF00 and win._nudge_step == 9
+    assert S.option("modify_an") and S.option("props_on_new")
+    assert win._nudge_step == 9
     path = str(tmp_path / "mine.ini")
     dlg = SettingsDialog(win)
     assert dlg.export_to(path) and os.path.isfile(path)
     # Restore Defaults: every option back, saved with OK
     dlg.restore_defaults()
     assert not dlg._row_widgets["opt/props_on_new"].isChecked()
-    assert not dlg._row_widgets["opt/props_on_copy"].isChecked()
-    assert dlg._row_widgets["view/nudge_step"].value() == 1 and dlg.row_value("opt/transparent_paste") == ""
-    assert S.option("props_on_copy")  # nothing saved yet
+    assert not dlg._row_widgets["opt/modify_an"].isChecked()
+    assert dlg._row_widgets["view/nudge_step"].value() == 1
+    assert S.option("modify_an")  # nothing saved yet
     dlg._apply()
-    assert not S.option("props_on_copy") and not S.option("props_on_new")
-    assert transparent_colour() is None and win._nudge_step == 1
+    assert not S.option("modify_an") and not S.option("props_on_new")
+    assert win._nudge_step == 1
     # Import brings the exported settings back and applies them
     dlg = SettingsDialog(win)
     assert dlg.import_from(path)
-    assert (
-        dlg._row_widgets["opt/props_on_copy"].isChecked() and dlg._row_widgets["view/nudge_step"].value() == 9
-    )
-    assert S.option("props_on_copy") and S.option("props_on_new")
-    assert win._nudge_step == 9 and transparent_colour() == 0x00FF00
+    assert dlg._row_widgets["opt/modify_an"].isChecked() and dlg._row_widgets["view/nudge_step"].value() == 9
+    assert S.option("modify_an") and S.option("props_on_new")
+    assert win._nudge_step == 9
     # a file that is not a ctgedit settings export changes nothing
     bad = tmp_path / "other.ini"
     bad.write_text("[General]\nx=1\n")
     with pytest.raises(S.SettingsFileError, match="not a settings file"):
         settings_transfer.import_groups(str(bad))
     assert not dlg.import_from(str(bad))
-    assert S.option("props_on_copy")
+    assert S.option("modify_an")
 
 
 # --------------------------------------------------------------------------- citect.ini
@@ -498,7 +488,7 @@ def test_access_page_edits_the_an_only_with_the_option(fx_page):
 
 
 # --------------------------------------------------------------------------- the window
-def test_display_properties_on_new_and_on_copy(win):
+def test_new_objects_open_their_properties_when_asked(win):
     from ctgedit.ui.objprops import ObjectPropertiesDialog
 
     win._on_draw_committed("rectangle", {"rect": (20, 40, 60, 90)})
@@ -511,25 +501,9 @@ def test_display_properties_on_new_and_on_copy(win):
     assert isinstance(win._dialogs.get(("objprops", i)), ObjectPropertiesDialog)
     _close_dialogs(win)
     assert not win._dialogs
-    win.duplicate_selected()  # on copy: off by default
+    win.duplicate_selected()  # (a copy opens none)
     QtWidgets.QApplication.processEvents()
     assert not win._dialogs
-    S.set_option("props_on_copy", True)
-    win._sel = [i]
-    win.duplicate_selected()
-    QtWidgets.QApplication.processEvents()
-    (j,) = win._sel
-    assert j != i and isinstance(win._dialogs.get(("objprops", j)), ObjectPropertiesDialog)
-    win.copy_selected()
-    try:
-        win.paste_clipboard()
-        QtWidgets.QApplication.processEvents()
-    finally:
-        # clipboard data left at exit crashes Qt's offscreen teardown
-        QtWidgets.QApplication.clipboard().clear()
-        QtWidgets.QApplication.processEvents()
-    k = win.doc.root_of(win._sel[0])
-    assert ("objprops", k) in win._dialogs
     S.set_option("props_on_new", False)
     _close_dialogs(win)
     assert not win._dialogs
@@ -553,14 +527,14 @@ def test_compile_enquiry_message(win, monkeypatch):
     from ctgedit.backend import runtime
 
     calls = []
-    monkeypatch.setattr(win, "compile_project", lambda show="always", **_k: calls.append(show))
+    monkeypatch.setattr(win, "compile_project", lambda **_k: calls.append("compile"))
     monkeypatch.setattr(runtime, "is_running", lambda: False)
     monkeypatch.setattr(runtime, "start", lambda pdir: calls.append("start") or ["started"])
     win.doc.create_object("rectangle", rect=(5, 5, 50, 40), colour=0x336699)  # dirty
     asked = []
     monkeypatch.setattr(win, "_compile_enquiry", lambda project, dirty: asked.append(dirty) or "run")
     win._run_project()  # option off (CtDraw's default): no question
-    assert calls == ["errors"] and not asked
+    assert calls == ["compile"] and not asked
     calls.clear()
     S.set_option("compile_enquiry", True)
     win._run_project()  # 'Run Without Compiling'
@@ -571,7 +545,7 @@ def test_compile_enquiry_message(win, monkeypatch):
     assert calls == []
     monkeypatch.setattr(win, "_compile_enquiry", lambda project, dirty: "compile")
     win._run_project()
-    assert calls == ["errors"]
+    assert calls == ["compile"]
 
 
 def test_list_system_pages(tmp_path, fx_project):
@@ -587,20 +561,16 @@ def test_list_system_pages(tmp_path, fx_project):
         shutil.copyfile(os.path.join(EX, n), proj / n)
     cat = ProjectCatalog(str(tmp_path / "no_install"))
     has_pump = True
-    # the page browser does not read Settings > List system pages: it starts
-    # on All pages and keeps its own choice (pagebrowser/popups); the option
-    # is for Page Properties' Previous / Next lists (the next test)
-    for opt in (False, True):
-        S.set_option("list_system_pages", opt)
-        dlg = PageBrowserDialog(
-            PageBrowserDialog.OPEN, catalog=cat, start_path=str(proj / (MIXER + ".ctg")), kinds=("page",)
-        )
-        try:
-            assert dlg.cb_popups.currentData() == "any"
-            if has_pump:
-                assert any(e.name.startswith("!") for e in dlg.model.entries())
-        finally:
-            dlg.deleteLater()
+    # the page browser starts on All pages and keeps its own choice (pagebrowser/popups)
+    dlg = PageBrowserDialog(
+        PageBrowserDialog.OPEN, catalog=cat, start_path=str(proj / (MIXER + ".ctg")), kinds=("page",)
+    )
+    try:
+        assert dlg.cb_popups.currentData() == "any"
+        if has_pump:
+            assert any(e.name.startswith("!") for e in dlg.model.entries())
+    finally:
+        dlg.deleteLater()
     S.app_settings().setValue("pagebrowser/popups", "hide")
     dlg = PageBrowserDialog(
         PageBrowserDialog.OPEN, catalog=cat, start_path=str(proj / (MIXER + ".ctg")), kinds=("page",)
@@ -642,13 +612,6 @@ def test_page_properties_previous_next_leave_system_pages_out(tmp_path, fx_proje
         assert any(t.startswith("!") for t in parent.pages())
     finally:
         dlg.close()
-    S.set_option("list_system_pages", True)
-    dlg = PagePropertiesDialog(doc, P.Project(proj))
-    try:
-        prev = dlg._dbf_edits["PREV_PAGE"]
-        assert any(t.startswith("!") for t in prev.pages())
-    finally:
-        dlg.close()
 
 
 def test_export_does_not_store_the_dialogs_pending_choices(win, tmp_path):
@@ -658,15 +621,15 @@ def test_export_does_not_store_the_dialogs_pending_choices(win, tmp_path):
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
     dlg = SettingsDialog(win)
-    dlg._row_widgets["opt/props_on_copy"].setChecked(True)
+    dlg._row_widgets["opt/modify_an"].setChecked(True)
     dlg._row_widgets["view/nudge_step"].setValue(7)
     path = str(tmp_path / "pending.ini")
     assert dlg.export_to(path)
     dlg.reject()
-    assert not S.option("props_on_copy")  # nothing stored
+    assert not S.option("modify_an")  # nothing stored
     assert int(S.app_settings().value("view/nudge_step", 1, type=int)) != 7
     out = QtCore.QSettings(path, QtCore.QSettings.Format.IniFormat)
-    assert out.value("opt/props_on_copy", False, type=bool)  # but exported
+    assert out.value("opt/modify_an", False, type=bool)  # but exported
     assert int(out.value("view/nudge_step", 0, type=int)) == 7
 
 
@@ -699,7 +662,7 @@ def test_import_keeps_this_computers_session_and_applies_the_layout(win, tmp_pat
 
 
 def test_a_bang_search_finds_hidden_system_pages():
-    """With '!' pages hidden (List system pages off), typing '!' or a '!'
+    """With '!' pages hidden (the default), typing '!' or a '!'
     name in the browser's search still finds them."""
     _app()
     from ctgedit.io.catalog import Entry
@@ -744,18 +707,16 @@ def test_the_search_keeps_the_matching_settings_on_every_page(win):
 
         pages.search.setText("wheel")
         pages.search.flush()
-        # (Mouse: the mouse wheel rows; Libraries: "Ctrl+wheel sizes the cards by")
-        assert visible_pages() == ["Mouse", "Libraries"]
-        assert pages.tabText(pages.currentIndex()) == "Mouse"
+        assert visible_pages() == ["Canvas"]
+        assert pages.tabText(pages.currentIndex()) == "Canvas"
         rows = [r for r in pages.widget(pages.currentIndex()).rows() if not r.isHidden()]
-        # (the mouse wheel, the wheel zoom step, the stop at 100 %)
-        assert len(rows) == 3 and any("mouse wheel" in r.search_text.lower() for r in rows)
+        assert any("mouse wheel" in r.search_text.lower() for r in rows)
         pages.search.setText("mouse wheel")
         pages.search.flush()
         rows = [r for r in pages.widget(pages.currentIndex()).rows() if not r.isHidden()]
         assert len(rows) == 1 and "mouse wheel" in rows[0].search_text.lower()
         # a setting of the Simulate page, by a word of its tool tip
-        pages.search.setText("VS Code")
+        pages.search.setText("alarms and the clock")
         pages.search.flush()
         assert "Simulate" in visible_pages()
         # nothing matches: the list is empty and the window says so
@@ -764,9 +725,9 @@ def test_the_search_keeps_the_matching_settings_on_every_page(win):
         assert visible_pages() == [] and not pages.empty.isHidden()
         # a regular expression
         pages.search.set_regex(True)
-        pages.search.setText("^Undo memory")
+        pages.search.setText("^Keep earlier versions")
         pages.search.flush()
-        assert visible_pages() == ["Editing"]
+        assert visible_pages() == ["Pages"]
         pages.search.set_regex(False)
         pages.search.setText("")
         pages.search.flush()
@@ -785,10 +746,10 @@ def test_settings_opens_at_the_simulate_page_and_stores_it(win):
         from ctgedit.ui.help import dialog_topic
 
         assert dialog_topic(dlg) == "simulate#simulate-settings"
-        dlg._row_widgets["sim/fast_startup"].setChecked(False)
+        dlg._row_widgets["sim/autorun"].setChecked(False)
         dlg._apply(accept=False)
-        assert options.get("fast_startup") is False
+        assert options.get("autorun") is False
         dlg.restore_defaults()
-        assert dlg._row_widgets["sim/fast_startup"].isChecked()
+        assert dlg._row_widgets["sim/autorun"].isChecked()
     finally:
         dlg.close()

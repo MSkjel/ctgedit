@@ -64,7 +64,6 @@ def win(themed, tmp_path_factory):
             "CTG_NO_RUNTIME",
             "CTG_NO_SIM_ENGINE",
             "CTG_NO_CTF_PRECHECK",
-            "CTG_NO_DISPLAY_CHECK",
             "CTG_NO_ANIMATION",
             "CTG_NO_DIALOG_REAP",
         ):

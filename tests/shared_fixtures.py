@@ -286,7 +286,6 @@ def _no_live_runtime(monkeypatch):
     monkeypatch.setenv("CTG_NO_CTF_PRECHECK", "1")
     # nor the display check process after a page open (Tools > Check Page Display
     # still runs on demand)
-    monkeypatch.setenv("CTG_NO_DISPLAY_CHECK", "1")
     # a Simulate window never starts or joins a real Cicode simulator (ctsim) unless the
     # test asks for one (tests/test_sim_client.py turns this off around its fake server)
     monkeypatch.setenv("CTG_NO_SIM_ENGINE", "1")
@@ -316,8 +315,7 @@ def _isolated_qsettings(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _history_versions_off():
-    """A MainWindow turns earlier versions on for the whole process (Settings > Editing >
-    Safety); a later test must not keep them on (a copy at every save it makes)."""
+    """A MainWindow turns earlier versions on for the whole process (Settings > Pages); a later test must not keep them on (a copy at every save it makes)."""
     yield
     from ctgedit.infra import history
 
@@ -355,10 +353,8 @@ def _reset_label_mode():
     from ctgedit.io import reader
 
     reader.set_label_mode("native")
-    reader.set_composite_members(True)
     yield
     reader.set_label_mode("native")
-    reader.set_composite_members(True)
 
 
 #: the process's copy of the fake install: [FxInstall, its fxinstall.Snapshot]
@@ -421,7 +417,6 @@ def fx_install(tmp_path_factory, monkeypatch):
         _FX_COPY.clear()
     fx = _fx_copy(tmp_path_factory)
     monkeypatch.setenv("CTG_SCADA_ROOT", fx.root)
-    monkeypatch.setenv("CTG_LIB_SIBLINGS", "0")
     for k in ("CTG_LIB_PATH", "CTG_SCADA_BIN", "CTG_AVEVA_HELP"):
         monkeypatch.delenv(k, raising=False)
     from ctgedit.editing import libraries_changed
@@ -444,17 +439,6 @@ def fx_project(fx_install):
     return fx_install.project
 
 
-@pytest.fixture
-def composite_cache():
-    """Draw composite genies from their composition cache element for a test of that
-    path."""
-    from ctgedit.io import reader
-
-    reader.set_composite_members(False)
-    yield
-    reader.set_composite_members(True)
-
-
 __all__ = [
     "pytest_configure",
     "pytest_sessionfinish",
@@ -474,5 +458,4 @@ __all__ = [
     "fx_install",
     "fx_page",
     "fx_project",
-    "composite_cache",
 ]

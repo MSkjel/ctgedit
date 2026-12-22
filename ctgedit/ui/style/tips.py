@@ -7,9 +7,6 @@ from typing import Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-#: the setting that turns the rich tips off (plain 'Name (key)' then)
-SETTING = "ui/rich_tooltips"
-
 #: dynamic properties a window sets on its actions (main_window._describe_actions)
 DESCRIPTION_PROP = "ctgDescription"
 NEEDS_PROP = "ctgNeeds"
@@ -37,15 +34,6 @@ NEEDS = {
     "page": "Open a page first (not a library element).",
     "project": "Open a page of a project first.",
 }
-
-
-def enabled_setting() -> bool:
-    from ..prefs.settings import app_settings, SETTINGS_KEYS
-
-    try:
-        return bool(app_settings().value(SETTING, SETTINGS_KEYS[SETTING], type=bool))
-    except Exception:  # noqa: BLE001 -- swallow-ok: a garbled value reads as the default
-        return True
 
 
 def command_name(action: QtGui.QAction) -> str:
@@ -158,13 +146,6 @@ def _key_of(action: QtGui.QAction, widget: Optional[QtWidgets.QWidget]) -> str:
     return first_key(action) or _widget_text(widget, TIP_KEY_PROP)
 
 
-def plain_tip(action: QtGui.QAction, widget: Optional[QtWidgets.QWidget] = None) -> str:
-    """'Name (key)', or the name alone."""
-    key = _key_of(action, widget)
-    name = _widget_text(widget, TIP_NAME_PROP) or command_name(action)
-    return "%s (%s)" % (name, key) if key else name
-
-
 def rich_tip(action: QtGui.QAction, widget: Optional[QtWidgets.QWidget] = None) -> str:
     """The rich tip (HTML) of ``action`` shown on ``widget``."""
     from .theme import COLORS
@@ -197,12 +178,11 @@ def rich_tip(action: QtGui.QAction, widget: Optional[QtWidgets.QWidget] = None) 
 
 
 def tip_for(widget: QtWidgets.QWidget) -> str:
-    """The tip ``widget`` shows now: rich or plain by the setting, '' when it hosts no
-    command (Qt's own tip then)."""
+    """The tip ``widget`` shows now, '' when it hosts no command (Qt's own tip then)."""
     action = action_of(widget)
     if action is None:
         return ""
-    return rich_tip(action, widget) if enabled_setting() else plain_tip(action, widget)
+    return rich_tip(action, widget)
 
 
 def action_of(widget: QtWidgets.QWidget) -> Optional[QtGui.QAction]:

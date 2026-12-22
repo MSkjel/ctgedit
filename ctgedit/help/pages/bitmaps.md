@@ -24,8 +24,6 @@ Before a picture is placed:
   **Tolerance**.
 - Keep it in File > Import Recent as a favourite.
 
-Settings > Drawing can show these options at File > Import only, or never.
-
 ## Replace, export and resample a picture
 
 Select one bitmap or metafile:

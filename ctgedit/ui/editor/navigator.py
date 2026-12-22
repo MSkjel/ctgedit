@@ -5,32 +5,8 @@ from ..style.theme import sp as _sp  # (the spacing scale)
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-#: the map's size (logical px at 100 %): the View > Panels > Navigator dock's always; the
-#: one over the canvas follows Settings > Canvas > Navigation > Navigator size (map_size)
+#: the map's size (logical px at 100 %)
 MAP_W, MAP_H = 200, 120
-
-# Settings > Canvas > Navigation: Navigator size (view/navigator_size) and Navigator corner
-# (view/navigator_corner), set by ui/editor/canvas_options.apply_canvas_settings; medium and
-# the bottom right are the defaults
-MAP_SIZES = {"small": (150, 90), "medium": (MAP_W, MAP_H), "large": (280, 168)}
-CORNERS = ("bottom_right", "bottom_left", "top_right", "top_left")
-_PANEL = {"size": (MAP_W, MAP_H), "corner": "bottom_right"}
-
-
-def map_size() -> tuple:
-    """(w, h) of the map over the canvas at 100 % text size (the dock's: MAP_W x MAP_H)."""
-    return _PANEL["size"]
-
-
-def panel_corner() -> str:
-    return _PANEL["corner"]
-
-
-def set_panel_options(size=None, corner=None) -> None:
-    """The navigator's size by name ('small' / 'medium' / 'large') and its corner (one of
-    CORNERS); anything else: medium, the bottom right."""
-    _PANEL["size"] = MAP_SIZES.get(str(size or ""), MAP_SIZES["medium"])
-    _PANEL["corner"] = corner if corner in CORNERS else "bottom_right"
 
 
 class MapSource(QtCore.QObject):
@@ -43,7 +19,6 @@ class MapSource(QtCore.QObject):
         self._view = view
         self._pixmap: QtGui.QPixmap | None = None
         self._work = QtCore.QRectF()
-        self._box = (0, 0)  # the map size (100 %) the picture was made for
         self._dirty = True
         self._maps: list = []
         self._timer = QtCore.QTimer(self)
@@ -103,24 +78,13 @@ class MapSource(QtCore.QObject):
         return all(box.contains(QtCore.QRectF(r)) for r in regions)
 
     def ensure(self) -> None:
-        """A map shows: a picture made while none was shown, or made for smaller maps
-        than the ones shown now, is made now (on the next turn of the event loop)."""
-        need = self._picture_box()
-        if self._dirty or self._pixmap is None or need[0] > self._box[0] or need[1] > self._box[1]:
+        """A map shows: a picture made while none was shown is made now (on the next turn of
+        the event loop)."""
+        if self._dirty or self._pixmap is None:
             QtCore.QTimer.singleShot(0, self, self.rebuild)
 
     def _wanted(self) -> bool:
         return any(m.isVisible() for m in self._maps)
-
-    def _picture_box(self) -> tuple:
-        """(w, h) at 100 % the picture is made for: the largest map shown, at least the
-        dock's MAP_W x MAP_H (a Large navigator over the canvas only while it shows)."""
-        w, h = MAP_W, MAP_H
-        for m in self._maps:
-            if m.isVisible():
-                mw, mh = m.picture_size()
-                w, h = max(w, mw), max(h, mh)
-        return w, h
 
     def work_rect(self) -> QtCore.QRectF:
         sc = self._view.scene()
@@ -154,11 +118,8 @@ class MapSource(QtCore.QObject):
             dpr = float(self._view.devicePixelRatioF() or 1.0)
         except RuntimeError:  # swallow-ok: the canvas is being destroyed
             return
-        # the work area's own shape, twice the largest map's size (sharp in the larger dock
-        # too; never smaller than the dock's: Settings > Canvas > Navigator size is the map
-        # over the canvas only)
-        mw, mh = self._box = self._picture_box()
-        fit = _fit(QtCore.QRectF(0, 0, px(mw) * 2, px(mh) * 2), work)
+        # the work area's own shape, twice the map's size (sharp in the larger dock too)
+        fit = _fit(QtCore.QRectF(0, 0, px(MAP_W) * 2, px(MAP_H) * 2), work)
         w, h = max(1, int(fit.width())), max(1, int(fit.height()))
         pm = QtGui.QPixmap(int(w * dpr), int(h * dpr))
         pm.setDevicePixelRatio(dpr)
@@ -191,14 +152,12 @@ def _fit(box: QtCore.QRectF, work: QtCore.QRectF) -> QtCore.QRectF:
 
 
 class NavigatorMap(QtWidgets.QWidget):
-    """The map of one canvas (see the module notes). ``panel``: the map of the navigator over
-    the canvas (its size follows Settings > Canvas > Navigator size); else the dock's."""
+    """The map of one canvas (see the module notes)."""
 
-    def __init__(self, view, source: MapSource, parent=None, *, panel: bool = False):
+    def __init__(self, view, source: MapSource, parent=None):
         super().__init__(parent)
         self._view = view
         self._src = source
-        self._panel = bool(panel)
         self._drag: QtCore.QPointF | None = None  # the grab point's offset from the centre
         self.setObjectName("NavigatorMap")
         self.setAccessibleName("Navigator")
@@ -211,16 +170,10 @@ class NavigatorMap(QtWidgets.QWidget):
         view.horizontalScrollBar().valueChanged.connect(self.update)
         view.verticalScrollBar().valueChanged.connect(self.update)
 
-    def picture_size(self) -> tuple:
-        """(w, h) of the map at 100 % text size: the setting's over the canvas, MAP_W x
-        MAP_H in the dock."""
-        return map_size() if self._panel else (MAP_W, MAP_H)
-
     def sizeHint(self) -> QtCore.QSize:
         from ..style.theme import px
 
-        mw, mh = self.picture_size()
-        return QtCore.QSize(px(mw), px(mh))
+        return QtCore.QSize(px(MAP_W), px(MAP_H))
 
     def showEvent(self, e) -> None:
         super().showEvent(e)
@@ -313,9 +266,7 @@ class NavigatorMap(QtWidgets.QWidget):
 
     def mouseDoubleClickEvent(self, e: QtGui.QMouseEvent) -> None:
         self._drag = None
-        from . import viewnav
-
-        viewnav.corner_double_click(self._view)
+        self._view.fit_page()
         e.accept()
 
     def wheelEvent(self, e: QtGui.QWheelEvent) -> None:
@@ -333,7 +284,7 @@ class NavigatorMap(QtWidgets.QWidget):
         v._note_burst()
         if kind == "zoom":
             z = v.zoom()
-            target = VN.wheel_zoom_target(v, z, intent[1], prefs, intent[2])
+            target = VN.wheel_zoom_target(v, z, intent[1], intent[2])
             if target is not None:
                 v.zoom_by(target / z, under_mouse=False)
             return
@@ -350,8 +301,7 @@ class NavigatorMap(QtWidgets.QWidget):
 
 
 class NavigatorPanel(QtWidgets.QFrame):
-    """The navigator over the canvas, bottom right unless Settings > Canvas > Navigator
-    corner picks another (see the module notes)."""
+    """The navigator over the canvas, bottom right (see the module notes)."""
 
     def __init__(self, view, source: MapSource, window=None):
         super().__init__(view.viewport())
@@ -362,7 +312,7 @@ class NavigatorPanel(QtWidgets.QFrame):
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(_sp(1), _sp(1), _sp(1), _sp(1))
         lay.setSpacing(0)
-        self.map = NavigatorMap(view, source, self, panel=True)
+        self.map = NavigatorMap(view, source, self)
         lay.addWidget(self.map)
         self._chevron = QtWidgets.QToolButton(self)
         self._chevron.setAutoRaise(True)
@@ -375,7 +325,6 @@ class NavigatorPanel(QtWidgets.QFrame):
 
         st = app_settings()
         self._collapsed = bool(st.value("view/navigator_collapsed", False, type=bool))
-        self.autohide = bool(st.value("view/navigator_autohide", True, type=bool))
         self._style()
         self._apply_collapsed()
         view.viewport().installEventFilter(self)
@@ -446,7 +395,7 @@ class NavigatorPanel(QtWidgets.QFrame):
             return False
         if self.shown_collapsed():
             return True
-        return not (self.autohide and self.page_fully_visible())
+        return not self.page_fully_visible()
 
     def refresh(self, *_args) -> None:
         if self._force_open and not self.squeezed():
@@ -488,13 +437,8 @@ class NavigatorPanel(QtWidgets.QFrame):
 
         shut = self._applied = self.shown_collapsed()
         self.map.setVisible(not shut)
-        # (the arrow points where the map goes: it folds into its corner, down in a bottom
-        # corner and up in a top one, and opens the other way)
-        top = panel_corner().startswith("top")
-        fold, open_ = (
-            (QtCore.Qt.UpArrow, QtCore.Qt.DownArrow) if top else (QtCore.Qt.DownArrow, QtCore.Qt.UpArrow)
-        )
-        self._chevron.setArrowType(open_ if shut else fold)
+        # (the arrow points where the map goes: it folds down into its corner)
+        self._chevron.setArrowType(QtCore.Qt.UpArrow if shut else QtCore.Qt.DownArrow)
         self._chevron.setToolTip("Show the navigator" if shut else "Collapse the navigator")
         self._chevron.setAccessibleName(self._chevron.toolTip())
         self._chevron.setFixedSize(px(18), px(18))
@@ -510,8 +454,7 @@ class NavigatorPanel(QtWidgets.QFrame):
         (at most the map's height, at least half of it)."""
         from ..style.theme import px
 
-        mw, mh = map_size()
-        w, h = px(mw), px(mh)
+        w, h = px(MAP_W), px(MAP_H)
         work = self.map._src.work_rect()
         if not work.isNull() and work.width() > 0:
             h = int(max(h * 0.5, min(h, (w - 6) * work.height() / work.width() + 6)))
@@ -522,21 +465,12 @@ class NavigatorPanel(QtWidgets.QFrame):
         c.move(self.width() - c.width() - 4, 4)
         c.raise_()
 
-    def settings_changed(self) -> None:
-        """Settings > Canvas > Navigator size or corner changed: the panel takes its new size
-        and place, and the map is drawn again at the new size."""
-        self._apply_collapsed()
-        self.refresh()
-        self.map.updateGeometry()
-        self.map._src.schedule()
-
     def reposition(self) -> None:
-        """In its corner of the canvas (Settings > Canvas > "Navigator corner": the bottom
-        right unless another is chosen), clear of the scroll bars and the navigation bar."""
+        """At the bottom right of the canvas, clear of the scroll bars and the navigation
+        bar."""
         vp = self._view.viewport()
-        corner = panel_corner()
-        x = 14 if corner.endswith("left") else vp.width() - self.width() - 14
-        y = 14 if corner.startswith("top") else vp.height() - self.height() - 14
+        x = vp.width() - self.width() - 14
+        y = vp.height() - self.height() - 14
         nb = getattr(self._window, "navbar", None) if self._window is not None else None
         if nb is not None and nb.isVisible():
             g = nb.geometry()

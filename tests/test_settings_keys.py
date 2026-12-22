@@ -94,3 +94,59 @@ def test_every_key_is_declared_once():
             keys = [k.value for k in node.keys if isinstance(k, ast.Constant)]
             twice += ["line %d: %s" % (node.lineno, k) for k in sorted(set(keys)) if keys.count(k) > 1]
     assert not twice, twice
+
+
+def _declared():
+    """Every declared settings key: {key: the names the code may read it by}."""
+    from ctgedit.ui.prefs import settings as ST
+    from ctgedit.ui.simulate import options as SO
+
+    # (a folder key is read by its name: ui/remember.FOLDER_PREFIX)
+    out = {k: {k, k.removeprefix("dir/")} for k in ST.SETTINGS_KEYS}
+    out.update({"opt/" + k: {k, "opt/" + k} for k in ST.OPTION_DEFAULTS})
+    out.update({k: {name, k} for name, (k, _d) in SO.OPTIONS.items()})
+    return out
+
+
+def test_every_declared_key_is_read_somewhere():
+    """A key only its declaration and its row name does nothing."""
+    from ctgedit.ui.prefs import setting_rows, settings
+
+    skip = {os.path.normcase(os.path.abspath(m.__file__)) for m in (settings, setting_rows)}
+    used = set()
+    for dp, _dn, fns in os.walk(ROOT):
+        for fn in fns:
+            path = os.path.join(dp, fn)
+            if not fn.endswith(".py") or os.path.normcase(os.path.abspath(path)) in skip:
+                continue
+            for node in ast.walk(ast.parse(open(path, encoding="utf-8").read())):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    used.add(node.value)
+                elif isinstance(node, ast.Attribute):
+                    used.add(node.attr)
+                elif isinstance(node, (ast.Name, ast.alias)):
+                    used.add(node.id if isinstance(node, ast.Name) else node.name)
+    # (settings.py's own accessors: their key is read through them)
+    with open(settings.__file__, encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    left = [fn for fn in tree.body if isinstance(fn, ast.FunctionDef)]
+    while found := [fn for fn in left if fn.name in used]:
+        left = [fn for fn in left if fn not in found]
+        for n in (n for fn in found for n in ast.walk(fn)):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str):
+                used.add(n.value)
+            elif isinstance(n, ast.Name):
+                used.add(n.id)
+    unread = sorted(k for k, names in _declared().items() if not names & used)
+    assert not unread, unread
+
+
+def test_every_row_has_a_declared_key():
+    """A row of the Settings window without a declared default shows none and resets to none."""
+    from ctgedit.ui.prefs.setting_rows import ROWS
+    from ctgedit.ui.style.theme import APPEARANCE_DEFAULTS
+
+    own = ("citect/", "@")  # (citect.ini's own key; the rows that are a button)
+    known = set(_declared()) | set(APPEARANCE_DEFAULTS)
+    bad = [r.key for r in ROWS if r.key and not r.key.startswith(own) and r.key not in known]
+    assert not bad, bad

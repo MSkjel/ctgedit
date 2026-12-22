@@ -123,12 +123,12 @@ def test_a_section_opens_on_the_first_word(win):
     from ctgedit.ui import help as UH
 
     hw = UH.show_help("index", main=win)
-    hw.search_for("snap radius")
+    hw.search_for("smart guides")
     r = next(r for r in hw.result_rows() if r.kind == "help")
     hw.open_result(r)
     assert hw.current_topic() == r.data.topic and hw.current_anchor() == r.data.anchor
     sel = hw.view.textCursor().selectedText().lower()
-    assert sel in ("snap radius", "snap")
+    assert sel in ("smart guides", "smart")
     # the selection is in the section, not above it
     assert hw.view.textCursor().position() >= hw.anchor_position(r.data.anchor)
 
@@ -174,7 +174,7 @@ def test_menu_paths_become_show_links(win):
     _menu_target(hw, "View > Guidelines > Guidelines Setup…")
     # Settings links name the page and the option after it
     s = [t for t in hw._show_targets if t[0] == "settings"]
-    assert ("settings", "Keyboard", "Arrow key move step") in s
+    assert ("settings", "Keyboard", "An arrow key moves the selection by") in s
     # links, code and headings are left alone
     body, targets = UH.link_menu_paths(
         '<h2>View &gt; Show Rulers</h2><p><a href="x.md">View &gt; Show Rulers</a> <code>View &gt; '
@@ -250,11 +250,14 @@ def test_a_settings_link_opens_settings_there(win, monkeypatch):
     monkeypatch.setattr(
         palette, "show_setting", lambda w, page, search="", key="", exec_=True: opened.append((page, search))
     )
-    assert UH.follow_show(("settings", "Keyboard", "Arrow key move step")) == "settings"
+    assert UH.follow_show(("settings", "Keyboard", "An arrow key moves the selection by")) == "settings"
     _pump()
-    assert opened == [("Keyboard", "Arrow key move step")]
+    assert opened == [("Keyboard", "An arrow key moves the selection by")]
     # the words after the option's name are left out; an unknown one searches nothing
-    assert UH.settings_label_for(win, "Arrow key move step sets") == "Arrow key move step"
+    assert (
+        UH.settings_label_for(win, "An arrow key moves the selection by it")
+        == "An arrow key moves the selection by"
+    )
     assert UH.settings_label_for(win, "zzqq yyww") == ""
 
 

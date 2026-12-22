@@ -17,10 +17,7 @@ from .. import notify
 from .panel_kit import panel_button, status_line
 
 HELP_TOPIC = "the-window#history-panel"
-#: the setting of the reveal after Undo / Redo
-REVEAL_KEY = "ui/undo_reveal"
-#: how long the objects an Undo / Redo brought back flash (ms): the default of Settings >
-#: Canvas > Undo and Redo > Flash the changed objects for (ui/prefs/timing_options.UNDO_FLASH_MS)
+#: how long the objects an Undo / Redo brought back flash (ms)
 FLASH_MS = 400
 
 ROLE_TIME = QtCore.Qt.UserRole + 1
@@ -332,15 +329,6 @@ def _step_records(cmd, after: Optional[bool] = None) -> tuple:
     return tuple(later if after else before)
 
 
-def undo_reveal_on() -> bool:
-    from ..prefs.settings import app_settings
-
-    try:
-        return bool(app_settings().value(REVEAL_KEY, True, type=bool))
-    except Exception:  # noqa: BLE001  # swallow-ok: a garbled setting reads as its default
-        return True
-
-
 # --------------------------------------------------------------------------- the canvas flash
 #: canvas -> (boxes in page coordinates, until when) of the objects flashing
 _FLASH: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
@@ -353,9 +341,7 @@ def _paint_flash(view, painter, exposed) -> None:
     boxes, until = hit
     if time.monotonic() > until:
         return
-    from ..editor.canvas_look import mark_width  # (Settings > Selection outlines widens it)
-
-    pen = QtGui.QPen(theme.color("accent"), mark_width(2.0))
+    pen = QtGui.QPen(theme.color("accent"), 2.0)
     pen.setCosmetic(True)
     painter.setPen(pen)
     painter.setBrush(QtCore.Qt.NoBrush)
@@ -473,13 +459,13 @@ class HistoryCommands:
     # -- after Undo / Redo / a History click -------------------------------------------
     def _reveal_history_targets(self) -> None:
         """Select what the steps just undone or redone changed, bring it into view when
-        none of it shows, and flash it (Settings > Canvas: ui/undo_reveal)."""
+        none of it shows, and flash it."""
         doc = self.doc
         if doc is None:
             return
         take = getattr(doc, "take_history_moves", None)
         moves = take() if take is not None else []
-        if not moves or not undo_reveal_on():
+        if not moves:
             return
         records: list = []
         roots: list = []
@@ -539,12 +525,9 @@ class HistoryCommands:
                 max(b[3] for b in boxes),
             )
             view.ensureVisible(QtCore.QRectF(u[0], u[1], max(1, u[2] - u[0]), max(1, u[3] - u[1])), 40, 40)
-        from ..prefs import timing_options
-
-        flash_ms = timing_options.UNDO_FLASH_MS
-        _FLASH[view] = (boxes, time.monotonic() + flash_ms / 1000.0)
+        _FLASH[view] = (boxes, time.monotonic() + FLASH_MS / 1000.0)
         view.viewport().update()
-        QtCore.QTimer.singleShot(flash_ms + 20, self, self._end_history_flash)
+        QtCore.QTimer.singleShot(FLASH_MS + 20, self, self._end_history_flash)
         return True
 
     def _end_history_flash(self) -> None:

@@ -82,7 +82,7 @@ def env():
     from ctgedit.ui.simulate import window as SW
     from ctgedit.ui.simulate.canvas import SimCanvas
 
-    saved = {k: getattr(SimCanvas, k) for k in ("RESERVED_KEYS", "open_zoom", "space_pans", "keys_to_page")}
+    saved = {k: getattr(SimCanvas, k) for k in ("RESERVED_KEYS", "keys_to_page")}
     for w in list(SW._WINDOWS):
         w.hide()
         w.deleteLater()
@@ -124,12 +124,6 @@ def _wait(cond, ms=3000):
     return cond()
 
 
-def _choose(box, value):
-    k = box.findData(value)
-    assert k >= 0, value
-    box.setCurrentIndex(k)
-
-
 def _settle(ms=250):
     QtTest.QTest.qWait(ms)
 
@@ -146,190 +140,20 @@ def _override(canvas, key, mods, text=""):
 
 
 # ------------------------------------------------------------------ the defaults
-def test_every_default_is_the_behaviour_from_before(env):
+def test_the_keys_and_the_tips_of_the_defaults(env):
     from ctgedit.ui.prefs import keymap
-    from ctgedit.ui.simulate import options
     from ctgedit.ui.simulate.canvas import SimCanvas
 
     sw = env.sim
-    assert options.open_zoom() == "fit" and options.get("space_pans") is True
-    assert options.start_speed() == 1.0 and options.step() == "scan"
-    assert options.step_seconds() is None  # (the simulator's own step, as before)
     assert {cid: _keys(a) for cid, a in sw.sim_actions().items()} == OLD_KEYS
     assert {cid: ks for cid, (ks, _s) in keymap.sim_resolve()[0].items()} == OLD_KEYS
     assert SimCanvas.RESERVED_KEYS == frozenset(
         ("Ctrl+O", "Ctrl+I", "Ctrl+Shift+C", "Ctrl+0", "Ctrl+1", "Ctrl+=", "Ctrl++", "Ctrl+-")
     )
-    assert SimCanvas.open_zoom == "fit" and SimCanvas.space_pans is True
     assert sw.strip.act_step.toolTip() == "Run one page scan while the clock is paused (F10)"
     assert sw.strip.act_run.toolTip() == "Run the simulated clock (F5)"
     assert sw.dock_inputs.toggleViewAction().toolTip() == "Show or hide the Inputs panel (Alt+1)"
     assert sw.strip.speed.currentData() == 1.0
-    # the Settings window shows them
-    dlg = _settings(env.editor, "Simulate")
-    try:
-        v = dlg.row_value
-        assert v("sim/open_zoom") == "fit" and v("sim/space_pans") is True
-        assert v("sim/start_speed") == 1.0 and v("sim/step") == "scan"
-        keys = {r.key for r in dlg._tabs.rows()}
-        assert {"sim/open_zoom", "sim/space_pans", "sim/start_speed", "sim/step"} <= keys
-    finally:
-        dlg.close_live()
-        dlg.deleteLater()
-
-
-# ------------------------------------------------------------------ Open a page at
-def test_a_page_opens_fitted_or_at_100_percent_as_the_runtime(env):
-    from ctgedit.ui.simulate import options
-    from ctgedit.ui.simulate.canvas import SimCanvas
-
-    sw = env.sim
-    sp = sw.open_page("", page=_page(), sim=_sim(), run=False)
-    _settle()
-    cv = sp.canvas
-    # fitted by the editor's rule (the page plus Settings > Canvas's margin in the viewport,
-    # at most the zoom a page opens at in the editor)
-    from ctgedit.ui.editor import viewnav
-
-    fit = min(viewnav.fit_zoom(QtCore.QRectF(0, 0, 400, 300), cv.maximumViewportSize()), 2.0)
-    assert abs(cv.zoom() - fit) < 1e-3 and abs(fit - 1.0) > 0.2  # fitted (as before)
-    # Settings > Simulate > Open a page at: 100 %, as the runtime
-    dlg = _settings(env.editor, "Simulate")
-    try:
-        _choose(dlg._row_widgets["sim/open_zoom"], "actual")
-        assert _wait(lambda: SimCanvas.open_zoom == "actual")
-    finally:
-        dlg.close_live()
-        dlg.deleteLater()
-    assert options.open_zoom() == "actual"
-    assert abs(cv.zoom() - fit) < 1e-3  # (an open tab keeps its view)
-    sp2 = sw.open_page("", page=_page("audit_sim_2"), sim=_sim(), run=False)
-    _settle()
-    cv2 = sp2.canvas
-    assert cv2.zoom() == 1.0
-    shown = cv2.mapFromScene(QtCore.QRectF(0, 0, 400, 300)).boundingRect()
-    assert cv2.viewport().rect().contains(shown)  # (it fits: all of it in view)
-    assert shown.width() in (400, 401) and shown.left() > 100  # (in the middle part)
-    sw.resize(1000, 760)
-    _settle()
-    assert cv2.zoom() == 1.0  # (not fitted again on a resize)
-    # a page larger than the view shows its top left corner at 100 %
-    big = _page("audit_sim_big")
-    big.appearance.width, big.appearance.height = 3000, 2000
-    sp3 = sw.open_page("", page=big, sim=_sim(), run=False)
-    _settle()
-    cv3 = sp3.canvas
-    assert cv3.zoom() == 1.0
-    top_left = cv3.mapToScene(QtCore.QPoint(0, 0))
-    assert -10 <= top_left.x() <= 0 and -10 <= top_left.y() <= 0
-
-
-# ------------------------------------------------------------------ Space + drag pans the page
-def test_space_pans_or_goes_to_the_page_as_in_the_runtime(env):
-    from ctgedit.ui.simulate import options
-    from ctgedit.ui.simulate.canvas import SimCanvas
-
-    sw = env.sim
-    sp = sw.open_page("", page=_page(), sim=_sim(), run=False)
-    _settle()
-    cv = sp.canvas
-    got = []
-    cv.inputEvent.connect(got.append)
-    Qt = QtCore.Qt
-    # on (the default): Space held pans; neither it nor its repeats reach the page
-    QtTest.QTest.keyPress(cv, Qt.Key_Space)
-    assert cv._space
-    cv.keyPressEvent(QtGui.QKeyEvent(QtCore.QEvent.KeyPress, Qt.Key_Space, Qt.NoModifier, " ", True))
-    QtTest.QTest.keyRelease(cv, Qt.Key_Space)
-    assert not cv._space and not [e for e in got if e.kind == "key"]
-    # Settings > Simulate > "Space + drag pans the page" off
-    dlg = _settings(env.editor, "Simulate")
-    try:
-        dlg._row_widgets["sim/space_pans"].setChecked(False)
-        assert _wait(lambda: SimCanvas.space_pans is False)
-    finally:
-        dlg.close_live()
-        dlg.deleteLater()
-    assert options.get("space_pans") is False
-    QtTest.QTest.keyPress(cv, Qt.Key_Space, Qt.NoModifier)
-    assert not cv._space
-    keys = [(e.key, e.modifiers) for e in got if e.kind == "key"]
-    assert keys == [("Space", 0)]  # (a key of the page's commands)
-    QtTest.QTest.keyRelease(cv, Qt.Key_Space)
-    # a left drag with Space held is the page's drag, not a pan
-    got.clear()
-    QtTest.QTest.mousePress(cv.viewport(), Qt.LeftButton, Qt.NoModifier, QtCore.QPoint(300, 250))
-    assert cv._pan is None and [e.kind for e in got if e.kind != "move"] == ["down"]
-    QtTest.QTest.mouseRelease(cv.viewport(), Qt.LeftButton, Qt.NoModifier, QtCore.QPoint(300, 250))
-    # the middle button still pans
-    QtTest.QTest.mousePress(cv.viewport(), Qt.MiddleButton, Qt.NoModifier, QtCore.QPoint(300, 250))
-    assert cv._pan is not None
-    QtTest.QTest.mouseRelease(cv.viewport(), Qt.MiddleButton, Qt.NoModifier, QtCore.QPoint(300, 250))
-
-
-# ------------------------------------------------------------------ Clock speed at start
-def test_a_new_simulation_starts_at_the_clock_speed_at_start(env):
-    from ctgedit.ui.simulate import options
-
-    sw = env.sim
-    # (a tab of its own simulation: the Cicode simulator's source, turned off in the tests)
-    sp = sw.open_page("", page=_page(), run=False)
-    assert sp.sim.fake.clock_state().speed == 1.0  # real time, as before
-    dlg = _settings(env.editor, "Simulate")
-    try:
-        _choose(dlg._row_widgets["sim/start_speed"], 5.0)
-        assert _wait(lambda: options.start_speed() == 5.0)
-    finally:
-        dlg.close_live()
-        dlg.deleteLater()
-    assert sp.sim.fake.clock_state().speed == 1.0  # (a running one keeps its speed)
-    sp2 = sw.open_page("", page=_page("audit_sim_2"), run=False)
-    assert sp2.sim.fake.clock_state().speed == 5.0
-    # the speed the simulator is asked for when it connects (its clock is the tab's own)
-    assert sp2.sim._want_speed == 5.0 and sp.sim._want_speed == 1.0
-    # a simulation given to the tab (a window of a running one) keeps the speed it has
-    given = _sim()
-    sw.open_page("", page=_page("audit_sim_3"), sim=given, run=False)
-    assert ("speed", 5.0) not in given.asked
-    # with no page simulated the Speed box shows what the next simulation starts at
-    for p in sw.tab_pages():
-        sw.close_tab(sw.tabs.indexOf(p))
-    QtWidgets.QApplication.processEvents()
-    assert sw.current() is None
-    sw.apply_settings()
-    assert sw.strip.speed.currentData() == 5.0
-
-
-# ------------------------------------------------------------------ Step runs
-def test_step_runs_one_scan_ten_scans_or_one_second(env):
-    from ctgedit.ui.simulate import options
-
-    sw = env.sim
-    sim = _sim()
-    sw.open_page("", page=_page(), sim=sim, run=False)
-    _settle(100)
-    step = sw.strip.act_step
-    assert step.isEnabled()
-    t0 = sim.clock_state().time
-    step.trigger()
-    assert sim.asked[-1] == ("step", None) and sim.clock_state().time == t0 + 0.25
-    for choice, seconds, tip in (
-        ("ten", 2.5, "Run ten page scans while the clock is paused (F10)"),
-        ("second", 1.0, "Run one second of simulated time while the clock is paused (F10)"),
-    ):
-        dlg = _settings(env.editor, "Simulate")
-        try:
-            _choose(dlg._row_widgets["sim/step"], choice)
-            assert _wait(lambda: options.step() == choice and step.toolTip() == tip)
-        finally:
-            dlg.close_live()
-            dlg.deleteLater()
-        _settle(100)
-        t0 = sim.clock_state().time
-        assert step.isEnabled()
-        step.trigger()
-        assert sim.asked[-1] == ("step", seconds)  # (sent to the simulator as seconds)
-        assert sim.clock_state().time == t0 + seconds
 
 
 # ------------------------------------------------------------------ Settings > Keyboard
@@ -454,7 +278,7 @@ def docked():
     from ctgedit.ui.simulate import window as SW
     from ctgedit.ui.simulate.canvas import SimCanvas
 
-    saved = {k: getattr(SimCanvas, k) for k in ("RESERVED_KEYS", "open_zoom", "space_pans", "keys_to_page")}
+    saved = {k: getattr(SimCanvas, k) for k in ("RESERVED_KEYS", "keys_to_page")}
     for w in list(SW._WINDOWS):
         w.hide()
         w.deleteLater()
@@ -568,38 +392,13 @@ def test_docked_the_windows_keys_work_in_it_and_the_editors_in_the_editor(docked
     assert {a.shortcutContext() for a in sw._docked_scope_actions()} == {Qt.WidgetWithChildrenShortcut}
 
 
-def test_settings_shows_the_choice_the_window_reads(env):
-    """A stored value in another case or with spaces: the Settings window shows what the
-    Simulate window does with it; a garbled one shows the default."""
-    from ctgedit.ui.prefs.settings import app_settings
-    from ctgedit.ui.simulate import options
-
-    st = app_settings()
-    for name, raw in (("open_zoom", " Actual"), ("step", "TEN"), ("start_speed", "5")):
-        st.setValue(options.OPTIONS[name][0], raw)
-    assert (options.open_zoom(), options.step(), options.start_speed()) == ("actual", "ten", 5.0)
-
-    def shown():
-        dlg = _settings(env.editor, "Simulate")
-        try:
-            return tuple(dlg.row_value("sim/" + n) for n in ("open_zoom", "step", "start_speed"))
-        finally:
-            dlg.close()
-            dlg.deleteLater()
-
-    assert shown() == ("actual", "ten", 5.0)
-    for name, raw in (("open_zoom", "zoomed"), ("step", "two"), ("start_speed", "fast")):
-        st.setValue(options.OPTIONS[name][0], raw)
-    assert shown() == ("fit", "scan", 1.0)
-
-
 def test_a_garbled_check_box_option_is_its_default(env):
-    """'maybe' stored for Space + drag pans the page kept it on (its default), not off."""
+    """'maybe' stored for a check box that is on by default keeps it on."""
     from ctgedit.ui.prefs.settings import app_settings
     from ctgedit.ui.simulate import options
 
     st = app_settings()
-    key = options.OPTIONS["space_pans"][0]
+    key = options.OPTIONS["autorun"][0]
     for raw, want in (
         ("maybe", True),
         ("off", False),
@@ -611,95 +410,7 @@ def test_a_garbled_check_box_option_is_its_default(env):
         ("true", True),
     ):
         st.setValue(key, raw)
-        assert options.get("space_pans") is want, raw
+        assert options.get("autorun") is want, raw
     # (every check box option: its own default, on or off)
-    st.setValue(options.OPTIONS["autorun"][0], "maybe")
-    st.setValue(options.OPTIONS["tab_per_window"][0], "maybe")
-    assert options.get("autorun") is True and options.get("tab_per_window") is False
-
-
-def test_a_page_at_100_percent_keeps_the_runtimes_place_as_the_tab_changes_size(env):
-    """Its top left corner stays 8 px in (the middle when it fits) as a panel goes or the
-    window grows, until the user zooms, pans or scrolls."""
-    from ctgedit.ui.simulate import options
-
-    sw = env.sim
-    options.put("open_zoom", "actual")
-    sw.apply_settings()
-    sw.resize(1000, 700)
-    sw.dock_inputs.show()
-    _settle(100)
-    big = _page("audit_sim_big")
-    big.appearance.width, big.appearance.height = 1600, 1000
-    sp = sw.open_page("", page=big, sim=_sim(), run=False)
-    _settle()
-    cv = sp.canvas
-
-    def corner():
-        return cv.mapFromScene(QtCore.QPointF(0, 0))
-
-    assert cv.zoom() == 1.0 and corner() == QtCore.QPoint(8, 8)
-    sw.dock_inputs.hide()  # (Alt+1)
-    _settle()
-    assert corner() == QtCore.QPoint(8, 8)
-    sw.resize(1500, 1000)
-    _settle()
-    assert cv.viewport().width() < 1616 and corner() == QtCore.QPoint(8, 8)
-    # a page that fits stays in the middle (of the work area around it, as it opened)
-    sp2 = sw.open_page("", page=_page("audit_sim_small"), sim=_sim(), run=False)
-    _settle()
-    cv2 = sp2.canvas
-
-    def off_centre():
-        return cv2.mapFromScene(QtCore.QPointF(200, 150)) - cv2.viewport().rect().center()
-
-    before = off_centre()
-    assert before.manhattanLength() < 60
-    sw.dock_inputs.show()
-    _settle()
-    assert cv2.zoom() == 1.0 and (off_centre() - before).manhattanLength() <= 2
-    # scrolled by the user (a scroll bar): the view keeps the place they chose
-    sw.tabs.setCurrentWidget(sp)
-    _settle()
-    assert corner() == QtCore.QPoint(8, 8)
-    cv.horizontalScrollBar().triggerAction(QtWidgets.QAbstractSlider.SliderSingleStepAdd)
-    assert not cv._auto_actual and corner().x() < 8
-    sw.dock_inputs.hide()
-    _settle()
-    assert corner() != QtCore.QPoint(8, 8)  # (not put back: the view's centre kept)
-    # the thin bars over the page: a press on one is a scroll too
-    cv.show_actual_size()
-    assert cv._auto_actual
-    bar = cv.overlay_bars.h
-    for kind in (QtCore.QEvent.MouseButtonPress, QtCore.QEvent.MouseButtonRelease):
-        QtWidgets.QApplication.sendEvent(
-            bar,
-            QtGui.QMouseEvent(
-                kind,
-                QtCore.QPointF(4, 2),
-                QtCore.QPointF(bar.mapToGlobal(QtCore.QPoint(4, 2))),
-                QtCore.Qt.LeftButton,
-                QtCore.Qt.LeftButton,
-                QtCore.Qt.NoModifier,
-            ),
-        )
-    assert not cv._auto_actual
-
-
-def test_open_a_page_at_has_the_words_of_the_editors_row(env):
-    """Settings > Simulate > Open a page at and Settings > Canvas > Open a page at name the
-    same choices alike (the search shows them side by side)."""
-    dlg = _settings(env.editor, "Simulate")
-    try:
-        rows = {r.key: r for r in dlg._tabs.rows() if r.key in ("opt/open_zoom", "sim/open_zoom")}
-        assert rows["sim/open_zoom"].label_text == rows["opt/open_zoom"].label_text == "Open a page at:"
-        ed, sim = dlg._row_widgets["opt/open_zoom"], dlg._row_widgets["sim/open_zoom"]
-        assert (
-            sim.itemText(sim.findData("fit"))
-            == ed.itemText(ed.findData("fit"))
-            == "Fit the page in the window"
-        )
-        assert sim.itemText(sim.findData("actual")) == ed.itemText(ed.findData("100")) == "100 %"
-    finally:
-        dlg.close_live()
-        dlg.deleteLater()
+    st.setValue(options.OPTIONS["new_tab_per_page"][0], "maybe")
+    assert options.get("new_tab_per_page") is False

@@ -101,6 +101,10 @@ def validate_page_name(
     return Verdict(OK, tail)
 
 
+#: a new page starts with this name (or the first free NewPage_2, _3 ...)
+NEW_PAGE_NAME = "NewPage"
+
+
 def unique_page_name(base: str, existing: Iterable[str]) -> str:
     """``base`` with the first free ``_2``, ``_3``... suffix (case-insensitive)."""
     taken = {e.lower() for e in existing}

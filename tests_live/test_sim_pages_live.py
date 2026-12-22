@@ -269,7 +269,7 @@ def test_the_simulate_window_reloads_an_edited_page_and_closes_it(env):
     doc = EditableDocument.open(path)
     from ctgedit.ui.simulate import options as sim_options
 
-    sim_options.put("reload_page", False)  # (the manual Reload Page path)
+    sim_options.put("reload_changes", False)  # (the manual Reload Page path)
     win = SimulateWindow()
     pump = QtWidgets.QApplication.processEvents
     try:

@@ -204,29 +204,3 @@ def test_control_properties_stores_what_the_control_returns(fx_install, fake_hos
     fake_host.edit = "cancel"
     assert AXP.edit_control(dlg) is False and len(doc._undo) == n + 1
     dlg.reject()
-
-
-def test_the_setting_off_shows_the_boxes(fx_install, fake_host, monkeypatch):
-    """Settings > Canvas > Draw embedded controls as they look, off: no picture is taken,
-    and a picture already taken is not drawn."""
-    _app()
-    from ctgedit.render import control_pictures as CP
-    from ctgedit.render.scene import PageScene
-
-    monkeypatch.delenv("CTG_NO_CONTROL_HOST", raising=False)
-    monkeypatch.setattr(CP, "_ENABLED", [False])
-    doc = _doc(fx_install)
-    a = doc.create_object("activex", rect=(20, 20, 180, 140))
-    scene = PageScene()
-    scene.set_page(doc.page)
-    assert scene._items[a].key == "" and not fake_host.calls
-    CP.set_enabled(True)
-    scene.set_page(doc.page)
-    item = scene._items[a]
-    deadline = QtCore.QDeadlineTimer(10000)
-    while not item.has_picture() and not deadline.hasExpired():
-        QtWidgets.QApplication.processEvents()
-        QtCore.QThread.msleep(20)
-    assert item.has_picture()
-    CP.set_enabled(False)
-    assert not CP.enabled()

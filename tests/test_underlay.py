@@ -290,7 +290,7 @@ def test_a_page_underlay_is_drawn_by_the_render_process_faded_and_lined_up(tmp_p
     assert not calls, "the editor's process read the page"
     pw, ph = w.doc.page.appearance.width, w.doc.page.appearance.height
     assert ul.base == (float(pw), float(ph))
-    # the picture is 2x the page (Settings > Canvas > Underlay), the template left out
+    # the picture is 2x the page, the template left out
     pic_w, pic_h = ul.pic_size
     assert abs(pic_w - 2 * pw) <= 2 and abs(pic_h - 2 * ph) <= 2
     # one full picture kept: with the Grey tint the picture as it came went (its grey values
@@ -606,17 +606,8 @@ def test_each_tab_has_its_own_underlay_and_the_page_remembers_it(tmp_path, lib, 
         ul2 = w2.underlay()
         assert ul2 is not None and ul2.status == "ready"
         assert (ul2.x, ul2.y, ul2.opacity) == (12.0, 34.0, 0.55)
-        # off in Settings: nothing comes back
-        from ctgedit.ui.prefs.settings import set_option
-
-        set_option("underlay_remember", False)
     finally:
         _close(w2)
-    w3 = _window(a)
-    try:
-        assert w3.underlay() is None
-    finally:
-        _close(w3)
 
 
 def test_a_source_that_is_gone_is_dropped_with_one_notice(tmp_path, lib, monkeypatch):
@@ -742,21 +733,13 @@ def test_move_with_the_mouse_drags_the_underlay_not_the_objects(tmp_path, mixer,
     QtTest.QTest.keyClick(v, QtCore.Qt.Key_Down, QtCore.Qt.ShiftModifier)
     assert (ul.x, ul.y) == (41.0, 40.0)
     assert w.doc.dirty == dirty
-    from ctgedit.ui.prefs.settings import app_settings
-
-    w._nudge_step, w._big_nudge = 8, 5  # (Settings > Editing, as the window keeps them)
+    w._nudge_step = 4  # (Settings > Keyboard, as the window keeps it)
     QtTest.QTest.keyClick(v, QtCore.Qt.Key_Right)
     QtTest.QTest.keyClick(v, QtCore.Qt.Key_Down, QtCore.Qt.ShiftModifier)
-    assert (ul.x, ul.y) == (49.0, 80.0)
-    app_settings().setValue("opt/ctrl_arrow", "grid")
-    gx, gy, _ox, _oy = v.grid()
-    QtTest.QTest.keyClick(v, QtCore.Qt.Key_Right, QtCore.Qt.ControlModifier)
-    assert (ul.x, ul.y) == (49.0 + gx, 80.0)
-    app_settings().setValue("opt/ctrl_arrow", "x10")
+    assert (ul.x, ul.y) == (45.0, 80.0)
     QtTest.QTest.keyClick(v, QtCore.Qt.Key_Up, QtCore.Qt.ControlModifier)
-    assert (ul.x, ul.y) == (49.0 + gx, 40.0)
-    app_settings().remove("opt/ctrl_arrow")
-    w._nudge_step, w._big_nudge = 1, 10
+    assert (ul.x, ul.y) == (45.0, 40.0)
+    w._nudge_step = 1
     # Esc puts it back where it was when moving began, and the mouse moves objects again
     QtTest.QTest.keyClick(v, QtCore.Qt.Key_Escape)
     assert (ul.x, ul.y) == (0.0, 0.0) and not ul.moving
@@ -875,38 +858,6 @@ def test_the_render_process_draws_a_version_with_its_page_and_lists_the_boxes(tm
     # when asked
     assert "error" not in with_tpl
     assert tpl.pixelColor(40, 15).alpha() > 0 and img.pixelColor(40, 15).alpha() == 0
-
-
-# -------------------------------------------------------------------- settings, themes
-def test_the_settings_rows_and_what_a_new_underlay_starts_with(tmp_path, mixer, monkeypatch):
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    w = mixer
-    dlg = SettingsDialog(w)
-    try:
-        page = dlg._tabs.widget(dlg._tabs.indexOf("Canvas"))
-        keys = {r.key for r in page.rows()}
-        for key in (
-            "opt/underlay_opacity",
-            "opt/underlay_tint",
-            "opt/underlay_above",
-            "opt/underlay_snap",
-            "opt/underlay_remember",
-            "opt/underlay_resolution",
-        ):
-            assert key in keys, key
-        assert dlg._row_widgets["opt/underlay_opacity"].value() == 40
-        assert dlg._row_value("opt/underlay_tint") == "grey"
-        assert dlg._row_value("opt/underlay_resolution") == 2
-        dlg._row_widgets["opt/underlay_opacity"].setValue(65)
-        dlg._set_row_value("opt/underlay_tint", "blue")
-        dlg._row_widgets["opt/underlay_above"].setChecked(True)
-        dlg._apply(accept=False)
-    finally:
-        dlg.close()
-        dlg.deleteLater()
-    ul = _underlay_image(w, _picture(tmp_path / "ref.png"), monkeypatch)
-    assert (round(ul.opacity * 100), ul.tint, ul.above) == (65, "blue", True)
 
 
 def test_a_theme_switch_while_an_underlay_shows(tmp_path, mixer, monkeypatch):
@@ -1073,7 +1024,6 @@ def test_move_with_the_mouse_leaves_panning_scrolling_and_the_readout_alone(tmp_
     and a scroll in the middle of a drag keeps the grabbed point under the pointer."""
     w, v = mixer, mixer.view
     ul = _underlay_image(w, _picture(tmp_path / "ref.png", 300, 200), monkeypatch)
-    v.overlay_bars.set_mode("auto")
     v.set_zoom(4.0)
     v.centerOn(QtCore.QPointF(400, 300))
     _pump(3)
@@ -1468,9 +1418,9 @@ def test_the_picture_cache_is_small_follows_libraries_and_the_label_mode(tmp_pat
     mode = reader.get_label_mode()
     try:
         reader.set_label_mode("literal")
-        k1 = U.page_cache_key(ul, (1, 2), 2)
+        k1 = U.page_cache_key(ul, (1, 2))
         reader.set_label_mode("native")
-        k2 = U.page_cache_key(ul, (1, 2), 2)
+        k2 = U.page_cache_key(ul, (1, 2))
     finally:
         reader.set_label_mode(mode)
     assert k1 != k2

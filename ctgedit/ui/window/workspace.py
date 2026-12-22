@@ -535,15 +535,11 @@ class WorkspaceTools:
 
     def compile_project_command(self) -> None:
         """File > Compile (Alt+F10, its buttons and palette row): the Findings panel opens
-        as Settings > Jobs > Compile and run 'After Compile, show the results' says (by
-        default with errors only)."""
-        from ..prefs.window_options import compile_results
+        when it ended with errors or did not finish."""
+        self.compile_project()
 
-        self.compile_project(show=compile_results())
-
-    def compile_project(self, show: str = "always", then=None) -> bool:
-        """Compile the project in the background and list its messages (``show``: when their
-        window opens); ``then(result)`` runs when it has ended. False: it did not start."""
+    def compile_project(self, then=None) -> bool:
+        """Compile the project in the background and list its messages; ``then(result)`` runs when it has ended. False: it did not start."""
         target = self._compile_target()
         if target is None:
             return False
@@ -585,7 +581,7 @@ class WorkspaceTools:
         def ended(result):
             # (Go To in the results finds the messages' projects beside it)
             result.project_dir = pdir
-            self._compile_ended(result, page, show)
+            self._compile_ended(result, page)
             if then is not None:
                 then(result)
 
@@ -606,9 +602,9 @@ class WorkspaceTools:
             return False
         return True
 
-    def _compile_ended(self, result, page: str, show: str) -> None:
-        """Say how a compile ended; its results window opens as ``show`` says, behind what
-        the user does now."""
+    def _compile_ended(self, result, page: str) -> None:
+        """Say how a compile ended; its results window opens when it has errors or
+        did not finish, behind what the user does now."""
         from ..jobs.run_stats import duration_text
         from ..names import plural
         from ..notify import notify
@@ -621,12 +617,6 @@ class WorkspaceTools:
             plural(len(result.errors), "error"),
             plural(len(result.warnings), "warning"),
         )
-        opens = bool(
-            show == "always"
-            or (show == "problems" and result.warnings)
-            or result.errors
-            or result.outcome != "completed"
-        )
         notify(
             self,
             text,
@@ -634,7 +624,7 @@ class WorkspaceTools:
             actions=[("Show Results", lambda r=result, p=page: self._show_compile_results(r, p))],
             key="compile",
         )
-        if opens:
+        if result.errors or result.outcome != "completed":
             self._show_compile_results(result, page)
         else:
             self.findings.sources["compile"].show_result(result, page)

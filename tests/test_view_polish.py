@@ -438,7 +438,7 @@ def test_smart_guides_align_page_objects_on_their_extents(fx_page):
         moved = v._mv_box.translated(out.x(), 0)
         assert vx[0] in (moved.left(), moved.center().x(), moved.right())
         assert abs(out.x() - raw.x()) <= v.SMART_GUIDE_TOL / max(v.zoom(), 0.01)
-        # the objects it lines up with are outlined (Settings can turn that off)
+        # the objects it lines up with are outlined
         page_lines = (
             {0.0, page.width / 2.0, float(page.width)}
             if hasattr(page, "width")
@@ -455,8 +455,6 @@ def test_smart_guides_align_page_objects_on_their_extents(fx_page):
         v._sg_active = [("v", edge)]
         w.resize(900, 600)
         assert not v.grab().isNull()  # the paint path with outlines
-        v.SMART_GUIDE_OUTLINE = False
-        assert not v.grab().isNull()
         v._sg_active = []
     finally:
         w.close()

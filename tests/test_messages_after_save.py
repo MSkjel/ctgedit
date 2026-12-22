@@ -1,6 +1,7 @@
 """Messages after a library save."""
 
 from ctgedit.ui.window import open_tabs as open_tabs_mod
+from ctgedit.ui.jobs import job_progress
 from ctgedit.ui.jobs.update_run import UpdatePagesRun
 import os
 import types
@@ -25,14 +26,12 @@ def window(fx_install, monkeypatch):
     _qt()
     from ctgedit.ui import notify as N
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import app_settings, set_genie_save_pages
+    from ctgedit.ui.prefs.settings import app_settings, set_element_save_pages
     from ctgedit.ui.jobs.update_run import UpdatePagesRun
 
     st = app_settings()
-    st.setValue("opt/auto_update_genies", True)
-    st.setValue("opt/auto_update_symbols", True)
-    set_genie_save_pages("ask")
-    st.setValue("opt/symbol_save_pages", "ask")
+    st.setValue("opt/auto_update", True)
+    set_element_save_pages("ask")
     asked, answers, closing, said = [], {"click": None}, [], []
     holder = {}
 
@@ -155,12 +154,11 @@ class _ShowCount(QtCore.QObject):
 @pytest.mark.parametrize("how", ["show users", "used by", "update users"])
 def test_reading_what_uses_an_element_shows_no_window_when_it_is_quick(fx_install, window, monkeypatch, how):
     """Show Users in the Genie Saved question (right after the save), Used By and Update
-    Users read behind Settings > Long jobs: a quick read shows no progress window; its status
+    Users read behind job_progress.SLOW_STEP_MS: a quick read shows no progress window; its status
     bar line goes when it ends."""
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import app_settings
 
-    app_settings().setValue("opt/users_read_window_ms", 60000)
+    monkeypatch.setattr(job_progress, "SLOW_STEP_MS", 60000)
     monkeypatch.setattr(MainWindow, "_update_element_users", lambda self, usage, confirm=True: None)
     spy = _ShowCount()
     app = QtWidgets.QApplication.instance()
@@ -183,34 +181,10 @@ def test_reading_what_uses_an_element_shows_no_window_when_it_is_quick(fx_instal
     assert not window.statusBar().currentMessage().startswith("Reading ")
 
 
-def test_the_read_takes_its_delay_from_the_settings(fx_install, window, monkeypatch):
-    from ctgedit.ui.jobs import job_progress
-    from ctgedit.ui.prefs.settings import app_settings
-
-    made = []
-    real = job_progress.JobProgress
-
-    def spy(*a, **k):
-        made.append(k)
-        return real(*a, **k)
-
-    monkeypatch.setattr(job_progress, "JobProgress", spy)
-    app_settings().setValue("opt/users_read_window_ms", 3500)
-    for title in ("Genie Saved", "Used By"):
-        usage, why = window._element_users_read(fx_install.file("FxLib", "fxnest.ctm"), "n0", title=title)
-        assert why == "" and usage is not None
-        assert made[-1]["show_after_ms"] == 3500 and made[-1]["lets_tabs_update"] is True
-        assert made[-1]["status_bar"] is window.statusBar()
-    app_settings().setValue("opt/tabs_wait_for_runs", True)
-    window._element_users_read(fx_install.file("FxLib", "fxnest.ctm"), "n0")
-    assert made[-1]["lets_tabs_update"] is False, "the old waits keep working"
-
-
 # -- (3) the status bar line ----------------------------------------------------------------
-def test_the_search_s_line_is_gone_while_the_genie_saved_question_is_up(fx_install, window):
-    from ctgedit.ui.prefs.settings import app_settings
+def test_the_search_s_line_is_gone_while_the_genie_saved_question_is_up(fx_install, window, monkeypatch):
 
-    app_settings().setValue("opt/users_read_window_ms", 60000)
+    monkeypatch.setattr(job_progress, "SLOW_STEP_MS", 60000)
     window._open_element(fx_install.file("FxLib", "fxnest.ctm"), "n0")
     _edit_text(window.doc, "%Name% CHANGED1")
     window.answers["click"] = "Later"
@@ -220,7 +194,7 @@ def test_the_search_s_line_is_gone_while_the_genie_saved_question_is_up(fx_insta
     assert not line.startswith("Reading "), line
 
 
-def test_the_job_s_line_goes_only_when_the_bar_still_shows_it(window):
+def test_the_job_s_line_goes_only_when_the_bar_still_shows_it(window, monkeypatch):
     from ctgedit.ui.jobs.job_progress import JobProgress
 
     bar = window.statusBar()
@@ -258,7 +232,7 @@ def test_the_job_s_line_goes_only_when_the_bar_still_shows_it(window):
         r.close()
 
 
-def test_the_message_under_the_job_s_line_comes_back(window):
+def test_the_message_under_the_job_s_line_comes_back(window, monkeypatch):
     """The message the job's line was told over comes back with its level, its buttons and
     the time it had left; one whose time ran out meanwhile goes; a message told during the
     job is the one that comes back."""
@@ -316,13 +290,11 @@ def test_the_message_under_the_job_s_line_comes_back(window):
         s.close()
 
 
-def test_a_page_save_s_message_stays_after_a_used_by_window_reads_again(fx_install, window):
+def test_a_page_save_s_message_stays_after_a_used_by_window_reads_again(fx_install, window, monkeypatch):
     """A Used By window open: a page save makes it read its users again (behind the delay,
     its line in the status bar); the page save's 'Saved ...' comes back when that read
     ends."""
-    from ctgedit.ui.prefs.settings import app_settings
-
-    app_settings().setValue("opt/users_read_window_ms", 60000)
+    monkeypatch.setattr(job_progress, "SLOW_STEP_MS", 60000)
     window.open_document(fx_install.page("FxParts"))
     page = window.doc
     window._show_used_by(fx_install.file("FxLib", "fxparts.ctm"), "fx_row")
@@ -406,7 +378,7 @@ _LEFT = (
             False,
             "page",
             _LEFT + " Pages open in tabs that use it take it there only where "
-            "they place it directly (Update changed genies is off).",
+            "they place it directly (the automatic update is off in Settings).",
         ),
         (
             "template",
@@ -427,10 +399,8 @@ def test_a_cancelled_search_says_what_was_left_and_what_the_open_tabs_do(
     from ctgedit.io import genieusage as GU
     from ctgedit.ui.prefs.settings import app_settings
 
-    app_settings().setValue("opt/auto_update_genies", auto)
-    app_settings().setValue("opt/auto_update_template", auto)
-    app_settings().setValue("opt/template_save_pages", "ask")
-    app_settings().setValue("opt/save_template_warning", True)
+    app_settings().setValue("opt/auto_update", auto)
+    app_settings().setValue("opt/element_save_pages", "ask")
     if tab == "page":
         window.open_document(fx_install.page("FxParts"))
     elif tab == "element":
@@ -463,7 +433,7 @@ def test_a_cancelled_search_says_what_was_left_and_what_the_open_tabs_do(
 def test_a_symbol_save_s_update_of_an_open_page_is_an_automatic_change(fx_install, window):
     from ctgedit.ui.prefs.settings import app_settings
 
-    app_settings().setValue("opt/symbol_save_pages", "never")
+    app_settings().setValue("opt/element_save_pages", "never")
     window.open_document(fx_install.page("FxSymbols"))
     page = window.doc
     assert not page.dirty

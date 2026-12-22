@@ -14,7 +14,6 @@ from .. import help as _help
 from ..banner import Banner
 from ..style import theme
 from ...infra.logsetup import note_exception as _note_exc
-from . import options
 
 #: Qt's roles, read once (an attribute of QtCore.Qt costs about 1 us)
 _DISPLAY_ROLE = QtCore.Qt.DisplayRole
@@ -452,6 +451,9 @@ def _ans_text(ans: Sequence[int], most: int = 6) -> str:
 class PageInspector(QtWidgets.QWidget):
     """The Inspector window of a Simulate window (see the module)."""
 
+    #: how often it asks the simulator for its values (ms)
+    REFRESH_MS = 500
+
     def __init__(self, window, parent=None):
         super().__init__(parent, QtCore.Qt.Window)
         self.sim_window = window
@@ -587,14 +589,8 @@ class PageInspector(QtWidgets.QWidget):
         lay.addWidget(self.note)
         self._list_shown()
         self._timer = QtCore.QTimer(self)
-        self._timer.setInterval(options.inspector_refresh_ms())
+        self._timer.setInterval(self.REFRESH_MS)
         self._timer.timeout.connect(self.refresh)
-
-    def apply_settings(self) -> None:
-        """Settings > Simulate changed: the refresh takes its new time."""
-        ms = options.inspector_refresh_ms()
-        if ms != self._timer.interval():
-            self._timer.setInterval(ms)
 
     #: the list each tab shows (its search placeholder)
     _LIST_NAMES = ("objects", "tags", "associations", "variables", "windows", "functions, objects and tasks")

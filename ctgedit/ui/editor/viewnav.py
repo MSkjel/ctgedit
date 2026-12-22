@@ -34,35 +34,14 @@ ZOOM_LEVELS = (
 )
 #: the zoom limits of every page view (the editor's canvas and the Simulate window's page)
 ZOOM_MIN, ZOOM_MAX = ZOOM_LEVELS[0], ZOOM_LEVELS[-1]
-# Settings > Canvas > Zoom and scroll > "Fit Page keeps around the page" (view/fit_margin,
-# page px): the one fit rule of the editor's Fit Page and the Simulate page's.
-# ui/editor/view_consistency.apply_consistency_settings sets it
-FIT_MARGIN_DEFAULT = 40
-FIT_MARGIN_RANGE = (0, 400)
-_FIT = {"margin": FIT_MARGIN_DEFAULT}
-#: Settings > Canvas > Navigation > "Double-click the navigator or the ruler corner"
-#: (opt/corner_double_click)
-CORNER_DOUBLE_CLICK = (("fit_page", "Fit Page"), ("fit_all", "Fit All Objects"), ("nothing", "Nothing"))
-
-
-def fit_margin() -> int:
-    """The page px Fit Page keeps around the page (view/fit_margin)."""
-    return _FIT["margin"]
-
-
-def set_fit_margin(px) -> None:
-    """``px`` within FIT_MARGIN_RANGE (None or garbled: the default)."""
-    lo, hi = FIT_MARGIN_RANGE
-    try:
-        n = int(px)
-    except TypeError, ValueError:  # swallow-ok: a garbled setting reads as the default
-        n = FIT_MARGIN_DEFAULT
-    _FIT["margin"] = max(lo, min(hi, n))
+#: the one fit rule of the editor's Fit Page and the Simulate page's: the page px kept
+#: around the page
+FIT_MARGIN = 40
 
 
 def fit_rect(page: QtCore.QRectF) -> QtCore.QRectF:
-    """The rect Fit Page fits: the page plus :func:`fit_margin` on every side."""
-    m = float(fit_margin())
+    """The rect Fit Page fits: the page plus :data:`FIT_MARGIN` on every side."""
+    m = float(FIT_MARGIN)
     return page.adjusted(-m, -m, m, m)
 
 
@@ -76,29 +55,8 @@ def fit_zoom(page: QtCore.QRectF, size: QtCore.QSize) -> float:
     return min((size.width() - 4) / r.width(), (size.height() - 4) / r.height())
 
 
-def corner_double_click(view) -> None:
-    """A double-click on the navigator or the ruler corner: Settings > Canvas's choice
-    (:data:`CORNER_DOUBLE_CLICK`) on ``view``."""
-    from ..prefs.settings import choice
-
-    what = choice("opt/corner_double_click", CORNER_DOUBLE_CLICK, "fit_page")
-    if what == "fit_all" and hasattr(view, "fit_all"):
-        view.fit_all()
-    elif what != "nothing":
-        view.fit_page()
-
-
-#: Settings > Canvas > "Zoom In and Zoom Out": the choices (opt/zoom_steps)
-ZOOM_STEPS = (("levels", "Go to round levels"), ("factor", "Zoom by 25 %"))
-#: Settings > Canvas > "Middle double-click" (opt/middle_double_click)
-MIDDLE_DOUBLE_CLICK = (("fit_all", "Fit All Objects"), ("fit_page", "Fit Page"), ("nothing", "Nothing"))
-#: Settings > Canvas > "Touch screen and pen" (view/touch)
-TOUCH_MODES = (("auto", "On when there is a touch screen"), ("on", "On"), ("off", "Off"))
-#: Settings > Canvas > "Cross hair" (opt/crosshair_style)
-CROSSHAIR_STYLES = (("full", "Across the view"), ("short", "Short (40 px)"))
-#: Settings > Canvas > "Wheel zoom step" (opt/wheel_zoom_step, percent)
-WHEEL_STEP_RANGE = (5, 50)
-WHEEL_STEP_DEFAULT = 15
+#: one notch of the wheel zooms by this factor
+WHEEL_ZOOM = 1.15
 
 #: the glide of a discrete zoom change
 GLIDE_MS = 160
@@ -109,22 +67,8 @@ HISTORY_MAX = 50
 EDGE_PX = 24
 EDGE_SPEED = 18.0
 EDGE_SPEED_MAX = 36.0
-# Settings > Canvas > Zoom and scroll > Edge scroll speed (opt/edge_scroll_speed: the speeds
-# above times its factor) and the drag the edge scroll waits for (screen px: 4, or Settings >
-# Canvas > "A drag starts after the pointer moves" when it is longer);
-# ui/editor/canvas_options.apply_canvas_settings sets them
-EDGE_SPEED_FACTORS = {"slow": 0.5, "normal": 1.0, "fast": 2.0}
-_EDGE = {"factor": 1.0, "drag": 4}
-
-
-def set_edge_options(speed=None, drag_px=None) -> None:
-    """The edge scroll's speed by name ('slow' / 'normal' / 'fast'; None leaves it, anything
-    else: normal) and the drag start in screen px (None leaves it; at least 4)."""
-    if speed is not None:
-        _EDGE["factor"] = EDGE_SPEED_FACTORS.get(str(speed), 1.0)
-    if drag_px is not None:
-        _EDGE["drag"] = max(4, int(drag_px))
-
+#: the drag the edge scroll waits for (screen px)
+EDGE_DRAG_PX = 4
 
 #: a long press opens the context menu
 LONG_PRESS_MS = 600
@@ -199,40 +143,27 @@ def ease(t: float) -> float:
     return 1.0 - (1.0 - t) ** 3
 
 
-def glide_allowed(view: QtWidgets.QWidget, on: bool) -> bool:
-    """A zoom change of ``view`` glides: ``on`` (Settings > Canvas > "Animate zoom changes"),
-    while it is shown, without CTG_NO_ANIMATION and with Windows' animations on."""
-    return bool(
-        on and view.isVisible() and not os.environ.get("CTG_NO_ANIMATION") and windows_animations_on()
-    )
+def glide_allowed(view: QtWidgets.QWidget) -> bool:
+    """A zoom change of ``view`` glides: while it is shown, without CTG_NO_ANIMATION and with
+    Windows' animations on."""
+    return bool(view.isVisible() and not os.environ.get("CTG_NO_ANIMATION") and windows_animations_on())
 
 
 # ---- the wheel's rules: one for the editor's canvas and the Simulate window's ----------
 class WheelPrefs:
     """Settings > Canvas's wheel choices: the wheel scrolls (Ctrl zooms) or zooms, a touchpad
-    pans, the zoom step (percent a notch), the stop at 100 %."""
+    pans."""
 
-    __slots__ = ("scrolls", "touchpad_pans", "step", "stop_at_100")
+    __slots__ = ("scrolls", "touchpad_pans")
 
-    def __init__(self, scrolls=False, touchpad_pans=False, step=WHEEL_STEP_DEFAULT, stop_at_100=True):
+    def __init__(self, scrolls=False, touchpad_pans=False):
         self.scrolls, self.touchpad_pans = bool(scrolls), bool(touchpad_pans)
-        self.step, self.stop_at_100 = step, bool(stop_at_100)
 
     @classmethod
     def from_settings(cls) -> "WheelPrefs":
-        from ..prefs.settings import app_settings, option
+        from ..prefs.settings import option
 
-        try:
-            step = int(app_settings().value("opt/wheel_zoom_step", WHEEL_STEP_DEFAULT))
-        except TypeError, ValueError:  # swallow-ok: a garbled value reads as the default
-            step = WHEEL_STEP_DEFAULT
-        lo, hi = WHEEL_STEP_RANGE
-        return cls(
-            option("wheel_scrolls"),
-            option("touchpad_pans"),
-            max(lo, min(hi, step)),
-            option("wheel_stop_at_100"),
-        )
+        return cls(option("wheel_scrolls"), option("touchpad_pans"))
 
 
 def wheel_is_touchpad(state, e: QtGui.QWheelEvent, ad: QtCore.QPoint, pd: QtCore.QPoint) -> bool:
@@ -325,17 +256,17 @@ def wheel_scroll_px(view, x: float, y: float, unit: str) -> tuple:
     )
 
 
-def wheel_zoom_target(state, z: float, units: float, prefs: WheelPrefs, fine: bool = False):
+def wheel_zoom_target(state, z: float, units: float, fine: bool = False):
     """The zoom a wheel turn of ``units`` from zoom ``z`` asks for (the step ** (units / 120);
     a quarter of it ``fine``), or None for no change: a zoom crossing 100 % stops there for one
-    notch (``prefs.stop_at_100``; ``state`` keeps that stop in ``_detent``, ``_detent_dir``,
+    notch (``state`` keeps that stop in ``_detent``, ``_detent_dir``,
     ``_detent_at``)."""
     if not units:
         return None
-    step = 1.0 + prefs.step / 100.0
+    step = WHEEL_ZOOM
     now = time.monotonic()
     sign = 1 if units > 0 else -1
-    if prefs.stop_at_100 and not fine:
+    if not fine:
         if state._detent and (
             sign != state._detent_dir or now - state._detent_at > 0.8 or abs(z - 1.0) > 1e-6
         ):
@@ -351,7 +282,7 @@ def wheel_zoom_target(state, z: float, units: float, prefs: WheelPrefs, fine: bo
                 return None
     power = units / 120.0 * (0.25 if fine else 1.0)
     target = z * step**power
-    if prefs.stop_at_100 and not fine:
+    if not fine:
         if (z < 1.0 - 1e-6 and target > 1.0) or (z > 1.0 + 1e-6 and target < 1.0):
             target = 1.0
             state._detent, state._detent_dir, state._detent_at = 120, sign, now
@@ -386,16 +317,8 @@ class CanvasNavigation:
     """The canvas's navigation (see the module notes). Mixed into CanvasView: it uses the
     view's work-surface helpers (_zoom_to, _fit_to, sync_scene_rect, restore_view)."""
 
-    #: Settings > Canvas: the wheel zoom step in percent, a touchpad pans (off by default), the
-    #: zoom keys go to round levels, the wheel zoom stops at 100 %, zoom changes glide, what a
-    #: middle double-click does, the drag scroll at the edge
-    WHEEL_ZOOM_STEP = WHEEL_STEP_DEFAULT
+    #: Settings > Canvas: a touchpad pans (off by default)
     TOUCHPAD_PANS = False
-    ZOOM_STEPS = "levels"
-    WHEEL_STOP_AT_100 = True
-    ANIMATE_ZOOM = True
-    MIDDLE_DOUBLE_CLICK = "fit_all"
-    DRAG_AUTOSCROLL = True
 
     def _init_navigation(self) -> None:
         self._glide = None  # (QVariantAnimation, start, end)
@@ -428,48 +351,24 @@ class CanvasNavigation:
         """Read Settings > Canvas's navigation choices into this canvas, the wheel's too: the
         one place that reads them (the canvas calls it when it is made, Settings for every
         editor window after a change: canvas_options.apply_canvas_nav_everywhere)."""
-        from ..prefs.settings import app_settings, choice, option
+        from ..prefs.settings import option
 
-        st = app_settings()
         self.WHEEL_SCROLLS = option("wheel_scrolls")
-        try:
-            step = int(st.value("opt/wheel_zoom_step", WHEEL_STEP_DEFAULT))
-        except TypeError, ValueError:  # swallow-ok: a garbled value reads as the default
-            step = WHEEL_STEP_DEFAULT
-        lo, hi = WHEEL_STEP_RANGE
-        self.WHEEL_ZOOM_STEP = max(lo, min(hi, step))
         self.TOUCHPAD_PANS = option("touchpad_pans")
-        self.ZOOM_STEPS = choice("opt/zoom_steps", ZOOM_STEPS, "levels")
-        self.WHEEL_STOP_AT_100 = option("wheel_stop_at_100")
-        self.ANIMATE_ZOOM = option("animate_zoom")
-        self.MIDDLE_DOUBLE_CLICK = choice("opt/middle_double_click", MIDDLE_DOUBLE_CLICK, "fit_all")
-        self.DRAG_AUTOSCROLL = option("drag_autoscroll")
-        self.CROSSHAIR_READOUT = option("crosshair_readout")
-        self.CROSSHAIR_STYLE = choice("opt/crosshair_style", CROSSHAIR_STYLES, "full")
-        self.apply_touch(choice("view/touch", TOUCH_MODES, "auto"))
-        bars = getattr(self, "overlay_bars", None)
-        if bars is not None:
-            from .overlay_scrollbars import SCROLLBAR_MODES
-
-            bars.set_mode(choice("view/canvas_scrollbars", SCROLLBAR_MODES, "auto"))
+        self.set_touch(touch_screen_present())
         self.viewport().update()
 
     # ---- the zoom ladder -------------------------------------------------------------
     def zoom_step(self, direction: int) -> None:
-        """Zoom In (``direction`` > 0) / Zoom Out: the next round level (or x1.25 / x0.8
-        with Settings' 'Zoom by 25 %'), keeping the view centre; it glides. A step pressed
+        """Zoom In (``direction`` > 0) / Zoom Out: the next round level, keeping the
+        view centre; it glides. A step pressed
         during a glide steps on from where the glide is going."""
         self.finish_view_animation()
-        z = self.zoom()
-        if self.ZOOM_STEPS == "factor":
-            target = z * (1.25 if direction > 0 else 0.8)
-        else:
-            target = next_zoom_level(z, direction)
-        self.set_zoom(target)
+        self.set_zoom(next_zoom_level(self.zoom(), direction))
 
     # ---- smooth, discrete view changes -----------------------------------------------
     def can_animate(self) -> bool:
-        return glide_allowed(self, self.ANIMATE_ZOOM)
+        return glide_allowed(self)
 
     def _state(self) -> _ViewState:
         vp = self.viewport()
@@ -726,9 +625,7 @@ class CanvasNavigation:
     def wheel_prefs(self) -> WheelPrefs:
         """This canvas's wheel choices (Settings > Canvas, read by apply_nav_options into its
         attributes)."""
-        return WheelPrefs(
-            self.WHEEL_SCROLLS, self.TOUCHPAD_PANS, self.WHEEL_ZOOM_STEP, self.WHEEL_STOP_AT_100
-        )
+        return WheelPrefs(self.WHEEL_SCROLLS, self.TOUCHPAD_PANS)
 
     def wheelEvent(self, e: QtGui.QWheelEvent) -> None:
         # (the rules are wheel_intent's: the Simulate window's canvas follows the same ones)
@@ -750,7 +647,7 @@ class CanvasNavigation:
 
     def _wheel_zoom(self, units: float, at: QtCore.QPoint, fine: bool = False) -> None:
         z = self.zoom()
-        target = wheel_zoom_target(self, z, units, self.wheel_prefs(), fine)
+        target = wheel_zoom_target(self, z, units, fine)
         if target is not None:
             self.zoom_by(target / z, at=at)
 
@@ -770,11 +667,10 @@ class CanvasNavigation:
 
     @staticmethod
     def _edge_speed(p: int, size: int) -> float:
-        f = _EDGE["factor"]
         if p < EDGE_PX:
-            return -min(EDGE_SPEED_MAX * f, (EDGE_PX - p) / EDGE_PX * EDGE_SPEED * f)
+            return -min(EDGE_SPEED_MAX, (EDGE_PX - p) / EDGE_PX * EDGE_SPEED)
         if p > size - EDGE_PX:
-            return min(EDGE_SPEED_MAX * f, (EDGE_PX - (size - p)) / EDGE_PX * EDGE_SPEED * f)
+            return min(EDGE_SPEED_MAX, (EDGE_PX - (size - p)) / EDGE_PX * EDGE_SPEED)
         return 0.0
 
     def _edge_check(self, vp: QtCore.QPoint, mods, buttons=QtCore.Qt.LeftButton) -> None:
@@ -786,9 +682,9 @@ class CanvasNavigation:
         if not self._left_down:
             self._edge_timer.stop()
             return
-        if not self._dragged and (vp - self._press_vp).manhattanLength() >= _EDGE["drag"]:
+        if not self._dragged and (vp - self._press_vp).manhattanLength() >= EDGE_DRAG_PX:
             self._dragged = True
-        if not (self.DRAG_AUTOSCROLL and self._dragged and self._drag_active() and not self._panning):
+        if not (self._dragged and self._drag_active() and not self._panning):
             self._edge_timer.stop()
             return
         r = self.viewport().rect()
@@ -822,7 +718,7 @@ class CanvasNavigation:
         self._edge_timer.stop()
 
     def _edge_tick(self) -> None:
-        if not (self._left_down and self.DRAG_AUTOSCROLL and self._drag_active()):
+        if not (self._left_down and self._drag_active()):
             self._edge_timer.stop()
             return
         vp = self._edge_vp
@@ -859,10 +755,9 @@ class CanvasNavigation:
         self.mouseMoveEvent(ev)
 
     # ---- touch screens and pens ------------------------------------------------------
-    def apply_touch(self, mode: str) -> None:
-        """'on' / 'off' / 'auto' (on when a touch screen is attached): two fingers pan and
+    def set_touch(self, on: bool) -> None:
+        """Touch input on or off (on when a touch screen is attached): two fingers pan and
         pinch-zoom, a long press opens the context menu."""
-        on = mode == "on" or (mode == "auto" and touch_screen_present())
         vp = self.viewport()
         if on == self._touch_on:
             return

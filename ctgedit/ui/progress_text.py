@@ -27,7 +27,7 @@ class SteadyProgressLabel:
         samples = stats.widest_lines()
         self.width = _widest(fm, samples)
         #: the label's lines: the step's own line, then the figures (none when off)
-        self.rows = 1 + (stats.LINES if stats.show else 0)
+        self.rows = 1 + stats.LINES
         widest = max(samples, key=fm.horizontalAdvance)
         prog.setLabelText("\n".join([widest] * self.rows))
         # (a hidden QProgressDialog takes its size hint at each new text, a shown one only

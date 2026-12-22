@@ -34,7 +34,7 @@ Such an object draws as a white box with a cross. Hover over it for the element'
 
 A template or genie whose library is missing becomes a placeholder when the page opens, as in
 the Graphics Builder. It keeps the library name, position and parameter values, and the genie is
-placed again once the library is found. Settings > Libraries can turn this off.
+placed again once the library is found.
 
 ## Tags or equipment are missing from a list
 
@@ -132,7 +132,7 @@ its rows until the project is compiled.
 If art that should be there doesn't show, the display may be out of date. Tools > Check Page
 Display ([check it now](action:check_display)) reads the page again and compares. If it differs,
 an amber **⚠ Display may be out of date** chip appears; click it (or use View > Refresh) to
-redraw. Settings > Advanced can run this check after every open.
+redraw.
 
 ## The activity log
 
@@ -173,7 +173,7 @@ rows. Pages added to the project since the backup stay in it.
 
 Before it does, Restore Backup backs up the files it replaces. To undo a restore, restore that
 "Restore Backup" backup. ctgedit keeps the last 10 backups of each kind for up to 30 days
-(Settings > Pages).
+(Settings > Pages sets how many).
 
 Every failure message has **Open Log**, and **Copy Details** for a report.
 

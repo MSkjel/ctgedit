@@ -493,7 +493,7 @@ def preset_keys(name: str) -> Dict[str, List[str]]:
 
 
 def preset_settings(name: str) -> dict:
-    """The settings a preset sets when it is chosen ('design': Shift + arrow moves)."""
+    """The settings a preset sets when it is chosen ('design': its modifier keys)."""
     out = {}
     chain, seen = [], set()
     while name and name not in seen and name in presets():
@@ -508,7 +508,7 @@ def preset_settings(name: str) -> dict:
 def preset_switch_settings(old: str, new: str) -> dict:
     """The settings to store when the keymap goes from preset ``old`` to ``new``: the new
     one's own (:func:`preset_settings`), and the default of each setting only ``old`` set
-    (leaving Design tools puts Shift + arrow back to resizing; between two presets that set
+    (leaving Design tools puts the modifier keys back; between two presets that set
     nothing, your own choice stays)."""
     out = dict(preset_settings(new))
     from .settings import OPTION_DEFAULTS, SETTINGS_KEYS

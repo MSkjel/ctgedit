@@ -25,7 +25,7 @@ class CompileRun(QtCore.QObject):
     def start(self) -> None:
         """Start the compiler; raises CompileError when it cannot run."""
         from ...backend import compiler
-        from ..prefs.job_options import poll_ms
+        from .helper_job import POLL_MS
         from . import taskbar, tasks
         from .job_progress import JobProgress
         from .update_run import UpdatePagesRun
@@ -40,7 +40,7 @@ class CompileRun(QtCore.QObject):
         )
         self._bar = taskbar.ProgressReporter(self._prog.prog, self._window)
         self._timer = QtCore.QTimer(self)
-        self._timer.setInterval(poll_ms())
+        self._timer.setInterval(POLL_MS)
         self._timer.timeout.connect(self.look)
         self._timer.start()
 

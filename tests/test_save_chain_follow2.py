@@ -59,11 +59,8 @@ def _quiet_chain():
 
     st = app_settings()
     for k, v in (
-        ("opt/save_symbol_warning", False),
-        ("opt/genie_save_pages", "never"),
-        ("opt/symbol_save_pages", "never"),
-        ("opt/auto_update_genies", True),
-        ("opt/auto_update_symbols", True),
+        ("opt/element_save_pages", "never"),
+        ("opt/auto_update", True),
     ):
         st.setValue(k, v)
     yield
@@ -156,11 +153,10 @@ def test_an_element_tab_that_places_the_symbol_takes_its_save(fx_install, win, w
     assert _shown_now(win)
 
 
-@pytest.mark.parametrize("symbols, genies", [(True, True), (True, False), (False, True)])
-def test_an_element_opened_after_its_symbol_changed_takes_it(fx_install, win, monkeypatch, symbols, genies):
+@pytest.mark.parametrize("auto", [True, False])
+def test_an_element_opened_after_its_symbol_changed_takes_it(fx_install, win, monkeypatch, auto):
     """fxparts.fx_sets places fxsym.fx_flash; fx_flash is saved elsewhere: opening fx_sets
-    re-derives it, as a page's open does (Update changed symbols), also with Update changed
-    genies off; with Update changed symbols off it is left."""
+    re-derives it, as a page's open does; with the automatic update off it is left."""
     from ctgedit.editing import ElementDocument, libraries_changed
     from ctgedit.ui.prefs.settings import app_settings
 
@@ -169,11 +165,10 @@ def test_an_element_opened_after_its_symbol_changed_takes_it(fx_install, win, mo
     s.move_objects([list(s.page.roots())[0]], 40, 40)
     s.save()
     libraries_changed()
-    app_settings().setValue("opt/auto_update_symbols", symbols)
-    app_settings().setValue("opt/auto_update_genies", genies)
+    app_settings().setValue("opt/auto_update", auto)
     win._open_element(fx_install.file("FxLib", "fxparts.ctm"), "fx_sets")
     d = win.doc
-    if not symbols:
+    if not auto:
         assert d.stale_symbol_elements() == {("fxsym", "fx_flash")} and not d._undo
         return
     assert not d.stale_symbol_elements()
@@ -218,31 +213,6 @@ def test_an_undone_symbol_update_in_an_element_tab_stays_undone(fx_install, win,
     _flash_saved(fx_install)  # (a new version of the symbol)
     _show_again(win, d)
     assert d._undo and not d.stale_symbol_elements()
-
-
-def test_a_tab_shown_while_a_run_saves_library_genies_waits_for_its_end(fx_install, win, monkeypatch):
-    """Update Users in the editor's process (or a chain) saves library genies one after
-    another: a tab shown meanwhile does not compose its genies against libraries half
-    written; it does on its next show after the run (or at the run's end)."""
-    # (Settings 'Open tabs wait for the update of what uses a saved genie' on: the
-    # behaviour this pins; off, the default, the tab takes it at once)
-    from ctgedit.ui.prefs.settings import app_settings as _st
-
-    _st().setValue("opt/tabs_wait_for_runs", True)
-    from ctgedit.ui.jobs.update_run import UpdatePagesRun
-
-    win._open_element(fx_install.file("FxLib", "fxnest.ctm"), "n2")
-    host = win.doc
-    win.open_document(fx_install.page("FxShapes"))
-    _edit_n0(fx_install)  # (a save of the run: the generation moves)
-    composed = []
-    monkeypatch.setattr(win, "_update_stale_genies", lambda doc, first=False: composed.append(doc) or [])
-    UpdatePagesRun.users_busy = "fxnest.n0"
-    _show_again(win, host)
-    assert composed == []
-    UpdatePagesRun.users_busy = ""
-    _show_again(win, host)
-    assert host in composed
 
 
 # -- F3: Simulate's own library watch -------------------------------------------------------
@@ -667,7 +637,7 @@ def test_the_symbol_prompt_counts_by_kind_what_the_chain_updates(fx_install, win
     d.save()
     libraries_changed()
     win.open_document(fx_install.page("FxSymbols"))  # (open: it takes it in its tab)
-    app_settings().setValue("opt/symbol_save_pages", "ask")
+    app_settings().setValue("opt/element_save_pages", "ask")
     asked = []
     monkeypatch.setattr(MainWindow, "_exec_prompt", staticmethod(lambda box: asked.append(box.text())))
     win._users_saved_prompt(d)

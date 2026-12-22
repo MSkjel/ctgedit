@@ -163,7 +163,7 @@ def test_a_saved_ci_file_is_reloaded_after_the_last_change(tmp_path):
         # the setting off: no reload
         from ctgedit.ui.simulate import options
 
-        options.put("reload_cicode", False)
+        options.put("reload_changes", False)
         _write(f, "INT FUNCTION Level() RETURN 9; END")
         wait_for(lambda: False, timeout=1.0, pump=_pump)
         assert len(s.sent) == 2
@@ -172,7 +172,7 @@ def test_a_saved_ci_file_is_reloaded_after_the_last_change(tmp_path):
     finally:
         from ctgedit.ui.simulate import options
 
-        options.put("reload_cicode", True)
+        options.put("reload_changes", True)
         lr.close()
 
 
@@ -303,7 +303,7 @@ def test_a_page_edited_in_the_editor_reloads_a_second_after_the_last_edit(page_f
         # the setting off: the note and Reload Page
         from ctgedit.ui.simulate import options
 
-        options.put("reload_page", False)
+        options.put("reload_changes", False)
         doc.edit_serial += 1
         wait_for(lambda: (win.tick(), False)[1], timeout=1.3)
         assert len(sim.reloads) == 1
@@ -314,7 +314,7 @@ def test_a_page_edited_in_the_editor_reloads_a_second_after_the_last_edit(page_f
     finally:
         from ctgedit.ui.simulate import options
 
-        options.put("reload_page", True)
+        options.put("reload_changes", True)
         win.close()
         win.deleteLater()
 
@@ -385,7 +385,7 @@ def test_a_page_saved_by_another_program_reloads_from_its_file(page_file, monkey
         assert len(sim.reloads) == 1 and not sp.file_changed
         assert sp.reload_why == "its file was saved by another program"
         # the automatic reload off: the note, and Reload Page reads the file
-        options.put("reload_page", False)
+        options.put("reload_changes", False)
         _write(page_file, "saved again, longer than before")
         win._pages_changed([page_file])
         wait_for(lambda: (win.tick(), False)[1], timeout=1.3)
@@ -396,7 +396,7 @@ def test_a_page_saved_by_another_program_reloads_from_its_file(page_file, monkey
         win.reload_button.click()
         assert len(sim.reloads) == 2 and not sp.file_changed
     finally:
-        options.put("reload_page", True)
+        options.put("reload_changes", True)
         win.close()
         win.deleteLater()
 
@@ -531,7 +531,6 @@ def test_the_editors_own_update_does_not_reload_a_running_simulation(page_file, 
     automatic update follows."""
     _app()
     import types
-    from ctgedit.ui.simulate import options
     from ctgedit.ui.simulate import window as W
 
     monkeypatch.setattr(W, "runtime_page", lambda path, parsed=None, doc=None: _rect_page())
@@ -577,13 +576,7 @@ def test_the_editors_own_update_does_not_reload_a_running_simulation(page_file, 
         doc.edit_serial += 1
         assert wait_for(lambda: (win.tick(), len(sim.reloads) == 3)[1], timeout=15)
         assert not sp.auto_behind
-        # Settings > Simulate: also reload for the editor's own updates
-        options.put("reload_auto_updates", True)
-        step(auto=True)
-        assert wait_for(lambda: (win.tick(), len(sim.reloads) == 4)[1], timeout=15)
-        assert not sp.auto_behind
     finally:
-        options.put("reload_auto_updates", False)
         win.close()
         win.deleteLater()
 

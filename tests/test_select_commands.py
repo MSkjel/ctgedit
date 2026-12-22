@@ -378,45 +378,25 @@ def test_set_selection_is_the_one_path(mixer):
 
 
 # ================================================================== the arrow keys
-def test_ctrl_arrow_modes_grid_steps_and_the_readout(about):
-    from ctgedit.ui.prefs.settings import app_settings, set_option
-
+def test_ctrl_arrow_moves_ten_steps_and_the_readout_says_so(about):
     w, v = about, about.view
     i = _rect(w, 301, 300, 341, 330)
     w._set_selection([i])
     w._nudge_step = 1
-    w._apply_grid(10, 10)
-    # the default: Ctrl + an arrow moves one step
-    _shortcut(w, "Ctrl+Right").activated.emit()
+    _shortcut(w, "Right").activated.emit()
     w.commit_nudge()
     assert _xy(w, i) == (302, OY + 300)
-    # ten steps
-    app_settings().setValue("opt/ctrl_arrow", "x10")
     _shortcut(w, "Ctrl+Right").activated.emit()
     assert v.key_pill() == "312, %d  (+10, 0)" % (OY + 300)
-    w.commit_nudge()
-    assert _xy(w, i) == (312, OY + 300)
-    # one grid pitch
-    app_settings().setValue("opt/ctrl_arrow", "grid")
-    _shortcut(w, "Ctrl+Right").activated.emit()
     _shortcut(w, "Ctrl+Right").activated.emit()
     assert v.key_pill().endswith("(+20, 0)")  # the burst's total
     w.commit_nudge()
-    assert _xy(w, i) == (332, OY + 300)
-    app_settings().setValue("opt/ctrl_arrow", "move")
-    # with Snap to Grid and 'arrow_grid': the next grid line
-    set_option("arrow_grid", True)
-    w.act_snap.setChecked(True)
-    _shortcut(w, "Right").activated.emit()
+    assert _xy(w, i) == (322, OY + 300)
+    # ten of the user's own steps
+    w._nudge_step = 3
+    _shortcut(w, "Ctrl+Left").activated.emit()
     w.commit_nudge()
-    assert _xy(w, i) == (340, OY + 300)
-    _shortcut(w, "Right").activated.emit()
-    w.commit_nudge()
-    assert _xy(w, i) == (350, OY + 300)
-    _shortcut(w, "Left").activated.emit()
-    w.commit_nudge()
-    assert _xy(w, i) == (340, OY + 300)
-    set_option("arrow_grid", False)
+    assert _xy(w, i) == (292, OY + 300)
     # the readout goes a moment after the last key
     v.hide_key_pill()
     assert v.key_pill() is None
@@ -433,8 +413,6 @@ def test_a_shift_arrow_resize_shows_the_size_and_the_change(about):
 
 
 def test_the_arrows_scroll_the_page_with_nothing_selected(about):
-    from ctgedit.ui.prefs.settings import set_option
-
     w, v = about, about.view
     w._set_selection([])
     v.set_zoom(4.0)
@@ -457,15 +435,9 @@ def test_the_arrows_scroll_the_page_with_nothing_selected(about):
     assert abs(v.mapFromScene(pr.topLeft()).x() - 20) <= 1
     _shortcut(w, "End").activated.emit()
     assert abs(v.mapFromScene(pr.topRight()).x() - (v.viewport().width() - 20)) <= 1
-    # off: nothing, as in the Graphics Builder (Page Down still scrolls)
-    set_option("arrows_pan", False)
-    h2 = hs.value()
-    _shortcut(w, "Right").activated.emit()
-    assert hs.value() == h2
     v2 = vs.value()
     _shortcut(w, "PgDown").activated.emit()
     assert vs.value() > v2
-    set_option("arrows_pan", True)
 
 
 def test_the_new_commands_are_in_the_menus_with_icons_and_descriptions(about):

@@ -885,7 +885,7 @@ class GridSetupDialog(QtWidgets.QDialog):
         of.addRow("Vertical (y):", self._sp_origin_y)
         lay.addWidget(origin_box)
 
-        # the look of the grid (editor-only: Settings > Canvas shows the same)
+        # the look of the grid (editor-only)
         from ..prefs.settings import GRID_MAJOR_RANGE, GRID_STYLES, canvas_look
 
         look_box, lf = section("Look", QtWidgets.QFormLayout)
@@ -970,15 +970,6 @@ class GridSetupDialog(QtWidgets.QDialog):
         self._chk_snap.setChecked(bool(on))
         if self._loaded is not None:
             self._loaded = self._loaded[:5] + (bool(on),) + self._loaded[6:]
-
-    def set_look(self, look: dict) -> None:
-        """Settings > Canvas changed the grid's look: shown here unless the look shown was
-        changed and not applied (the other values typed stay as they are)."""
-        if self._loaded is not None and self.look() != self._loaded[6:]:
-            return
-        self._show_look(look)
-        if self._loaded is not None:
-            self._loaded = self._loaded[:6] + self.look()
 
     def _ok(self) -> None:
         self.applyRequested.emit()
@@ -1280,7 +1271,8 @@ class ZoomWindow(QtWidgets.QDialog):
         # the wheel's state (ui/editor/viewnav.wheel_intent) and the notches gathered so far
         self._pad_at = -1.0
         self._wheel_acc = 0.0
-        self.apply_key_settings()
+        self.btn_in.setToolTip("Zoom In (Ctrl+=, Num +)")
+        self.btn_out.setToolTip("Zoom Out (Ctrl+-, Num -)")
         self.lbl_factor = QtWidgets.QLabel()
         self.lbl_factor.setMinimumWidth(28)
         self.lbl_factor.setAlignment(QtCore.Qt.AlignCenter)
@@ -1332,15 +1324,6 @@ class ZoomWindow(QtWidgets.QDialog):
         a_out.setEnabled(self._factor > self.FACTORS[0])
         m.exec(self._label.mapToGlobal(pos))
 
-    def apply_key_settings(self) -> None:
-        """Settings > Keyboard > "Plus and minus zoom in the Bitmap Editor and the magnifier": the
-        buttons' tips name the keys (the keys themselves are read at the press)."""
-        from ..editor.view_consistency import bare_zoom_keys
-
-        bare = bare_zoom_keys()
-        self.btn_in.setToolTip("Zoom In (Ctrl+=%s)" % (", Num +" if bare else ""))
-        self.btn_out.setToolTip("Zoom Out (Ctrl+-%s)" % (", Num -" if bare else ""))
-
     def wheelEvent(self, e):
         # the canvas's wheel rules: a zoom turn steps the ladder a notch at a time, Alt a quarter notch; with
         # Settings > Canvas > Mouse wheel: scrolls, only Ctrl + the wheel zooms (the magnifier
@@ -1361,14 +1344,11 @@ class ZoomWindow(QtWidgets.QDialog):
 
     def keyPressEvent(self, e):
         """Ctrl+= / Ctrl++ / Ctrl+- (the editor's Zoom In / Out keys), and the bare + / = /
-        - keys (the Graphics Builder's Num + / Num -) while Settings > Keyboard says so."""
-        from ..editor.view_consistency import bare_zoom_keys
-
+        - keys (the Graphics Builder's Num + / Num -)."""
         key = e.key()
-        ctrl = bool(e.modifiers() & QtCore.Qt.ControlModifier)
-        if key in (QtCore.Qt.Key_Plus, QtCore.Qt.Key_Equal) and (ctrl or bare_zoom_keys()):
+        if key in (QtCore.Qt.Key_Plus, QtCore.Qt.Key_Equal):
             self.zoom_in()
-        elif key == QtCore.Qt.Key_Minus and (ctrl or bare_zoom_keys()):
+        elif key == QtCore.Qt.Key_Minus:
             self.zoom_out()
         else:
             super().keyPressEvent(e)
@@ -2106,8 +2086,8 @@ class UpdatePagesDialog(QtWidgets.QDialog):
 
     def accept(self) -> None:
         """Remember the root and the projects left unticked for it (a project that gains
-        pages later starts ticked), the chain box and the helper processes (the same setting
-        as Settings > Libraries > After saving; Cancel leaves it as it was)."""
+        pages later starts ticked), the chain box and the helper processes (the setting of
+        Settings > General; Cancel leaves it as it was)."""
         import json
 
         st = app_settings()

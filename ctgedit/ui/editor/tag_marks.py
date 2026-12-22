@@ -41,7 +41,7 @@ def _paint(view, painter, exposed) -> None:
     got = _MARKS.get(view)
     if not got:
         return
-    from .canvas_look import mark_width, wash
+    from .canvas_look import wash
 
     read_c = theme.color("accent")
     write_c = theme.fixed("change_edit")
@@ -50,7 +50,7 @@ def _paint(view, painter, exposed) -> None:
         if not exposed.intersects(r.adjusted(-4, -4, 4, 4)):
             continue
         c = write_c if _writes(uses) else read_c
-        pen = QtGui.QPen(c, mark_width(2.0))
+        pen = QtGui.QPen(c, 2.0)
         pen.setCosmetic(True)
         painter.setPen(pen)
         painter.setBrush(wash(c))

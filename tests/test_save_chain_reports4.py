@@ -60,10 +60,8 @@ def _quiet_runs():
 
     st = app_settings()
     for k, v in (
-        ("opt/genie_save_pages", "never"),
-        ("opt/symbol_save_pages", "never"),
-        ("opt/template_save_pages", "never"),
-        ("opt/auto_update_genies", True),
+        ("opt/element_save_pages", "never"),
+        ("opt/auto_update", True),
     ):
         st.setValue(k, v)
     UpdatePagesRun.used_by_due = False
@@ -352,11 +350,11 @@ def test_a_template_save_reaches_the_templates_built_on_it_and_their_pages(fx_in
     the inner one takes it in its tab."""
     from ctgedit.io import updatepages as UP
     from ctgedit.ui import notify
-    from ctgedit.ui.prefs.settings import set_template_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
 
     monkeypatch.setattr(QtWidgets.QMessageBox, "exec", lambda self: 0)
     inner, _lib, page = _outer_template(fx_install)
-    set_template_save_pages("always")
+    set_element_save_pages("always")
     win.open_page(fx_install.page("FxTplLast"))
     open_doc = win.doc
     assert open_doc.template_status()[0] == "current"
@@ -373,11 +371,11 @@ def test_a_template_save_reaches_the_templates_built_on_it_and_their_pages(fx_in
 
 def test_the_template_saved_question_offers_the_chain_and_update_pages(fx_install, win, monkeypatch):
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import app_settings, set_template_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
 
     monkeypatch.setattr(QtWidgets.QMessageBox, "exec", lambda self: 0)
     inner, _lib, _page = _outer_template(fx_install)
-    set_template_save_pages("ask")
+    set_element_save_pages("ask")
     asked, runs = [], []
 
     def prompt(box):
@@ -395,9 +393,9 @@ def test_the_template_saved_question_offers_the_chain_and_update_pages(fx_instal
         )
     ], asked
     assert runs == [{"chain": True}]
-    # (the Graphics Builder's Save template warning off: nothing is asked)
+    # ('never': nothing is asked)
     asked.clear()
-    app_settings().setValue("opt/save_template_warning", False)
+    set_element_save_pages("never")
     _save_inner_template(win, inner)
     assert asked == [] and runs == [{"chain": True}]
 
@@ -434,9 +432,9 @@ def test_update_pages_chain_box_goes_with_the_templates_and_a_given_state(tmp_pa
 def test_always_with_nothing_to_update_starts_no_helper(fx_install, win, monkeypatch):
     from ctgedit.editing import ElementDocument, libraries_changed
     from ctgedit.ui import notify
-    from ctgedit.ui.prefs.settings import set_genie_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
 
-    set_genie_save_pages("always")
+    set_element_save_pages("always")
     mine = os.path.join(fx_install.project("FxLib"), "mylib.ctm")
     d = ElementDocument.new_element(mine, "lonely", "genie")
     d.create_object("text", (0, 0, 80, 16), text="L")
@@ -697,20 +695,16 @@ def test_the_chains_note_counts_the_pages_it_leaves_to_their_tabs(fx_install, wi
     assert win._users_run_finished(dict(res), "fxgenie.fx_pump").endswith(
         "that uses fxgenie.fx_pump. 1 page open in a tab takes the change there."
     )
-    # (with a setting off the save still updates what the page places directly,
-    # _propagate_element, and a symbol's placements whatever Update changed symbols says)
-    app_settings().setValue("opt/auto_update_symbols", False)
-    assert win._users_run_finished(dict(res), "fxsym.fx_on", "symbol").endswith(
-        " 1 page open in a tab takes the change there."
-    )
-    app_settings().setValue("opt/auto_update_genies", False)
-    assert win._users_run_finished(dict(res), "fxgenie.fx_pump").endswith(
-        " 1 page open in a tab takes it there only where it places it directly (Update "
-        "changed genies is off)."
-    )
-    app_settings().setValue("opt/auto_update_template", False)
+    # (with the automatic update off the save still updates what the page places directly:
+    # _propagate_element)
+    app_settings().setValue("opt/auto_update", False)
+    for name, kind in (("fxsym.fx_on", "symbol"), ("fxgenie.fx_pump", "genie")):
+        assert win._users_run_finished(dict(res), name, kind).endswith(
+            " 1 page open in a tab takes it there only where it places it directly (the "
+            "automatic update is off in Settings)."
+        ), kind
     assert win._users_run_finished(dict(res), "fx_style.normal@XGA", "template").endswith(
-        " 1 page open in a tab is not updated there (Apply a changed template again is off)."
+        " 1 page open in a tab is not updated there (the automatic update is off in Settings)."
     )
 
 
@@ -741,20 +735,20 @@ def test_the_pages_phase_writes_its_partial_answer_once(fx_install, tmp_path, mo
 
 
 def test_restore_defaults_puts_the_template_setting_back(win, monkeypatch):
-    """Settings > Restore Defaults resets 'Templates and closed pages that use a saved
-    template'."""
+    """Settings > Restore Defaults resets 'Closed pages that use a saved symbol, genie
+    or template'."""
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-    from ctgedit.ui.prefs.settings import set_template_save_pages, template_save_pages
+    from ctgedit.ui.prefs.settings import element_save_pages, set_element_save_pages
 
     monkeypatch.setattr(QtWidgets.QMessageBox, "warning", lambda *a, **k: None)
-    set_template_save_pages("always")
+    set_element_save_pages("always")
     dlg = SettingsDialog(win)
     try:
-        assert dlg._row_value("opt/template_save_pages") == "always"
+        assert dlg._row_value("opt/element_save_pages") == "always"
         dlg.restore_defaults()
-        assert dlg._row_value("opt/template_save_pages") == "ask"
+        assert dlg._row_value("opt/element_save_pages") == "ask"
         dlg._apply()
-        assert template_save_pages() == "ask"
+        assert element_save_pages() == "ask"
     finally:
         dlg.deleteLater()
 
@@ -763,9 +757,9 @@ def test_restore_defaults_puts_the_template_setting_back(win, monkeypatch):
 def test_open_pages_take_a_saved_template_at_once(fx_install, win, monkeypatch, how):
     """An open page linked to the saved template takes it at the save, as a genie save
     updates the open pages that place it, also with 'never', with Later, and when nothing
-    closed needs an update. With 'Apply a changed template again' off it stays as it is."""
+    closed needs an update. With 'Update a page when its libraries changed' off it stays as it is."""
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import app_settings, set_template_save_pages
+    from ctgedit.ui.prefs.settings import app_settings, set_element_save_pages
 
     monkeypatch.setattr(QtWidgets.QMessageBox, "exec", lambda self: 0)
     started, asked = [], []
@@ -776,9 +770,9 @@ def test_open_pages_take_a_saved_template_at_once(fx_install, win, monkeypatch, 
         next(b for b in box.buttons() if b.text() == "Later").click()
 
     monkeypatch.setattr(MainWindow, "_exec_prompt", staticmethod(later))
-    set_template_save_pages("ask" if how == "later" else "never")
+    set_element_save_pages("ask" if how == "later" else "never")
     if how == "setting off":
-        app_settings().setValue("opt/auto_update_template", False)
+        app_settings().setValue("opt/auto_update", False)
     win.open_page(fx_install.page("FxTplLast"))
     open_doc = win.doc
     assert open_doc.template_status()[0] == "current" and not open_doc.dirty

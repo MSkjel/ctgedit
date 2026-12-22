@@ -30,135 +30,40 @@ def app_settings() -> QtCore.QSettings:
     return s
 
 
-#: every on / off option (``opt/<key>``) and its default. The Graphics
-#: Builder's own options keep the defaults CtDraw registers for
-#: them ([CtDraw.RSC] in citect.ini), but DspAttNew (off here: the Properties panel shows a new\n#: object already): DspAttCopy 0, DspTmpWarn 1,
-#: ModifyAN 0, DisableMacroForms 0, DspGroupButton 0, CompileEnquiry 0,
-#: ListSystemPages 0, OldTools 0, XPButtonsDefault 1.
+#: every on / off option (``opt/<key>``) and its default. The Graphics Builder's own options
+#: keep the defaults CtDraw registers for them ([CtDraw.RSC] in citect.ini), but DspAttNew (off
+#: here: the Properties panel shows a new object already): ModifyAN 0, CompileEnquiry 0,
+#: OldTools 0, XPButtonsDefault 1.
 OPTION_DEFAULTS = {
     # the Graphics Builder's Tools > Options
     "props_on_new": False,
-    "props_on_copy": False,
-    "save_template_warning": True,
     "modify_an": False,
-    "disable_genie_forms": False,
-    "genie_group_button": False,
     "compile_enquiry": False,
-    "list_system_pages": False,
     "show_legacy_tools": False,
     "xp_buttons": True,
     # ctgedit's own
-    # a double-click on a text edits its words on the page (off: it opens the properties,
-    # as the Graphics Builder does)
+    # a double-click on a text edits its words on the page (off: it opens the properties, as the
+    # Graphics Builder does)
     "dblclick_edits_text": True,
-    # an expression or command field colours its Cicode and underlines what is wrong or
-    # not known (ui/objprops/cicode_assist)
-    "colour_cicode": True,
-    # the arguments of the function being typed show above the field
-    "function_hints": True,
-    "confirm_delete": False,
+    # the objects of the page's template can be selected and edited
     "unlock_template": False,
-    "developer_tools": False,
-    "dyn_badges": False,
-    "raw_labels": False,
-    "auto_update_template": True,
-    "auto_update_symbols": True,
-    "auto_update_genies": True,
-    # the bar over the canvas that lists what was updated by itself (open checks, a genie
-    # saved in another tab), with its Undo; off: only the status bar says so
-    "show_auto_changes": True,
-    # a template or genie whose library does not open becomes a placeholder when a page
-    # opens, as the Graphics Builder's load does (the page keeps its records when off)
-    "auto_placeholder_missing": True,
-    # the library search also looks in the other projects of the install (not the Graphics
-    # Builder's: it looks in the page's project and the projects it includes only)
-    "library_siblings": False,
-    # text the code page cannot store is written as '?' (the Graphics Builder's way) instead
-    # of being refused
-    "text_question_marks": False,
-    # a rotate or mirror turns a gradient with its shape (the Graphics Builder keeps it
-    # pointing the old way)
-    "turn_gradients": True,
-    # a save writes a new fast display file (.ctF) when the old one is out of date (its
-    # genies or libraries changed since), as the Graphics Builder does; off: it is removed
-    # and the runtime draws the page from the .ctg
-    "ctf_rebuild_stale": True,
-    # a placed genie where only a genie or symbol nested in it changed is composed again in
-    # full when its page opens, as the Graphics Builder does; off: only its nested copies
-    "genie_nested_full": True,
-    # four quarter turns give the selection back exactly (the Graphics Builder truncates a
-    # half pixel at each turn, so it drifts)
-    "reversible_turns": False,
-    # a text resized unevenly keeps the stretch as a matrix, as the Graphics Builder does
-    # (off: its point size follows the new height and its box is measured again)
-    "stretch_texts": True,
-    "warn_shipped_template": True,
-    "save_supergenie_warning": True,
-    # after a library is saved, the Graphics Builder is closed (ui/builder_close): it reads
-    # the library again when it next opens; with a page open there it asks first
+    # an open page takes the new versions of its template, symbols and genies: when it opens and
+    # when one is saved in another tab, in the Graphics Builder or by another program
+    "auto_update": True,
+    # after a library is saved, the Graphics Builder is closed (ui/builder_close): it reads the
+    # library again when it next opens; with a page open there it asks first
     "auto_close_builder": False,
-    # Settings > Canvas: the mouse wheel scrolls the page (Ctrl + the wheel zooms); off: the
-    # wheel zooms
+    # the mouse wheel scrolls the page (Ctrl + the wheel zooms); off: the wheel zooms
     "wheel_scrolls": False,
-    # Settings > Canvas: a touchpad's two fingers and other scroll steps smaller than one notch
-    # pan, a pinch zooms (off, the default: they do what the wheel does; a smooth-scrolling
-    # mouse and a Remote Desktop connection send such steps too, and nothing tells them from a
-    # touchpad's: ui/editor/viewnav); the wheel zoom stops at 100 % for one notch; zoom changes
-    # glide; a drag near the canvas edge scrolls it; the cross hairs show the position at the
-    # pointer
+    # a touchpad's two fingers and other scroll steps smaller than one notch pan, a pinch zooms
+    # (off: they do what the wheel does; a smooth-scrolling mouse and a Remote Desktop
+    # connection send such steps too, and nothing tells them from a touchpad's: viewnav)
     "touchpad_pans": False,
-    "wheel_stop_at_100": True,
-    "animate_zoom": True,
-    "drag_autoscroll": True,
-    "crosshair_readout": True,
-    # a second process re-reads each opened page and compares what it draws (diag)
-    # off: a second process per opened page (100-200 MB) for a check of ctgedit's own drawing;
-    # Tools > Check Page Display runs it on demand
-    "display_check": False,
-    # Settings > Canvas: the grid is drawn outside the page too (the Graphics Builder dots
-    # the whole window); off: on the page only
-    "grid_outside_page": False,
-    # Settings > Canvas: a soft shadow under the page, whatever is around it
-    "page_shadow": True,
-    # the Properties panel: an arrow key, the wheel or a spin arrow in a number field applies
-    # after a short pause (one undo step for a run of steps); off: Enter applies
-    "props_arrow_live": True,
-    # the Properties panel: drag a number field's label sideways to change the value
-    "props_scrub": True,
-    # the canvas: Tab / Shift+Tab select the next / previous object (off: Tab
-    # moves the keyboard to the next panel); a selection made in a panel (the Objects tree,
-    # Goto Object, Find) scrolls the canvas to it; with Snap to Grid an arrow key moves to the
-    # next grid line; with nothing selected the arrow keys scroll the page
-    "tab_selects_objects": True,
-    "reveal_selection": True,
-    "arrow_grid": False,
-    "arrows_pan": True,
-    # Settings > Canvas > Underlay (ui/editor/underlay.py): a new underlay draws above the objects;
-    # each page's underlay comes back when the page opens again; dragged objects snap to a
-    # page underlay's objects
-    "underlay_above": False,
-    "underlay_remember": True,
-    "underlay_snap": True,
-    # Settings > Editing > Tools: a drawing tool, or a symbol or genie being placed, stays
-    # chosen after each object (Esc or Select goes back); off: back to Select after each
+    # a drawing tool, or a symbol or genie being placed, stays chosen after each object (Esc or
+    # Select goes back); off: back to Select after each
     "keep_tool": True,
-    # ui/prefs/window_options.py
-    # a page opened from Explorer or a second start goes to the editor already running
-    # (off: each start opens its own window); a page named on the command line also brings
-    # the last pages back (with On start: Reopen the last pages)
-    "single_instance": True,
-    "explorer_session": False,
-    # Settings > Libraries > Library folders: the editor window watches the
-    # library folders of its open pages (ui/window/libwatch.py): a symbol, genie or template
-    # saved by another program is drawn again, after the last change settled (ms)
-    "library_watch": True,
-    "library_watch_delay_ms": 1000,
-    # ui/editor/view_consistency.py: the bare + and - keys zoom in the Bitmap
-    # Editor and the magnifier (the Graphics Builder's keys; off: the editor's Ctrl+= and
-    # Ctrl+- only, so - never zooms in one window and deletes in another)
-    "bare_zoom_keys": True,
-    # Settings > Advanced > Updates: the installed ctgedit looks for a newer version on GitHub
-    # when it starts, at most once a day (ui/dialog/updates)
+    # the installed ctgedit looks for a newer version on GitHub when it starts, at most once a
+    # day (ui/dialog/updates)
     "check_updates": True,
 }
 
@@ -216,48 +121,25 @@ SETTINGS_KEYS = {
     "newpage/linked": True,
     "opt/autosave_minutes": None,
     "opt/codepage": "auto",
-    "opt/composite_genies": "members",
     "opt/library_folders": "",
     # read at a start (infra/install.SHARE_ENV)
     "opt/shared_install": "",
     # 'from>to|from>to', read at a start (infra/install.MAP_ENV)
     "opt/path_maps": "",
+    # 'last' / 'fit' / '100' (OPEN_ZOOM)
     "opt/open_zoom": "last",
-    # Settings > Pages 'On start:' (doc_tabs.STARTUP)
+    # what opens when ctgedit starts (doc_tabs.STARTUP)
     "opt/startup": "session",
-    "opt/large_picture_kb": 1024,
-    "opt/paste_drawing": "bitmap",
-    "opt/paste_offset": 10,
-    # (the same review step however a picture arrives, a drop or a paste included)
-    "opt/picture_options": "all",
-    "opt/stacked_labels": "top",
-    "opt/undo_mb": 384,
-    # Settings > Editing > Safety: the earlier versions each save keeps of a page (0 = none)
-    # and all of them together at most (MB): infra/history.py, File > Page History
+    # the earlier versions each save keeps of a page (0 = none) and all of them together at
+    # most (MB): infra/history.py, File > Page History
     "opt/history_versions": 10,
     "opt/history_mb": 200,
-    # Settings > Canvas: Undo and Redo select what they change and bring it into view
-    "ui/undo_reveal": True,
-    # Settings > Jobs > Helper processes: the most that run at once, for every
-    # job together (0 = Automatic: helper_processes; ui/jobs/helper_budget), and the pages a
-    # helper of a page job gets at least (pages_per_helper)
+    # the helper processes that run at once, for every job together (0 = Automatic:
+    # helper_processes; ui/jobs/helper_budget)
     "opt/helper_processes": 0,
-    "opt/pages_per_helper": 8,
-    # Project > Update Pages: the root project it last ran on (its name)
-    # the progress figures of Update Pages, its chain, Update Users and the chain after a
-    # genie save (ui/jobs/run_stats): shown or not, and the estimate's 'enough data' (items done
-    # AND seconds run) and its smoothing (s)
-    "opt/run_figures": True,
-    "opt/run_estimate_items": 3,
-    "opt/run_estimate_seconds": 5,
-    "opt/run_estimate_smoothing": 10,
-    # how long a save waits for a project database or a page another ctgedit process is
-    # writing (s): the editor's waits and the helper processes' (format/projectlock)
-    "opt/wait_project": 10,
-    "opt/wait_page": 30,
-    "opt/wait_helpers": 120,
+    # Project > Update Pages: the root project it last ran on (its name; its folder when it is
+    # no listed project: picked with Browse, or a loose page's)
     "updatepages/root": "",
-    # (the root's folder when it is no listed project: picked with Browse, or a loose page's)
     "updatepages/root_dir": "",
     # the box 'Save the library genies and templates in the chain first' (genieusage.
     # chain_plan): on by default, as the Graphics Builder's Update Pages saves an outer
@@ -266,14 +148,11 @@ SETTINGS_KEYS = {
     # its sub box 'Also compose their nested genies again where they differ from their
     # libraries' (genieusage.chain_plan compose_all): slow, so off by default
     "updatepages/chain_compose_all": False,
-    "opt/genie_save_pages": "ask",
-    # after a symbol save, what uses it (symbol_save_pages: ask / always / never)
-    "opt/symbol_save_pages": "ask",
-    # after a template save, the templates built on it and the closed pages that use it
-    # (template_save_pages: ask / always / never)
-    "opt/template_save_pages": "ask",
+    # after a genie, symbol or template is saved, the closed pages and the library genies that
+    # use it (element_save_pages: ask / always / never)
+    "opt/element_save_pages": "ask",
+    # a page or library another program changed (disk_reload: ask / always / never)
     "opt/disk_reload": "ask",
-    "opt/shift_arrow": "resize",
     # the Properties panel: labels beside / above the fields ('auto': above under 300 px),
     # the folded sections (by title), the Graphics Builder's own notes ('!*' keys) under All
     # properties, the aspect lock of W / H
@@ -281,17 +160,13 @@ SETTINGS_KEYS = {
     "props/collapsed": ["All properties"],
     "props/show_private_keys": False,
     "props/lock_aspect": False,
-    # Settings > Canvas: the canvas's navigation (ui/editor/viewnav.py, ui/editor/navbar.py)
-    "opt/wheel_zoom_step": 15,  # percent per wheel notch
-    "opt/zoom_steps": "levels",  # Zoom In / Out: 'levels' (round levels) | 'factor'
-    "opt/middle_double_click": "fit_all",  # 'fit_all' | 'fit_page' | 'nothing'
-    "opt/crosshair_style": "full",  # 'full' | 'short'
     "pagedefaults/background": None,
     "pagedefaults/resolution": None,
     "pagedefaults/style": None,
     "pagedefaults/title_bar": None,
     "dir/export": "",  # the folder of the last Export Page
     "export/png_scale": 100,  # Export Page's PNG scale (percent)
+    # the named styles (Edit > Styles): JSON [{name, appearance}]
     "styles/list": "[]",  # the named styles (Edit > Styles): JSON [{name, appearance}]
     "sel/filter": 0,
     "sel/marquee": 0,
@@ -323,39 +198,26 @@ SETTINGS_KEYS = {
     # the manual: its text size (steps of 10 %) and the width of its contents pane
     "help/zoom": 0,
     "help/splitter": None,
-    # Settings > Appearance (ui/style/theme.APPEARANCE_DEFAULTS: read there by name)
+    # the look (ui/style/theme.APPEARANCE_DEFAULTS: read there by name)
     "ui/accent": "blue",
     "ui/density": "comfortable",
-    "ui/focus_ring": "keyboard",
     "ui/search_regex": [],
     # Check Page and Check Project: the kinds of finding and the levels their filter hides
     # (features/check_kinds: codes and 'level:<level>'; ui/panels/check_filter)
     "checks/off": [],
-    # the navigation bar's buttons ([] = all) and the canvas overlays' opacity (percent)
+    # the navigation bar's buttons ([] = all)
     "ui/navbar_buttons": [],
-    "ui/overlay_opacity": 100,
-    # the rich tool tips of the command buttons (ui/style/tips.py); off = "Name (key)"
-    "ui/rich_tooltips": True,
     # View > Show Tools: right-click > Show Labels (one column of icon and name)
     "ui/toolbox_labels": False,
-    # the document tabs (doc_tabs.py): close buttons, compact pinned tabs, Ctrl+Tab order
-    "ui/tab_close_button": "hover",
-    "ui/pinned_tab_compact": True,
-    "ui/ctrl_tab_order": "mru",
     "view/aliased_text": False,
     "view/crosshair": False,
-    # the canvas: scroll bars 'auto' (thin, over the canvas) | 'always' | 'never'; touch
-    # 'auto' | 'on' | 'off'; the navigation bar's place; the rulers; the navigator
-    "view/canvas_scrollbars": "auto",
-    "view/touch": "auto",
     "view/navbar_pos": "bottom_centre",
     "view/rulers": True,
     "view/navigator": True,
-    "view/navigator_autohide": True,
     "view/navigator_collapsed": False,
     "view/grid": True,
-    # Grid Setup / Settings > Canvas: a major grid line every N grid steps (0 = none), the
-    # grid style ('lines' / 'dots'), the pixel grid at 800 % and more (View > Grid)
+    # Grid Setup: a major grid line every N grid steps (0 = none), the grid style ('lines' /
+    # 'dots'), the pixel grid at 800 % and more (View > Grid)
     "view/grid_major": 8,
     "view/grid_style": "lines",
     "view/pixel_grid": True,
@@ -363,29 +225,18 @@ SETTINGS_KEYS = {
     "view/grid_origin_y": 0,
     "view/grid_size": 8,
     "view/grid_y": 0,
-    # Settings > Canvas: the page edge ('dotted' as the Graphics Builder / 'line' / 'none')
-    # and the colour of the canvas's selection outlines ('accent' or '#rrggbb')
-    "view/page_edge": "dotted",
-    "view/selection_colour": "accent",
     "view/guides_visible": True,
     "view/label_mode": "literal",
     "view/nudge_step": 1,
-    # Settings > Canvas: the largest zoom a page / a library element opens at (%; '0' = no
-    # limit; doc_tabs.OPEN_ZOOM_MAX)
-    "view/open_zoom_max": "200",
-    "view/open_zoom_max_element": "400",
     "view/pane_labels": True,
     "view/selection_hud": True,
     "view/slow_keys": False,
     "view/slow_mouse": False,
-    "view/smart_guide_outline": True,
-    "view/smart_guide_tol": None,
     "view/smart_guides": True,
     "view/snap": True,
     "view/snap_guides": True,
     "view/status_bar": True,
     "view/surround": None,
-    "view/thumb": False,
     "view/toolbox": False,
     "view/toolbox_geometry": None,
     "view/zoom_window_factor": 4,
@@ -403,53 +254,22 @@ SETTINGS_KEYS = {
     # skip (ui/dialog/updates)
     "updates/last_check": 0.0,
     "updates/skip_version": "",
-    # Settings > Appearance: the canvas's selection handles, the panels' tab position and
-    # title bars (ui/panels/docking.apply_settings), the Objects panel's eye and padlock
-    "view/handle_size": "medium",  # small / medium / large
-    "view/guide_width": "thin",  # thin / medium / thick (1, 2, 3 px)
-    "view/guide_reach": "near",  # near / medium / far (3, 6, 10 px)
-    "view/outline_width": "thin",  # thin / medium / thick (1, 2, 3 px)
-    "ui/dock_tab_position": "top",  # top / bottom
-    "ui/compact_dock_titles": True,
-    "ui/tree_eye": "hover",  # hover (and the selected row, and a locked or hidden one) / always
-    # how long messages stay (ui/notify.py), the results over the page (ui/toast),
-    # the taskbar button's progress (ui/jobs/taskbar), the status bar's fields ('+name' / '-name':
-    # ui/panels/status_items), a page changed on disk told in its notice bar or asked in a box
     "ui/message_time": "normal",  # short / normal / long
-    "ui/toasts": True,
-    "ui/taskbar_progress": True,
+    # the status bar's fields ('+name' / '-name': ui/panels/status_items)
     "ui/statusbar_items": [],
-    "ui/disk_change_prompt": "bar",  # bar / dialog
-    # Settings > Appearance > Objects panel (ui/panels/objects_dock.py): the rows' labels ('smart' =
-    # the name, element and tag first; 'classic' = the kind and AN first), the AN column,
-    # the side of the eye and padlock; the panel's own columns and filters
-    "objects/row_label": "smart",
-    "objects/show_an": True,
-    "objects/toggles_side": "right",  # right / left
+    # the Objects panel (ui/panels/objects_dock.py): its columns and filters
     "objects/columns": ["object"],
     "objects/filter": [],
-    # the canvas's selecting and transforming: Ctrl + arrow keys ('move' as the
-    # arrow keys, 'x10' one large step, 'grid' one grid pitch); Tab's order ('reading' / 'drawing');
-    # the box with handles around several selected objects; the selection box's live preview;
-    # the modifier keys of drawing, resizing and moving ('builder' / 'design'); the key that
-    # makes a drag copy ('ctrl' / 'alt'); Duplicate repeats the offset its copy was moved by;
-    # Ctrl+Shift + drag with the Select tool ('zoom' a zoom box, 'touch' a Touch selection box
-    # from anywhere)
-    "opt/ctrl_arrow": "move",
-    "sel/tab_order": "reading",
-    "view/selection_box": True,
-    "canvas/box_preview": True,
+    # the modifier keys of drawing, resizing and moving ('builder' / 'design')
     "canvas/modifier_scheme": "builder",
+    # pointing at a locked object shows a padlock beside the pointer
     "canvas/locked_pointer": False,
-    "canvas/drag_copy_key": "ctrl",
-    "edit/smart_duplicate": True,
     # Replace Genie > Line up by: the top-left corner (else the hot spot)
     "edit/replace_genie_topleft": False,
     # Insert ActiveX Control: the control inserted last (its CLSID), selected next time
     "edit/last_activex": "",
     # a run's result window (Update Pages, Pack Libraries ...): its details shown last time
     "edit/run_details": False,
-    "canvas/ctrl_shift_drag": "zoom",
     # the look of new objects (ui/editor/draw_styles): a style per tool (JSON {tool: {field:
     # value}}, '{}' = the factory look), the last used look per kind, which of the two new
     # objects take ('tool' | 'last'), the fill / line / text colours (packed
@@ -464,209 +284,27 @@ SETTINGS_KEYS = {
     "draw/colour_mode": "auto",
     "draw/no_fill": False,
     # the Properties panel: several objects' X / Y / W / H apply to the selection box or to
-    # each object; the property search keeps its text when the selection changes
+    # each object
     "props/multi_apply": "selection",
-    "props/search_keep": True,
     # a JSON file of styles shared by a team (Edit > Styles lists them read-only)
     "styles/shared_file": "",
-    # Settings > Canvas > Underlay (ui/editor/underlay.py): a new underlay's opacity (percent) and
-    # tint ('none' / 'grey' / 'blue'), the resolution a page underlay is drawn at (1, 2 or 4
-    # picture pixels a page pixel), the folder of the last picture underlaid
-    "opt/underlay_opacity": 40,
-    "opt/underlay_tint": "grey",
-    "opt/underlay_resolution": 2,
+    # the folder of the last picture underlaid (ui/editor/underlay.py)
     "dir/underlay": "",
-    # ui/editor/canvas_options.apply_canvas_settings: how near the pointer
-    # grabs a handle or node ('near' / 'medium' / 'far'), how far it moves before a drag starts
-    # ('short' / 'medium' / 'long'), the mouse's back and forward buttons ('view' / 'tabs' /
-    # 'nothing'), a double-click where no object is ('nothing' / 'page_props'), the hover
-    # outline, the guideline snap ('near' / 'normal' / 'far') and colour ('default' or
-    # '#rrggbb'), the largest zoom of Zoom to Selection and the like (%, '0' = no limit), the
-    # edge scroll speed ('slow' / 'normal' / 'fast'), the navigator's size and corner, Esc
-    # while drawing point by point ('cancel' / 'finish'), Mouse Slow Speed's gearing ('half' /
-    # 'quarter' / 'tenth'), Enter in a text ('newline' / 'store')
-    "canvas/pointer_reach": "near",
-    "canvas/drag_start": "short",
-    "opt/mouse_back_forward": "view",
+    # a double-click where no object is ('nothing' / 'page_props')
     "opt/page_double_click": "nothing",
-    "view/hover_outline": True,
-    "view/guide_snap": "normal",
-    "view/guide_colour": "default",
-    "view/frame_zoom_max": "400",
-    "opt/edge_scroll_speed": "normal",
-    "view/navigator_size": "medium",
-    "view/navigator_corner": "bottom_right",
-    "opt/esc_while_drawing": "finish",
-    "view/slow_mouse_factor": "quarter",
-    "opt/text_enter": "newline",
-    # Settings > Editing: the steps of the large arrow key move (Ctrl / Shift + arrow); the
-    # part of the view an arrow key scrolls with nothing selected (16, 8, 4: a sixteenth, an
-    # eighth, a quarter); what Align lines the objects up with ('selection' / 'last' /
-    # 'page'); where a placed symbol or genie lands ('top_left' / 'centre'); the backups of
-    # batch changes kept (the newest, and days; 0 = no age limit: infra/backups) and the
-    # least time between two earlier versions of a page (minutes; 0 = every save:
-    # infra/history)
-    "opt/big_nudge": 10,
-    "opt/arrows_pan_step": 8,
+    # what Align lines the objects up with ('selection' / 'last' / 'page')
     "opt/align_to": "selection",
-    "opt/place_anchor": "top_left",
+    # the backups kept of each file batch changes write (infra/backups)
     "opt/backup_keep": 10,
-    "opt/backup_days": 30,
-    "opt/history_every_min": 0,
-    # Settings > Canvas > Copy and paste: Paste puts the objects next to the copied ones
-    # ('offset') or at the pointer ('pointer'); Display properties on copy opens at most so
-    # many windows (0 = one per object, as the Graphics Builder)
-    "canvas/paste_at": "offset",
-    "opt/copy_sheets_max": 7,
-    # Settings > Pages: the recent pages kept; File > Print starts in
-    # 'landscape', 'portrait', 'page' (the page's shape) or 'last' (the orientation of the
-    # last print, opt/print_last_orientation)
-    "opt/mru_max": 16,
-    "opt/print_orientation": "landscape",
-    "opt/print_last_orientation": "landscape",
-    # ui/prefs/window_options.py: where a new tab goes ('end' / 'next'),
-    # the tab shown after a close ('next' / 'last' = the page used before), the question
-    # before a pinned tab closes, the tabs' width ('narrow' / 'normal' / 'wide'), the
-    # commands (ids) of the right-click menu's quick row ([] = none) and the selection toolbar,
-    # the command palette's last search, Quick Open's first scope ('project' / 'install' /
-    # 'last': the one used last, ui/quick_open_last), the name of new pages, when File >
-    # Compile shows its results ('always' / 'problems' / 'errors'), the animation points a
-    # page has before the status bar warns
-    "ui/new_tab_place": "end",
-    "ui/after_close": "next",
-    "ui/ask_unpin": True,
-    "ui/tab_width": "normal",
+    # ui/prefs/toolbar_commands.py: the commands (ids) of the right-click menu's quick row
+    # ([] = none) and of the selection toolbar
     "ui/menu_quick_row": ["align.left", "align.hcentre", "align.right", "act_group", "act_front", "act_back"],
     "ui/hud_buttons": ["act_obj_props", "act_group", "act_front", "act_back", "act_del"],
-    "ui/palette_keep_search": False,
-    "ui/quick_open_scope": "project",
-    "ui/quick_open_last": "project",
-    "opt/new_page_name": "NewPage",
-    "opt/compile_results": "errors",
-    # ui/panels/panel_options.py reads them when a window is made and when
-    # the Settings window changes one; the Objects panel's in ObjectsDock._read_view_settings.
-    # The Properties panel's label drag speed ('slow' / 'normal' / 'fast': 1 per 4, 2 or 1 px);
-    # the Objects panel: a row's double-click ('rename' / 'zoom' / 'scroll' / 'props'), the
-    # tree follows a selection made elsewhere, its filter comes back at a start; the Library panel's card preview ('off' / 'normal' / 'large'); the
-    # letters in order matches of the searches; the page browser's folded name start, its
-    # preview pane ('auto' / 'always' / 'never') and what it shows ('thumbnail' / 'live');
-    # pointing at a style previews it; the letters before an expression field suggests names
-    # (0 = never); the tab Object Properties opens on ('first' / 'last')
-    "opt/scrub_speed": "normal",
+    # a double-click on a row of the Objects panel ('rename' / 'zoom' / 'scroll' / 'props')
     "objects/double_click": "rename",
-    "objects/follow_selection": True,
-    "objects/keep_filter": True,
-    "library/hover_preview": "normal",
-    "browser/fuzzy": True,
-    "browser/short_names": True,
-    "browser/preview_pane": "auto",
-    "browser/preview_live": "thumbnail",
-    "draw/style_preview": True,
-    "opt/tag_suggest": 2,
-    "objprops/open_tab": "first",
-    # Settings > Pages > When a page
-    # opens: an automatic update of an open tab (a changed template, symbol or genie, the
-    # chain's reload) waits this long for the user's steps to redo, which it would clear
-    # (s, from its first wait; 0: it does not wait; ui/window/open_genie_updates.redo_wait_s)
-    "opt/auto_update_redo_wait_s": 60,
-    # what is open comes first: a page or genie open in a tab takes a
-    # saved genie, symbol or template at once, also while the Genie Saved question is up and
-    # while the update of what uses it runs, and each library file that update writes
-    # (ui/window/libwatch; a Simulate page that follows the tab with it, ui/simulate/
-    # live_reload.run_holds_documents). On: it waits for that update's end, which composes
-    # it once
-    "opt/tabs_wait_for_runs": False,
-    # the order the open tabs take a saved genie in after the tab shown (and the tabs shown
-    # since): 'near' = the element tabs nearest the saved element, then the pages, smaller
-    # ones first; 'tabs' = tab order (ui/jobs/genie_jobs.GenieJobs.order_key)
-    "opt/genie_jobs_order": "near",
-    # ui/prefs/job_options.py reads them at a start and when Settings changes one:
-    # Settings > Jobs > Long jobs. A task that ran longer than this says how
-    # it ended in the messages (s; ui/jobs/tasks.LONG_S); how often a helper process's progress
-    # is read (ms; ui/jobs/helper_job, the compile and the display check); the genie helper ends
-    # when idle this long (s; ui/jobs/genie_jobs.WarmWorker), sooner when free memory is below
-    # (MB); a File > Open live preview is given up after (s; ui/browser/preview); the
-    # Simulate window waits for the page model helper (s; ui/simulate/modeljob); a slow step
-    # shows its busy note after (ms; ui/window/files._busy); the finished note of the update
-    # after a genie save stays in the status bar for (s, times Messages stay; 0: until
-    # closed; ui/window/library._start_users_run); Find in closed pages: the pages each
-    # helper gets at least
-    "opt/task_report_s": 5,
-    "opt/job_poll_ms": 300,
-    "opt/worker_idle_s": 300,
-    "opt/worker_low_memory_mb": 1500,
-    "opt/preview_timeout_s": 120,
-    "opt/model_wait_s": 120,
-    "opt/busy_note_ms": 400,
-    "opt/users_note_s": 60,
-    # the search for what uses an element (after a library save, Show Users, Used By, Update
-    # Users) shows its window only when it takes longer than this (ms; 0: at once); its
-    # progress is in the status bar meanwhile (ui/window/library._element_users_read)
-    "opt/users_read_window_ms": 2000,
-    # the save of a library element of at least this many
-    # records normalises them in a helper process of the window while the window stays
-    # alive (0: never; ui/dialog/element_save), and its progress window shows only after this
-    # (ms; 0: at once; the status bar until then). Read at each save
-    "opt/save_helper_records": 1000,
-    "opt/save_window_ms": 10000,
-    # ui/editor/view_consistency.py applies them: the page px
-    # Fit Page keeps around the page (the editor's canvas and the Simulate page alike:
-    # ui/editor/viewnav.fit_zoom), a double-click on the navigator or the ruler corner ('fit_page' /
-    # 'fit_all' / 'nothing': viewnav.corner_double_click), the key that puts the manual's
-    # text size back ('ctrl0' as a browser / 'ctrl1' as View > Zoom 100%), the px a notch of
-    # Ctrl + the wheel sizes thumbnail cards by (the Library panel, Open and the pickers, the
-    # template picker: ui/browser/thumbs.card_wheel_delta), the template picker's card width
-    # (None: thumbs.CARD_SIZE)
-    "view/fit_margin": 40,
-    "opt/corner_double_click": "fit_page",
-    "help/zoom_reset_key": "ctrl0",
-    "opt/card_wheel_step": 8,
+    # the template picker's card width (None: thumbs.CARD_SIZE)
     "pagebrowser/template/card_size": None,
-    # ui/prefs/timing_options.py reads them into module values: the pause
-    # before an expression is checked while
-    # typing (ms); the pause after an arrow step in a number field of the Properties panel
-    # (ms); the pause a second click waits before it renames a row of the Objects panel (ms);
-    # the pause in editing after which a recovery copy is written (s; 0 = only by the
-    # minutes); the Undo / Redo flash (ms); the selection toolbar's settle pause (ms); the
-    # distance the pointer fades the navigation bar within (px) and how much of it still
-    # shows while faded (percent); the rows Quick Open and the
-    # command palette list at most; the pages whose last view and whose underlay are
-    # remembered; the saved views a page keeps; the Library panel's recent elements; the
-    # Settings window's own live-apply pause (ms)
-    "opt/expression_check_ms": 700,
-    "opt/props_step_pause_ms": 350,
-    "opt/autosave_idle_s": 10,
-    "view/undo_flash_ms": 400,
-    "ui/hud_delay_ms": 250,
-    "ui/navbar_fade_px": 40,
-    "ui/navbar_faded_pct": 35,
-    "ui/quick_open_rows": 40,
-    "ui/palette_rows": 40,
-    "view/last_views_kept": 200,
-    # embedded controls draw from a picture the control host takes (render/control_pictures)
-    "view/control_pictures": True,
-    "opt/underlays_kept": 200,
-    "view/saved_views_max": 40,
-    "library/recent_kept": 40,
-    "ui/settings_live_delay_ms": 150,
-    # Settings > Appearance > Tables (ui/tables.SETTINGS, read into its module values by
-    # tables.read_settings): the most a fit gives a column (px); in a panel that fits its
-    # width, the most a fitted column gets and the least the main column keeps (percent of
-    # the panel); the least a main column and a squeezed column get (px); the rows a fit
-    # measures. Settings > Appearance > Tags panel (ui/panels/tags_dock._fit_columns): the Type
-    # column's most, the Tag and Equipment columns' shares of the rest (percent), the least
-    # the Tag column and the other columns get (px)
-    "tables/max_fit_width": 360,
-    "tables/fit_share": 35,
-    "tables/main_share": 33,
-    "tables/min_main_width": 60,
-    "tables/min_squeezed_width": 36,
-    "tables/fit_sample": 1000,
-    "tags/type_max_width": 80,
-    "tags/name_share": 42,
-    "tags/equipment_share": 29,
-    "tags/name_min_width": 90,
-    "tags/min_column_width": 60,
+    # the selection toolbar's settle pause (ms)
 }
 
 #: Settings > Export… / Import…: the group of each key, by its longest matching prefix
@@ -696,14 +334,14 @@ KEY_GROUPS = (
     ("sim/", "Options"),
     ("goto/", "Options"),
     ("find/", "Options"),
-    ("scope/", "Options"),
-    ("remember/", "Options"),
     ("rename/", "Options"),
     ("import/", "Options"),
     ("objects/", "Options"),
+    ("scope/", "Options"),
+    ("remember/", "Options"),
     ("tags/", "Options"),
-    ("checks/", "Options"),
     ("browser/", "Options"),
+    ("checks/", "Options"),
     ("pagebrowser/", "Options"),
     ("help/", "Options"),
     ("props/", "Options"),
@@ -745,7 +383,6 @@ KEY_GROUPS = (
     ("objprops/", "Options"),
     # Project > Update Pages: the root project and the ticks per root
     ("updatepages/", "Options"),
-    ("tables/", "Options"),
 )
 
 
@@ -790,28 +427,6 @@ def set_option(key: str, on: bool) -> None:
     app_settings().setValue("opt/" + key, bool(on))
 
 
-#: Settings > Canvas: how far a paste or a duplicate lands from the original (px; 0 = on it)
-PASTE_OFFSET_RANGE = (0, 100)
-
-
-def paste_offset() -> int:
-    """opt/paste_offset (10 px, CtDraw's own step, when unset or garbled)."""
-    lo, hi = PASTE_OFFSET_RANGE
-    try:
-        # (as text: Qt reads a garbled number as 0, not as an error)
-        v = int(str(app_settings().value("opt/paste_offset", 10)).strip())
-    except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as its default
-        return 10
-    return max(lo, min(hi, v))
-
-
-#: Settings > Canvas: stacked labels (identical labels at one place, each gated by its own
-#: visibility): only the topmost copy, or every copy as the Graphics Builder draws them
-STACKED_LABELS = (("top", "Only the top copy"), ("all", "Every copy (as the Graphics Builder)"))
-#: Settings > Canvas: what a composite genie is drawn from
-COMPOSITE_GENIES = (("members", "Its own objects (as the runtime)"), ("cache", "Its composition cache"))
-
-
 def choice(key: str, choices, default: str) -> str:
     """A stored choice of ``choices`` ((value, label) pairs); ``default`` when it is unset
     or not one of them."""
@@ -822,19 +437,15 @@ def choice(key: str, choices, default: str) -> str:
     return v if v in dict(choices) else default
 
 
-#: Settings > Canvas: the zoom a page opens at ('last': the zoom and place it was left at,
+#: the zoom a page opens at ('last': the zoom and place it was left at,
 #: view/last/<path>; a page never opened, or of another size now, is fitted)
 OPEN_ZOOM = (("last", "Where I left it"), ("fit", "Fit the page in the window"), ("100", "100 %"))
 OPEN_ZOOM_DEFAULT = "last"
 
-#: Settings > Jobs > Helper processes: the most at once (0 = Automatic), the memory one helper
-#: of each job takes in MB (ui/jobs/helper_budget; the tool tip says it too; Check Project's
-#: with its simulator), and the pages a helper of a page job gets at least
+#: the helper processes at once (0 = Automatic) and the memory one helper of each job takes in
+#: MB (ui/jobs/helper_budget; the tool tip says it too; Check Project's with its simulator)
 HELPER_PROCESSES_RANGE = (0, 16)
 HELPER_MB = {"find": 400, "update": 400, "check": 600}
-PAGES_PER_HELPER_RANGE = (1, 1000)
-#: Settings > Jobs > Busy projects: the waits in seconds
-LOCK_WAIT_RANGE = (1, 600)
 
 
 def helper_processes() -> int:
@@ -855,181 +466,28 @@ def helper_limit() -> int:
     return helper_processes() or max(1, min(4, (os.cpu_count() or 2) // 2))
 
 
-def pages_per_helper() -> int:
-    """The pages a helper of a page job gets at least: a run over fewer starts fewer."""
-    return whole("opt/pages_per_helper", PAGES_PER_HELPER_RANGE)
+#: the pages a helper of a page job gets at least: a run over fewer starts fewer
+PAGES_PER_HELPER = 8
 
 
 def page_job_parts(pages: int) -> int:
-    """How many helpers a job over ``pages`` pages wants: one for each pages_per_helper,
+    """How many helpers a job over ``pages`` pages wants: one for each PAGES_PER_HELPER,
     at most helper_limit() (the budget may give it fewer: ui/jobs/helper_budget.parts_for)."""
-    return max(1, min(helper_limit(), int(pages) // pages_per_helper()))
-
-
-#: Settings > Jobs > Progress figures: the estimate's items and seconds before
-#: it shows, its smoothing time (s)
-RUN_ESTIMATE_ITEMS_RANGE = (1, 1000)
-RUN_ESTIMATE_SECONDS_RANGE = (0, 600)
-RUN_ESTIMATE_SMOOTHING_RANGE = (0, 600)
-
-
-def run_figures() -> tuple:
-    """(shown, items, seconds, smoothing): whether the long runs show their progress
-    figures, how many items they must have done and how many seconds they must have run
-    before the estimate of the time left shows, and its smoothing time (ui/jobs/run_stats)."""
-    try:
-        show = stored_bool(app_settings().value("opt/run_figures", True), True)
-    except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as its default
-        show = True
-    return (
-        show,
-        whole("opt/run_estimate_items", RUN_ESTIMATE_ITEMS_RANGE),
-        whole("opt/run_estimate_seconds", RUN_ESTIMATE_SECONDS_RANGE),
-        whole("opt/run_estimate_smoothing", RUN_ESTIMATE_SMOOTHING_RANGE),
-    )
-
-
-def lock_waits() -> tuple:
-    """(project, page, helpers): how long a save in the editor waits for a project
-    database and for a page another ctgedit process is writing, and how long a helper
-    process waits for either (seconds, Settings > Jobs > Busy projects)."""
-    return tuple(whole(k, LOCK_WAIT_RANGE) for k in ("opt/wait_project", "opt/wait_page", "opt/wait_helpers"))
-
-
-def apply_lock_waits() -> None:
-    """Put :func:`lock_waits` into effect in this process (format/projectlock, the
-    composition cache's wait: the project's) and for the helper processes it starts from
-    now on (CTG_HELPER_WAIT: genie_worker.helper_waits)."""
-    from ...format import composer_store, projectlock
-
-    project, page, helpers = lock_waits()
-    projectlock.set_waits(project, page)
-    composer_store.set_lock_wait(project)
-    os.environ["CTG_HELPER_WAIT"] = str(helpers)
-
-
-#: Settings > Editing: the undo history all open pages keep together (MB)
-UNDO_MB_RANGE = (64, 4096)
-
-
-def undo_mb() -> int:
-    lo, hi = UNDO_MB_RANGE
-    try:
-        # (as text: Qt reads a garbled number as 0, not as an error)
-        v = int(str(app_settings().value("opt/undo_mb", 384)).strip())
-    except Exception:  # noqa: BLE001 -- swallow-ok: a garbled setting reads as its default
-        return 384
-    return max(lo, min(hi, v))
-
-
-def apply_undo_budget() -> None:
-    """The undo memory of Settings > Editing for all open pages together; one page keeps at
-    most two thirds of it (editing.UNDO_BYTES_TOTAL, editing._undo_page_cap)."""
-    from ... import editing
-
-    editing.UNDO_BYTES_TOTAL = undo_mb() * 1024 * 1024
+    return max(1, min(helper_limit(), int(pages) // PAGES_PER_HELPER))
 
 
 # -- editing ------------------------------------------------------------------------------
-#: Settings > Editing > Moving and resizing 'Large arrow key step:' (steps)
-BIG_NUDGE_RANGE = (2, 100)
-#: 'Arrow keys scroll by:' (the view's width or height divided by it)
-ARROWS_PAN_STEPS = (16, 8, 4)
-#: Settings > Editing > Arrange 'Align to:'
+#: what Align lines the objects up with
 ALIGN_TO = ("selection", "last", "page")
-#: Settings > Editing > New objects 'A placed symbol or genie lands with:'
-PLACE_ANCHORS = ("top_left", "centre")
-#: Settings > Canvas > Copy and paste 'Paste puts the objects:', 'Pasted objects whose properties open, at
-#: most:' (0 = no limit)
-PASTE_AT = ("offset", "pointer")
-COPY_SHEETS_RANGE = (0, 100)
-#: Settings > Editing > Safety: the backups of batch changes, the earlier versions' gap
+#: Settings > Pages: the backups of batch changes kept
 BACKUP_KEEP_RANGE = (3, 100)
-BACKUP_DAYS_RANGE = (0, 365)
-HISTORY_EVERY_RANGE = (0, 120)
-#: Settings > Pages 'Recent pages kept:', 'Print pages in:'
-MRU_RANGE = (4, 50)
-PRINT_ORIENTATIONS = ("landscape", "portrait", "page", "last")
+#: the recovery copies' minutes (0 = off)
+AUTOSAVE_MINUTES_RANGE = (0, 1440)
 #: the whole numbers above and their spans (the Settings window shows a stored number outside
 #: its span as the default, as whole() reads it)
 WHOLE_SPANS = {
-    "opt/big_nudge": BIG_NUDGE_RANGE,
-    "opt/copy_sheets_max": COPY_SHEETS_RANGE,
     "opt/backup_keep": BACKUP_KEEP_RANGE,
-    "opt/backup_days": BACKUP_DAYS_RANGE,
-    "opt/history_every_min": HISTORY_EVERY_RANGE,
-    "opt/mru_max": MRU_RANGE,
-    "opt/pages_per_helper": PAGES_PER_HELPER_RANGE,
-    "opt/run_estimate_items": RUN_ESTIMATE_ITEMS_RANGE,
-    "opt/run_estimate_seconds": RUN_ESTIMATE_SECONDS_RANGE,
-    "opt/run_estimate_smoothing": RUN_ESTIMATE_SMOOTHING_RANGE,
-    "opt/wait_project": LOCK_WAIT_RANGE,
-    "opt/wait_page": LOCK_WAIT_RANGE,
-    "opt/wait_helpers": LOCK_WAIT_RANGE,
-    # (Settings > Pages > When a page opens)
-    "opt/auto_update_redo_wait_s": (0, 3600),
-    # Settings > Jobs > Long jobs; ui/prefs/job_options
-    "opt/task_report_s": (0, 600),
-    "opt/job_poll_ms": (50, 5000),
-    "opt/worker_idle_s": (10, 3600),
-    "opt/worker_low_memory_mb": (0, 65536),
-    "opt/preview_timeout_s": (10, 3600),
-    "opt/model_wait_s": (10, 3600),
-    "opt/busy_note_ms": (0, 10000),
-    "opt/users_note_s": (0, 3600),
-    "opt/users_read_window_ms": (0, 60000),
-    # ui/dialog/element_save
-    "opt/save_helper_records": (0, 1000000),
-    "opt/save_window_ms": (0, 60000),
-    # ui/tables.SETTINGS, ui/panels/tags_dock.COLUMN_SPANS
-    "tables/max_fit_width": (100, 2000),
-    "tables/fit_share": (10, 90),
-    "tables/main_share": (10, 80),
-    "tables/min_main_width": (20, 400),
-    "tables/min_squeezed_width": (16, 200),
-    "tables/fit_sample": (100, 100000),
-    "tags/type_max_width": (40, 400),
-    "tags/name_share": (10, 80),
-    "tags/equipment_share": (10, 80),
-    "tags/name_min_width": (24, 400),
-    "tags/min_column_width": (24, 400),
 }
-
-
-# -- the spans of the timings and counts declared at the end of SETTINGS_KEYS
-EXPRESSION_CHECK_RANGE = (200, 3000)
-PROPS_STEP_PAUSE_RANGE = (100, 2000)
-#: Autosave: 'Also after a pause in editing of:' (s; 0 = only by the minutes) and the minutes
-#: box's span (0 = off)
-AUTOSAVE_IDLE_RANGE = (0, 600)
-AUTOSAVE_MINUTES_RANGE = (0, 1440)
-UNDO_FLASH_RANGE = (200, 3000)
-HUD_DELAY_RANGE = (0, 2000)
-NAVBAR_FADE_RANGE = (0, 200)
-NAVBAR_FADED_RANGE = (10, 90)
-RESULT_ROWS_RANGE = (10, 500)
-REMEMBERED_PAGES_RANGE = (50, 5000)
-SAVED_VIEWS_RANGE = (10, 500)
-RECENT_ELEMENTS_RANGE = (10, 500)
-SETTINGS_LIVE_DELAY_RANGE = (100, 2000)
-WHOLE_SPANS.update(
-    {
-        "opt/expression_check_ms": EXPRESSION_CHECK_RANGE,
-        "opt/props_step_pause_ms": PROPS_STEP_PAUSE_RANGE,
-        "opt/autosave_idle_s": AUTOSAVE_IDLE_RANGE,
-        "view/undo_flash_ms": UNDO_FLASH_RANGE,
-        "ui/hud_delay_ms": HUD_DELAY_RANGE,
-        "ui/navbar_fade_px": NAVBAR_FADE_RANGE,
-        "ui/navbar_faded_pct": NAVBAR_FADED_RANGE,
-        "ui/quick_open_rows": RESULT_ROWS_RANGE,
-        "ui/palette_rows": RESULT_ROWS_RANGE,
-        "view/last_views_kept": REMEMBERED_PAGES_RANGE,
-        "opt/underlays_kept": REMEMBERED_PAGES_RANGE,
-        "view/saved_views_max": SAVED_VIEWS_RANGE,
-        "library/recent_kept": RECENT_ELEMENTS_RANGE,
-        "ui/settings_live_delay_ms": SETTINGS_LIVE_DELAY_RANGE,
-    }
-)
 
 
 def whole(key: str, span) -> int:
@@ -1058,13 +516,12 @@ def one_of(key: str, values) -> str:
     return default
 
 
-def apply_backup_limits() -> None:
-    """Settings > Editing > Safety: how many backups of batch changes infra/backups keeps,
-    and for how many days (0: no age limit). The next prune uses them."""
+def apply_backup_limit() -> None:
+    """Settings: how many backups of batch changes infra/backups keeps. The next prune uses
+    it."""
     from ...infra import backups
 
     backups.KEEP = whole("opt/backup_keep", BACKUP_KEEP_RANGE)
-    backups.MAX_AGE_DAYS = float(whole("opt/backup_days", BACKUP_DAYS_RANGE))
 
 
 #: Settings > Pages: the code pages page text can be decoded with ('auto' = the
@@ -1096,45 +553,14 @@ def library_folders() -> list:
 
 def apply_library_folders() -> bool:
     """CTG_LIB_PATH = the folders it started with + :func:`library_folders` (the resolver
-    reads it at each search), CTG_LIB_SIBLINGS = opt/library_siblings. True when either
-    changed (the caller forgets the libraries)."""
+    reads it at each search). True when it changed (the caller forgets the libraries)."""
     parts = [p for p in _LIB_PATH_AT_START.split(os.pathsep) if p]
     for p in library_folders():
         if p not in parts:
             parts.append(p)
     new = os.pathsep.join(parts)
-    if app_settings().value("opt/genie_nested_full", OPTION_DEFAULTS["genie_nested_full"], type=bool):
-        os.environ.pop("CTG_GENIE_NESTED_COPIES", None)
-    else:
-        os.environ["CTG_GENIE_NESTED_COPIES"] = "1"
-    keep = app_settings().value("opt/ctf_rebuild_stale", OPTION_DEFAULTS["ctf_rebuild_stale"], type=bool)
-    if keep:
-        os.environ.pop("CTG_CTF_REMOVE_STALE", None)
-    else:
-        os.environ["CTG_CTF_REMOVE_STALE"] = "1"
-    q = (
-        "1"
-        if app_settings().value("opt/text_question_marks", OPTION_DEFAULTS["text_question_marks"], type=bool)
-        else ""
-    )
-    if q:
-        os.environ["CTG_TEXT_REPLACE"] = q
-    else:
-        os.environ.pop("CTG_TEXT_REPLACE", None)
-    sib = (
-        "1"
-        if app_settings().value("opt/library_siblings", OPTION_DEFAULTS["library_siblings"], type=bool)
-        else ""
-    )
-    changed = False
-    if sib != os.environ.get("CTG_LIB_SIBLINGS", ""):
-        if sib:
-            os.environ["CTG_LIB_SIBLINGS"] = sib
-        else:
-            os.environ.pop("CTG_LIB_SIBLINGS", None)
-        changed = True
     if new == os.environ.get("CTG_LIB_PATH", ""):
-        return changed
+        return False
     if new:
         os.environ["CTG_LIB_PATH"] = new
     else:
@@ -1203,38 +629,13 @@ def apply_codepage_at_start() -> None:
         os.environ["CTG_CODEPAGE"] = v
 
 
-def apply_drawing_options() -> None:
-    """Give the reader the drawing choices of Settings > Canvas (at start and after the
-    dialog's OK; the pages derive again when they change)."""
-    from ...io import reader
-
-    reader.set_render_option("stacked_labels", choice("opt/stacked_labels", STACKED_LABELS, "top"))
-    reader.set_composite_members(choice("opt/composite_genies", COMPOSITE_GENIES, "members") == "members")
-    from ...doc.geometry import GeometryEdits
-
-    GeometryEdits.TURN_GRADIENTS = bool(
-        app_settings().value("opt/turn_gradients", OPTION_DEFAULTS["turn_gradients"], type=bool)
-    )
-    GeometryEdits.REVERSIBLE_TURNS = bool(
-        app_settings().value("opt/reversible_turns", OPTION_DEFAULTS["reversible_turns"], type=bool)
-    )
-    GeometryEdits.STRETCH_TEXTS = bool(
-        app_settings().value("opt/stretch_texts", OPTION_DEFAULTS["stretch_texts"], type=bool)
-    )
-
-
-#: after a genie save, the library genies and CLOSED pages that use it (setting
-#: opt/genie_save_pages; open pages are always updated in their tabs)
-GENIE_SAVE_PAGES = (
+#: after a save of a genie, symbol or template: what uses it in the libraries and the CLOSED
+#: pages (setting opt/element_save_pages; open pages are always updated in their tabs)
+ELEMENT_SAVE_PAGES = (
     ("ask", "Ask me"),
     ("always", "Update them in the background"),
     ("never", "Leave them (they update when opened)"),
 )
-#: the same after a symbol save (setting opt/symbol_save_pages)
-SYMBOL_SAVE_PAGES = GENIE_SAVE_PAGES
-#: the same after a template save (setting opt/template_save_pages): the templates built on
-#: it and the closed pages linked to it or to them
-TEMPLATE_SAVE_PAGES = GENIE_SAVE_PAGES
 
 
 #: what happens after a save, or a change on disk: ask / always / never
@@ -1250,31 +651,13 @@ def _set_mode(key: str, mode: str) -> None:
         app_settings().setValue(key, mode)
 
 
-def genie_save_pages() -> str:
-    """What uses a saved genie is updated: 'ask' | 'always' | 'never'."""
-    return _mode("opt/genie_save_pages")
+def element_save_pages() -> str:
+    """'ask', 'always' or 'never' (:data:`ELEMENT_SAVE_PAGES`)."""
+    return _mode("opt/element_save_pages")
 
 
-def set_genie_save_pages(mode: str) -> None:
-    _set_mode("opt/genie_save_pages", mode)
-
-
-def symbol_save_pages() -> str:
-    """What uses a saved symbol is updated: 'ask' | 'always' | 'never'."""
-    return _mode("opt/symbol_save_pages")
-
-
-def set_symbol_save_pages(mode: str) -> None:
-    _set_mode("opt/symbol_save_pages", mode)
-
-
-def template_save_pages() -> str:
-    """What uses a saved template is updated: 'ask' | 'always' | 'never'."""
-    return _mode("opt/template_save_pages")
-
-
-def set_template_save_pages(mode: str) -> None:
-    _set_mode("opt/template_save_pages", mode)
+def set_element_save_pages(mode: str) -> None:
+    _set_mode("opt/element_save_pages", mode)
 
 
 #: a page or library open here that another program changed (the Graphics Builder saved it):
@@ -1289,10 +672,6 @@ DISK_RELOAD = (
 def disk_reload() -> str:
     """'ask' | 'always' | 'never' (opt/disk_reload)."""
     return _mode("opt/disk_reload")
-
-
-def set_disk_reload(mode: str) -> None:
-    _set_mode("opt/disk_reload", mode)
 
 
 #: view settings that are not on / off options, and their defaults
@@ -1316,16 +695,15 @@ SURROUND_LABELS = (
     ("workspace", "Workspace colour"),
 )
 
-#: Grid Setup / Settings > Canvas: the grid styles, the page edges (render.scene)
+#: Grid Setup: the grid styles (render.scene)
 GRID_STYLES = (("lines", "Lines"), ("dots", "Dots"))
-PAGE_EDGES = (("dotted", "Dotted (as the Graphics Builder)"), ("line", "Line"), ("none", "None"))
 #: 'Major line every:' (grid steps; 0 = no major lines, 1 = every line a major one)
 GRID_MAJOR_RANGE = (0, 100)
 
 
 def canvas_look() -> dict:
-    """The editor look of the canvas from the settings (render.scene.PageScene.set_look):
-    grid_major, grid_style, grid_outside, pixel_grid, page_edge, page_shadow."""
+    """The grid's look from the settings (render.scene.PageScene.set_look): grid_major,
+    grid_style, pixel_grid."""
     st = app_settings()
     lo, hi = GRID_MAJOR_RANGE
     try:
@@ -1336,10 +714,7 @@ def canvas_look() -> dict:
     return {
         "grid_major": max(lo, min(hi, major)),
         "grid_style": choice("view/grid_style", GRID_STYLES, "lines"),
-        "grid_outside": option("grid_outside_page"),
         "pixel_grid": bool(st.value("view/pixel_grid", True, type=bool)),
-        "page_edge": choice("view/page_edge", PAGE_EDGES, "dotted"),
-        "page_shadow": option("page_shadow"),
     }
 
 
@@ -1383,16 +758,15 @@ CTDRAW_OPTIONS = (
         "Display properties on copy",
         "[CtDraw.RSC] DspAttCopy",
         0,
-        "opt/props_on_copy",
-        "Open the properties of every object you paste or duplicate.",
+        "",
+        "Not needed: the Properties panel shows what you pasted or duplicated.",
     ),
     CtDrawOption(
         "Save template warning",
         "[CtDraw.RSC] DspTmpWarn",
         1,
-        "opt/save_template_warning",
-        "After you save a template, ask whether to update the templates and pages that use "
-        "it, in the background or with Update Pages.",
+        "opt/element_save_pages",
+        "After you save a template, symbol or genie, ask whether to update the closed pages that use it.",
     ),
     CtDrawOption(
         "Modify AN field",
@@ -1406,15 +780,15 @@ CTDRAW_OPTIONS = (
         "Disable genie forms",
         "[CtDraw.RSC] DisableMacroForms",
         0,
-        "opt/disable_genie_forms",
-        "Open the member objects' property sheets when placing or editing a genie.",
+        "",
+        "Not needed: a genie always asks for its parameters in its form.",
     ),
     CtDrawOption(
         "Display group button",
         "[CtDraw.RSC] DspGroupButton",
         0,
-        "opt/genie_group_button",
-        "Add a Group button that opens the member objects' property sheets.",
+        "",
+        "Not needed: the Objects panel lists the genie's members.",
     ),
     CtDrawOption(
         "Compile enquiry message",
@@ -1436,8 +810,8 @@ CTDRAW_OPTIONS = (
         "List system pages",
         "[CtDraw.RSC] ListSystemPages",
         0,
-        "opt/list_system_pages",
-        "Show system pages (!) in the Previous and Next page lists of Page Properties.",
+        "",
+        "Not needed: type a system page's name in the Previous and Next page fields.",
     ),
     CtDrawOption(
         "Show version 3.xx/4.xx tools",
@@ -1451,17 +825,15 @@ CTDRAW_OPTIONS = (
         "XP style buttons by default",
         "[CtDraw.RSC] XPButtonsDefault",
         1,
-        "opt/xp_buttons",
-        "Draw new buttons in the XP style. Off: the classic raised look.",
+        "",
+        "Not needed: the Button tool's options in the Properties panel have it.",
     ),
     CtDrawOption(
         "Transparent paste",
         "[CtDraw.RSC] TransparentPaste",
         0xFF000000,
-        "opt/transparent_paste",
-        # CtDraw's default is 0xFF000000 = no colour; its paste replaces the
-        # colour with transparent pixels
-        "The colour made transparent in bitmaps you paste or import.",
+        "",
+        "Not needed: Tools > Colours > Transparent Paste Colour sets it.",
     ),
     CtDrawOption(
         # the Graphics Builder saves the page before it inserts an ActiveX

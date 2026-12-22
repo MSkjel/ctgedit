@@ -67,13 +67,8 @@ def _quiet_chain():
 
     st = app_settings()
     for k, v in (
-        ("opt/save_symbol_warning", False),
-        ("opt/save_template_warning", False),
-        ("opt/genie_save_pages", "never"),
-        ("opt/symbol_save_pages", "never"),
-        ("opt/auto_update_genies", True),
-        ("opt/auto_update_symbols", True),
-        ("opt/auto_update_template", True),
+        ("opt/element_save_pages", "never"),
+        ("opt/auto_update", True),
     ):
         st.setValue(k, v)
     yield

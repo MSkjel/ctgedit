@@ -821,8 +821,8 @@ def _value_placeholder(st: Style, obj: GraphicObject, po, props, rp) -> None:
                 # NOTHING, so leave it blank rather than the generic 'abc' placeholder.
                 st.text = ""
             else:
-                # (Simulate Settings: 'abc' or nothing until the simulator sends the value)
-                st.text = _pc.get_value_placeholder()
+                # (until the simulator sends the value)
+                st.text = "abc"
 
 
 def _text_colour(st: Style, obj: GraphicObject, po, props, tail, raw_p) -> None:

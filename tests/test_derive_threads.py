@@ -275,22 +275,19 @@ def test_view_refresh_derives_what_a_fresh_editor_does(fx_install):
 
 
 def test_derive_options_scope_the_label_mode_and_leave_the_process_setting():
-    """reader.derive_options overrides the label mode / composite drawing inside its block
-    only."""
+    """reader.derive_options overrides the label mode inside its block only."""
     from ctgedit.io import reader
 
-    before = (reader.get_label_mode(), reader.get_composite_members())
-    with reader.derive_options(label_mode="literal", composite_members=False):
+    before = reader.get_label_mode()
+    with reader.derive_options(label_mode="literal"):
         assert reader.get_label_mode() == "literal"
-        assert reader.get_composite_members() is False
         with reader.derive_options(label_mode="German"):
             assert reader.get_label_mode() == "German"
-            assert reader.get_composite_members() is False
         assert reader.get_label_mode() == "literal"
-    assert (reader.get_label_mode(), reader.get_composite_members()) == before
+    assert reader.get_label_mode() == before
     seen = []
     with reader.derive_options(label_mode="literal"):
         t = threading.Thread(target=lambda: seen.append(reader.get_label_mode()))
         t.start()
         t.join()
-    assert seen == [before[0]]  # another thread keeps the process setting
+    assert seen == [before]  # another thread keeps the process setting

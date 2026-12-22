@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
@@ -197,86 +197,6 @@ class ColourChoice(QtWidgets.QWidget):
         self.combo.setToolTip(tip)
 
 
-class NewColoursRow(QtWidgets.QWidget):
-    """'Colours of new objects:' (Contrast with the page / The colours I picked), the fill,
-    line and text colours and No fill. Its value is the dict of their settings."""
-
-    changed = QtCore.Signal()
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        from ..colour_picker import ColourButton
-        from ..editor import draw_styles as DS
-
-        self._ds = DS
-        outer = _row_layout(self, vertical=True)
-        self.mode = QtWidgets.QComboBox()
-        for value, text in DS.COLOUR_MODES:
-            self.mode.addItem(text, value)
-        self.mode.setToolTip("Contrast with the page: dark on a light page, light on a dark one")
-        top = QtWidgets.QHBoxLayout()
-        top.addWidget(self.mode)
-        top.addStretch(1)
-        outer.addLayout(top)
-        lay = QtWidgets.QHBoxLayout()
-        lay.setSpacing(_sp(1))
-        outer.addLayout(lay)
-        self.buttons: Dict[str, ColourButton] = {}
-        for key, text in (("fill", "Fill"), ("line", "Line"), ("text", "Text")):
-            lab = QtWidgets.QLabel(text)
-            b = ColourButton(0, title="%s colour" % text, flash=False, transparent=False)
-            b.setToolTip("The %s colour of new objects" % text.lower())
-            lab.setBuddy(b)
-            lay.addWidget(lab)
-            lay.addWidget(b)
-            self.buttons[key] = b
-            b.changed.connect(self._picked)
-        self.no_fill = QtWidgets.QCheckBox("No fill")
-        self.no_fill.setToolTip("New shapes are drawn hollow")
-        lay.addWidget(self.no_fill)
-        lay.addStretch(1)
-
-    def _picked(self) -> None:
-        # (a colour picked here is a colour of the user's own, as in the tool row)
-        k = self.mode.findData("fixed")
-        if self.mode.currentIndex() != k:
-            self.mode.setCurrentIndex(k)
-
-    def value(self) -> dict:
-        DS = self._ds
-        out = {DS.COLOUR_MODE_KEY: self.mode.currentData(), DS.NO_FILL_KEY: self.no_fill.isChecked()}
-        for key, b in self.buttons.items():
-            pair = b.pair()
-            out[DS.KEYS[key]] = None if pair is None else int(pair[0]) & 0xFFFFFF
-        return out
-
-    def set_value(self, v: dict) -> None:
-        DS = self._ds
-        v = v or {}
-        self.mode.setCurrentIndex(max(0, self.mode.findData(v.get(DS.COLOUR_MODE_KEY) or "auto")))
-        light = dict(zip(("fill", "line", "text"), DS.LIGHT_PAGE))
-        for key, b in self.buttons.items():
-            c = DS.packed(v.get(DS.KEYS[key]))
-            c = light[key] if c is None else c
-            if b.pair() != (c, c):
-                b.blockSignals(True)
-                b.set_pair((c, c))
-                b.blockSignals(False)
-        self.no_fill.setChecked(str(v.get(DS.NO_FILL_KEY, False)).lower() in ("true", "1"))
-
-    def default_value(self) -> dict:
-        DS = self._ds
-        out = {DS.COLOUR_MODE_KEY: "auto", DS.NO_FILL_KEY: False}
-        for key, c in zip(("fill", "line", "text"), DS.LIGHT_PAGE):
-            out[DS.KEYS[key]] = c
-        return out
-
-    def value_text(self, v) -> str:
-        k = self.mode.findData((v or {}).get(self._ds.COLOUR_MODE_KEY))
-        return self.mode.itemText(k) if k >= 0 else ""
-
-
-# --------------------------------------------------------------------------- paths
 class PathField(QtWidgets.QWidget):
     """A path: the text and a button. ``mode`` 'folder' (Browse… picks one), 'folders' (a ';'
     list, Add… appends one), 'file' (Browse… picks a file of ``filter``) or 'edit' (read
@@ -366,50 +286,6 @@ class PathField(QtWidgets.QWidget):
                 parts.append(path)
             path = ";".join(parts)
         self.edit.setText(path)
-
-
-class EngineField(PathField):
-    """Settings > Simulate > Simulator: the ctsim.exe to use ('' = the one installed with
-    ctgedit). Stored through the Simulate window when one is open: its simulations restart."""
-
-    def __init__(self, parent=None):
-        super().__init__(
-            "file",
-            "Choose the Cicode Simulator",
-            "The one installed with ctgedit",
-            filter="ctsim.exe (ctsim.exe);;Programs (*.exe)",
-            parent=parent,
-        )
-
-    @staticmethod
-    def stored_value() -> str:
-        from ..simulate.window import engine_setting
-
-        return engine_setting()
-
-    @staticmethod
-    def default_value() -> str:
-        return ""
-
-    def value_text(self, v) -> str:
-        return str(v or "") or "The one installed with ctgedit"
-
-    def store_value(self, path: str) -> bool:
-        from ..simulate.window import simulate_window
-
-        sw = simulate_window(create=False)
-        if sw is not None:
-            sw.set_engine_path(path or "")
-            return True
-        from ...sim.client import SETTING
-        from .settings import app_settings
-
-        st = app_settings()
-        if path:
-            st.setValue(SETTING, path)
-        else:
-            st.remove(SETTING)
-        return True
 
 
 def edit_path_maps(field: PathField, text: str) -> Optional[str]:
@@ -592,19 +468,22 @@ class AccessField(QtWidgets.QWidget):
             self._edit,
         )
         top.addWidget(self.allowed_button)
+        top.addStretch(1)
+        lay.addLayout(top)
         self.timeout = None
         if dll:
-            top.addSpacing(_sp(2))
+            limit = QtWidgets.QHBoxLayout()
+            limit.setSpacing(_sp(1))
             lab = QtWidgets.QLabel("Call time limit:")
-            top.addWidget(lab)
+            limit.addWidget(lab)
             self.timeout = NumberField(lo=0, hi=options.DLL_TIMEOUT_MAX, suffix=" s")
             self.timeout.setSpecialValueText("No limit")
             self.timeout.setAccessibleName("DLL call time limit")
             self.timeout.setToolTip("A call that takes longer fails. No limit: as in the runtime")
             lab.setBuddy(self.timeout)
-            top.addWidget(self.timeout)
-        top.addStretch(1)
-        lay.addLayout(top)
+            limit.addWidget(self.timeout)
+            limit.addStretch(1)
+            lay.addLayout(limit)
         self.notice = theme.note_label("")
         self.notice.setWordWrap(True)
         self.notice.setObjectName("OutsideAccessNotice")

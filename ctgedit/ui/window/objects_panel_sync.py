@@ -225,12 +225,12 @@ class ObjectsPanelSync:
             say(self, "Renamed %s." % plural(dlg.renamed, "object"), "success", undo=True)
 
     def _objects_panel_settings(self) -> None:
-        """Settings > Appearance > Objects panel changed (the Settings window calls it)."""
+        """Settings > Editing changed (the Settings window calls it)."""
         self.objects_dock.apply_settings()
 
     def _reveal_index(self, index: int) -> None:
-        """Objects panel double-click with Settings > Appearance > Objects panel >
-        Double-click a row > Scrolls to it: the object into view, the zoom kept."""
+        """Objects panel double-click with Settings > Editing >
+        Double-click a row of the Objects panel > Scrolls to it: the object into view, the zoom kept."""
         if self.doc is None or index is None:
             return
         box = self.doc.selection_extent([index], bounds=True)

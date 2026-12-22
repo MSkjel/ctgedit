@@ -68,7 +68,6 @@ def test_the_magnifier_of_the_search_field_has_the_rich_tip(win):
         assert b.property(tips.RICH_TIP_PROP)
         tip = tips.rich_tip(b.defaultAction(), b)
         assert "Search" in tip and "Find a command" in tip
-        assert tips.plain_tip(b.defaultAction(), b).startswith("Search (")
 
 
 def test_enter_in_the_manuals_search_box_never_runs_a_command(win):

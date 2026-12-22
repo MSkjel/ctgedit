@@ -603,14 +603,12 @@ def _paint_marks(view, painter, exposed) -> None:
     if not hit:
         return
     marks, focus = hit
-    from ..editor.canvas_look import mark_width  # (Settings > Selection outlines widens them)
-
     for kind, b in marks:
         r = _rect(b)
         if not exposed.intersects(r.adjusted(-6, -6, 6, 6)):
             continue
         c = theme.fixed(KIND_COLOUR.get(kind, "change_edit"))
-        pen = QtGui.QPen(c, mark_width(1.5))
+        pen = QtGui.QPen(c, 1.5)
         pen.setCosmetic(True)
         wash = QtGui.QColor(c)
         if kind == "new":
@@ -625,7 +623,7 @@ def _paint_marks(view, painter, exposed) -> None:
         painter.setPen(pen)
         painter.drawRect(r)
     if focus is not None:
-        pen = QtGui.QPen(theme.color("accent"), mark_width(2.0))
+        pen = QtGui.QPen(theme.color("accent"), 2.0)
         pen.setCosmetic(True)
         painter.setPen(pen)
         painter.setBrush(QtCore.Qt.NoBrush)

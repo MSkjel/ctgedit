@@ -20,7 +20,6 @@ from .main_window_base import (
     ModelessWindows,
     NEEDS_CUSTOM,
     ObjectsDock,
-    os,
     Page,
     PageScene,
     paste_linked,
@@ -47,7 +46,6 @@ from .main_window_base import (  # noqa: F401  (the private names, re-exported)
     WheelGuard,
     app_filter,
     default_open_dir,
-    install_menu_close_watch,
     install_popup_key_guard,
     install_wheel_guard,
     run_all_post_open,
@@ -213,8 +211,7 @@ class MainWindow(
         # the tools, the arrow keys, paste, Align, placing, the
         # backups and the recent pages: window/canvas_edits
         self.apply_editing_options()
-        # Settings > Canvas and Editing's choices the window keeps (the smart guides, the
-        # arrow-key step, the paste offset, the opening zoom): every window reads them, not
+        # the choices the window keeps (the arrow-key step, the opening zoom): every window reads them, not
         # only the one restore_session restores (window/shell.apply_canvas_options)
         self.apply_canvas_options()
         # the View menu's grid, snap, guideline and smart guide toggles as stored (a window
@@ -245,7 +242,6 @@ class MainWindow(
         self._break_lock = False  # Break Lock Mode: ignore ALL locks
         # open modeless windows, keyed (one per target; ui/modeless.py)
         self._dialogs = ModelessWindows(lambda: self.doc)
-        self._show_thumb = False
         self._show_grid = True
         self._grid_size = 8  # horizontal pitch (px)
         self._grid_y: int | None = None  # vertical pitch; None = the horizontal one
@@ -265,12 +261,6 @@ class MainWindow(
         from ..io import reader as _reader
 
         _reader.set_label_mode(self._label_mode)
-        # options applied through the environment (Settings dialog) must also
-        # hold after a restart
-        _st = app_settings()
-        for key, env in (("opt/raw_labels", "CTG_RAW_LABELS"), ("opt/dyn_badges", "CTG_DYN_BADGES")):
-            if _st.value(key, False, type=bool):
-                os.environ[env] = "1"
 
     def _build_canvas_area(self):
         """The scene and the canvas, the document tabs' bar and the bar of automatic changes
@@ -316,12 +306,6 @@ class MainWindow(
     def _build_window_parts(self, central_layout) -> None:
         """The panels, the commands, the tab strip (over the canvas, in ``central_layout``),
         the menus, the tool row, the status bar and the canvas's keys."""
-        # their Settings choices, before the panels are made
-        from .panels import panel_options
-        from .prefs import timing_options
-
-        panel_options.apply()
-        timing_options.apply()  # (the pauses and counts)
         self._build_docks()
         self._build_actions()
         from .panels.doc_tabs import build_tab_strip
@@ -351,8 +335,6 @@ class MainWindow(
         accessibility.install(dispatcher=app_filter())
         # F4 / Alt+Down in a drop-down open its list (no window command on F4 runs then)
         install_popup_key_guard()
-        # a command picked in a menu knows the pointer is on the menu (paste_point)
-        install_menu_close_watch()
         self.install_focus_keys()
 
     def _install_disk_watch(self) -> None:
@@ -731,9 +713,6 @@ class MainWindow(
             "More Room for Drawing", self._toggle_drawing_room, "Ctrl+Shift+F1", checkable=True
         )
         self.act_drawing_room.setProperty(_keymap.KEYWORDS_PROP, ["focus", "space", "hide panels", "canvas"])
-        self.act_thumb = self._act(
-            "Saved Thumbnail Behind the Page", self._toggle_thumb, None, "thumbnail", checkable=True
-        )
 
         self.act_front = self._act("Bring to Front", lambda: self._reorder(self._sel, "front"), None, "front")
         self.act_back = self._act("Send to Back", lambda: self._reorder(self._sel, "back"), None, "back")
@@ -1591,8 +1570,6 @@ class MainWindow(
         ):
             layout.addAction(a)
         v.addAction(self.act_refresh)
-        self._dev_sep = v.addSeparator()
-        v.addAction(self.act_thumb)  # developer tool (gated)
 
     def _build_grid_menu(self, v) -> None:
         """View > Grid: the grid, snap and the grid pitches."""
@@ -1827,7 +1804,7 @@ class MainWindow(
                     stack.append(sub)
 
     def apply_canvas_look(self, scene=None) -> None:
-        """The editor look of Settings > Canvas and View > Grid (settings.canvas_look) and
+        """The grid's look (Grid Setup, View > Grid: settings.canvas_look) and
         View > Outside the Page on ``scene``, or on every scene of the window's tabs (a tab's
         own scene is made with it: _use_tab_scene). Editor-only: never saved or printed."""
         from .prefs.settings import canvas_look, surround_mode
@@ -1854,34 +1831,23 @@ class MainWindow(
         self.apply_canvas_look()
 
     def _apply_surface_options(self) -> None:
-        """Show / hide the optional surfaces from Settings: V3/V4 creation
-        tools and the developer / diagnostic tools."""
+        """Show or hide the V3 and V4 creation tools (Settings > Editing)."""
         legacy = option("show_legacy_tools")
-        dev = option("developer_tools")
         for a in self.legacy_actions:
             a.setVisible(legacy)
         if getattr(self, "_legacy_menu", None) is not None:
             self._legacy_menu.menuAction().setVisible(legacy)
-        self.act_thumb.setVisible(dev)
-        if getattr(self, "_dev_sep", None) is not None:
-            self._dev_sep.setVisible(dev)
-        if not dev and self.act_thumb.isChecked():
-            self.act_thumb.setChecked(False)
-            self._toggle_thumb()
 
     def _build_command_rows(self) -> None:
         """The commands beside the menus and the tool row under them (window/tool_row); then
         the canvas's navigation bar, the selection toolbar, the navigation and the command
         palette with the keymap."""
-        from .prefs import job_options, window_options
         from .prefs import keymap as _keymap
 
         # (the commands the menus made are named first, the grid sizes among them: a stored
         # id must find its command in the selection toolbar below, before apply_keymap names
         # them at the end)
         _keymap.assign_command_ids(self)
-        window_options.load()
-        job_options.load()
         self._build_header()
         self._build_tool_row()
         self._describe_actions()
@@ -1971,11 +1937,9 @@ class MainWindow(
                 sc = QtGui.QShortcut(QtGui.QKeySequence(mod + key), self.view, context=ctx)
                 sc.activated.connect(slot)
             if key in ("Left", "Right", "Up", "Down"):
-                # CtDraw moves with Ctrl + an arrow too (only Shift
-                # changes what an arrow does); Settings can make it ten
-                # steps or a grid pitch
+                # Ctrl + an arrow: one large step
                 sc = QtGui.QShortcut(QtGui.QKeySequence("Ctrl+" + key), self.view, context=ctx)
-                sc.activated.connect(lambda dx=dx, dy=dy, k=key: self._ctrl_arrow(dx, dy, k))
+                sc.activated.connect(lambda dx=dx, dy=dy, k=key: self._move_key(dx, dy, k, large=True))
                 # Ctrl+Alt + an arrow: select the nearest object that way
                 sc = QtGui.QShortcut(QtGui.QKeySequence("Ctrl+Alt+" + key), self.view, context=ctx)
                 sc.activated.connect(lambda dx=dx, dy=dy: self.view.select_direction(dx, dy))

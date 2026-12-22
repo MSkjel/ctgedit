@@ -13,10 +13,16 @@ from PySide6 import QtCore, QtWidgets
 from ...infra import logsetup
 
 
+#: a save of an element of at least this many objects normalises them in a helper process
+HELPER_RECORDS = 1000
+#: such a save shows its progress window after this (ms)
+WINDOW_MS = 10000
+
+
 class SaveHelper:
     """The helper process of one editor window for the saves of its large elements. It stays
     between saves, so a second save of the same element is faster (the composer's caches stay
-    warm), and ends when idle as the genie helper does (Settings > Long jobs)."""
+    warm), and ends when idle as the genie helper does."""
 
     #: how often the wait looks for the helper's answer and the window paints (s; as often
     #: as JobProgress.tick paints)
@@ -40,11 +46,8 @@ class SaveHelper:
 
     def prepare(self, window, doc, refresh: bool, every_nested: bool, redraw: bool = False) -> Optional[dict]:
         """Get the save's memo from a helper process, or None for small elements."""
-        from ..prefs.job_options import save_helper_records
-
-        least = save_helper_records()
         objs = getattr(getattr(getattr(doc, "parsed", None), "page", None), "objects", None)
-        if least <= 0 or objs is None or len(objs) < least:
+        if objs is None or len(objs) < HELPER_RECORDS:
             return None
         from ...workers import genie_worker as GW
         from ...infra.paths import data_dir
@@ -94,7 +97,6 @@ class SaveHelper:
         """The helper's answer (None when it ended without one), the window alive meanwhile:
         it paints, the status bar says what it does, no input reaches it until the progress
         window shows (JobProgress), and the window's other tabs take their updates."""
-        from ..prefs.job_options import save_window_ms
         from ..jobs.job_progress import JobProgress
 
         head = "Saving %s…" % doc.display_name
@@ -106,7 +108,7 @@ class SaveHelper:
             "Saving",
             head,
             cancel=None,
-            show_after_ms=save_window_ms(),
+            show_after_ms=WINDOW_MS,
             status_bar=bar() if callable(bar) else None,
             lets_tabs_update=True,
         )

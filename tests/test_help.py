@@ -11,6 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
 from ctgedit import help as H  # noqa: E402
+from ctgedit.ui.help import SETTINGS_PAGES as SETTINGS_TABS  # noqa: E402
 from qtkit import app as _app
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -163,20 +164,6 @@ def test_every_dialog_has_a_help_topic():
     assert not missing, "dialogs without a help topic (ui/help.DIALOG_TOPICS): %s" % missing
 
 
-#: the Settings dialog's tabs (ui/prefs/settings_dialog.SettingsDialog)
-SETTINGS_TABS = (
-    "Appearance",
-    "Canvas",
-    "Mouse",
-    "Keyboard",
-    "Editing",
-    "Drawing",
-    "Pages",
-    "Libraries",
-    "Jobs",
-    "Simulate",
-    "Advanced",
-)
 #: the Settings pages documented elsewhere (their own help topic)
 SETTINGS_PAGE_TOPICS = {"Simulate": ("simulate", "simulate-settings")}
 #: Page Properties' tabs (ui/dialog/page_props.PagePropertiesDialog), CtDraw's six
@@ -607,7 +594,7 @@ def test_every_menu_path_the_manual_names_exists(win):
 
 
 def test_every_setting_the_manual_names_exists(win):
-    """'Settings > Editing > "Confirm before deleting objects"': the tab is a
+    """'Settings > Editing > "Double-click a text to edit it in place"': the tab is a
     tab of the Settings dialog and the quoted label starts one of its
     options / fields."""
     from PySide6 import QtWidgets

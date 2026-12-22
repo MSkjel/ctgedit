@@ -68,7 +68,7 @@ def test_regex_finds_tags(win):
     # (a mixed search lists the tags after the pages, capped at the rows)
     mixed = q.hits("^FX_LEVEL1$|^FxShapes$")
     assert [h.kind for h in mixed] == ["page", "tag"]
-    assert len(q.hits("t:.")) == QO._limits()[0]
+    assert len(q.hits("t:.")) == QO.MAX_ROWS
 
 
 def test_regex_finds_objects(win):

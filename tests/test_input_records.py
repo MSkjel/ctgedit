@@ -652,8 +652,7 @@ def test_double_click_text_with_touch_opens_its_sheet(tmp_path):
         w.close()
 
 
-def test_panel_and_tree_show_the_commands(tmp_path):
-    from ctgedit.ui.panels.objects_dock import _row_text
+def test_the_panel_shows_the_commands(tmp_path):
     from ctgedit.ui.panels.properties import PropertyPanel
     from PySide6 import QtWidgets
 
@@ -663,8 +662,6 @@ def test_panel_and_tree_show_the_commands(tmp_path):
     doc.set_input_commands(
         r, touch={"CMD": "Beep()"}, keys=[{"KEY_SEQ": "ENTER", "CMD": "A()"}, {"KEY_SEQ": "F2", "CMD": "B()"}]
     )
-    text = _row_text(r, doc.page.objects[r], doc.page)
-    assert "[touch, 2 keys]" in text and "(3)" not in text
     panel = PropertyPanel()
     panel.set_target(doc, [r])
     boxes = {b.title(): b for b in panel.widget().findChildren(QtWidgets.QGroupBox)}

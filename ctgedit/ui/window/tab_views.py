@@ -15,6 +15,11 @@ from ..main_window_base import (
 )
 
 
+#: the largest zoom a page (a library element) opens at when it is fitted
+OPEN_ZOOM_CAP = 2.0
+OPEN_ZOOM_CAP_ELEMENT = 4.0
+
+
 class TabViews:
     """Where a page's view starts when it opens, and where it was left."""
 
@@ -95,15 +100,10 @@ class TabViews:
         return viewnav.fit_zoom(page, self.view.maximumViewportSize())
 
     def _fit_capped(self, element: bool = False) -> None:
-        """Fit Page for a page shown the first time, at most at Settings > Canvas 'Largest
-        zoom when a page opens'. While the window settles (the fit follows its size) the cap
+        """Fit Page for a page shown the first time, at most at OPEN_ZOOM_CAP. While the window settles (the fit follows its size) the cap
         is kept."""
-        from ..panels.doc_tabs import open_zoom_cap
-
         self.view.fit()
-        cap = open_zoom_cap(element)
-        if not cap:
-            return
+        cap = OPEN_ZOOM_CAP_ELEMENT if element else OPEN_ZOOM_CAP
         self._cap_arm = (self.doc, cap)
         if not self.__dict__.get("_cap_hooked"):
             self._cap_hooked = True
@@ -132,8 +132,7 @@ class TabViews:
         self.view.centerOn(page.center())
 
     # -- 'where I left it': view/last/<path> --------------------------------------------------
-    #: the pages whose last view is kept (the oldest goes): the default of Settings > Canvas >
-    #: Opening a page > Remember the view of at most (ui/prefs/timing_options.LAST_VIEWS_KEPT)
+    #: the pages whose last view is kept (the oldest goes)
     VIEW_LAST_MAX = 200
 
     @staticmethod
@@ -188,9 +187,8 @@ class TabViews:
 
     def _prune_views(self, st) -> None:
         import json
-        from ..prefs import timing_options
 
-        keep = timing_options.LAST_VIEWS_KEPT
+        keep = self.VIEW_LAST_MAX
         st.beginGroup("view/last")
         try:
             keys = st.allKeys()

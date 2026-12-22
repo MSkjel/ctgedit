@@ -19,8 +19,7 @@ one copy to the next, and **Across** and **Down** are the distances between them
 their outlines before you place them, and one Undo takes them all away.
 
 An outline of the genie's true size follows the pointer and shows where it lands. Super genie pages it opens that the project lacks
-are created too (see [Super genies](super-genies.md)). Settings > Editing can skip the form and
-use defaults.
+are created too (see [Super genies](super-genies.md)).
 
 A genie can't be placed inside itself, directly or through other genies. ctgedit refuses and
 names the chain.
@@ -93,7 +92,6 @@ prompts, field widths and drop-down lists.
 - Parameters the form doesn't show are listed under **Other parameters (not on this form)**.
 - A form with errors is reported and the default rows are shown instead.
 - Genies that ship with Plant SCADA have a **Genie Reference** button.
-- Settings > Editing can add a **Group…** button that opens the member objects' property sheets.
 
 ## Design a genie form
 

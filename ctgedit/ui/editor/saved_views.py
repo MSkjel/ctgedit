@@ -32,13 +32,16 @@ def views_key(doc):
     return "views/%s" % hashlib.sha1(name.encode("utf-8")).hexdigest()[:20]
 
 
+#: the saved views a page keeps
+SAVED_VIEWS_MAX = 40
+
+
 def load_views(doc) -> list:
-    """The saved views of ``doc``: [{name, zoom, cx, cy}], at most Settings > Canvas > Zoom
-    and scroll > Saved views a page keeps (a lowered setting cuts a stored list at once)."""
+    """The saved views of ``doc``: [{name, zoom, cx, cy}], at most
+    :data:`SAVED_VIEWS_MAX`."""
     key = views_key(doc) if doc is not None else None
     if key is None:
         return []
-    from ..prefs import timing_options
     from ..prefs.settings import app_settings
 
     raw = app_settings().value(key, "", type=str)
@@ -49,7 +52,7 @@ def load_views(doc) -> list:
             out.append(
                 {"name": str(v["name"]), "zoom": float(v["zoom"]), "cx": float(v["cx"]), "cy": float(v["cy"])}
             )
-        return out[: timing_options.SAVED_VIEWS_MAX]
+        return out[:SAVED_VIEWS_MAX]
     except ValueError, TypeError, KeyError, AttributeError:  # swallow-ok: garbled = none
         return []
 
@@ -58,11 +61,10 @@ def store_views(doc, views: list) -> None:
     key = views_key(doc) if doc is not None else None
     if key is None:
         return
-    from ..prefs import timing_options
     from ..prefs.settings import app_settings
 
     st = app_settings()
-    views = list(views)[: timing_options.SAVED_VIEWS_MAX]
+    views = list(views)[:SAVED_VIEWS_MAX]
     if views:
         st.setValue(key, json.dumps({"page": page_name(doc), "views": views}))
     else:
@@ -71,19 +73,12 @@ def store_views(doc, views: list) -> None:
 
 def full_text() -> str:
     """Why a new view is not saved: the page has as many as it keeps."""
-    from ..prefs import timing_options
-
-    return (
-        "This page already has %d saved views. Remove one, or replace one by its name."
-        % timing_options.SAVED_VIEWS_MAX
-    )
+    return "This page already has %d saved views. Remove one, or replace one by its name." % SAVED_VIEWS_MAX
 
 
 def is_full(views: list, name: str = "") -> bool:
     """A view named ``name`` cannot be added: the page has its most and none has that name."""
-    from ..prefs import timing_options
-
-    return len(views) >= timing_options.SAVED_VIEWS_MAX and name not in {v["name"] for v in views}
+    return len(views) >= SAVED_VIEWS_MAX and name not in {v["name"] for v in views}
 
 
 def current_view(view, name: str) -> dict:

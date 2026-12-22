@@ -28,17 +28,6 @@ def _in_event_loop() -> bool:
 NOT_NESTED = 99
 
 
-def jobs_order() -> str:
-    """Settings > Libraries > After saving: the order the open tabs take a
-    saved genie in after the tab shown (opt/genie_jobs_order): 'near' (the element tabs
-    nearest the saved element first, then the pages, smaller ones first) or 'tabs' (tab
-    order)."""
-    from ..prefs.settings import app_settings
-
-    v = str(app_settings().value("opt/genie_jobs_order", "near") or "near")
-    return v if v in ("near", "tabs") else "near"
-
-
 class WarmWorker:
     """The window's genie worker process, kept warm between requests."""
 
@@ -485,7 +474,7 @@ class GenieJobs(QtCore.QObject):
         """Sort key for a job in the queue."""
         doc = getattr(job, "doc", None)
         shown = doc is not None and doc is self._shown_doc()
-        rank = tuple(getattr(job, "rank", ()) or ()) if jobs_order() == "near" else ()
+        rank = tuple(getattr(job, "rank", ()) or ())
         return (
             1 if getattr(job, "quiet", False) else 0,
             0 if shown else 1,
@@ -750,7 +739,7 @@ class GenieJobs(QtCore.QObject):
         from . import helper_budget
 
         # (the window's own helper always; another one only while the budget of every
-        # job's helpers has room: Settings > Jobs > Helper processes)
+        # job's helpers has room: Settings > General > Helper processes)
         pool = self.helpers()
         free_mb = None
         for w in pool:

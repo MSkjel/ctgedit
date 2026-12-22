@@ -38,8 +38,7 @@ When the Graphics Builder or another program changes a page or library you have 
 asks what to do. **Reload** shows the version on disk. With unsaved changes you choose between
 **Reload (Discard Mine)** and **Keep Mine**.
 
-Tick **Don't ask again** to keep your answer, or set it in Settings > Pages > **When another
-program changes an open page**. A page with unsaved changes is always asked about.
+Settings > Pages > **When another program changes an open page** can reload it without asking. A page with unsaved changes is always asked about.
 
 ## The install and project
 

@@ -467,21 +467,16 @@ COORD_LIMIT = 32000
 SURROUND_MODES = ("desk", "shaded", "page", "workspace")
 _SHADE = 0.15
 
-#: the editor look (Settings > Canvas, View > Grid; PageScene.set_look): the grid's major
-#: line every N grid steps (0 = none, 1 = every line), the grid style ('lines' / 'dots'),
-#: the grid outside the page too (the Graphics Builder's look), the pixel grid at 800 % and
-#: more, the page edge ('dotted' = CtDraw's, 'line', 'none'), the page's shadow. Editor
-#: chrome only: a render, a print, a thumbnail or Convert to Bitmap never draws any of it.
+#: the look of the grid (Grid Setup, View > Grid; PageScene.set_look): its major line every N
+#: grid steps (0 = none, 1 = every line), its style ('lines' / 'dots'), the pixel grid at
+#: 800 % and more. Editor chrome only: a render, a print, a thumbnail or Convert to Bitmap
+#: never draws any of it.
 EDITOR_LOOK = {
     "grid_major": 8,
     "grid_style": "lines",
-    "grid_outside": False,
     "pixel_grid": True,
-    "page_edge": "dotted",
-    "page_shadow": True,
 }
 GRID_STYLES = ("lines", "dots")
-PAGE_EDGES = ("dotted", "line", "none")
 GRID_MAJOR_MAX = 100
 #: the pixel grid shows from this zoom (800 %)
 PIXEL_GRID_ZOOM = 8.0
@@ -713,11 +708,13 @@ class PageScene(QtWidgets.QGraphicsScene):
         return self._surround
 
     def set_look(self, **look) -> None:
-        """The editor look (:data:`EDITOR_LOOK`): grid_major, grid_style, grid_outside,
-        pixel_grid, page_edge, page_shadow. An unknown key or value is ignored."""
+        """The grid's look (:data:`EDITOR_LOOK`): grid_major, grid_style, pixel_grid. A
+        garbled value (an edited settings file) is ignored."""
         changed = False
         for key, value in look.items():
-            if key not in EDITOR_LOOK or value is None:
+            if key not in EDITOR_LOOK:
+                raise KeyError(key)
+            if value is None:
                 continue
             if key == "grid_major":
                 try:
@@ -726,9 +723,6 @@ class PageScene(QtWidgets.QGraphicsScene):
                     continue
             elif key == "grid_style":
                 if value not in GRID_STYLES:
-                    continue
-            elif key == "page_edge":
-                if value not in PAGE_EDGES:
                     continue
             else:
                 value = bool(value)
@@ -754,12 +748,6 @@ class PageScene(QtWidgets.QGraphicsScene):
             return True
         major = int(self._look.get("grid_major") or 0)
         return bool(major) and min(gx, gy) * major * z >= GRID_MIN_PX
-
-    def _shadow_on(self) -> bool:
-        return bool(self._look.get("page_shadow")) and not self._element_mode
-
-    def _grid_on_page_only(self) -> bool:
-        return self._surround == "desk" or not self._look.get("grid_outside")
 
     def surround_colour(self) -> QtGui.QColor:
         """The colour the canvas paints outside the page. In Windows high
@@ -848,8 +836,7 @@ class PageScene(QtWidgets.QGraphicsScene):
             surround = self.surround_colour()
             painter.fillRect(dev, surround)
             if page is not None:
-                if self._shadow_on():
-                    self._draw_page_shadow(painter, page)
+                self._draw_page_shadow(painter, page)
                 painter.fillRect(page, self._page_bg)
         painter.restore()
         if self._page_w <= 0 or self._page_h <= 0:
@@ -942,22 +929,16 @@ class PageScene(QtWidgets.QGraphicsScene):
         painter.fillRect(rf, colour)
 
     def _draw_page_edge(self, painter: QtGui.QPainter, page: QtCore.QRect) -> None:
-        """Draw the page edge."""
-        mode = self._look.get("page_edge", "dotted")
-        if mode == "none":
-            return
+        """The page edge: a dotted line, as CtDraw's."""
         light = _luminance(self.surround_colour()) > 128
         left, top = page.left() - 1, page.top() - 1
         right, bottom = page.right() + 1, page.bottom() + 1
         painter.save()
         painter.resetTransform()
         painter.setRenderHint(QtGui.QPainter.Antialiasing, False)
-        if mode == "line":
-            brush = QtGui.QBrush(QtGui.QColor(0, 0, 0, 90) if light else QtGui.QColor(255, 255, 255, 70))
-        else:
-            dots = QtGui.QColor(0, 0, 0) if light else QtGui.QColor(255, 255, 255)
-            painter.setBrushOrigin(QtCore.QPoint(left, top))
-            brush = QtGui.QBrush(dots, QtCore.Qt.Dense4Pattern)
+        dots = QtGui.QColor(0, 0, 0) if light else QtGui.QColor(255, 255, 255)
+        painter.setBrushOrigin(QtCore.QPoint(left, top))
+        brush = QtGui.QBrush(dots, QtCore.Qt.Dense4Pattern)
         span = right - left + 1
         for strip in (
             QtCore.QRect(left, top, span, 1),
@@ -978,7 +959,7 @@ class PageScene(QtWidgets.QGraphicsScene):
     def _draw_grid_everywhere(
         self, painter: QtGui.QPainter, rect: QtCore.QRectF, dev: QtCore.QRect, page
     ) -> None:
-        """Draw the grid over the exposed rect."""
+        """Draw the grid over the exposed rect, on the page only."""
         tr = painter.transform()
         sx = abs(tr.m11()) or 1.0
         sy = abs(tr.m22()) or 1.0
@@ -992,35 +973,23 @@ class PageScene(QtWidgets.QGraphicsScene):
         major_y = major >= 1 and gy * major * sy >= GRID_MIN_PX
         if not (fade_x or fade_y or major_x or major_y):
             return
-        inner = self._grid_colours(self._page_bg)
-        if self._element_mode or page is None:
-            passes = [(None, inner)]
-        elif self._grid_on_page_only():
-            passes = [(QtGui.QRegion(page), inner)]
-        else:
-            outer = self._grid_colours(self.surround_colour())
-            if outer == inner:
-                passes = [(None, inner)]
-            else:
-                on_page = QtGui.QRegion(page)
-                passes = [(on_page, inner), (QtGui.QRegion(dev).subtracted(on_page), outer)]
+        c_major, c_minor = self._grid_colours(self._page_bg)
         dots = self._look.get("grid_style") == "dots"
         ox, oy = self._grid_origin
         # the grid positions in the exposed rect (and a little past it: its edge pixels are
         # drawn whatever strip of the view is repainted), as (scene coordinate, is major)
         xs = self._grid_positions(rect.left() - 2.0 / sx, rect.right() + 2.0 / sx, ox, gx, max(0, major))
         ys = self._grid_positions(rect.top() - 2.0 / sy, rect.bottom() + 2.0 / sy, oy, gy, max(0, major))
-        for clip, (c_major, c_minor) in passes:
-            painter.save()
-            painter.resetTransform()
-            painter.setRenderHint(QtGui.QPainter.Antialiasing, False)
-            if clip is not None:
-                painter.setClipRegion(clip, QtCore.Qt.IntersectClip)
-            if dots:
-                self._grid_dots(painter, tr, xs, ys, c_major, c_minor, fade_x, fade_y, major_x and major_y)
-            else:
-                self._grid_lines(painter, tr, dev, xs, ys, c_major, c_minor, fade_x, fade_y, major_x, major_y)
-            painter.restore()
+        painter.save()
+        painter.resetTransform()
+        painter.setRenderHint(QtGui.QPainter.Antialiasing, False)
+        if page is not None and not self._element_mode:
+            painter.setClipRect(page, QtCore.Qt.IntersectClip)
+        if dots:
+            self._grid_dots(painter, tr, xs, ys, c_major, c_minor, fade_x, fade_y, major_x and major_y)
+        else:
+            self._grid_lines(painter, tr, dev, xs, ys, c_major, c_minor, fade_x, fade_y, major_x, major_y)
+        painter.restore()
 
     @staticmethod
     def _grid_positions(lo: float, hi: float, origin: int, pitch: int, major: int) -> list:

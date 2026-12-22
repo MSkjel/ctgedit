@@ -166,30 +166,6 @@ def test_browse_makes_any_folder_the_root_and_it_comes_back(app, tmp_path, monke
     assert app_settings().value("updatepages/root_dir") == ""
 
 
-def test_the_busy_project_waits_reach_the_locks_and_the_helpers(monkeypatch):
-    from ctgedit.workers import genie_worker as GW
-    from ctgedit.format import composer_store, projectlock
-    from ctgedit.ui.prefs import settings as S
-
-    for k in ("project", "page", "file"):
-        monkeypatch.setitem(projectlock._WAITS, k, projectlock._WAITS[k])
-    monkeypatch.setattr(composer_store, "LOCK_WAIT", [composer_store.LOCK_WAIT[0]])
-    monkeypatch.delenv("CTG_HELPER_WAIT", raising=False)
-    assert S.lock_waits() == (10, 30, 120)
-    st = S.app_settings()
-    st.setValue("opt/wait_project", 7)
-    st.setValue("opt/wait_page", 9)
-    st.setValue("opt/wait_helpers", 99)
-    S.apply_lock_waits()
-    assert projectlock.waits() == (7.0, 9.0) and composer_store.LOCK_WAIT[0] == 7.0
-    assert os.environ["CTG_HELPER_WAIT"] == "99"
-    GW.helper_waits()  # (as a helper started now)
-    assert projectlock.waits() == (99.0, 99.0) and composer_store.LOCK_WAIT[0] == 99.0
-    monkeypatch.delenv("CTG_HELPER_WAIT")
-    GW.helper_waits()  # (no setting passed down)
-    assert projectlock.waits() == projectlock.HELPER_WAITS
-
-
 def test_with_a_library_element_open_the_root_includes_its_project(app, tmp_path, monkeypatch):
     """A template or genie in B: its pages are in the projects that include B (not B itself,
     whose tree misses them)."""

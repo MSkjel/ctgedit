@@ -900,7 +900,6 @@ def test_new_page_command_creates_registered_page(fx_page, new_project, monkeypa
 
 def test_saving_a_shipped_template_warns_first(fx_install, monkeypatch, win):
     from PySide6 import QtWidgets
-    from ctgedit.ui.prefs.settings import app_settings
 
     class Doc:
         pass
@@ -915,5 +914,3 @@ def test_saving_a_shipped_template_warns_first(fx_install, monkeypatch, win):
     # a supplied SYMBOL / GENIE library warns too (not only templates)
     assert not win._confirm_shipped_template(doc, fx_install.file("Include", "internal.ctm"), True)
     assert win._confirm_shipped_template(doc, os.path.join(mine, "mine.ctm"), True)
-    app_settings().setValue("opt/warn_shipped_template", False)
-    assert win._confirm_shipped_template(doc, shipped, True)

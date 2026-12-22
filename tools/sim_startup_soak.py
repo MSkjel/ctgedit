@@ -76,10 +76,9 @@ def _user_case(case: str) -> Dict[str, Tuple[str, str, Dict[str, Any]]]:
 
 #: name -> (project, page, options)
 CASES: Dict[str, Tuple[str, str, Dict[str, Any]]] = {
-    "mixing": ("ExampleSA", "Mixing_L3", {"sa_workspace": False}),
-    "overview": ("ExampleSA", "Overview_L2", {"sa_workspace": False}),
-    "alarm": ("ExampleSA", "DefaultAlarm_HD1080", {"sa_workspace": False}),
-    "alarm_ws": ("ExampleSA", "DefaultAlarm_HD1080", {"sa_workspace": True}),
+    "mixing": ("ExampleSA", "Mixing_L3", {}),
+    "overview": ("ExampleSA", "Overview_L2", {}),
+    "alarm": ("ExampleSA", "DefaultAlarm_HD1080", {}),
     "mixer": ("Example", "Mixer", {}),
     **_user_case("local"),
     **_user_case("local_away"),
@@ -698,10 +697,8 @@ class Run:
 
         r = self.result
         options.put("run_startup", self.startup)
-        options.put("sa_workspace", bool(self.opts.get("sa_workspace", True)))
         options.put("autorun", True)
-        options.put("reload_page", False)
-        options.put("reload_cicode", False)
+        options.put("reload_changes", False)
         self.hub = C.Hub()
         t0 = time.monotonic()
         try:
@@ -998,7 +995,6 @@ def main(argv=None) -> int:
     os.environ["CTG_SETTINGS_INI"] = os.path.join(a.work, "settings.ini")
     os.environ["CTG_DATA_DIR"] = os.path.join(a.work, "data")
     os.environ["CTG_NO_CTF_PRECHECK"] = "1"
-    os.environ["CTG_NO_DISPLAY_CHECK"] = "1"
     os.environ.pop("CTG_NO_SIM_ENGINE", None)
     from ctgedit.sim import client as C
 

@@ -9,7 +9,7 @@ from typing import Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from ..prefs.settings import app_settings, choice
+from ..prefs.settings import choice
 
 #: a tab is never narrower than this many characters of its name (plus its icon and button)
 MIN_CHARS = 12
@@ -22,18 +22,8 @@ DRAG_OUT_PX = 40
 #: the mime type of a dragged tab (within this process)
 TAB_MIME = "application/x-ctgedit-tab"
 
-#: Settings > Appearance: when the tab close buttons show
-TAB_CLOSE_BUTTONS = (
-    ("hover", "On the current tab and under the pointer"),
-    ("always", "On every tab"),
-    ("never", "Never (Ctrl+W or the middle button closes)"),
-)
-#: Settings > Pages: the order Ctrl+Tab goes through the tabs
-CTRL_TAB_ORDER = (("mru", "Most recently used"), ("position", "Tab order"))
-#: Settings > Pages: what opens when ctgedit starts
+#: Settings > General: what opens when ctgedit starts
 STARTUP = (("session", "Reopen the last pages"), ("start", "Show the start page"), ("none", "Open nothing"))
-#: Settings > Canvas: the largest zoom a page (an element) opens at
-OPEN_ZOOM_MAX = (("100", "100 %"), ("200", "200 %"), ("400", "400 %"), ("0", "No limit"))
 
 KINDS = ("page", "template", "symbol", "genie", "supergenie")
 KIND_NAMES = {
@@ -45,30 +35,8 @@ KIND_NAMES = {
 }
 
 
-def close_button_mode() -> str:
-    return choice("ui/tab_close_button", TAB_CLOSE_BUTTONS, "hover")
-
-
-def pinned_compact() -> bool:
-    return bool(app_settings().value("ui/pinned_tab_compact", True, type=bool))
-
-
-def ctrl_tab_order() -> str:
-    return choice("ui/ctrl_tab_order", CTRL_TAB_ORDER, "mru")
-
-
 def startup_mode() -> str:
     return choice("opt/startup", STARTUP, "session")
-
-
-def open_zoom_cap(element: bool = False) -> float:
-    """The largest zoom a page (``element``: a library element) opens at, as a factor;
-    0 = no limit."""
-    if element:
-        v = choice("view/open_zoom_max_element", OPEN_ZOOM_MAX, "400")
-    else:
-        v = choice("view/open_zoom_max", OPEN_ZOOM_MAX, "200")
-    return int(v) / 100.0
 
 
 def _colour(role: str) -> QtGui.QColor:
@@ -475,7 +443,7 @@ class DocTabBar(QtWidgets.QTabBar):
         caller sets several tabs and calls :meth:`sync_buttons` once at the end."""
         if not 0 <= i < self.count():
             return
-        compact = pinned and pinned_compact()
+        compact = bool(pinned)
         old = self._state(i)
         st = {
             "name": name,
@@ -529,19 +497,12 @@ class DocTabBar(QtWidgets.QTabBar):
         self.setIconSize(self.iconSize())
         self.updateGeometry()
 
-    def relayout(self) -> None:
-        """Every tab sized again (Settings > Appearance > Tab width changed)."""
-        self._relayout()
-        self.update()
-
     def close_button(self, i: int) -> Optional[TabCloseButton]:
         t = self.tabButton(i, QtWidgets.QTabBar.RightSide)
         return t.button if isinstance(t, _TabTail) else None
 
     def _sync_buttons(self) -> None:
-        """Each close button's look: the setting, the current and the hovered tab, unsaved,
-        pinned."""
-        mode = close_button_mode()
+        """Each close button's look: the current and the hovered tab, unsaved, pinned."""
         cur = self.currentIndex()
         for i in range(self.count()):
             b = self.close_button(i)
@@ -551,11 +512,9 @@ class DocTabBar(QtWidgets.QTabBar):
             dirty, pinned = st.get("dirty", False), st.get("pinned", False)
             if pinned:
                 m = "mark" if dirty else "pin"
-            elif mode == "never":
-                m = "mark" if dirty else "none"
             elif dirty:
                 m = "cross" if i == self._hover else "dot"
-            elif mode == "always" or i in (cur, self._hover):
+            elif i in (cur, self._hover):
                 m = "cross"
             else:
                 m = "none"

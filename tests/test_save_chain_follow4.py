@@ -59,12 +59,8 @@ def _quiet_chain():
 
     st = app_settings()
     for k, v in (
-        ("opt/save_symbol_warning", False),
-        ("opt/save_supergenie_warning", False),
-        ("opt/genie_save_pages", "never"),
-        ("opt/symbol_save_pages", "never"),
-        ("opt/auto_update_genies", True),
-        ("opt/auto_update_symbols", True),
+        ("opt/element_save_pages", "never"),
+        ("opt/auto_update", True),
     ):
         st.setValue(k, v)
     yield
@@ -341,51 +337,6 @@ def test_the_chains_template_step_waits_while_the_user_drags(fx_install, win, mo
     assert _marked(page) > 0 and not win._waits_until_idle(page)
 
 
-# -- Simulate during the editor's run -------------------------------------------------------
-def test_simulate_does_not_reload_a_waiting_page_while_a_run_writes_libraries(tmp_path, monkeypatch):
-    """A Simulate page waits for the editor's genie update of its document after a library
-    change; the chain after the save starts before the update lands, and the update lands
-    while the chain runs: the page does not reload then, but once at the run's end."""
-    _app()
-    from ctgedit import editing
-    from ctgedit.ui.prefs.settings import app_settings
-    from ctgedit.ui.simulate import live_reload
-    from ctgedit.ui.jobs.update_run import UpdatePagesRun
-    from test_save_chain_follow2 import _lands, _sim_window
-    from test_sim_engine_source import wait_for
-
-    # (Settings 'Open tabs wait for the update of what uses a saved genie' on: the wait this
-    # pins; off, the default, the page follows the editor: test_open_tabs_follow.py)
-    app_settings().setValue("opt/tabs_wait_for_runs", True)
-    lib = str(tmp_path / "pumps.ctm")
-    with open(lib, "w") as fh:
-        fh.write("a")
-    pending = {"on": True}
-    monkeypatch.setattr(
-        live_reload, "editor_genie_update_pending", lambda doc: pending["on"] and doc is not None
-    )
-    win, sp, sim, doc = _sim_window(tmp_path, monkeypatch, lib)
-    try:
-        with open(lib, "w") as fh:  # (the save)
-            fh.write("bbb")
-        editing.LIBRARY_GENERATION[0] += 1
-        win.tick()
-        assert sp.lib_wait and sim.reloads == []
-        UpdatePagesRun.users_busy = "fxnest.n0"  # (the chain starts)
-        pending["on"] = False
-        _lands(doc)  # (the update lands mid-run)
-        wait_for(lambda: (win.tick(), False)[1], timeout=1.6)
-        assert sim.reloads == [], "no reload while the run writes libraries"
-        UpdatePagesRun.users_busy = ""
-        editing.LIBRARY_GENERATION[0] += 1  # (the run's saves)
-        assert wait_for(lambda: (win.tick(), sim.reloads)[1], timeout=15)
-        wait_for(lambda: (win.tick(), False)[1], timeout=1.3)
-        assert len(sim.reloads) == 1 and not sp.auto_behind
-    finally:
-        win.close()
-        win.deleteLater()
-
-
 def test_simulate_holds_a_library_reload_due_when_a_run_starts(tmp_path, monkeypatch):
     """A library reload is due (nothing to wait for in the editor) when Update Pages' chain
     starts: it waits for the run's end; an editor edit's reload does not."""
@@ -419,100 +370,6 @@ def test_simulate_holds_a_library_reload_due_when_a_run_starts(tmp_path, monkeyp
 
 
 # -- one composition per save: the open tabs' updates wait for the chain ---------------------
-class _Jobs:
-    """A window's genie jobs with one automatic update of each listed page not landed yet
-    (``waiting``); what is submitted is recorded, not composed."""
-
-    def __init__(self, docs):
-        self.waiting = list(docs)
-        self.cancelled = []
-        self.submitted = []
-
-    def cancel_automatic(self, doc, genies=True, templates=True):
-        self.cancelled.append((doc, genies, templates))
-        if any(d is doc for d in self.waiting):
-            self.waiting = [d for d in self.waiting if d is not doc]
-            return 1
-        return 0
-
-    def submit(self, doc, changes, names, first=False, **_k):
-        self.submitted.append(doc)
-
-    def busy(self, doc=None):
-        return any(d is doc for d in self.waiting)
-
-    def cancel(self, doc):
-        self.cancel_automatic(doc)
-
-    def shutdown(self):
-        self.waiting = []
-
-
-@pytest.mark.parametrize("wait", [False, True])
-def test_the_chain_start_holds_the_open_tabs_updates_only_when_set(
-    fx_install, win, wait, monkeypatch, tmp_path
-):
-    """The chain start holds open tab updates only when set."""
-    from ctgedit.ui.prefs.settings import app_settings
-
-    app_settings().setValue("opt/tabs_wait_for_runs", wait)
-    from test_element_nested_update import _edit_n0
-    from ctgedit.workers import genie_worker as GW
-    from ctgedit.ui.simulate import live_reload
-    from ctgedit.ui.jobs.update_run import UpdatePagesRun
-
-    _edit_n0(fx_install)
-    win.open_document(fx_install.page("FxShapes"))
-    other = win.doc
-    win.open_document(fx_install.page("FxGenies"))
-    p = win.doc
-    assert p.genie_changes()
-    p.ui.genie_sources_done[("fxnest", "n1")] = frozenset({"x"})
-    jobs = _Jobs([p])
-    win._genie_jobs = jobs
-    seen = []
-
-    def run(*a, **k):
-        # (the chain's helper, while it runs)
-        seen.append(
-            (
-                UpdatePagesRun.users_busy,
-                list(jobs.cancelled),
-                dict(p.ui.genie_sources_done),
-                any(d is p for d in win.__dict__.get("_after_run_docs") or ()),
-                any(d is other for d in win.__dict__.get("_after_run_docs") or ()),
-                live_reload.editor_genie_update_pending(p),
-                list(jobs.submitted),
-            )
-        )
-        return {
-            "format": GW.FORMAT,
-            "updated": [],
-            "elements_saved": ["fxnest.n1"],
-            "backup": str(tmp_path / "bk"),
-            "tabs_saved": [],
-            "libraries": [],
-        }
-
-    monkeypatch.setattr(GW, "update_closed_pages", run)
-    assert win._start_users_run(fx_install.file("FxLib", "fxnest.ctm"), "n0", "fxnest.n0")
-    busy, cancelled, done, waits, other_waits, pending, submitted = seen[0]
-    assert busy == "fxnest.n0"
-    if not wait:
-        assert cancelled == [], "its genie update is kept: it lands when it is done"
-        assert done and not waits and not other_waits and submitted == []
-        assert UpdatePagesRun.users_busy == ""
-        app_settings().remove("opt/tabs_wait_for_runs")
-        return
-    assert (p, True, False) in cancelled, "its genie update dropped (not a template's)"
-    assert not done, "composed again at the end, from the files as they are then"
-    assert waits and not other_waits and pending and submitted == []
-    assert UpdatePagesRun.users_busy == ""
-    win._library_run_over()
-    assert jobs.submitted == [p], "one composition, at the run's end"
-    app_settings().remove("opt/tabs_wait_for_runs")
-
-
 # -- the genie memo keys ----------------------------------------------------------------------
 def test_the_composition_source_holds_io():
     """io/project's tag-format parsing measures texts during the composition: a change of it

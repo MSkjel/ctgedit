@@ -104,7 +104,7 @@ def test_duplicate_copies_the_member_into_its_group(win):
     v = win.view
     v.enter_group(0, 1)
     win.duplicate_selected()
-    po = win._paste_offset
+    po = win.PASTE_OFFSET
     assert _shape(win) == BEFORE[:5] + [(0, 100 + po), (None, 280)]
     assert win._sel == [5] and v.entered_group() == 0
     g, m = win.doc.page.objects[0].geometry, win.doc.page.objects[5].geometry

@@ -298,7 +298,7 @@ def install_and_quit(installer: str, window=None) -> bool:
 # -- the check when ctgedit starts ------------------------------------------------------------
 def schedule_startup_check(window) -> None:
     """Check for a new version a little after the start, at most once a day, when this
-    ctgedit was installed and the setting is on (Settings > Advanced > Updates)."""
+    ctgedit was installed and the setting is on (Settings > General)."""
     from ..prefs.settings import option
 
     if not installed() or not option("check_updates"):

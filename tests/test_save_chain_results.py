@@ -72,11 +72,11 @@ def window(fx_install, monkeypatch):
     'again': tick Don't ask again); the asked texts in ``asked``."""
     _qt()
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import app_settings, set_genie_save_pages
+    from ctgedit.ui.prefs.settings import app_settings, set_element_save_pages
     from ctgedit.ui.jobs.update_run import UpdatePagesRun
 
-    app_settings().setValue("opt/auto_update_genies", True)
-    set_genie_save_pages("ask")
+    app_settings().setValue("opt/auto_update", True)
+    set_element_save_pages("ask")
     asked, answers = [], {"click": None, "again": False}
 
     def prompt(box):
@@ -142,9 +142,9 @@ def test_the_chain_makes_the_super_genie_pages_again(fx_install, fx_project):
 
 
 def test_a_page_open_in_a_tab_takes_the_template_the_chain_saved(window, fx_install, fx_page):
-    from ctgedit.ui.prefs.settings import set_genie_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
 
-    set_genie_save_pages("never")
+    set_element_save_pages("never")
     window.open_document(fx_page("FxTplLast"))
     page = window.doc
     assert _records_marked(page.parsed.page.objects) == 0
@@ -372,12 +372,12 @@ def test_dont_ask_again_with_update_keeps_updating(window, fx_install, fx_page, 
     import datetime as dt
 
     from ctgedit.infra import identity
-    from ctgedit.ui.prefs.settings import symbol_save_pages
+    from ctgedit.ui.prefs.settings import element_save_pages
 
     page = fx_page("FxSymbols")
     window.answers.update(click="Update in Background", again=True)
     _save_symbol(window, fx_install, 2)
-    assert window.asked and symbol_save_pages() == "always"
+    assert window.asked and element_save_pages() == "always"
     before = open(page, "rb").read()
     first = window._users_job
     window.asked.clear()
@@ -391,13 +391,13 @@ def test_dont_ask_again_with_update_keeps_updating(window, fx_install, fx_page, 
 
 
 def test_dont_ask_again_with_later_leaves_them(window, fx_install, fx_page):
-    from ctgedit.ui.prefs.settings import symbol_save_pages
+    from ctgedit.ui.prefs.settings import element_save_pages
 
     page = fx_page("FxSymbols")
     window.answers.update(click="Later", again=True)
     before = open(page, "rb").read()
     _save_symbol(window, fx_install, 2)
-    assert symbol_save_pages() == "never"
+    assert element_save_pages() == "never"
     window.asked.clear()
     _save_symbol(window, fx_install, 2)
     assert not window.asked and open(page, "rb").read() == before
@@ -444,19 +444,19 @@ def test_a_tab_whose_template_the_chain_did_not_save_keeps_it(window, fx_install
     again: a tab whose template is out of date for another reason (the user undid its
     automatic update at the open) is left."""
     from ctgedit.editing import ElementDocument, libraries_changed
-    from ctgedit.ui.prefs.settings import app_settings, set_genie_save_pages
+    from ctgedit.ui.prefs.settings import app_settings, set_element_save_pages
 
-    set_genie_save_pages("never")
+    set_element_save_pages("never")
     tpl = ElementDocument.open_element(fx_install.file("FxStyle", "fx_style.ctt"), "normal@XGA")
     tpl.move_object(0, 3, 2)
     tpl.save()
     libraries_changed()
     st = app_settings()
-    st.setValue("opt/auto_update_template", False)  # (as if undone at the open)
+    st.setValue("opt/auto_update", False)  # (as if undone at the open)
     window.open_document(fx_page("FxTplLast"))
     page = window.doc
     assert page.template_status()[0] == "stale"
-    st.setValue("opt/auto_update_template", True)
+    st.setValue("opt/auto_update", True)
     lib = _edit_n0(fx_install)
 
     class Saved:

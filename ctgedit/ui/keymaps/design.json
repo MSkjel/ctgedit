@@ -2,13 +2,13 @@
  "name": "design",
  "title": "Design tools",
  "extends": "ctgedit",
- "description": "Ctrl+G groups, Ctrl+Shift+G ungroups, Ctrl+Alt+G goes to an object, Shift + arrow keys move one large step.",
+ "description": "Ctrl+G groups, Ctrl+Shift+G ungroups, Ctrl+Alt+G goes to an object. Shift keeps the proportions, and moves 10 steps with an arrow key.",
  "keys": {
   "act_group": ["Ctrl+G"],
   "act_ungroup": ["Ctrl+Shift+G", "Ctrl+Shift+U"],
   "act_goto": ["Ctrl+Alt+G"]
  },
  "settings": {
-  "opt/shift_arrow": "nudge10"
+  "canvas/modifier_scheme": "design"
  }
 }

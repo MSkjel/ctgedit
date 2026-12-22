@@ -49,11 +49,8 @@ def _quiet_runs():
     st = app_settings()
     for k, v in (
         ("opt/save_genie_warning", False),
-        ("opt/genie_save_pages", "never"),
-        ("opt/symbol_save_pages", "never"),
-        ("opt/template_save_pages", "never"),
-        ("opt/auto_update_genies", True),
-        ("opt/auto_update_template", True),
+        ("opt/element_save_pages", "never"),
+        ("opt/auto_update", True),
     ):
         st.setValue(k, v)
     kept = dict(history._CONFIG)
@@ -135,7 +132,7 @@ def test_a_version_tab_of_an_element_is_not_its_tab(fx_install, win, how):
     history.configure(5, 50)
     nest = fx_install.file("FxLib", "fxnest.ctm")
     win._open_element(nest, "n2")
-    v = history.keep_version(nest, open(nest, "rb").read(), element="n2", force=True)
+    v = history.keep_version(nest, open(nest, "rb").read(), element="n2")
     assert v is not None
     win.open_version_read_only(v)
     ver = win.doc
@@ -180,7 +177,7 @@ def test_a_version_tab_of_a_page_is_a_closed_page_for_the_runs(fx_install, win, 
 
     history.configure(5, 50)
     page = fx_install.page("FxGenies")
-    v = history.keep_version(page, open(page, "rb").read(), force=True)
+    v = history.keep_version(page, open(page, "rb").read())
     assert v is not None
     win.open_document(page)
     win.open_version_read_only(v)
@@ -217,9 +214,7 @@ def test_a_super_genie_save_leaves_a_read_only_tab(fx_install, win, monkeypatch)
     """A super genie page opened to view does not take the saved super genie in place; the
     page's own tab still does."""
     from ctgedit.editing import EditableDocument
-    from ctgedit.ui.prefs.settings import app_settings
 
-    app_settings().setValue("opt/save_supergenie_warning", False)
     page = os.path.join(fx_install.project("FxMain"), "!fx_popup.ctg")
     calls = []
     monkeypatch.setattr(EditableDocument, "supergenie_status", lambda self: ("stale", ""))
@@ -247,9 +242,9 @@ def test_a_super_genie_save_leaves_a_read_only_tab(fx_install, win, monkeypatch)
 def _template_always(win, monkeypatch):
     """'always' for templates with the chain held back: the queued chains."""
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import set_template_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
 
-    set_template_save_pages("always")
+    set_element_save_pages("always")
     queued = []
     monkeypatch.setattr(
         MainWindow,
@@ -343,9 +338,9 @@ def test_a_cancelled_usage_read_says_nothing_was_updated(fx_install, win, monkey
     from ctgedit.ui.jobs import job_progress as JP
     from ctgedit.ui import notify
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import set_genie_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
 
-    set_genie_save_pages(mode)
+    set_element_save_pages(mode)
     started, asked, runs = [], [], []
     monkeypatch.setattr(MainWindow, "_start_users_run", lambda self, *a: started.append(a))
     monkeypatch.setattr(MainWindow, "_exec_prompt", staticmethod(lambda box: asked.append(1)))
@@ -404,7 +399,7 @@ def test_an_open_page_of_a_template_built_on_the_saved_one_takes_it_at_the_save(
     """An open page of a template built on the saved one takes it at the save."""
     from ctgedit.ui import notify
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import set_template_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
 
     started, asked = [], []
     monkeypatch.setattr(MainWindow, "_start_users_run", lambda self, *a: started.append(a))
@@ -414,7 +409,7 @@ def test_an_open_page_of_a_template_built_on_the_saved_one_takes_it_at_the_save(
         next(b for b in box.buttons() if b.text() == "Later").click()
 
     monkeypatch.setattr(MainWindow, "_exec_prompt", staticmethod(later))
-    set_template_save_pages("ask" if how == "later" else "never")
+    set_element_save_pages("ask" if how == "later" else "never")
     inner, fromx = _outer_template(fx_install)
     win.open_page(fx_install.page("FxTplLast"))
     last = win.doc
@@ -496,23 +491,22 @@ def test_the_follow_words_name_what_follows(win):
     assert follow_words(["fxnest.n1"], {}) == "genies and symbols"
     assert follow_words(["mytpl.made@XGA"], kinds) == "templates, genies and symbols"
     assert follow_words(["fxsuper.!fx_popup@SUPER"], kinds) == "super genies, genies and symbols"
-    app_settings().setValue("opt/auto_update_template", False)
-    app_settings().setValue("opt/auto_update_symbols", False)
-    assert follow_words(["mytpl.made@XGA"], kinds) == "genies"
+    app_settings().setValue("opt/auto_update", False)
+    assert follow_words(["mytpl.made@XGA"], kinds) == ""
 
 
 # -- 'always' with only open pages using the template --------------------------------------------
 @pytest.mark.parametrize("apply", [False, True])
 def test_always_with_only_open_pages_says_what_they_did(fx_install, win, monkeypatch, apply):
-    """Apply a changed template again off: the note says what the open page did with the
+    """With the automatic update off the note says what the open page did with the
     saved template."""
     from ctgedit.ui import notify
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import app_settings, set_template_save_pages
+    from ctgedit.ui.prefs.settings import app_settings, set_element_save_pages
 
     _inner, fromx = _outer_template(fx_install)
-    set_template_save_pages("always")
-    app_settings().setValue("opt/auto_update_template", apply)
+    set_element_save_pages("always")
+    app_settings().setValue("opt/auto_update", apply)
     started = []
     monkeypatch.setattr(MainWindow, "_start_users_run", lambda self, *a: started.append(a))
     win.open_page(fromx)
@@ -537,7 +531,7 @@ def test_always_with_only_open_pages_says_what_they_did(fx_install, win, monkeyp
     else:
         assert text == [
             "mytpl.made@XGA saved. 1 page open in a tab is not updated there "
-            "(Apply a changed template again is off). Nothing else that uses it "
+            "(the automatic update is off in Settings). Nothing else that uses it "
             "needs an update."
         ], text
         assert t.template_status()[0] == "stale"
@@ -549,9 +543,9 @@ def test_the_shipped_template_question_ticks_the_chain_box(win, tmp_path, monkey
     of a template of the user's own does."""
     from ctgedit.ui.dialog import library_dialogs
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import app_settings
+    from ctgedit.ui.prefs.settings import set_element_save_pages
 
-    app_settings().setValue("opt/save_template_warning", True)
+    set_element_save_pages("ask")
     monkeypatch.setattr(library_dialogs, "shipped_library", lambda path: True)
     monkeypatch.setattr(MainWindow, "_follow_saved_template", lambda self, kind, name: 0)
     runs = []
@@ -581,7 +575,7 @@ def _version_of(win, page):
     from ctgedit.infra import history
 
     history.configure(5, 50)
-    v = history.keep_version(page, open(page, "rb").read(), force=True)
+    v = history.keep_version(page, open(page, "rb").read())
     assert v is not None
     win.open_document(page)
     win.open_version_read_only(v)

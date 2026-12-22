@@ -296,7 +296,7 @@ class ProjectSource(Source):
             "off": sorted(off),
         }
         # (several helpers, each on its share of the work, as far as the budget of every job's
-        # helpers goes: Settings > Jobs > Helper processes)
+        # helpers goes: Settings > General > Helper processes)
         from ..jobs import helper_budget
         from ..jobs.helper_job import HelperJobs
 

@@ -277,13 +277,10 @@ _LABEL_MODE = "native"
 PAGE_CTX = threading.local()
 
 
-#: scoped overrides of the label mode / composite drawing (derive_options); None = the
-#: process setting. contextvars, so an override is the caller's own (its thread / context)
+#: scoped override of the label mode (derive_options); None = the process setting. contextvars, so an override is the caller's own (its thread / context)
 #: and is always put back, never a global flipped and restored by hand.
 _LABEL_MODE_VAR: "contextvars.ContextVar" = contextvars.ContextVar("ctg_label_mode", default=None)
 
-
-_COMPOSITE_VAR: "contextvars.ContextVar" = contextvars.ContextVar("ctg_composite_members", default=None)
 
 #: the derive is a library ELEMENT WINDOW (ElementDocument): a text shows the template side of
 #: its bags like CtDraw's element editor (its own template as typed for a direct member,
@@ -294,48 +291,6 @@ _ELEMENT_VAR: "contextvars.ContextVar" = contextvars.ContextVar("ctg_element_win
 
 def get_element_window() -> bool:
     return bool(_ELEMENT_VAR.get())
-
-
-#: the text a string display whose value comes from code shows before it has one, outside the
-#: editor's As Stored labels (the Simulate window until the simulator sends the value): the
-#: generic 'abc' or nothing (Simulate Settings). Part of the derive context.
-_VALUE_PLACEHOLDER = "abc"
-_PLACEHOLDER_VAR: "contextvars.ContextVar" = contextvars.ContextVar("ctg_value_placeholder", default=None)
-
-#: the editor's drawing choices (Settings > Canvas), part of the derive context:
-#: 'stacked_labels' = 'top' (only the topmost copy of a stack of identical labels, each gated
-#: by its own visibility: ctgedit's clean look) or 'all' (every copy, as the Graphics Builder
-#: draws them: a bold blur where they overprint)
-_RENDER_OPTIONS = {"stacked_labels": "top"}
-_RENDER_CHOICES = {"stacked_labels": ("top", "all")}
-
-
-def set_render_option(name: str, value: str) -> None:
-    """Set one of the editor's drawing choices (:data:`_RENDER_OPTIONS`); an unknown value
-    keeps the current one."""
-    if value in _RENDER_CHOICES.get(name, ()):
-        _RENDER_OPTIONS[name] = value
-
-
-def get_render_option(name: str) -> str:
-    return _RENDER_OPTIONS.get(name, "")
-
-
-def render_options_key() -> tuple:
-    """The drawing choices as a derive-context key (a change derives every unit again)."""
-    return tuple(sorted(_RENDER_OPTIONS.items()))
-
-
-def set_value_placeholder(text: str) -> None:
-    """The PROCESS value placeholder ('abc' or ''); a derive that needs another one uses
-    :func:`derive_options`."""
-    global _VALUE_PLACEHOLDER
-    _VALUE_PLACEHOLDER = "" if not text else "abc"
-
-
-def get_value_placeholder() -> str:
-    v = _PLACEHOLDER_VAR.get()
-    return _VALUE_PLACEHOLDER if v is None else v
 
 
 def set_label_mode(mode: str) -> None:
@@ -353,11 +308,9 @@ def get_label_mode() -> str:
 @contextlib.contextmanager
 def derive_options(
     label_mode: "str | None" = None,
-    composite_members: "bool | None" = None,
-    value_placeholder: "str | None" = None,
     element_window: "bool | None" = None,
 ):
-    """Derive with another label mode / composite drawing inside the ``with`` block (the
+    """Derive with another label mode inside the ``with`` block (the
     Simulate window's runtime look, a digest in a given mode); the process settings are not
     touched. ``element_window``: the derive is an element window
     (:func:`get_element_window`)."""
@@ -366,35 +319,11 @@ def derive_options(
         tokens.append((_ELEMENT_VAR, _ELEMENT_VAR.set(bool(element_window))))
     if label_mode is not None:
         tokens.append((_LABEL_MODE_VAR, _LABEL_MODE_VAR.set((label_mode or "native").strip() or "native")))
-    if composite_members is not None:
-        tokens.append((_COMPOSITE_VAR, _COMPOSITE_VAR.set(bool(composite_members))))
-    if value_placeholder is not None:
-        tokens.append((_PLACEHOLDER_VAR, _PLACEHOLDER_VAR.set("abc" if value_placeholder else "")))
     try:
         yield
     finally:
         for var, tok in reversed(tokens):
             var.reset(tok)
-
-
-#: how a composite genie is drawn: False = from its composition cache element (its records
-#: expanded into the placement box, the instance's own member records suppressed), True = from its own member records with the appearance of the records
-#: that OWN them (the runtime: its .ctF holds the page's member records with that appearance
-#: baked in, ctf._Owners -- the Simulate window's runtime look). Part of the derive context.
-_COMPOSITE_MEMBERS = True
-
-
-def set_composite_members(on: bool) -> None:
-    """Draw composite genies from their own member records (True, the default: what the
-    runtime and the Graphics Builder's editor show) or from their composition cache element
-    (False)."""
-    global _COMPOSITE_MEMBERS
-    _COMPOSITE_MEMBERS = bool(on)
-
-
-def get_composite_members() -> bool:
-    v = _COMPOSITE_VAR.get()
-    return _COMPOSITE_MEMBERS if v is None else v
 
 
 # --------------------------------------------------------------------------- kind

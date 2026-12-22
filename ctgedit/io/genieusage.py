@@ -504,20 +504,14 @@ def scope_projects(lib_path: str, catalog=None) -> list:
     out = [info] + list(catalog.dependents(info))
     # the other projects whose search path reaches the library outside the include chain
     # (SymbolResolver.for_page): a library folder of Settings > Libraries
-    # (CTG_LIB_PATH) is searched by every project, and with the sibling search on
-    # (CTG_LIB_SIBLINGS) every project under the same User folder searches the others.
+    # (CTG_LIB_PATH) is searched by every project.
     norm = os.path.normcase
     extra = lib_path_dirs()
-    in_lib_path = any(norm(os.path.abspath(p)) == norm(d) for p in extra)
-    siblings = os.environ.get("CTG_LIB_SIBLINGS") == "1"
-    if in_lib_path or siblings:
+    if any(norm(os.path.abspath(p)) == norm(d) for p in extra):
         seen = {norm(os.path.abspath(p.dir)) for p in out}
-        parent = norm(os.path.dirname(d))
         for p in catalog.projects():
             pd = norm(os.path.abspath(p.dir))
-            if pd in seen:
-                continue
-            if in_lib_path or norm(os.path.dirname(pd)) == parent:
+            if pd not in seen:
                 seen.add(pd)
                 out.append(p)
     return out

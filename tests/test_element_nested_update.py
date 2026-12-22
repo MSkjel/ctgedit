@@ -56,14 +56,14 @@ def _edit_n0(fx) -> None:
 @pytest.fixture
 def window(fx_install, monkeypatch):
     """A main window whose prompts are answered by ``answers`` (button text -> click; the
-    asked texts in ``asked``), Settings 'Update changed genies' on, the save chain asked."""
+    asked texts in ``asked``), the automatic update on, the save chain asked."""
     _qt()
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import app_settings, set_genie_save_pages
+    from ctgedit.ui.prefs.settings import app_settings, set_element_save_pages
     from ctgedit.ui.jobs.update_run import UpdatePagesRun
 
-    app_settings().setValue("opt/auto_update_genies", True)
-    set_genie_save_pages("ask")
+    app_settings().setValue("opt/auto_update", True)
+    set_element_save_pages("ask")
     asked, answers = [], {"click": None}
 
     def prompt(box):
@@ -163,9 +163,9 @@ def test_opening_a_stale_element_updates_it_in_its_tab(window, fx_install):
         assert doc.dirty and doc._undo[-1].label == "update genies from library"
         assert doc.ui.auto_changes and "fxnest.n0" in doc.ui.auto_changes[0][0]
         assert _stored(fx_install, name) == 0  # (nothing written until Save)
-    from ctgedit.ui.prefs.settings import set_genie_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
 
-    set_genie_save_pages("never")
+    set_element_save_pages("never")
     assert window.save()
     assert _stored(fx_install, "n4") == 1 and not window.doc.dirty
 
@@ -174,7 +174,7 @@ def test_the_option_off_leaves_an_opened_element_alone(window, fx_install):
     from ctgedit.ui.prefs.settings import app_settings
 
     _edit_n0(fx_install)
-    app_settings().setValue("opt/auto_update_genies", False)
+    app_settings().setValue("opt/auto_update", False)
     window._open_element(_lib(fx_install), "n2")
     assert _marked(window.doc.parsed.page.objects) == 0
     assert not window.doc.dirty and not window.doc._undo
@@ -194,9 +194,9 @@ def test_a_tab_shown_again_after_a_library_save_updates(window, fx_install, fx_p
 
 
 def test_an_element_tab_with_edits_follows_the_nested_save(window, fx_install):
-    from ctgedit.ui.prefs.settings import set_genie_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
 
-    set_genie_save_pages("never")
+    set_element_save_pages("never")
     window._open_element(_lib(fx_install), "n3")
     host = window.doc
     text = next(
@@ -217,9 +217,9 @@ def test_an_element_tab_with_edits_follows_the_nested_save(window, fx_install):
 
 
 def test_the_page_placing_the_host_follows_its_save(window, fx_install, fx_page):
-    from ctgedit.ui.prefs.settings import set_genie_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
 
-    set_genie_save_pages("never")
+    set_element_save_pages("never")
     window.open_document(fx_page("FxMembers"))
     page = window.doc
     assert page.find_objects_by_name("FxNestedHost")
@@ -308,12 +308,12 @@ def _save_n0_in(window, fx):
 
 
 def test_always_runs_the_chain_after_a_genie_save(window, fx_install, fx_page):
-    from ctgedit.ui.prefs.settings import set_genie_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
     from ctgedit.ui.jobs.update_run import UpdatePagesRun
 
     window._open_element(_lib(fx_install), "n2")  # (clean: nothing stale yet)
     host = window.doc
-    set_genie_save_pages("always")
+    set_element_save_pages("always")
     _save_n0_in(window, fx_install)
     assert not window.asked  # (not asked)
     for name in ("n1", "n2", "n3", "n4"):
@@ -330,7 +330,7 @@ def test_always_runs_the_chain_after_a_genie_save(window, fx_install, fx_page):
 
 
 def test_the_chain_leaves_a_tab_with_unsaved_changes_and_says_so(window, fx_install):
-    from ctgedit.ui.prefs.settings import set_genie_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
 
     window._open_element(_lib(fx_install), "n2")
     host = window.doc
@@ -341,7 +341,7 @@ def test_the_chain_leaves_a_tab_with_unsaved_changes_and_says_so(window, fx_inst
     )
     host.move_objects([text], 5, 0)
     n2 = E.open_element(_lib(fx_install), "n2").block.data
-    set_genie_save_pages("always")
+    set_element_save_pages("always")
     _save_n0_in(window, fx_install)
     assert E.open_element(_lib(fx_install), "n2").block.data == n2
     assert host.dirty and _marked(host.parsed.page.objects) == 1  # (its own update)
@@ -361,7 +361,7 @@ def test_the_chain_leaves_a_tab_with_unsaved_changes_and_says_so(window, fx_inst
 
 
 def test_the_prompt_names_genies_and_pages_and_never_leaves_everything(window, fx_install):
-    from ctgedit.ui.prefs.settings import genie_save_pages, set_genie_save_pages
+    from ctgedit.ui.prefs.settings import element_save_pages, set_element_save_pages
 
     n1 = E.open_element(_lib(fx_install), "n1").block.data
     window.answers["click"] = "Later"
@@ -373,8 +373,8 @@ def test_the_prompt_names_genies_and_pages_and_never_leaves_everything(window, f
         and "fxnest.n0" in window.asked[0]
     )
     assert E.open_element(_lib(fx_install), "n1").block.data == n1
-    assert genie_save_pages() == "ask"
-    set_genie_save_pages("never")
+    assert element_save_pages() == "ask"
+    set_element_save_pages("never")
     window.asked.clear()
     n0 = window.doc
     i = next(k for k, o in enumerate(n0.parsed.page.objects) if o.type_code == 0x05)
@@ -626,10 +626,10 @@ def test_a_tab_with_changes_no_step_holds_is_not_clean(window, fx_install):
 
 def test_update_users_saves_a_tab_with_only_automatic_changes(window, fx_install, monkeypatch):
     from ctgedit.io import genieusage as GU
-    from ctgedit.ui.prefs.settings import set_genie_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
     from ctgedit.ui.jobs.update_run import UpdatePagesRun
 
-    set_genie_save_pages("never")
+    set_element_save_pages("never")
     _edit_n0(fx_install)
     window._open_element(_lib(fx_install), "n2")
     host = window.doc
@@ -735,11 +735,11 @@ def test_a_moved_element_tab_is_composed_in_its_new_window(window, fx_install):
     from ctgedit.ui.prefs.settings import app_settings
 
     _edit_n0(fx_install)
-    app_settings().setValue("opt/auto_update_genies", False)
+    app_settings().setValue("opt/auto_update", False)
     window._open_element(_lib(fx_install), "n2")
     host = window.doc
     assert _marked(host.parsed.page.objects) == 0
-    app_settings().setValue("opt/auto_update_genies", True)
+    app_settings().setValue("opt/auto_update", True)
     other = MainWindow()
     try:
         entry = next(e for e in window._docs if e["doc"] is host)
@@ -867,10 +867,10 @@ def test_compose_nested_genies_again_composes_every_copy(window, fx_install):
     Save keeps it; nothing to do when every copy matches."""
     from ctgedit.editing import ElementDocument
     from ctgedit.ui import notify
-    from ctgedit.ui.prefs.settings import set_genie_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
 
     lib = _lib(fx_install)
-    set_genie_save_pages("never")
+    set_element_save_pages("never")
     _stale_but_current(fx_install)
     window._open_element(lib, "n2")
     doc = window.doc

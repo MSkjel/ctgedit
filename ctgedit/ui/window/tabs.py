@@ -196,18 +196,6 @@ class DocumentTabs:
 
         return bool(UpdatePagesRun.users_busy or UpdatePagesRun.chain_busy)
 
-    @staticmethod
-    def _tabs_wait_for_runs() -> bool:
-        """Settings > Libraries > After saving: 'Open tabs wait for the update
-        of what uses a saved genie' (opt/tabs_wait_for_runs, off by default: what is open
-        comes first)."""
-        return option("tabs_wait_for_runs")
-
-    @classmethod
-    def _runs_hold_tabs(cls) -> bool:
-        """Do the open tabs wait for a run that saves library genies?"""
-        return cls._libraries_being_saved() and cls._tabs_wait_for_runs()
-
     def _activate_doc(self, entry: dict) -> None:
         self._flush_text_edit()  # it belongs to the page we leave
         # selected nodes belong to the page we leave (the same index on this
@@ -258,14 +246,9 @@ class DocumentTabs:
             with contextlib.suppress(Exception):
                 redraw_from_libraries(self.doc)
         if waited is not None and waited[1]:
-            if self._runs_hold_tabs():
-                # (a run saves library elements now: the template step waits for its end,
-                # as the symbol and genie steps do)
-                self._wait_until_idle(self.doc, templates=waited[1], since=waited[2])
-            else:
-                # (the chain's template step that waited, before its symbols and genies;
-                # this show draws it)
-                self._templates_that_waited(self.doc, waited[1], hold=True)
+            # (the chain's template step that waited, before its symbols and genies; this
+            # show draws it)
+            self._templates_that_waited(self.doc, waited[1], hold=True)
         # CtDraw re-reads a page's genies when its window is activated: a genie (or a
         # genie nested in one) saved since this tab was last shown is composed again
         gen = editing_mod.LIBRARY_GENERATION[0]
@@ -274,25 +257,15 @@ class DocumentTabs:
             entry["genie_gen"] = gen  # just opened: the open checks do it
             if isinstance(self.doc, ElementDocument):
                 # (an element has no open checks: its first show re-derives the library
-                # symbols placed in it (Update changed symbols) and composes the genies
-                # nested in it that changed since it was saved (Update changed genies), as
-                # CtDraw's element load; while a run saves library genies, at its end)
+                # symbols placed in it and composes the genies
+                # nested in it that changed since it was saved, as CtDraw's element load)
                 self._bring_up_to_date(self.doc, first=True, gate=False)
-        elif (entry["genie_gen"] != gen or waited is not None) and (
-            option("auto_update_genies") or option("auto_update_symbols")
-        ):
-            if self._runs_hold_tabs():
-                # (while a run saves library genies one after another the tab waits: the
-                # run's end brings every tab up to date, _after_chain_saves /
-                # _follow_run_saves, and so does the end of the wait, _after_library_run)
-                self._after_library_run(self.doc)
-            else:
-                if option("auto_update_genies"):
-                    entry["genie_gen"] = gen  # (genies off: looked at when turned on)
-                # (its placed symbols, then its genies; the genie update lands by itself
-                # when it is done: _genie_job_finished. Only the page's steps to redo hold
-                # the symbol step here, as they hold a genie update's answer)
-                self._bring_up_to_date(self.doc, first=True, gate="redo")
+        elif (entry["genie_gen"] != gen or waited is not None) and option("auto_update"):
+            entry["genie_gen"] = gen
+            # (its placed symbols, then its genies; the genie update lands by itself
+            # when it is done: _genie_job_finished. Only the page's steps to redo hold
+            # the symbol step here, as they hold a genie update's answer)
+            self._bring_up_to_date(self.doc, first=True, gate="redo")
         self._auto_bar.show_for(self.doc)
         self._sync_toast()
         # (its selection where its objects are now: an automatic update while it was not
@@ -312,8 +285,7 @@ class DocumentTabs:
         self._refresh()
         tr = entry.get("transform")
         if tr is None:
-            # first shown: where it was left, at 100 %, or fitted (at most the largest
-            # opening zoom of Settings > Canvas)
+            # first shown: where it was left, at 100 %, or fitted (at most OPEN_ZOOM_CAP)
             self._first_view(entry)
         else:
             # the zoom and scroll position the tab was left at (the view's
@@ -511,16 +483,8 @@ class DocumentTabs:
                 return
         self._stash_current()
         entry = {"doc": doc}
-        # Settings > Appearance > Document tabs 'Open a new tab:': at the end, or next to the
-        # current tab (after the pinned tabs: they stay first)
         at = len(self._docs)
-        from ..prefs.window_options import new_tab_place
-
-        if self._docs and new_tab_place() == "next":
-            cur = self.doc_tabs.currentIndex()
-            pinned = sum(1 for e in self._docs if e.get("pinned"))
-            at = min(len(self._docs), max(cur + 1, pinned))
-        self._docs.insert(at, entry)
+        self._docs.append(entry)
         self._sync_start_layout()  # (the panels come back before the page is fitted)
         self._watch(doc.path)
         # (an element tab is listed as its library file: closing it must take
@@ -666,23 +630,8 @@ class DocumentTabs:
             self._update_actions()
             return
         if self._docs:
-            # the tab that was shown went: the one asked for, else its neighbour (Settings >
-            # Appearance > Document tabs 'After closing a tab, show:', or the page used
-            # before it: the first of the Ctrl+Tab order still open)
+            # the tab that was shown went: the one asked for, else its neighbour
             n = next((i for i, e in enumerate(self._docs) if e is show), None) if show is not None else None
-            if n is None:
-                from ..prefs.window_options import after_close
-
-                if after_close() == "last":
-                    n = next(
-                        (
-                            i
-                            for m in self.__dict__.get("_mru_entries", ())
-                            for i, e in enumerate(self._docs)
-                            if e is m
-                        ),
-                        None,
-                    )
             if n is None:
                 n = min(k, len(self._docs) - 1)
             # (shown once, here: not also by currentChanged)
@@ -736,10 +685,7 @@ class DocumentTabs:
         e = self._docs[k]
         pinned = bool(e.get("pinned"))
         if pinned:
-            # (Settings > Appearance > Document tabs 'Ask before closing a pinned tab')
-            from ..prefs.window_options import ask_unpin
-
-            if ask_unpin() and not self._ask_unpin(self._tab_title(e["doc"])):
+            if not self._ask_unpin(self._tab_title(e["doc"])):
                 return False
             e["pinned"] = False  # (Reopen Closed Page brings it back unpinned)
         ok = self._close_doc_tab(k)

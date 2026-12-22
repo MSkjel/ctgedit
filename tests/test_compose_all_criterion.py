@@ -295,9 +295,9 @@ def test_compose_all_leaves_an_element_whose_save_only_normalises(fx_install):
 
 def test_compose_again_in_a_tab_leaves_a_normalisation_alone(window, fx_install):
     from ctgedit.ui import notify
-    from ctgedit.ui.prefs.settings import set_genie_save_pages
+    from ctgedit.ui.prefs.settings import set_element_save_pages
 
-    set_genie_save_pages("never")
+    set_element_save_pages("never")
     _poke(_nest(fx_install), "n2", _grow_size_words)
     _poke(_genies(fx_install), "fx_lamp", _grow_size_words)
     window._open_element(_genies(fx_install), "fx_lamp")

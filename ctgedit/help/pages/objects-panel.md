@@ -29,13 +29,13 @@ To name a top-level object (or one in a plain group):
 
 double-click its row, select it and press [[F2]], or right-click > **Rename…**. [[Enter]] applies,
 [[Esc]] cancels, and an empty name removes it. To rename many at once, use Edit > Rename Objects…
-([[Ctrl+Alt+N]]). Settings > Appearance can make a double-click zoom to the object or open its
+([[Ctrl+Alt+N]]). Settings > Editing can make a double-click zoom to the object or open its
 properties instead.
 
 ## The eye and the padlock
 
 Point at a row, or select it, to see an eye and a padlock. A hidden or locked object always
-shows its eye or padlock. Settings > Appearance > Objects panel can show them on every row.
+shows its eye or padlock.
 
 - Click the **eye** to hide the object while you edit. Hidden objects are still saved and shown
   at runtime.

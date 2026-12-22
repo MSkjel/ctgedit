@@ -185,13 +185,13 @@ def test_a_symbol_save_queues_the_genie_updates_of_every_window(fx_install, win,
     # (the setting off: nothing queued)
     from ctgedit.ui.prefs.settings import app_settings
 
-    app_settings().setValue("opt/auto_update_genies", False)
+    app_settings().setValue("opt/auto_update", False)
     try:
         asked.clear()
         win._propagate_element(_Saved())
         assert asked == []
     finally:
-        app_settings().setValue("opt/auto_update_genies", True)
+        app_settings().setValue("opt/auto_update", True)
 
 
 def test_a_library_write_marks_the_tabs_of_every_window(fx_install, win, win2, monkeypatch):
@@ -245,67 +245,6 @@ def test_update_users_marks_every_library_it_wrote(fx_install, win, monkeypatch)
     assert wrote == [tuple(libs)]
 
 
-# -- 3. the chain's helper writes are the editor's own --------------------------------------
-def test_the_chains_helper_writes_are_not_another_programs(fx_install, win, tmp_path, monkeypatch):
-    """While the chain after a genie save runs in its helper, a library it writes is held;
-    at its end the libraries it reports are the editor's own: nothing is drawn again and the
-    status bar says nothing about another program."""
-    from ctgedit.format.fileio import written_stamp
-    from ctgedit.ui.prefs.settings import app_settings
-    from ctgedit.ui.jobs.update_run import UpdatePagesRun
-
-    # (Settings 'Open tabs wait for the update of what uses a saved genie' on: the hold this
-    # pins; off, the default, the tabs take each write at once: test_open_tabs_follow.py)
-    app_settings().setValue("opt/tabs_wait_for_runs", True)
-    _no_jobs(win, monkeypatch)
-    lib = fx_install.file("FxLib", "fxsym.ctl")
-    win.open_document(fx_install.page("FxSymbols"))
-    doc = win.doc
-    serial = doc.derive_serial
-    monkeypatch.setattr(UpdatePagesRun, "users_busy", "fxsym.fx_on")
-    _other_program_saves(lib, "fx_on", tmp_path)  # (the helper's write: another process)
-    win._lib_watch.rescan()
-    assert win._check_library_changes() == []
-    assert doc.derive_serial == serial
-    monkeypatch.setattr(UpdatePagesRun, "users_busy", "")
-    after = []
-    monkeypatch.setattr(type(win), "_after_chain_saves", lambda self, res: after.append(res))
-    win.statusBar().clearMessage()
-    win._users_run_finished(
-        {"libraries": [lib], "elements_saved": ["fxsym.fx_on"], "updated": []}, "fxsym.fx_on"
-    )
-    assert after, "the chain's end brings the open tabs up to date"
-    st = os.stat(lib)
-    assert written_stamp(lib) == (st.st_mtime_ns, st.st_size)
-    assert "another program" not in win.statusBar().currentMessage()
-    win._on_library_files_changed([lib])
-    assert win._check_library_changes() == []
-
-
-def test_a_library_another_program_saved_during_the_chain_is_looked_at_after_it(
-    fx_install, win, tmp_path, monkeypatch
-):
-    from ctgedit.ui.prefs.settings import app_settings
-    from ctgedit.ui.jobs.update_run import UpdatePagesRun
-    from ctgedit.ui.window import libwatch
-
-    # (with the wait setting on; off, it is taken at once: test_open_tabs_follow.py)
-    app_settings().setValue("opt/tabs_wait_for_runs", True)
-    _no_jobs(win, monkeypatch)
-    lib = fx_install.file("FxLib", "fxsym.ctl")
-    win.open_document(fx_install.page("FxSymbols"))
-    doc = win.doc
-    serial = doc.derive_serial
-    monkeypatch.setattr(UpdatePagesRun, "users_busy", "fxnest.n0")
-    _other_program_saves(lib, "fx_on", tmp_path)
-    win._lib_watch.rescan()
-    assert win._check_library_changes() == []
-    monkeypatch.setattr(UpdatePagesRun, "users_busy", "")
-    done = libwatch.chain_saves_settled([fx_install.file("FxLib", "fxnest.ctm")], first=win)
-    assert doc in done and doc.derive_serial > serial
-    assert "changed by another program" in win.statusBar().currentMessage()
-
-
 # -- 4. the memos on disk -------------------------------------------------------------------
 def test_the_memo_key_holds_the_composition_and_app_versions(monkeypatch):
     import ctgedit
@@ -334,7 +273,7 @@ def test_the_memo_key_follows_the_tag_tables_and_library_settings(fx_install, mo
     _later(tags)
     k2 = d.genie_noop_key(changes)
     assert k2 != k1
-    monkeypatch.setenv("CTG_TEXT_REPLACE", "1")
+    monkeypatch.setenv("CTG_LIB_PATH", str(os.path.dirname(tags)))
     assert d.genie_noop_key(changes) != k2
 
 
@@ -391,13 +330,13 @@ def test_the_warm_worker_starts_again_when_a_setting_changed(monkeypatch):
 
     procs = []
     monkeypatch.setattr(workers, "start", lambda cmd, **k: procs.append(_Proc()) or procs[-1])
-    monkeypatch.delenv("CTG_GENIE_NESTED_COPIES", raising=False)
+    monkeypatch.delenv("CTG_LIB_PATH", raising=False)
     w = GJ.WarmWorker()
     w.submit("r1", "a1")
     w.submit("r2", "a2")
     assert len(procs) == 1 and w.current()
-    # Settings > Pages: the nested-copies mode (apply_library_folders)
-    monkeypatch.setenv("CTG_GENIE_NESTED_COPIES", "1")
+    # Settings > Libraries: an extra library folder (apply_library_folders)
+    monkeypatch.setenv("CTG_LIB_PATH", "C:\\More")
     assert not w.current()
     w.submit("r3", "a3")
     assert len(procs) == 2 and procs[0].stdin.closed and w.current()
@@ -557,37 +496,30 @@ def test_the_memo_key_holds_the_digest_of_the_composition_code(tmp_path, monkeyp
     assert noop_memo.key(b"page", {("a", "b"): None}, {"a.b": [["x", 1, 2]]}) == k2
 
 
-def test_a_composition_setting_change_looks_at_the_open_genies_again(fx_install, win, monkeypatch):
-    """Settings > Pages: the nested-copies mode changed. The open pages that
-    were updated in the old mode are looked at again (their memo emptied, the genie updates
+def test_a_composition_setting_change_looks_at_the_open_genies_again(fx_install, win, monkeypatch, tmp_path):
+    """Settings > Libraries: the extra library folders changed. The open pages that
+    were updated before are looked at again (their memo emptied, the genie updates
     queued), as View > Refresh does; a setting the composition does not read leaves them."""
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-    from ctgedit.ui.prefs.settings import app_settings
 
     _no_jobs(win, monkeypatch)
-    monkeypatch.setenv("CTG_GENIE_NESTED_COPIES", "1")
-    monkeypatch.delenv("CTG_GENIE_NESTED_COPIES")  # (restored after the test)
-    app_settings().setValue("opt/genie_nested_full", True)
     win.open_document(fx_install.page("FxShapes"))
     queued = []
     monkeypatch.setattr(type(win), "_queue_open_genie_updates", lambda self: queued.append(self))
     done = {"x": 1}
     win.doc.ui.genie_sources_done = done
-    for k in ("CTG_LIB_PATH", "CTG_LIB_SIBLINGS", "CTG_TEXT_REPLACE"):
-        monkeypatch.setenv(k, os.environ.get(k, ""))  # (restored after the test)
+    monkeypatch.setenv("CTG_LIB_PATH", os.environ.get("CTG_LIB_PATH", ""))  # (restored after)
     from ctgedit.ui.prefs.settings import apply_library_folders
 
     apply_library_folders()  # (the environment as the settings say)
     dlg = SettingsDialog(win)
     try:
-        dlg._row_widgets["opt/show_auto_changes"].setChecked(
-            not dlg._row_widgets["opt/show_auto_changes"].isChecked()
-        )
+        dlg._row_widgets["opt/keep_tool"].setChecked(not dlg._row_widgets["opt/keep_tool"].isChecked())
         dlg._apply(accept=False)
         assert queued == [] and done == {"x": 1}
-        dlg._row_widgets["opt/genie_nested_full"].setChecked(False)
+        dlg._set_row_value("opt/library_folders", str(tmp_path))
         dlg._apply(accept=False)
-        assert os.environ.get("CTG_GENIE_NESTED_COPIES") == "1"
+        assert str(tmp_path) in os.environ["CTG_LIB_PATH"]
         assert queued and done == {}
     finally:
         dlg.close()

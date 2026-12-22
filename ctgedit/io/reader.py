@@ -52,12 +52,8 @@ from .readerparts.common import (  # noqa: E402,F401  (re-exported)
     catalog,
     read_geometry,
     derive_options,
-    get_composite_members,
     get_label_mode,
-    get_render_option,
-    set_composite_members,
     set_label_mode,
-    set_render_option,
 )
 from .readerparts.style import (  # noqa: E402,F401  (re-exported)
     apply_button_style,
@@ -103,8 +99,6 @@ from .readerparts.graft import (  # noqa: E402,F401  (re-exported)
 # --------------------------------------------------------------------------- main bridge
 def _suppress_overlapping_duplicates(page: Page) -> None:
     """Collapse runtime-exclusive state stacks with identical art."""
-    if _pc.get_render_option("stacked_labels") == "all":
-        return
     groups: dict = {}
     for i, obj in enumerate(page.objects):
         if obj.raw.get("_non_drawable") or obj.children:
@@ -405,10 +399,7 @@ def _derive_context(path: str, generation) -> tuple:
         path_key(path),
         generation,
         _pc.get_label_mode(),
-        _pc.get_composite_members(),
         tuple(os.environ.get(k) for k in _DERIVE_ENV),
-        _pc.render_options_key(),
-        _pc.get_value_placeholder(),
         id(fm) if fm is not None else None,
         tf,
         id(db) if db is not None else None,
@@ -1256,29 +1247,15 @@ def _expand_containers(page: Page, pobjs, resolver, mine, ctx) -> None:
             continue
         po = pobjs[idx] if idx < len(pobjs) else None
         classify_container(obj, po)
-        # A composite genie's artwork lives in its composition cache, not inline (its inline
-        # members are artless state slots). Resolve the cache, draw it scaled into the placement
-        # box, and suppress the artless inline members so they don't show as empty placeholders.
-        if (
-            obj.kind is ObjectKind.COMPOSITE_GENIE
-            and resolver is not None
-            and po is not None
-            and _pc.get_composite_members()
-        ):
-            # the runtime look (set_composite_members): the instance's own member records with
-            # the appearance of the records that OWN them -- the .ctF rule (ctf._Owners, the
-            # runtime draws the page's records, not the cache element)
+        if obj.kind is ObjectKind.COMPOSITE_GENIE and resolver is not None and po is not None:
+            # a composite genie is drawn from its own member records with the appearance of
+            # the records that OWN them -- the .ctF rule (ctf._Owners: the runtime draws the
+            # page's records, not the composition cache's element)
             try:
                 _pg.graft_template_member_colours(page, objs, pobjs, idx, resolver, ctx=ctx)
             except Exception:  # noqa: BLE001
                 _note_exc("reader._expand_containers/composite members")
-        elif obj.kind is ObjectKind.COMPOSITE_GENIE and resolver is not None and po is not None:
-            try:
-                _expand_composite(page, obj, po, idx, resolver)
-            except Exception:  # noqa: BLE001
-                _note_exc("reader._expand_containers/composite")
-                pass
-        # The same art-stripping happens to a plain GENIE container placing a .ctm/.ctl element
+        # Members are art-stripped in a plain GENIE container placing a .ctm/.ctl element
         # (e.g. sa_dataobjects.ClockTimer): inline members are empty slots, the drawing lives in
         # the library element. Expand only when the inline subtree is genuinely artless -- a genie
         # whose members carry the substituted drawing renders inline (CtDraw composes those
@@ -1286,7 +1263,7 @@ def _expand_containers(page: Page, pobjs, resolver, mine, ctx) -> None:
         elif obj.kind is ObjectKind.GENIE and resolver is not None and po is not None:
             if not any(_py.member_has_art(objs[j]) for j in page.subtree(idx) if j != idx):
                 try:
-                    _expand_composite(page, obj, po, idx, resolver, exts=_py.EXPANDABLE_EXTS)
+                    _expand_genie(page, obj, po, idx, resolver)
                 except Exception:  # noqa: BLE001
                     _note_exc("reader._expand_containers/genie expand")
                     pass
@@ -1537,16 +1514,16 @@ def _build_object_forest(page: Page, pobjs, resolver=None, only=None, tpl_map=No
     # composes the genie), so it draws every orientation group.
 
 
-def _expand_composite(page: Page, obj: GraphicObject, po, idx: int, resolver, exts: tuple = ()) -> None:
+def _expand_genie(page: Page, obj: GraphicObject, po, idx: int, resolver) -> None:
     """Resolve a container genie's element and attach its artwork."""
     ref = reference_from_object(po)
-    if ref is None or (exts and ref.ext not in exts):
+    if ref is None or ref.ext not in _py.EXPANDABLE_EXTS:
         return
     resolved = resolver.resolve(ref)
     if resolved is None:
         return
     _py.expand_element(obj, resolved, resolver, 0)
-    if obj.children and exts and not _has_static_art(obj.children):
+    if obj.children and not _has_static_art(obj.children):
         obj.children = []
         obj.raw.pop("_symbol_xform", None)
         return

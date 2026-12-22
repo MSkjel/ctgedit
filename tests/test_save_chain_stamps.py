@@ -432,7 +432,7 @@ def test_the_genie_saved_note_counts_the_copies_left(fx_install, monkeypatch):
             (False, "1 placed fxgenie.fx_value on FxShapes is left out of date. Update Pages updates it."),
             (True, None),
         ):
-            app_settings().setValue("opt/auto_update_genies", auto)
+            app_settings().setValue("opt/auto_update", auto)
             d = _genie_text(lib_dir, "EDITED %s" % auto)
             notes.clear()
             w._propagate_element(d)
@@ -443,7 +443,7 @@ def test_the_genie_saved_note_counts_the_copies_left(fx_install, monkeypatch):
                 assert not any("Graphics Builder" in t or "in full" in t for t in notes)
             assert pd.genie_changes() == {KEY: None}
         assert queued == [1]
-        app_settings().setValue("opt/auto_update_genies", True)
+        app_settings().setValue("opt/auto_update", True)
     finally:
         for ent in list(w._docs):
             if hasattr(ent["doc"], "dirty"):

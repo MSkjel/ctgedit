@@ -78,7 +78,7 @@ def test_switching_to_the_graphics_builder_keymap_needs_no_restart(win):
     keymap.apply_everywhere()
     assert _keys(win.act_group) == ["Ctrl+G"] and _keys(win.act_goto) == ["Ctrl+Alt+G"]
     assert _keys(win.act_ungroup)[0] == "Ctrl+Shift+G"
-    assert app_settings().value("opt/shift_arrow") == "nudge10"
+    assert app_settings().value("canvas/modifier_scheme") == "design"
     keymap.set_preset("ctgedit")
     keymap.apply_everywhere()
     assert _keys(win.act_goto) == ["Ctrl+G"] and _keys(win.act_group) == ["Ctrl+Shift+G"]

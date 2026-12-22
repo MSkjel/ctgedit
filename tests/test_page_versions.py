@@ -194,7 +194,7 @@ def test_restore_of_an_element_is_a_step_with_its_hot_spot(fx_install, hist):
     assert _payloads(doc) == moved and tuple(doc.hotspot) == (spot[0] + 7, spot[1])
     # what an unsaved element is kept as opens like any version of it
     doc.move_objects([doc.page.roots()[0]], 9, 0)
-    v = H.keep_version(lib, doc.version_bytes(), element=name, force=True, unsaved=True)
+    v = H.keep_version(lib, doc.version_bytes(), element=name, unsaved=True)
     assert _payloads(HV.version_document(doc, v)) == _payloads(doc)
 
 
@@ -284,7 +284,6 @@ def test_a_version_tab_is_display_checked_against_its_own_bytes(win, hist):
     assert vdoc.ui.version_view is not None
     out = win._check_page_display(in_process=True, show=False)
     assert out is not None and out.identical, out.differences
-    assert not win._display_check_wanted(vdoc)
 
 
 def test_the_page_history_window(win, hist):
@@ -311,7 +310,7 @@ def test_the_page_history_window(win, hist):
     # asking again brings the same window
     win.page_history()
     assert win._modeless_for("pagehistory") is dlg
-    # Clear here removes this page's versions only (every page's: Settings > Editing > Safety)
+    # Clear here removes this page's versions only (every page's: Settings > Pages)
     other = os.path.join(os.path.dirname(doc.path), "OtherPage.ctg")
     H.keep_version(other, b"other page", now=time.time())
     from ctgedit.ui import messages

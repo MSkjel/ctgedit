@@ -140,53 +140,31 @@ def _mark_row(cv):
     return [img.pixelColor(at.x() + dx, at.y()) for dx in range(-9, 1)]
 
 
-def test_the_show_on_page_mark_takes_selection_colour_and_selection_outlines(sim):
+def test_the_show_on_page_mark_is_in_the_accent(sim):
     from ctgedit.ui.style import theme
-    from ctgedit.ui.editor.canvas_look import set_canvas_lines
 
     _win, sp = sim
-    _set("view/selection_colour", "#ff00ff")
-    theme.reload_canvas_colours()
-    try:
-        widths = {}
-        for outline in ("thin", "thick"):
-            set_canvas_lines(outline=outline)
-            row = _mark_row(sp.canvas)
-            magenta = [c for c in row if (c.red(), c.green(), c.blue()) == (255, 0, 255)]
-            assert magenta, [c.getRgb() for c in row]
-            widths[outline] = len(magenta)
-        assert widths["thin"] == 3 and widths["thick"] == 5
-    finally:
-        set_canvas_lines()
-        _set("view/selection_colour", "accent")
-        theme.reload_canvas_colours()
+    c = theme.canvas_colour("selection")
+    want = (c.red(), c.green(), c.blue())
+    marks = [p for p in _mark_row(sp.canvas) if (p.red(), p.green(), p.blue()) == want]
+    assert len(marks) == 3
 
 
 # ------------------------------------------------------------------ Scroll bars, glide
 def test_the_simulate_canvas_has_the_canvas_scroll_bars(sim):
     win, sp = sim
     cv = sp.canvas
-    # the default: thin bars over the page, the view's own ones off
-    assert cv.overlay_bars.mode == "auto"
+    # thin bars over the page, the view's own ones off
     assert cv.horizontalScrollBarPolicy() == QtCore.Qt.ScrollBarAlwaysOff
     assert cv.verticalScrollBarPolicy() == QtCore.Qt.ScrollBarAlwaysOff
-    _set("view/canvas_scrollbars", "always")
-    win.apply_settings()
-    assert cv.overlay_bars.mode == "always"
-    assert cv.horizontalScrollBarPolicy() == QtCore.Qt.ScrollBarAsNeeded
-    _set("view/canvas_scrollbars", "never")
-    win.apply_settings()
-    assert cv.overlay_bars.mode == "never"
-    assert cv.verticalScrollBarPolicy() == QtCore.Qt.ScrollBarAlwaysOff
-    # a window drawn inside another or as a popup has none, whatever the setting
+    # a window drawn inside another or as a popup has none
     from ctgedit.ui.simulate.canvas import SimCanvas
 
-    _set("view/canvas_scrollbars", "always")
     inner = SimCanvas(sp.scene, sp)
     try:
         inner.set_fixed_view(QtCore.QRectF(0, 0, 100, 80), 1.0, 1.0)
-        inner.apply_canvas_options()
-        assert inner.overlay_bars.mode == "never"
+        inner.overlay_bars.flash()
+        assert not any(b.isVisible() for b in inner.overlay_bars.bars())
         assert inner.horizontalScrollBarPolicy() == QtCore.Qt.ScrollBarAlwaysOff
     finally:
         inner.setParent(None)
@@ -211,29 +189,12 @@ def test_show_on_page_glides_when_it_zooms_out_to_its_marks(sim, monkeypatch):
     assert not cv.view_animating()
     target = cv.zoom()
     assert target < 12.0
-    # Animate zoom changes off: it goes there at once
-    _set("opt/animate_zoom", False)
+    # Windows' animations off: it goes there at once
+    monkeypatch.setattr(VN, "windows_animations_on", lambda: False)
     cv.set_zoom(12.0)
     cv.show_objects([11])
     assert not cv.view_animating()
     assert cv.zoom() == pytest.approx(target)
-
-
-# ------------------------------------------------------------------ Overlay opacity
-def test_the_notes_over_the_simulated_page_follow_overlay_opacity(sim):
-    win, sp = sim
-    _set("ui/overlay_opacity", 50)
-    sp.show_reloading(True)
-    sp.show_missing_panel(True, "No simulator", lambda: None, lambda: None)
-    notes = (sp._reload_overlay, sp._missing)
-    for w in notes:
-        # (the alpha of the navigation bar's surface at 50 %)
-        assert ", %d);" % round(50 * 2.55) in w.styleSheet(), w.objectName()
-    _set("ui/overlay_opacity", 80)
-    win.apply_settings()
-    for w in notes:
-        assert ", %d);" % round(80 * 2.55) in w.styleSheet(), w.objectName()
-    sp.show_reloading(False)
 
 
 # ------------------------------------------------------------------ Delete's minus keys

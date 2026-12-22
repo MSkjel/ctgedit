@@ -89,14 +89,12 @@ class RunStats:
     def __init__(
         self,
         clock: Optional[Callable[[], float]] = None,
-        show: bool = True,
         min_items: int = 3,
         min_seconds: float = 5.0,
         smoothing_s: float = 10.0,
         workers: int = 1,
     ):
         self._clock = clock or time.monotonic
-        self.show = bool(show)
         self.min_items = max(1, int(min_items))
         self.min_seconds = max(0.0, float(min_seconds))
         self.smoothing_s = max(0.0, float(smoothing_s))
@@ -110,21 +108,6 @@ class RunStats:
         self._eta_t = self.t0
         self.counts: Dict[str, int] = {k: 0 for k in COUNT_NAMES}
         self.pages_seen = False
-
-    @classmethod
-    def from_settings(cls, clock=None, workers: int = 1) -> "RunStats":
-        """A RunStats with Settings > Jobs > Progress figures."""
-        from ..prefs.settings import run_figures
-
-        show, items, seconds, smoothing = run_figures()
-        return cls(
-            clock=clock,
-            show=show,
-            min_items=items,
-            min_seconds=seconds,
-            smoothing_s=smoothing,
-            workers=workers,
-        )
 
     # -- feeding it ------------------------------------------------------------------------
     def begin_phase(self, phase: str, total: int) -> None:
@@ -196,9 +179,7 @@ class RunStats:
 
     def time_text(self) -> str:
         """'1 min 5 s so far, about 2 min left, 40 pages a minute' (the estimate and the
-        rate once there is enough data; '' when the figures are off)."""
-        if not self.show:
-            return ""
+        rate once there is enough data)."""
         _title, one, many = self._words()
         text = "%s so far" % duration_text(self.elapsed())
         left, rate = self.remaining(), self.rate_per_min()
@@ -209,18 +190,14 @@ class RunStats:
         return text
 
     def counts_text(self) -> str:
-        """'3 updated, 2 unchanged, 0 skipped, 0 failed' ('' before the first page record,
-        or when the figures are off)."""
-        if not self.show or not self.pages_seen:
+        """'3 updated, 2 unchanged, 0 skipped, 0 failed' ('' before the first page record)."""
+        if not self.pages_seen:
             return ""
         return ", ".join("%d %s" % (self.counts[k], k) for k in COUNT_NAMES)
 
     def lines(self) -> List[str]:
         """'Checking the pages: 5 of 120 done', 'Time: 1 min 5 s so far, about 2 min left,
-        40 pages a minute', 'So far: 3 updated, 2 unchanged, 0 skipped, 0 failed' (none when
-        the figures are off)."""
-        if not self.show:
-            return []
+        40 pages a minute', 'So far: 3 updated, 2 unchanged, 0 skipped, 0 failed'."""
         title = self._words()[0]
         out = ["%s: %d of %d done" % (title, self.done, self.total), "Time: " + self.time_text()]
         counts = self.counts_text()
@@ -229,9 +206,7 @@ class RunStats:
         return out
 
     def short_text(self) -> str:
-        """The status bar's words: '5 of 120 pages, about 2 min left' ('' when off)."""
-        if not self.show:
-            return ""
+        """The status bar's words: '5 of 120 pages, about 2 min left'."""
         _title, one, many = self._words()
         text = "%d of %d %s" % (self.done, self.total, one if self.total == 1 else many)
         left = self.remaining()
@@ -239,10 +214,10 @@ class RunStats:
 
     def step_text(self) -> str:
         """The background task's words: 'checking the pages, about 2 min left' (the step
-        named, lower case; the estimate once there is enough data and the figures are on)."""
+        named, lower case; the estimate once there is enough data)."""
         text = self._words()[0]
         text = text[:1].lower() + text[1:]
-        left = self.remaining() if self.show else None
+        left = self.remaining()
         return text + (", " + left_text(left) if left is not None else "")
 
     # -- the widest it says ----------------------------------------------------------------
@@ -275,5 +250,5 @@ class RunStats:
     LINES = 3
 
     def total_text(self) -> str:
-        """'Time taken: 3 min 20 s.' ('' when the figures are off)."""
-        return "Time taken: %s." % duration_text(self.elapsed()) if self.show else ""
+        """'Time taken: 3 min 20 s.'"""
+        return "Time taken: %s." % duration_text(self.elapsed())

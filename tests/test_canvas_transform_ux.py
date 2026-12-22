@@ -54,7 +54,7 @@ def _close(w):
     if w in MainWindow.instances:
         MainWindow.instances.remove(w)
     w.hide()
-    C_look.set_modifier_scheme("builder", "ctrl")
+    C_look.set_modifier_scheme("builder")
 
 
 @pytest.fixture()
@@ -174,10 +174,6 @@ def test_the_box_scales_about_the_centre_with_shift_and_shows_the_percentages(sm
     lb, tb, rb, bb = _box(objs[b])
     assert abs(la - 260) <= 1 and abs(rb - 460) <= 1  # about 360, the box's middle
     assert (ta, ba, tb, bb) == (OY + 300, OY + 340, OY + 300, OY + 340)
-    # off: no box, no handles for several
-    v.SELECTION_BOX = False
-    v.select_units([[a], [b]], reveal=False)
-    assert v._multi_box() is None and v._handle_box() == (None, None)
 
 
 def test_the_count_chip_and_the_box_paint(small):
@@ -212,38 +208,35 @@ def test_modifier_roles_follow_the_scheme():
 
     R = C_look.modifier_roles
     try:
-        C_look.set_modifier_scheme("builder", "ctrl")
+        C_look.set_modifier_scheme("builder")
         assert R(CTRL) == {"proportional", "constrain"}
         assert R(SHIFT) == {"centre"}
         assert R(ALT) == {"free"}
         assert R(CTRL, moving=True) == {"proportional", "copy"}
         assert R(SHIFT, moving=True) == {"centre", "constrain"}
         assert "free" in R(ALT, moving=True)
-        C_look.set_modifier_scheme("builder", "alt")
-        assert R(CTRL, moving=True) >= {"constrain"} and "copy" not in R(CTRL, moving=True)
-        assert R(ALT, moving=True) == {"copy"}
-        assert {"copy", "free"} <= R(ALT | SHIFT, moving=True)
-        C_look.set_modifier_scheme("design", "ctrl")
+        C_look.set_modifier_scheme("design")
         assert R(SHIFT) == {"proportional", "constrain"}
-        assert R(ALT) == {"centre", "free"}
-        assert R(CTRL, moving=True) == {"copy"}
+        assert R(ALT) == {"centre"}
+        assert R(ALT, moving=True) == {"centre", "copy"}
+        assert {"copy", "free"} <= R(ALT | SHIFT, moving=True)
         assert "constrain" in R(SHIFT, moving=True)
         # drawing: Shift makes the square, Alt the centre
         rect = C.CanvasView._box_rect(QtCore.QPointF(0, 0), QtCore.QPointF(40, 10), SHIFT)
         assert (rect.width(), rect.height()) == (40, 40)
         rect = C.CanvasView._box_rect(QtCore.QPointF(0, 0), QtCore.QPointF(40, 10), ALT)
         assert (rect.left(), rect.width()) == (-40, 80)
-        C_look.set_modifier_scheme("nonsense", "nonsense")
-        assert C_look.modifier_scheme() == "builder" and C_look.drag_copy_key() == "ctrl"
+        C_look.set_modifier_scheme("nonsense")
+        assert C_look.modifier_scheme() == "builder"
     finally:
-        C_look.set_modifier_scheme("builder", "ctrl")
+        C_look.set_modifier_scheme("builder")
 
 
 def test_the_design_keys_resize_proportionally_with_shift(small):
     from ctgedit.ui.editor import canvas_look as C_look
 
     w, v = small, small.view
-    C_look.set_modifier_scheme("design", "ctrl")
+    C_look.set_modifier_scheme("design")
     i = _rect(w, 300, 300, 400, 350)
     v.select_units([[i]], reveal=False)
     _drag(v, _sp(v, 400, OY + 350), _sp(v, 500, OY + 360), SHIFT)
@@ -253,25 +246,20 @@ def test_the_design_keys_resize_proportionally_with_shift(small):
 
 # ================================================================== a constrained move
 def test_a_constrained_move_keeps_one_axis(small):
-    from ctgedit.ui.editor import canvas_look as C_look
-
     w, v = small, small.view
     i = _rect(w, 300, 300, 340, 330)
     objs = w.doc.parsed.page.objects
-    # Ctrl constrains with the Graphics Builder keys when Alt copies
-    C_look.set_modifier_scheme("builder", "alt")
+    # Shift constrains (Ctrl copies)
     v.select_units([[i]], reveal=False)
     a = _sp(v, 320, OY + 315)
     _press(v, a)
     for k in range(1, 5):
-        _move(v, a + QtCore.QPoint(10 * k, int(1.5 * k)), CTRL)
+        _move(v, a + QtCore.QPoint(10 * k, int(1.5 * k)), SHIFT)
     assert v._pill.endswith("(+40, 0)") and v._constrain[0] == "x"
     v.viewport().grab()  # (the dashed line paints)
-    _release(v, a + QtCore.QPoint(40, 6), CTRL)
+    _release(v, a + QtCore.QPoint(40, 6), SHIFT)
     _pump(1)
     assert _box(objs[i]) == (340, OY + 300, 380, OY + 330)
-    # Shift with the default keys (Ctrl copies)
-    C_look.set_modifier_scheme("builder", "ctrl")
     v.select_units([[i]], reveal=False)
     a = _sp(v, 360, OY + 315)
     _drag(v, a, a + QtCore.QPoint(5, 30), SHIFT)
@@ -335,7 +323,6 @@ def _at_xy(win, i):
 
 def test_duplicate_repeats_the_last_offset(small):
     w, _v = small, small.view
-    w._paste_offset = 10
     i = _rect(w, 300, 300, 340, 330)
     w._set_selection([i])
     w.duplicate_selected()
@@ -360,16 +347,6 @@ def test_duplicate_repeats_the_last_offset(small):
     w.duplicate_selected()
     fifth = w._sel[0]
     assert _at_xy(w, fifth) == (670, OY + 310)
-    # off by the setting
-    from ctgedit.ui.prefs.settings import app_settings
-
-    app_settings().setValue("edit/smart_duplicate", False)
-    w._on_objects_moved(w.doc.expand_to_subtrees([fifth]), 50, -10)
-    w._set_selection([fifth])
-    w.duplicate_selected()
-    sixth = w._sel[0]
-    assert _at_xy(w, sixth) == (730, OY + 310)
-    app_settings().setValue("edit/smart_duplicate", True)
 
 
 # ================================================================== the rotation grip

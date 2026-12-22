@@ -49,12 +49,7 @@ def win(monkeypatch):
     from ctgedit.ui.main_window import MainWindow
     from ctgedit.ui.prefs.settings import app_settings
 
-    for k in (
-        "auto_placeholder_missing",
-        "auto_update_genies",
-        "auto_update_symbols",
-        "auto_update_template",
-    ):
+    for k in ("auto_update",):
         app_settings().setValue("opt/" + k, False)
     w = MainWindow()
     w.resize(1280, 800)
@@ -255,24 +250,13 @@ def test_the_pump_reads_pump_b_d100_at_268_px(win, fx_install):
     assert "Tag=FX_PUMP3" in item.data(0, KEYWORDS_ROLE)
 
 
-def test_classic_labels_and_no_an_and_columns(win, fx_install):
-    from ctgedit.ui.panels.objects_dock import _row_text
+def test_the_an_and_the_columns(win, fx_install):
     from ctgedit.ui.prefs.settings import app_settings
 
     doc, idx = _open(win, fx_install)
     dock = win.objects_dock
     i = idx[PUMP]
-    app_settings().setValue("objects/row_label", "classic")
-    win._objects_panel_settings()
-    assert dock._items[i].text(0) == _row_text(i, doc.page.objects[i], doc.page)
-    assert dock._looks[i].secondary == "" and not dock.show_an_column()
-    app_settings().setValue("objects/row_label", "smart")
-    app_settings().setValue("objects/show_an", False)
-    win._objects_panel_settings()
-    assert dock._looks[i].an == "" and "an" not in dock._delegate.zones(
-        QtCore.QRect(0, 0, 200, 20), i, dock._looks[i].flags
-    )
-    app_settings().setValue("objects/show_an", True)
+    assert "an" in dock._delegate.zones(QtCore.QRect(0, 0, 400, 20), i, dock._looks[i].flags)
     dock.set_columns(["object", "tag", "an"])
     assert app_settings().value("objects/columns", type=list) == ["object", "an", "tag"]
     assert not dock._tree.isHeaderHidden() and dock._tree.columnCount() == 3
@@ -486,14 +470,10 @@ def test_the_padlock_locks_in_one_undo_step_and_the_template_lock_is_fixed(win, 
     assert dock.tip_for(i, "lock").startswith("Locked")
     win.undo()
     assert not (doc.page.objects[i].raw.get("_dwflags") or 0) & 0x4
-    # a member row has an eye and no padlock; the side is a setting
+    # a member row has an eye and no padlock
     m = doc.page.objects[i].members[0]
     z = dock._delegate.zones(QtCore.QRect(0, 0, 240, 20), m, dock._looks[m].flags)
     assert z["lock"] is None and z["eye"].left() > 200
-    dock.toggles_side = "left"
-    z = dock._delegate.zones(QtCore.QRect(0, 0, 240, 20), i, dock._looks[i].flags)
-    assert z["eye"].left() < 5 and z["text"].left() > z["lock"].right()
-    dock.toggles_side = "right"
     # the template's lock is fixed (FxTplLinked's normal@XGA)
     _tdoc, tpl, _pump_i = _template_doc(win, fx_install)
     QTest.mouseClick(
@@ -776,13 +756,11 @@ def test_the_eyes_take_the_new_theme(win, fx_install):
     """Dark to light with a page open: a shown eye is drawn dark on the light panel
     and the hidden eye differs from it."""
     from ctgedit.ui.style import theme as T
-    from ctgedit.ui.prefs.settings import app_settings
 
     doc, idx = _open(win, fx_install)
     dock = win.objects_dock
-    app_settings().setValue("ui/tree_eye", "always")
-    win._objects_panel_settings()
     hidden, shown = idx[HIDDEN], idx[SHOWN]
+    win._set_selection([shown])  # (the selected row shows its eye)
     win._on_hide_toggled(hidden, True)
     try:
         T.apply_theme(_app(), "light", 1.0)
@@ -801,7 +779,6 @@ def test_the_eyes_take_the_new_theme(win, fx_install):
         assert len(a) != len(b) or [c.rgb() for c in a] != [c.rgb() for c in b]
     finally:
         T.apply_theme(_app(), "dark", 1.0)
-        app_settings().setValue("ui/tree_eye", "hover")
 
 
 # --------------------------------------------------------------------------- resumed checks

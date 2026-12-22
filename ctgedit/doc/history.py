@@ -35,12 +35,12 @@ def page_place(path: str) -> tuple:
     return os.path.dirname(os.path.abspath(path)), os.path.splitext(os.path.basename(path))[0]
 
 
-def keep_earlier_version(path: str, data: bytes, element: str = "", force: bool = False) -> None:
+def keep_earlier_version(path: str, data: bytes, element: str = "") -> None:
     """Keep the on-disk copy of ``path`` as an earlier version before a save replaces it."""
     try:
         from ..infra import history as H
 
-        H.keep_version(path, data, element=element, force=force)
+        H.keep_version(path, data, element=element)
     except Exception:  # noqa: BLE001 -- a copy of the old bytes must never stop a save
         from ..infra import logsetup
 
@@ -612,7 +612,7 @@ class HistoryAndSave:
         if previous is not None:
             # (the first save after File > Page History > Restore keeps what it replaces
             # whatever Settings 'New earlier version at most every' says)
-            keep_earlier_version(target, previous, force=getattr(self, "restored_version", None) is not None)
+            keep_earlier_version(target, previous)
             self.restored_version = None
         return previous
 
@@ -659,10 +659,8 @@ class HistoryAndSave:
         # CtDraw's save bakes what it writes: the half pixels of top-level records and the
         # turned boxes of texts are gone after it, a carrier's members keep theirs, every
         # Local stays with its zero signs and a plain group's Local is composed into its
-        # carriers (GeometryEdits._turn_memo_after_save); with Settings > Editing's exact
-        # quarter turns all of it is kept
-        if not getattr(type(self), "REVERSIBLE_TURNS", False):
-            self._turn_memo_after_save()
+        # carriers (GeometryEdits._turn_memo_after_save)
+        self._turn_memo_after_save()
         self.save_files = [target] + [p for p in record_files if p != target]
         if copy_state is not None:
             set_identity_state(self.parsed, copy_state)
@@ -834,12 +832,7 @@ class HistoryAndSave:
                 if pre is not None
                 else ctf_matches(CTF.build_ctf(previous, target, resolver=res), old_ctf)
             )
-        if (
-            not trusted
-            and previous is not None
-            and old_ctf is not None
-            and os.environ.get("CTG_CTF_REMOVE_STALE") != "1"
-        ):
+        if not trusted and previous is not None and old_ctf is not None:
             why = ctf_out_of_date(previous, existing[0], res)
             if why:
                 # the old .ctF shows what the page was before its genies or

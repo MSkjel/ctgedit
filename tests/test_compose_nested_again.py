@@ -162,10 +162,10 @@ def test_compose_again_in_the_window_says_what_it_could_not_compose(fx_install, 
     QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     from ctgedit.ui import notify
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import app_settings, set_genie_save_pages
+    from ctgedit.ui.prefs.settings import app_settings, set_element_save_pages
 
-    set_genie_save_pages("never")
-    app_settings().setValue("opt/auto_update_genies", False)  # (the tab opens as stored)
+    set_element_save_pages("never")
+    app_settings().setValue("opt/auto_update", False)  # (the tab opens as stored)
     _add_text_to_n0(fx_install)
     w = MainWindow()
     try:

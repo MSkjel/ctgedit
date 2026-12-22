@@ -79,7 +79,6 @@ def _fresh_styles():
         DS.COLOUR_MODE_KEY,
         DS.NO_FILL_KEY,
         "props/multi_apply",
-        "props/search_keep",
     )
     for k in keys:
         st.remove(k)
@@ -392,7 +391,7 @@ def test_searching_tool_tip_shows_the_row_and_the_sheet_page(page):
     panel.editPage.connect(lambda i, pid: got.append((i, pid)))
     next(b for b in links if b.text() == "Access > General").click()
     assert got == [(r, "access#COMMENT")]  # (the sheet opens there, at the Tool tip)
-    # the text stays across a selection change (props/search_keep), the rebuilt form
+    # the text stays across a selection change , the rebuilt form
     # is searched again; an empty search shows every row
     b2 = doc.create_object("rectangle", (200, 20, 260, 80), None)
     _show(panel, doc, [b2])
@@ -405,8 +404,7 @@ def test_searching_tool_tip_shows_the_row_and_the_sheet_page(page):
     assert not _field(panel, "COMMENT").property("searchHit")
 
 
-def test_search_matches_values_and_keys_and_can_be_cleared_by_selection(page):
-    from ctgedit.ui.prefs.settings import app_settings
+def test_search_matches_values_and_keys_and_stays_across_a_selection(page):
 
     doc = page()
     r = doc.create_object("rectangle", (20, 20, 120, 80), None)
@@ -422,10 +420,9 @@ def test_search_matches_values_and_keys_and_can_be_cleared_by_selection(page):
     panel.search.flush()
     _app().processEvents()
     assert _field(panel, "corner_radius").isVisibleTo(panel)
-    app_settings().setValue("props/search_keep", False)
     b2 = doc.create_object("rectangle", (200, 20, 260, 80), None)
     _show(panel, doc, [b2])
-    assert panel.search.text() == ""
+    assert panel.search.text() == "corner_radius"
 
 
 def test_ctrl_f_in_the_panel_goes_to_the_search(page):

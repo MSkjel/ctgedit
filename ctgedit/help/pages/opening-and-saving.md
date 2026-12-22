@@ -120,7 +120,7 @@ Closing a page with unsaved changes asks **Save**, **Don't Save** or **Cancel**.
 only by automatic updates defaults to **Don't Save**.
 
 When several pages close at once, one list shows them all. Pages changed only by automatic
-updates start unticked (see [When a page opens](settings.md#pages)).
+updates start unticked (see [Pages](settings.md#pages)).
 
 - **Save All** saves the ticked pages and closes the rest without saving (**Save 1, Discard 1**).
 - **Discard All** closes them all without saving.
@@ -129,7 +129,7 @@ updates start unticked (see [When a page opens](settings.md#pages)).
 ## Opening where you left off
 
 Pages open at the zoom and position you left them (Settings > Canvas > **Open a page at: Where I
-left it**). On start, ctgedit reopens the last session's tabs (Settings > Pages > **On start**).
+left it**). On start, ctgedit reopens the last session's tabs (Settings > General > **When ctgedit starts**).
 
 When another program changes an open page, ctgedit offers **Reload** or **Ignore**. When another
 program saves a library an open page uses, ctgedit updates the page's symbols and genies; each

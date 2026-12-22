@@ -212,28 +212,6 @@ def test_typing_in_a_control_reaches_the_engine_and_the_code_writes_back(servers
         srv.stop()
 
 
-# -- trend history -------------------------------------------------------------------------
-def test_the_trend_history_setting():
-    from ctgedit.ui.simulate import options
-
-    # (on by default: the trends show history, like the runtime's archive)
-    assert options.OPTIONS["seed_trend_history"] == ("sim/seed_trend_history", True)
-    _app()
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    dlg = SettingsDialog(None, page="Simulate")
-    try:
-        assert dlg.row_value("sim/seed_trend_history") is True
-        dlg._set_row_value("sim/seed_trend_history", False)
-        dlg._apply(accept=False)
-        assert options.get("seed_trend_history") is False
-        dlg.restore_defaults()
-        assert dlg.row_value("sim/seed_trend_history") is True
-    finally:
-        options.put("seed_trend_history", True)
-        dlg.deleteLater()
-
-
 # -- buttons Cicode drew -------------------------------------------------------------------
 def test_a_drawn_button_takes_the_click(shapes_page):
     from PySide6 import QtCore
@@ -378,51 +356,3 @@ def test_a_bad_quality_object_is_dithered_and_a_text_with_its_error_is_not(shape
         (1, 0),
         (0, 2),
     }
-
-
-# -- Simulate Settings: the debugger's stop on page-code errors, the fast startup clock --------
-def test_the_page_code_error_stop_and_the_fast_startup_are_sent(servers, hub, page_file):
-    srv = F.FakeServer(os.path.dirname(page_file), servers, pages=True).start()
-    sim = _sim(hub)
-    sim.fast_startup = False
-    try:
-        sim.start(page_file, _rect_page())
-        assert wait_for(lambda: sim.page_active())
-        sim.set_foreground_error_break(True)
-        assert wait_for(lambda: {"foregroundErrorBreak": True} in srv.option_requests)
-        sim.set_foreground_error_break(False)
-        assert wait_for(lambda: {"foregroundErrorBreak": False} in srv.option_requests)
-    finally:
-        sim.stop()
-        srv.stop()
-    # load {fastStartup: false} only when the setting is off (the engine's default is fast)
-    s = C.Session.__new__(C.Session)
-    s.project, s.requested_root, s.hello = "P", "", {}
-    assert C.Session.load_args(s, startup="auto", fast_startup=False)["fastStartup"] is False
-    assert "fastStartup" not in C.Session.load_args(s, startup="auto", fast_startup=True)
-    assert "fastStartup" not in C.Session.load_args(s, startup="auto")
-
-
-def test_the_new_simulate_settings_and_their_defaults():
-    from ctgedit.ui.simulate import options
-
-    assert options.OPTIONS["foreground_error_break"] == ("sim/foreground_error_break", False)
-    assert options.OPTIONS["fast_startup"] == ("sim/fast_startup", True)
-    assert options.OPTIONS["value_placeholder"] == ("sim/value_placeholder", "abc")
-    _app()
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    dlg = SettingsDialog(None, page="Simulate")
-    try:
-        v = dlg.row_value
-        assert v("sim/fast_startup") is True and v("sim/foreground_error_break") is False
-        assert v("sim/value_placeholder") == "abc"
-        dlg._set_row_value("sim/value_placeholder", "")
-        dlg._set_row_value("sim/foreground_error_break", True)
-        dlg._apply(accept=False)
-        assert options.get("value_placeholder") == ""  # (nothing is a value)
-        assert options.get("foreground_error_break") is True
-        dlg.restore_defaults()
-        assert v("sim/value_placeholder") == "abc" and v("sim/foreground_error_break") is False
-    finally:
-        dlg.deleteLater()

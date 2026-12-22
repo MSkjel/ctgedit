@@ -25,12 +25,7 @@ def win(monkeypatch, fx_install):
     from ctgedit.ui.prefs.settings import app_settings
 
     st = app_settings()
-    for k in (
-        "auto_placeholder_missing",
-        "auto_update_genies",
-        "auto_update_symbols",
-        "auto_update_template",
-    ):
+    for k in ("auto_update",):
         st.setValue("opt/" + k, False)
     # (no Graphics Builder question before a save)
     monkeypatch.setattr(MainWindow, "_confirm_builder_save", lambda self, *a, **k: True)

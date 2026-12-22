@@ -5,7 +5,6 @@ from __future__ import annotations
 from ...infra.paths import path_key
 from ...infra.logsetup import note_exception as _note_exc
 
-from ..prefs.settings import option
 
 import contextlib
 import os
@@ -40,17 +39,12 @@ TAG_TABLES = tuple(
 )
 #: what a watched file's name ends with
 WATCHED_EXTS = CICODE_EXTS + LIBRARY_EXTS + PAGE_EXTS + TAG_TABLES
-#: a .ci change is sent this long after the last change of the file (ms): the default of
-#: Settings > Simulate > Send the change after (options.cicode_delay_ms)
+#: a .ci change is sent this long after the last change of the file (ms)
 CICODE_DEBOUNCE_MS = 500
-#: a page reloads this long after the last edit (or library change) (s): the default of
-#: Settings > Simulate > Reload after a pause of (options.reload_delay_s)
+#: a page reloads this long after the last edit (or library change) (s)
 PAGE_DEBOUNCE_S = 1.0
-
-
-def page_delay_s() -> float:
-    """The pause after the last edit before the page reloads (s; the setting)."""
-    return options.reload_delay_s()
+#: the watched folders are compared this often as well (ms)
+FOLDER_CHECK_MS = 2000
 
 
 def file_stamp(path: str) -> Optional[Tuple[int, int]]:
@@ -106,19 +100,11 @@ def library_run_going() -> bool:
     return bool(R.users_busy or R.chain_busy or R.tabs_following)
 
 
-def tabs_wait_for_runs() -> bool:
-    """Settings > Libraries > After saving: 'Open tabs wait for the update of
-    what uses a saved genie' (opt/tabs_wait_for_runs, off by default: ui/window/tabs)."""
-    return option("tabs_wait_for_runs")
-
-
 def run_holds_documents() -> bool:
     """Should tabs following an editor document wait for the run to end?"""
     from ..jobs.update_run import UpdatePagesRun as R
 
-    if R.chain_busy or R.tabs_following:
-        return True
-    return bool(R.users_busy) and tabs_wait_for_runs()
+    return bool(R.chain_busy or R.tabs_following)
 
 
 def editor_wrote(path: str) -> bool:
@@ -151,7 +137,7 @@ def _editor_windows_of(doc) -> list:
 
 def editor_library_watches(doc, paths) -> list:
     """The editor windows holding ``doc`` whose library watch looks at the folder of one of
-    ``paths`` (ui/window/libwatch, Settings > Libraries: on): they compose the
+    ``paths`` (ui/window/libwatch): they compose the
     document's genies again for a library another program wrote, after their own pause."""
     folders = {path_key(os.path.dirname(os.path.abspath(p))) for p in paths or () if p}
     out = []
@@ -321,19 +307,8 @@ class LiveReload(QtCore.QObject):
         # (a change notice can be missed while the watcher re-arms after a burst: the folders
         # are compared again now and then too; a few folder listings)
         self._sweep = QtCore.QTimer(self)
-        self._sweep.setInterval(options.folder_check_ms())
+        self._sweep.setInterval(FOLDER_CHECK_MS)
         self._sweep.timeout.connect(self._sweep_all)
-
-    def apply_settings(self) -> None:
-        """Settings > Simulate changed: the folder check and each simulation's Cicode pause
-        take the new times (a pause already running keeps its old one)."""
-        ms = options.folder_check_ms()
-        if ms != self._sweep.interval():
-            self._sweep.setInterval(ms)
-        ms = options.cicode_delay_ms()
-        for sw in self._watches.values():
-            if sw.timer.interval() != ms:
-                sw.timer.setInterval(ms)
 
     # -- which simulations ---------------------------------------------------------------
     def sync(self, sessions: Iterable[object]) -> None:
@@ -363,7 +338,7 @@ class LiveReload(QtCore.QObject):
         watch = FolderWatch(dirs, self)
         timer = QtCore.QTimer(self)
         timer.setSingleShot(True)
-        timer.setInterval(options.cicode_delay_ms())
+        timer.setInterval(CICODE_DEBOUNCE_MS)
         sw = _SessionWatch(s, watch, timer)
         watch.changed.connect(lambda paths, sw=sw: self._changed(sw, paths))
         timer.timeout.connect(lambda sw=sw: self._fire(sw))
@@ -406,7 +381,7 @@ class LiveReload(QtCore.QObject):
             if not is_cicode(p):
                 continue
             sw.since_start[path_key(p)] = p
-            if not options.get("reload_cicode"):
+            if not options.get("reload_changes"):
                 continue
             if getattr(sw.session, "attached", False):
                 if path_key(p) not in sw.told:

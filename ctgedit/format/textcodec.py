@@ -250,25 +250,16 @@ def describe(chars) -> str:
     return ", ".join("'%s' (U+%04X)" % (c, ord(c)) for c in chars)
 
 
-def replacing() -> bool:
-    """Text the code page cannot store becomes '?', as the Graphics Builder and the Project
-    Editor store it (``CTG_TEXT_REPLACE=1``, Settings > Pages), instead of being
-    refused."""
-    return os.environ.get("CTG_TEXT_REPLACE") == "1"
-
-
 def encode_field(value, what: str = "") -> bytes:
     """``value`` as the bytes a project database / file field stores, or
     :class:`UnencodableTextError` naming the characters that code page cannot
     hold and where (``what``, e.g. 'the TITLE field of pages.DBF') -- never
-    a silent '?' (unless :func:`replacing`)."""
+    a silent '?'."""
     s = "" if value is None else str(value)
     try:
         return s.encode(CODEC)
     except UnicodeEncodeError:
         pass
-    if replacing():
-        return s.encode(CODEC, "replace")
     bad = unencodable(s)
     raise UnencodableTextError(
         "%s cannot be stored in %s: Plant SCADA keeps it in the Windows-%d code "

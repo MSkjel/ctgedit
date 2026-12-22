@@ -7,7 +7,6 @@ from typing import Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from ..prefs.settings import app_settings
 
 #: ITaskbarList3::SetProgressState flags
 NOPROGRESS, INDETERMINATE, NORMAL, ERROR, PAUSED = 0, 1, 2, 4, 8
@@ -27,14 +26,6 @@ _shown: dict = {}
 def available() -> bool:
     """The platform has taskbar buttons (Windows, Qt's windows platform)."""
     return os.name == "nt" and QtGui.QGuiApplication.platformName() == "windows"
-
-
-def enabled() -> bool:
-    """Progress is shown: :func:`available` and Settings > Appearance > 'Show progress on
-    the taskbar button'."""
-    if not available():
-        return False
-    return bool(app_settings().value("ui/taskbar_progress", True, type=bool))
 
 
 def _taskbar():
@@ -100,8 +91,7 @@ def _hwnd(window) -> Optional[int]:
 
 
 def _apply(window, state: int, done: int = 0, total: int = 0) -> bool:
-    # (clearing is sent whatever the setting: a bar shown before it was turned off goes)
-    if not (enabled() if state != NOPROGRESS else available()):
+    if not available():
         return False
     h = _hwnd(window)
     tb = _taskbar() if h else None
@@ -142,28 +132,17 @@ def set_busy(window) -> bool:
     return _apply(window, INDETERMINATE)
 
 
-def clear(window, force: bool = False) -> bool:
-    """The window's button shows no progress (``force``: an error state too)."""
+def clear(window) -> bool:
+    """The window's button shows no progress (an error state stays its few seconds)."""
     h = _hwnd(window)
-    if h is not None and window.__dict__.get("_ctg_taskbar_error") and not force:
-        return False  # (the error stays its few seconds)
+    if h is not None and window.__dict__.get("_ctg_taskbar_error"):
+        return False
     if h is not None and h not in _shown:
         return True
     ok = _apply(window, NOPROGRESS)
     if h is not None:
         _shown.pop(h, None)
     return ok
-
-
-def setting_changed(window) -> None:
-    """Settings > Appearance > 'Show progress on the taskbar button' changed: turned off,
-    the button shows no progress at once; turned on, it shows the tasks running."""
-    if not enabled():
-        clear(window, force=True)
-        return
-    from . import tasks
-
-    tasks.sync_taskbars()
 
 
 def flash_error(window) -> None:
@@ -214,12 +193,3 @@ class ProgressReporter(QtCore.QObject):
 
         if not tasks.running(self._win):
             clear(self._win)
-
-
-def _register_setting() -> None:
-    from ..prefs.settings_pages import register_apply
-
-    register_apply("ui/taskbar_progress", setting_changed)
-
-
-_register_setting()

@@ -373,7 +373,7 @@ def test_the_window_says_why_before_it_asks_for_the_parameters(fx, bounded, monk
     from ctgedit.ui.main_window import MainWindow
     from ctgedit.ui.prefs.settings import app_settings
 
-    app_settings().setValue("opt/auto_update_genies", False)
+    app_settings().setValue("opt/auto_update", False)
     shown, asked = [], []
     monkeypatch.setattr(QtWidgets.QMessageBox, "information", lambda *a, **k: shown.append(a[2]))
     monkeypatch.setattr(

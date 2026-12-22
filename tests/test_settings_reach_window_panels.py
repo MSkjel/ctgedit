@@ -39,7 +39,7 @@ def theme():
     )
     yield T
     st = app_settings()
-    for key in ("ui/accent", "ui/density", "ui/overlay_opacity"):
+    for key in ("ui/accent", "ui/density"):
         st.remove(key)
     T.apply_theme(app, "dark", 1.0)
     T.COLORS.clear()
@@ -47,7 +47,6 @@ def theme():
     T._state.clear()
     T._state.update(snap["state"])
     T._update_tracked()
-    T.reload_canvas_colours()
     if not snap["hooked"]:
         T._uninstall_stylesheet_hook()
     app.setStyleSheet(snap["sheet"])
@@ -139,16 +138,14 @@ def test_messages_stay_reaches_the_simulate_window_and_the_manual():
 
 
 # ------------------------------------------------------------------ ui/overlay_opacity#hud
-def test_the_selection_toolbar_takes_overlay_opacity_the_theme_and_the_text_size(theme):
+def test_the_selection_toolbar_takes_the_theme_and_the_text_size(theme):
     app = _app()
-    from ctgedit.ui.editor.canvas_options import apply_canvas_nav
     from ctgedit.ui.editor.hud import SelectionHUD
-    from ctgedit.ui.prefs.settings import app_settings
 
     theme.apply_theme(app, "dark", 1.0)
     view = QtWidgets.QGraphicsView()
     # (a window with the bar's default commands: the bar finds them by their ids,
-    # Settings > Appearance > Selection toolbar)
+    # Settings > Appearance > Toolbars)
     win = QtWidgets.QMainWindow()
     for n in ("act_obj_props", "act_group", "act_front", "act_back", "act_del"):
         a = QtGui.QAction(n, win)
@@ -159,20 +156,14 @@ def test_the_selection_toolbar_takes_overlay_opacity_the_theme_and_the_text_size
     hud = SelectionHUD(view, win)
     assert len(hud._buttons) == 5
     try:
-        # the defaults (dark, 100 %, Overlay opacity 100 %): the canvas overlays' surface
+        # the defaults (dark, 100 %): the canvas overlays' surface
         from ctgedit.ui.editor.navbar import surface_qss
 
-        def surface(alpha):
-            bg = QtGui.QColor(theme.COLORS["popup"])
-            return "#SelectionHUD { background: rgba(%d, %d, %d, %d); " % (
-                bg.red(),
-                bg.green(),
-                bg.blue(),
-                alpha,
-            )
+        def surface():
+            return "#SelectionHUD { background: %s; " % theme.COLORS["popup"]
 
         assert hud.styleSheet() == surface_qss("SelectionHUD")
-        assert surface(255) in hud.styleSheet()
+        assert surface() in hud.styleSheet()
         assert (
             "border: 1px solid %s; %s }"
             % (
@@ -184,16 +175,11 @@ def test_the_selection_toolbar_takes_overlay_opacity_the_theme_and_the_text_size
         assert hud._buttons[0].iconSize() == QtCore.QSize(14, 14)
         m = hud.layout().contentsMargins()
         assert (m.left(), m.top(), m.right(), m.bottom()) == (4, 2, 4, 2)
-        # Settings > Mouse > Overlay opacity, applied by the dialog's OK: the alpha only
-        app_settings().setValue("ui/overlay_opacity", 60)
-        apply_canvas_nav(types.SimpleNamespace(hud=hud))
-        assert surface(153) in hud.styleSheet()  # (255 x 60 %)
-        assert theme.radius_qss("surface") in hud.styleSheet()
         assert placed == []  # (hidden: not placed)
         # the light theme at 150 %: its popup and border colours, larger icons
         theme.apply_theme(app, "light", 1.5)
         _pump()
-        assert surface(153) in hud.styleSheet()
+        assert surface() in hud.styleSheet()
         assert theme.COLORS["border"] in hud.styleSheet()
         assert hud._buttons[0].iconSize() == QtCore.QSize(21, 21)
         # a visible bar is placed again at its new size, not grown where it was

@@ -43,12 +43,6 @@ def _spin_until(cond, timeout_ms=4000) -> bool:
     return bool(cond())
 
 
-def _setting(key, value):
-    from ctgedit.ui.prefs.settings import app_settings
-
-    app_settings().setValue(key, value)
-
-
 # -- the library watch during the background update -----------------------------------------
 def test_the_open_tabs_take_each_library_the_helper_writes_as_it_is_written(
     fx_install, win, tmp_path, monkeypatch
@@ -59,8 +53,7 @@ def test_the_open_tabs_take_each_library_the_helper_writes_as_it_is_written(
     from ctgedit.ui.jobs.update_run import UpdatePagesRun
     from ctgedit.ui.window import libwatch
 
-    _setting("opt/library_watch_delay_ms", 100)
-    win._apply_library_watch()
+    win._lib_timer.setInterval(100)
     lib = fx_install.file("FxLib", "fxnest.ctm")
     win._open_element(lib, "n2")
     host = win.doc
@@ -93,8 +86,7 @@ def test_a_library_the_running_update_writes_follows_the_save(fx_install, win, t
     whose step becomes part of the save's. A file another program writes outside a run is not."""
     from ctgedit.ui.jobs.update_run import UpdatePagesRun
 
-    _setting("opt/library_watch_delay_ms", 100)
-    win._apply_library_watch()
+    win._lib_timer.setInterval(100)
     lib = fx_install.file("FxLib", "fxnest.ctm")
     win._open_element(lib, "n2")
     host = win.doc
@@ -120,39 +112,9 @@ def test_a_library_the_running_update_writes_follows_the_save(fx_install, win, t
     assert k.get("why", "") == "" and not k.get("quiet"), k
 
 
-def test_with_the_wait_setting_the_helpers_writes_wait_for_the_runs_end(
-    fx_install, win, tmp_path, monkeypatch
-):
-    """Settings 'Open tabs wait for the update of what uses a saved genie' on: the watch holds
-    the helper's write until the run's end, which notes it as the
-    editor's own."""
-    from ctgedit.format.fileio import written_stamp
-    from ctgedit.ui.jobs.update_run import UpdatePagesRun
-    from ctgedit.ui.window import libwatch
-
-    _setting("opt/tabs_wait_for_runs", True)
-    lib = fx_install.file("FxLib", "fxnest.ctm")
-    win._open_element(lib, "n2")
-    host = win.doc
-    win.open_document(fx_install.page("FxShapes"))
-    submitted = _no_jobs(win, monkeypatch)
-    UpdatePagesRun.users_busy = "fxnest.n0"
-    _other_program_saves(lib, "n1", tmp_path)
-    win._on_library_files_changed([lib])
-    assert win._check_library_changes() == []
-    assert not any(a[0] is host for a in submitted) and path_key(lib) in libwatch._HELD
-    UpdatePagesRun.users_busy = ""
-    assert libwatch.chain_saves_settled([lib], first=win) == []
-    st = os.stat(lib)
-    assert written_stamp(lib) == (st.st_mtime_ns, st.st_size)
-
-
-def test_update_users_in_this_process_holds_the_watch_whatever_the_setting(
-    fx_install, win, tmp_path, monkeypatch
-):
+def test_update_users_in_this_process_holds_the_watch(fx_install, win, tmp_path, monkeypatch):
     """Update Users runs in the editor's process and brings the open tabs up to date after
-    it (tabs_following): a library changed meanwhile waits for its end, also with the
-    setting off."""
+    it (tabs_following): a library changed meanwhile waits for its end."""
     from ctgedit.ui.jobs.update_run import UpdatePagesRun
     from ctgedit.ui.window import libwatch
 
@@ -297,37 +259,6 @@ def test_simulate_follows_the_editor_during_the_background_update(tmp_path, monk
         assert wait_for(lambda: (win.tick(), fsim.reloads)[1], timeout=15)
         wait_for(lambda: (win.tick(), False)[1], timeout=1.3)
         assert len(sim.reloads) == 1 and len(fsim.reloads) == 1 and not sp.auto_behind
-    finally:
-        win.close()
-        win.deleteLater()
-
-
-def test_simulate_waits_for_the_background_update_with_the_wait_setting(tmp_path, monkeypatch):
-    _app()
-    from ctgedit import editing
-    from ctgedit.ui.simulate import live_reload
-    from ctgedit.ui.jobs.update_run import UpdatePagesRun
-    from test_sim_engine_source import wait_for
-
-    _setting("opt/tabs_wait_for_runs", True)
-    lib = str(tmp_path / "pumps.ctm")
-    with open(lib, "w") as fh:
-        fh.write("a")
-    monkeypatch.setattr(live_reload, "editor_genie_update_pending", lambda doc: False)
-    win, sp, sim, doc = _sim_window(tmp_path, monkeypatch, lib)
-    try:
-        UpdatePagesRun.users_busy = "fxnest.n0"
-        with open(lib, "w") as fh:
-            fh.write("bbb")
-        editing.LIBRARY_GENERATION[0] += 1
-        _lands(doc)
-        wait_for(lambda: (win.tick(), False)[1], timeout=1.6)
-        assert sim.reloads == []
-        UpdatePagesRun.users_busy = ""
-        editing.LIBRARY_GENERATION[0] += 1
-        assert wait_for(lambda: (win.tick(), sim.reloads)[1], timeout=15)
-        wait_for(lambda: (win.tick(), False)[1], timeout=1.3)
-        assert len(sim.reloads) == 1
     finally:
         win.close()
         win.deleteLater()

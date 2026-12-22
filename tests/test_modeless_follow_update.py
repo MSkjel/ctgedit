@@ -380,9 +380,9 @@ def _typed_stub(win, index=0):
 def test_a_page_is_not_read_again_from_disk_under_a_window_holding_typed_values(fx_install, win):
     """Settings: reload a page another program changed by itself. A window of the page holds
     typed values not applied: the page is read again once the window has closed."""
-    from ctgedit.ui.prefs.settings import set_disk_reload
+    from ctgedit.ui.prefs.settings import app_settings
 
-    set_disk_reload("always")
+    app_settings().setValue("opt/disk_reload", "always")
     win.open_document(fx_install.page("FxShapes"))
     doc = win.doc
     dlg = _typed_stub(win)

@@ -331,55 +331,6 @@ def test_a_turned_texts_matrix_is_drawn_after_its_turn():
     assert abs(box.width() - 2 * br.height()) < 1e-6 and abs(box.height() - br.width()) < 1e-6
 
 
-def test_with_stretching_off_an_uneven_resize_goes_into_the_point_size(fx_install, monkeypatch):
-    """With stretching off, an uneven resize goes into the point size."""
-    from ctgedit.doc.geometry import GeometryEdits
-    from ctgedit.editing import EditableDocument
-    from ctgedit.ui.prefs import settings as S
-
-    assert S.OPTION_DEFAULTS["stretch_texts"] is True and GeometryEdits.STRETCH_TEXTS is True
-    S.app_settings().setValue("opt/stretch_texts", False)
-    try:
-        S.apply_drawing_options()
-        assert GeometryEdits.STRETCH_TEXTS is False
-        doc = EditableDocument.open(fx_install.page("FxShapes"))
-        k = _new_text(doc)
-        l, t, r, b = GP.decode(doc.parsed.page.objects[k]).rect1
-        doc.set_object_rect(k, (l, t, l + 3 * (r - l), t + 2 * (b - t)))
-        po = doc.parsed.page.objects[k]
-        assert not G.text_keeps_matrix(po) and G.parse_text_tail(po)["size"] == 21
-        m = _new_text(doc, "Mirror me", (100, 300))
-        doc.mirror_objects([m])
-        mirrored = GP.decode(doc.parsed.page.objects[m])
-        l, t, r, b = mirrored.rect1
-        doc.set_object_rect(m, (l, t, l + 3 * (r - l), b))
-        po = doc.parsed.page.objects[m]
-        got = GP.decode(po)
-        assert G.text_keeps_matrix(po) and G.text_scale(po) is None
-        assert got.slots[2][1][:4] == mirrored.slots[2][1][:4]
-        assert G.parse_text_tail(po)["size"] == 11 and got.rect1[2] - got.rect1[0] == r - l
-        doc.undo()
-        doc.set_object_rect(m, (l, t, l + 3 * (r - l), t + 2 * (b - t)))
-        po = doc.parsed.page.objects[m]
-        assert G.text_scale(po) is None and G.parse_text_tail(po)["size"] == 21
-        g = _new_text(doc, "Group me", (300, 500))
-        rk = doc.create_object("rectangle", rect=(300, 540, 400, 580))
-        doc.mirror_objects([g])
-        gi = doc.group_objects([g, rk])
-        objs = doc.parsed.page.objects
-        ti = next(i for i in (gi + 1, gi + 2) if objs[i].type_code == 0x05)
-        assert G.text_keeps_matrix(objs[ti])
-        gl, gt, gr, gb = GP.decode(objs[gi]).rect1
-        doc.set_object_rect(gi, (gl, gt, gl + 3 * (gr - gl), gb))
-        po = doc.parsed.page.objects[ti]
-        assert G.text_keeps_matrix(po) and G.text_scale(po) is None
-        assert G.parse_text_tail(po)["size"] == 11
-    finally:
-        S.app_settings().remove("opt/stretch_texts")
-        S.apply_drawing_options()
-    assert GeometryEdits.STRETCH_TEXTS is True
-
-
 def test_a_new_text_in_a_box_takes_its_height_never_a_matrix(fx_install):
     """A new text drawn in a box wider than its caption: its point size follows the box's
     height and it keeps no matrix (the creation is no resize)."""

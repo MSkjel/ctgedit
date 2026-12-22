@@ -588,9 +588,7 @@ def _map_record_geometry(po, M6, via=None, anchor_only=False, refresh_owed=False
     G.resize_object(po, box, anchor=anchor, per_entry=False)
 
 
-def scale_records(
-    pos, parents, M6, link_info=None, outer_chain=None, containers=frozenset(), stretch_texts: bool = True
-) -> None:
+def scale_records(pos, parents, M6, link_info=None, outer_chain=None, containers=frozenset()) -> None:
     """Resize a record set by the affine ``M6``, as CtDraw re-derives it."""
     chain_of = _chains(pos, parents, outer_chain, memo=True)  # record i is written at step i only
     moved = set()
@@ -606,7 +604,7 @@ def scale_records(
             # the map composed onto its matrix in all three slots (mode 0x0F), the box and
             # the anchor laid out from its echo through the new Total (baked when that
             # brings it to a uniform scale with no flip, geometry.scale_text)
-            G.scale_text(po, M6, stretch=stretch_texts)
+            G.scale_text(po, M6)
             G.refresh_bags(po)
             moved.add(i)
             continue
@@ -624,9 +622,7 @@ def scale_records(
             gh = G.parse_geom_header(po.body_raw)
             a, b, c, d, h, k = M6
             ax, ay = gh.anchor
-            if G.scale_text(
-                po, M6, anchor=(int(a * ax + c * ay + h), int(b * ax + d * ay + k)), stretch=stretch_texts
-            ):
+            if G.scale_text(po, M6, anchor=(int(a * ax + c * ay + h), int(b * ax + d * ay + k))):
                 G.refresh_bags(po)
                 continue
         if inherited or carries(po):

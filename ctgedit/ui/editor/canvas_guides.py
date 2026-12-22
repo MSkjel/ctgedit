@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import bisect
 from . import canvas_hooks
-from .canvas_look import mark_width
 from PySide6 import QtCore, QtGui
 
 
@@ -204,7 +203,7 @@ class SmartGuides:
             axis, p = self._constrain
             pen = QtGui.QPen(accent)
             pen.setCosmetic(True)
-            pen.setWidthF(mark_width(1.0))
+            pen.setWidthF(1.0)
             pen.setDashPattern([3.0, 3.0])
             painter.setPen(pen)
             if axis == "x":
@@ -214,7 +213,7 @@ class SmartGuides:
         if not self._sg_active:
             return
         pen = QtGui.QPen(accent)
-        pen.setWidthF(mark_width(1.0) / z)
+        pen.setWidthF(1.0 / z)
         pen.setStyle(QtCore.Qt.DashLine)
         painter.setPen(pen)
         for axis, coord in self._sg_active:
@@ -222,11 +221,10 @@ class SmartGuides:
                 painter.drawLine(QtCore.QPointF(coord, rect.top()), QtCore.QPointF(coord, rect.bottom()))
             else:
                 painter.drawLine(QtCore.QPointF(rect.left(), coord), QtCore.QPointF(rect.right(), coord))
-        if self.SMART_GUIDE_OUTLINE:
-            pen = QtGui.QPen(accent)
-            pen.setWidthF(mark_width(1.5) / z)
-            painter.setPen(pen)
-            painter.setBrush(QtCore.Qt.NoBrush)
-            m = 2.0 / z
-            for r in self.smart_guide_partners():
-                painter.drawRect(r.adjusted(-m, -m, m, m))
+        pen = QtGui.QPen(accent)
+        pen.setWidthF(1.5 / z)
+        painter.setPen(pen)
+        painter.setBrush(QtCore.Qt.NoBrush)
+        m = 2.0 / z
+        for r in self.smart_guide_partners():
+            painter.drawRect(r.adjusted(-m, -m, m, m))

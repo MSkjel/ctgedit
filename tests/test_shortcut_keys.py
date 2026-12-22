@@ -442,53 +442,6 @@ def test_the_keys_the_canvas_handles_itself_are_refused(bare):
         assert not [c for c, (ks, _s) in lay.items() if set(keymap._clean(ks)) & own], preset
 
 
-def test_choosing_a_keymap_keeps_your_shift_arrow_choice(bare):
-    """Only Design tools sets Shift + arrow; leaving it puts back the default, and a keymap
-    that sets nothing keeps your own choice."""
-    from ctgedit.ui.prefs import keymap
-    from ctgedit.ui.prefs.settings import app_settings
-
-    st = app_settings()
-    assert keymap.preset_switch_settings("ctgedit", "builder") == {}
-    assert keymap.preset_switch_settings("ctgedit", "design") == {"opt/shift_arrow": "nudge10"}
-    assert keymap.preset_switch_settings("design", "builder") == {"opt/shift_arrow": "resize"}
-    try:
-        keymap.set_preset("ctgedit")
-        st.setValue("opt/shift_arrow", "nudge10")
-        keymap.set_preset("builder")
-        assert st.value("opt/shift_arrow") == "nudge10"
-        keymap.set_preset("ctgedit")
-        assert st.value("opt/shift_arrow") == "nudge10"
-        keymap.set_preset("design")
-        keymap.set_preset("ctgedit")
-        assert st.value("opt/shift_arrow") == "resize"
-    finally:
-        keymap.set_preset("ctgedit")
-        st.setValue("opt/shift_arrow", "resize")
-
-
-def test_settings_in_its_window_follows_the_keymap_it_leaves(bare, monkeypatch):
-    """Settings > Keyboard: choosing a keymap changes Shift + arrow only when the keymap
-    sets it or the one before did."""
-    from ctgedit.ui.prefs import keymap
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-
-    keymap.set_preset("ctgedit")
-    dlg = SettingsDialog(bare)
-    try:
-        dlg._set_row_value("opt/shift_arrow", "nudge10")
-        dlg._keymap_preset_changed("builder")
-        assert dlg._row_value("opt/shift_arrow") == "nudge10"
-        dlg._keymap_preset_changed("design")
-        dlg._set_row_value("opt/shift_arrow", "nudge10")
-        dlg._keymap_preset_changed("ctgedit")
-        assert dlg._row_value("opt/shift_arrow") == "resize"
-    finally:
-        dlg.reject()
-        dlg.deleteLater()
-        keymap.set_preset("ctgedit")
-
-
 def test_a_closed_settings_window_does_not_stay_behind(bare, monkeypatch):
     """A Settings open leaves no hidden SettingsDialog child of the editor (each made
     later theme changes slower)."""

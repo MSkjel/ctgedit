@@ -42,7 +42,6 @@ def no_install(tmp_path, monkeypatch):
     empty = tmp_path / "empty"
     empty.mkdir()
     monkeypatch.setenv("CTG_SCADA_ROOT", str(empty))
-    monkeypatch.setenv("CTG_LIB_SIBLINGS", "0")
     for k in ("CTG_LIB_PATH", "CTG_SCADA_BIN"):
         monkeypatch.delenv(k, raising=False)
     caches.clear("refresh")
@@ -118,14 +117,6 @@ def test_the_findings_panel_greets_a_page_not_checked_without_alarm(win, fx_page
     # a page without panes: the workspace checks say so
     panel.show_source("workspace")
     assert "has no Situational Awareness panes" in panel.empty.state.label.text()
-
-
-def test_settings_advanced_is_not_column_tuning():
-    from ctgedit.ui.prefs.setting_rows import ROWS
-
-    adv = [r for r in ROWS if r.page == "Advanced"]
-    assert not [r.key for r in adv if r.key.startswith(("tables/", "tags/"))]
-    assert {r.section for r in ROWS if r.key.startswith("tables/")} == {"Table columns"}
 
 
 def test_the_recent_cards_fill_the_width_when_the_window_is_first_shown(fx_install):

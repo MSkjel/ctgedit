@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-SCROLLBAR_MODES = (("auto", "Thin, shown while scrolling"), ("always", "Always"), ("never", "Never"))
 THIN, WIDE = 6, 10
 FADE_AFTER_MS = 1200
 #: the pointer this close to an edge shows its bar (px)
@@ -252,28 +251,27 @@ class OverlayBar(QtWidgets.QWidget):
 
 
 class OverlayScrollBars(QtCore.QObject):
-    """The canvas's scroll bar mode and its two overlay bars (see the module notes)."""
+    """The canvas's two overlay bars: thin ones, shown while it scrolls (:meth:`turn_off`:
+    none)."""
 
     def __init__(self, view: QtWidgets.QGraphicsView):
         super().__init__(view)
         self._view = view
         vp = view.viewport()
-        self.mode = "always"
-        active = lambda: self.mode == "auto"  # noqa: E731
+        self._on = True
+        active = lambda: self._on  # noqa: E731
         self.h = OverlayBar(vp, view.horizontalScrollBar(), QtCore.Qt.Horizontal, active)
         self.v = OverlayBar(vp, view.verticalScrollBar(), QtCore.Qt.Vertical, active)
+        view.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        view.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         vp.installEventFilter(self)
 
-    def set_mode(self, mode: str) -> None:
-        mode = mode if mode in dict(SCROLLBAR_MODES) else "auto"
-        self.mode = mode
-        policy = QtCore.Qt.ScrollBarAsNeeded if mode == "always" else QtCore.Qt.ScrollBarAlwaysOff
-        self._view.setHorizontalScrollBarPolicy(policy)
-        self._view.setVerticalScrollBarPolicy(policy)
-        if mode != "auto":
-            for bar in (self.h, self.v):
-                bar.set_hot(False)
-                bar.hide()
+    def turn_off(self) -> None:
+        """No bars from now on (a window drawn inside another or as a popup)."""
+        self._on = False
+        for bar in (self.h, self.v):
+            bar.set_hot(False)
+            bar.hide()
 
     def bars(self) -> tuple:
         return self.h, self.v
@@ -283,7 +281,7 @@ class OverlayScrollBars(QtCore.QObject):
         if t == QtCore.QEvent.Resize:
             self.h.place()
             self.v.place()
-        elif t == QtCore.QEvent.MouseMove and self.mode == "auto":
+        elif t == QtCore.QEvent.MouseMove and self._on:
             pos = ev.position()
             if pos.y() >= obj.height() - NEAR_PX:
                 self.h.flash()
@@ -301,6 +299,6 @@ class OverlayScrollBars(QtCore.QObject):
         return False
 
     def flash(self) -> None:
-        if self.mode == "auto":
+        if self._on:
             self.h.flash()
             self.v.flash()

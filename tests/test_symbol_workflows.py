@@ -315,7 +315,7 @@ def test_relink_refuses_a_symbol_of_the_other_form(proj):
 
 def test_window_updates_symbols_when_a_page_opens_and_after_a_symbol_save(proj):
     """Opening a page whose symbol changed re-derives it (undoable, setting
-    opt/auto_update_symbols); saving a symbol updates the open pages that
+    opt/auto_update); saving a symbol updates the open pages that
     place it."""
     _app()
     from ctgedit.ui.main_window import MainWindow

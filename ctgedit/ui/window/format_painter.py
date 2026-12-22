@@ -216,19 +216,10 @@ class FormatPainter:
             raise OSError("the file could not be written: %s" % path)
 
     def print_orientation(self):
-        """The orientation File > Print starts in (Settings > Pages 'Print pages
-        in'): Landscape (the default), Portrait, the page's shape (portrait when it is taller
-        than wide) or the last print's."""
-        from ..prefs.settings import PRINT_ORIENTATIONS, one_of
-
-        mode = one_of("opt/print_orientation", PRINT_ORIENTATIONS)
-        if mode == "last":
-            mode = one_of("opt/print_last_orientation", ("landscape", "portrait"))
-        elif mode == "page":
-            ap = self.doc.page.appearance if self.doc is not None else None
-            w, h = (ap.width or 0, ap.height or 0) if ap is not None else (0, 0)
-            mode = "portrait" if h > w > 0 else "landscape"
-        return QtGui.QPageLayout.Portrait if mode == "portrait" else QtGui.QPageLayout.Landscape
+        """The orientation File > Print starts in: the page's shape."""
+        ap = self.doc.page.appearance if self.doc is not None else None
+        w, h = (ap.width or 0, ap.height or 0) if ap is not None else (0, 0)
+        return QtGui.QPageLayout.Portrait if h > w > 0 else QtGui.QPageLayout.Landscape
 
     def _print_page(self) -> None:
         if self.doc is None:
@@ -240,9 +231,6 @@ class FormatPainter:
         dlg = QtPrintSupport.QPrintDialog(printer, self)
         if dlg.exec() != QtWidgets.QDialog.Accepted:
             return
-        # (Settings 'Print pages in: The last print's choice' starts the next one so)
-        landscape = printer.pageLayout().orientation() == QtGui.QPageLayout.Landscape
-        app_settings().setValue("opt/print_last_orientation", "landscape" if landscape else "portrait")
         painter = QtGui.QPainter(printer)
         try:
             w = self.doc.page.appearance.width or 1024
@@ -294,9 +282,8 @@ class FormatPainter:
         self._refresh()
 
     def _sync_grid_dialog(self) -> None:
-        """The open Grid Setup follows View > Show Grid and Snap to Grid (F8), the grid's
-        look (Settings > Canvas) while its own look is not changed, and the grid itself
-        while nothing is typed."""
+        """The open Grid Setup follows View > Show Grid and Snap to Grid (F8), and the grid
+        itself while nothing is typed."""
         dlg = self._dialogs.get("grid")
         if dlg is None:
             return
@@ -306,8 +293,6 @@ class FormatPainter:
             if dlg.has_pending_edits():
                 dlg.set_display(self._show_grid)
                 dlg.set_snap(self.act_snap.isChecked())
-                if hasattr(dlg, "set_look"):
-                    dlg.set_look(canvas_look())
             else:
                 dlg.load(
                     self._grid_size,

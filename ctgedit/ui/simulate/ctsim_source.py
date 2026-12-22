@@ -23,6 +23,7 @@ from ...sim.state import (
     object_states_from_json,
     page_state_from_json,
 )
+from .options import LOG_LINES, TAG_ROWS
 from . import sources as S
 from . import viewer as V
 
@@ -92,22 +93,6 @@ def root_choice_changed(project: str) -> int:
 
 #: the page's own tags fetched at most
 PAGE_TAG_LIMIT = 20000
-#: tags one search fetches (the Inputs panel shows this many): the default of Settings >
-#: Simulate > Inputs > Tags listed at most (options.tag_rows)
-SEARCH_LIMIT = 2000
-#: log entries kept between two drains (the default of Log lines kept)
-LOG_KEEP = 5000
-
-
-def _tag_rows() -> int:
-    try:
-        from .options import tag_rows
-
-        return tag_rows()
-    except Exception:  # noqa: BLE001 -- swallow-ok: a setting is a convenience: the default
-        return SEARCH_LIMIT
-
-
 #: the alarm states (ctsim/setAlarm's words) as the Alarms panel names them
 ALARM_STATE_TEXT = {
     "unack_on": "On",
@@ -129,28 +114,11 @@ LISTED_STATE = {
 }
 
 
-#: the log line limit, read again at most every few seconds (not a settings read per event
-#: on the reader thread)
-_LOG_LINES = [LOG_KEEP, -1.0]
 #: task events (started / ended without a halt) one second may add to the log one by one;
 #: more are counted and listed in one line a second
 TASK_BURST = 40
 #: the most log lines one drain hands over (the oldest of a burst are left out, counted)
 DRAIN_MAX = 2000
-
-
-def _log_lines() -> int:
-    now = time.monotonic()
-    if now - _LOG_LINES[1] < 3.0:
-        return _LOG_LINES[0]
-    try:
-        from .options import log_lines
-
-        _LOG_LINES[0] = log_lines()
-    except Exception:  # noqa: BLE001  # swallow-ok: a setting, the default
-        _LOG_LINES[0] = LOG_KEEP
-    _LOG_LINES[1] = now
-    return _LOG_LINES[0]
 
 
 def _tasks_shown() -> bool:
@@ -433,8 +401,8 @@ class EngineSimulation:
         self.folder = folder  # the discovery folder (tests)
         self._hub = hub if hub is not None else C.HUB
         self.fake = fake if fake is not None else S.FakeSimulation()
-        #: made-up values while no simulator runs the page (Simulate option demo_values, a
-        #: developer's aid; set by the window): off, the page shows as it is saved
+        #: made-up values while no simulator runs the page (the tests turn
+        #: them on): off, the page shows as it is saved
         self.demo_values = False
         self._lock = threading.RLock()
         self._gen = 0
@@ -602,17 +570,6 @@ class EngineSimulation:
         """The Simulate settings the window sets, and the SA start."""
         #: Simulate Settings > Run the project's startup code (set by the window)
         self.run_startup = True
-        #: Simulate Settings > Show trend history from the start (set by the window)
-        self.trend_history = True
-        #: Simulate Settings > Stop at breakpoints in page code (set by the window): sent as
-        #: ctsim/options {foregroundBreak} by the tab that drives the simulation (the engine's
-        #: default is on: sent on connect only to turn it off)
-        self.foreground_break = True
-        #: Simulate Settings: a hardware error in page code stops it in the debugger too
-        #: (ctsim/options foregroundErrorBreak; sent on connect when on)
-        self.foreground_error_break = False
-        #: Simulate Settings: the startup code on a fast clock (load fastStartup)
-        self.fast_startup = True
         #: Simulate Settings > DLLs and databases (set by the window): 'off', 'ask' or 'on' for
         #: DLLs and for SQL databases, and the allowed lists of Ask; sent as ctsim/options
         #: {dll, sql, dllAllowed, sqlAllowed} by the tab that drives the simulation, before
@@ -626,8 +583,6 @@ class EngineSimulation:
         # (_fill_trends)
         self._filled: set = set()
         self._filled_for: Optional[Tuple[int, str]] = None
-        #: Simulate Settings > Run SA pages inside their workspace (set by the window)
-        self.sa_workspace = True
         # the SA start (sa_start.py): the startup page this tab shows in window 0 and the
         # window the page itself went to (its pane), None until then
         self.workspace_page = ""
@@ -865,10 +820,6 @@ class EngineSimulation:
             # (only to turn it on: a setting that is off leaves a server another client
             # turned on as it is)
             self._send_options(s, gen, want)
-        if own and not self.foreground_break:
-            self._send_foreground_break(s, gen, False)
-        if own and self.foreground_error_break:
-            self._send_foreground_error_break(s, gen, True)
         if own:
             self._send_outside(s, gen)
         if self._current(gen):
@@ -1091,15 +1042,13 @@ class EngineSimulation:
             or s.supports("navigate") is False
         ):
             return False
-        ws = None
-        if self.sa_workspace:
-            try:
-                from .sa_start import workspace_start
+        try:
+            from .sa_start import workspace_start
 
-                ws = workspace_start(self.unit_dir(), self.page_name)
-            except Exception:  # noqa: BLE001 -- open the page as before
-                logsetup.note_exception("sim.ctsim_source.workspace_start")
-                ws = None
+            ws = workspace_start(self.unit_dir(), self.page_name)
+        except Exception:  # noqa: BLE001 -- open the page as before
+            logsetup.note_exception("sim.ctsim_source.workspace_start")
+            ws = None
         if not s.take_startup():
             return False
         # the startup code runs on a running clock, as in the runtime (paused, it would settle
@@ -1144,7 +1093,7 @@ class EngineSimulation:
         try:
             body = s.request(
                 "load",
-                s.load_args(startup="auto", start_page=True, fast_startup=self.fast_startup),
+                s.load_args(startup="auto", start_page=True),
                 timeout=C.LOAD_TIMEOUT,
             )
         except C.CtsimError as e:
@@ -1216,7 +1165,7 @@ class EngineSimulation:
         try:
             body = s.request(
                 "load",
-                s.load_args(startup="auto", start_page=True, fast_startup=self.fast_startup),
+                s.load_args(startup="auto", start_page=True),
                 timeout=C.LOAD_TIMEOUT,
             )
         except C.CtsimError as e:
@@ -1441,7 +1390,7 @@ class EngineSimulation:
         try:
             s.request_async(
                 "load",
-                s.load_args(startup="auto", fast_startup=self.fast_startup),
+                s.load_args(startup="auto"),
                 callback=done,
                 timeout=C.LOAD_TIMEOUT,
             )
@@ -1788,7 +1737,7 @@ class EngineSimulation:
         """Fill the history of the page's trends (ctsim/fillTrendHistory: their pens hold their
         first value back over the span shown), once per pen. Only samples change: the clock and
         the project's code go on as they were."""
-        if not self.trend_history or s.attached:
+        if s.attached:
             return
         pens = set()
         for an, o in (objects or {}).items():
@@ -2306,7 +2255,7 @@ class EngineSimulation:
             self._search_busy = True
         text, regex = want
         flt, rx = S.engine_filter(text, regex)
-        limit = _tag_rows()
+        limit = TAG_ROWS
 
         def done(body, err):
             with self._lock:
@@ -2441,16 +2390,6 @@ class EngineSimulation:
         return True
 
     # -- trend history (engine/PROTOCOL.md ctsim/fillTrendHistory) ---------------------------
-    def set_trend_history(self, on: bool) -> None:
-        """Simulate Settings > Show trend history from the start changed: turned on, the page
-        shown gets its history now."""
-        self.trend_history = bool(on)
-        with self._lock:
-            self._filled_for = None
-            s, gen, window, live = self._session, self._gen, self._window, self._live
-        if on and live and s is not None and window is not None and s.alive:
-            self._ask_state(s, gen, window)
-
     def _ask_state(self, s: C.Session, gen: int, window: int) -> None:
         """The window's whole state again (pageState)."""
         try:
@@ -2574,46 +2513,6 @@ class EngineSimulation:
             self._add_log(S.LogEntry(self._now(), "error", "%s: the property was not set: %s" % (name, e)))
             return False
         return True
-
-    # -- page code stops in the debugger (engine/PROTOCOL.md ctsim/options foregroundBreak) ----
-    def set_foreground_break(self, on: bool) -> None:
-        """Simulate Settings > Stop at breakpoints in page code changed: sent at once (a server
-        option every client of the simulation shares)."""
-        self.foreground_break = bool(on)
-        with self._lock:
-            s, gen = self._session, self._gen
-        if s is not None and s.alive:
-            self._send_foreground_break(s, gen, bool(on))
-
-    def set_foreground_error_break(self, on: bool) -> None:
-        """Simulate Settings > Stop page code on its hardware errors changed: sent at once."""
-        self.foreground_error_break = bool(on)
-        with self._lock:
-            s, gen = self._session, self._gen
-        if s is not None and s.alive:
-            self._send_foreground_error_break(s, gen, bool(on))
-
-    def _send_foreground_error_break(self, s: C.Session, gen: int, on: bool) -> None:
-
-        def done(body, err):
-            if err is not None and not isinstance(err, C.ConnectionLost):
-                self._add_log(S.LogEntry(self._now(), "error", "Stop on page code errors: %s" % err))
-
-        try:
-            s.request_async("options", {"foregroundErrorBreak": bool(on)}, callback=done)
-        except C.CtsimError as e:
-            self._add_log(S.LogEntry(self._now(), "error", "Stop on page code errors: %s" % e))
-
-    def _send_foreground_break(self, s: C.Session, gen: int, on: bool) -> None:
-
-        def done(body, err):
-            if err is not None and not isinstance(err, C.ConnectionLost):
-                self._add_log(S.LogEntry(self._now(), "error", "Stop in page code: %s" % err))
-
-        try:
-            s.request_async("options", {"foregroundBreak": bool(on)}, callback=done)
-        except C.CtsimError as e:
-            self._add_log(S.LogEntry(self._now(), "error", "Stop in page code: %s" % e))
 
     # -- simulate undefined tags (engine/PROTOCOL.md ctsim/options) ---------------------------
     def set_simulate_undefined(self, on: bool, user: bool = False) -> None:
@@ -3155,9 +3054,8 @@ class EngineSimulation:
     def _add_log(self, entry: S.LogEntry) -> None:
         with self._lock:
             self._log.append(entry)
-            keep = _log_lines()  # (any value of its span)
-            if len(self._log) > keep:
-                del self._log[: len(self._log) - keep]
+            if len(self._log) > LOG_LINES:
+                del self._log[: len(self._log) - LOG_LINES]
 
     def _note_once(self, key: str, text: str, kind: str = "log") -> None:
         with self._lock:

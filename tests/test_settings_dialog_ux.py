@@ -71,13 +71,13 @@ def test_a_change_applies_at_once_and_undo_changes_puts_it_back(win):
     assert win.act_grid.isChecked() and win._show_grid and box.isChecked()
     assert not dlg._btn_undo.isEnabled()
     # Close keeps what was applied
-    dlg._row_widgets["opt/paste_offset"].setValue(25)
-    _wait_live(lambda: win._paste_offset == 25)
-    from ctgedit.ui.prefs.settings import paste_offset
+    dlg._row_widgets["view/nudge_step"].setValue(5)
+    _wait_live(lambda: win._nudge_step == 5)
+    from ctgedit.ui.prefs.settings import app_settings
 
-    assert paste_offset() == 25 and win._paste_offset == 25
+    assert app_settings().value("view/nudge_step", type=int) == 5 and win._nudge_step == 5
     dlg.close_live()
-    assert paste_offset() == 25
+    assert app_settings().value("view/nudge_step", type=int) == 5
 
 
 def test_one_way_to_apply_close_keeps_the_changes(win):
@@ -96,15 +96,15 @@ def test_the_search_shows_every_pages_hits_with_counts(win):
 
     dlg = _dialog(win)
     pages = dlg._tabs
-    pages.search.setText("colour")
+    pages.search.setText("page")
     pages.search.flush()
     shown = {
         pages.tabText(k): pages.list.item(k).text()
         for k in range(pages.count())
         if not pages.list.item(k).isHidden()
     }
-    assert {"Editing", "Canvas", "Appearance", "Drawing"} <= set(shown), shown
-    assert shown["Appearance"].startswith("Appearance (") and shown["Appearance"].endswith(")")
+    assert {"Canvas", "Editing", "Pages", "Libraries"} <= set(shown), shown
+    assert shown["Editing"].startswith("Editing (") and shown["Editing"].endswith(")")
     # every hit is on the one scroll at once: rows of several pages are visible together
     visible = [p.title for p in pages.pages if not p.isHidden()]
     assert len(visible) >= 4
@@ -113,8 +113,8 @@ def test_the_search_shows_every_pages_hits_with_counts(win):
 
     row = next(
         r
-        for r in pages.widget(pages.indexOf("Editing")).rows()
-        if r.label is not None and "colour" in r.label_text.lower()
+        for r in pages.widget(pages.indexOf("Pages")).rows()
+        if r.label is not None and "page" in r.label_text.lower()
     )
     assert COLORS["accent"] in row.label.text() and "<span" in row.label.text()
     # F1 opens the page under the top edge (the current one)
@@ -127,7 +127,7 @@ def test_the_search_shows_every_pages_hits_with_counts(win):
     pages.search.flush()
     assert all(pages.list.item(k).text() == pages.tabText(k) for k in range(pages.count()))
     # a click in the list scrolls to the page
-    pages.setCurrentIndex(pages.indexOf("Advanced"))
+    pages.setCurrentIndex(pages.indexOf("Simulate"))
     QtWidgets.QApplication.processEvents()
     assert pages.scroll.verticalScrollBar().value() > 0
     dlg.close()
@@ -135,28 +135,28 @@ def test_the_search_shows_every_pages_hits_with_counts(win):
 
 def test_modified_marker_reset_to_default_and_at_modified(win):
     dlg = _dialog(win)
-    row = _row(dlg, "opt/paste_offset")
-    assert not row.modified and "Default: 10 px" in dlg._row_widgets["opt/paste_offset"].toolTip()
-    dlg._row_widgets["opt/paste_offset"].setValue(30)
+    row = _row(dlg, "opt/history_versions")
+    assert not row.modified and "Default: 10 saves" in dlg._row_widgets["opt/history_versions"].toolTip()
+    dlg._row_widgets["opt/history_versions"].setValue(30)
     QtWidgets.QApplication.processEvents()
     assert row.modified
     pages = dlg._tabs
     pages.search.setText("@modified")
     pages.search.flush()
     shown = [r.key for r in pages.rows() if not r.isHidden()]
-    assert shown == ["opt/paste_offset"]
+    assert shown == ["opt/history_versions"]
     # the funnel menu does the same
     pages.search.setText("")
     pages.search.flush()
     pages.act_modified_only.setChecked(True)
-    assert [r.key for r in pages.rows() if not r.isHidden()] == ["opt/paste_offset"]
+    assert [r.key for r in pages.rows() if not r.isHidden()] == ["opt/history_versions"]
     pages.act_modified_only.setChecked(False)
     dlg.reset_row(row)
-    assert dlg._row_widgets["opt/paste_offset"].value() == 10 and not row.modified
+    assert dlg._row_widgets["opt/history_versions"].value() == 10 and not row.modified
     # Copy Setting Name is the row's key
-    assert row.key == "opt/paste_offset"
+    assert row.key == "opt/history_versions"
     sim = pages.widget(pages.indexOf("Simulate"))
-    assert sum(1 for r in sim.rows() if r.key.startswith("sim/")) >= 10
+    assert sum(1 for r in sim.rows() if r.key.startswith("sim/")) >= 8
     dlg.close()
 
 
@@ -170,26 +170,12 @@ def test_the_appearance_page_and_its_preview(win):
     dlg._set_row_value("ui/accent", "green")
     QtWidgets.QApplication.processEvents()
     assert prev.tokens()["accent"] != before and dlg.row_value("ui/accent") == "green"
-    dlg._set_row_value("view/page_edge", "none")
-    assert dlg.row_value("view/page_edge") == "none"
     dlg._set_row_value("ui/style/theme", "light")
     assert prev.tokens()["scheme"] == "light"
     # the window's look on Appearance, the canvas's look on Canvas
     for title, keys in (
-        ("Appearance", ("ui/accent", "ui/density", "ui/focus_ring", "ui/tab_close_button")),
-        (
-            "Canvas",
-            (
-                "view/surround",
-                "view/page_edge",
-                "opt/page_shadow",
-                "view/grid_style",
-                "view/grid_major",
-                "opt/grid_outside_page",
-                "view/pixel_grid",
-                "view/selection_colour",
-            ),
-        ),
+        ("Appearance", ("ui/accent", "ui/density", "ui/text_size")),
+        ("Canvas", ("view/grid", "view/surround")),
     ):
         page = dlg._tabs.widget(dlg._tabs.indexOf(title))
         for key in keys:
@@ -197,9 +183,9 @@ def test_the_appearance_page_and_its_preview(win):
     # every setting has one control
     keys = [r.key for r in dlg._tabs.rows() if r.key]
     assert len(keys) == len(set(keys)), sorted({k for k in keys if keys.count(k) > 1})
-    dlg._tabs.search.setText("Major line")
+    dlg._tabs.search.setText("Outside the page")
     dlg._tabs.search.flush()
-    assert [r.key for r in dlg._tabs.rows() if not r.isHidden()] == ["view/grid_major"]
+    assert [r.key for r in dlg._tabs.rows() if not r.isHidden()] == ["view/surround"]
     # theme tiles: three of them
     tiles = dlg._row_widgets["ui/style/theme"].buttons
     assert len(tiles) == 3 and tiles[2].text() == "Match Windows"
@@ -243,15 +229,15 @@ def test_import_from_the_settings_window_says_what_it_took(win, tmp_path):
     from ctgedit.ui.prefs.settings import app_settings
 
     st = app_settings()
-    st.setValue("opt/paste_offset", 33)
+    st.setValue("opt/history_versions", 33)
     st.setValue("styles/list", '[{"name": "Mine", "appearance": {}}]')
     path = str(tmp_path / "all.ini")
     T.export_groups(path)
-    st.setValue("opt/paste_offset", 10)
+    st.setValue("opt/history_versions", 10)
     dlg = _dialog(win)
     assert dlg.import_from(path, ["Options", "Styles"], T.MERGE)
     assert dlg._message.startswith("Imported ") and "Options, Styles." in dlg._message
-    assert dlg._row_widgets["opt/paste_offset"].value() == 33
+    assert dlg._row_widgets["opt/history_versions"].value() == 33
     dlg.close()
 
 
@@ -280,37 +266,6 @@ def test_the_keyboard_table_fits_a_small_settings_window(win):
 
 
 # ------------------------------------------------------ applying, resetting and searching
-def test_a_drawing_choice_redraws_the_current_page_live_and_with_apply(win, fx_page):
-    """Stacked labels and Draw a composite genie from derive the page shown again, not only the other open pages. The page is FxMain's FxComposite of the fake
-    install (one FxTank composite genie)."""
-    from ctgedit.io import reader
-
-    win.open_document(fx_page("FxComposite"))
-    QtWidgets.QApplication.processEvents()
-    calls = []
-    real = win.doc._rerender_page
-    win.doc._rerender_page = lambda: (calls.append(1), real())[1]
-
-    def turn(combo):
-        combo.setCurrentIndex((combo.currentIndex() + 1) % combo.count())
-
-    dlg = _dialog(win)
-    before = reader.get_render_option("stacked_labels")
-    turn(dlg._row_widgets["opt/stacked_labels"])
-    _wait_live(lambda: calls)
-    assert reader.get_render_option("stacked_labels") != before
-    assert len(calls) == 1
-    turn(dlg._row_widgets["opt/composite_genies"])
-    _wait_live(lambda: len(calls) > 1)
-    assert len(calls) == 2
-    # another change does not redraw the page
-    dlg._row_widgets["opt/paste_offset"].setValue(dlg._row_widgets["opt/paste_offset"].value() + 5)
-    _wait_live()
-    assert len(calls) == 2
-    dlg.undo_changes()
-    dlg.close_live()
-
-
 def _active(dlg):
     dlg.show()
     dlg.activateWindow()
@@ -356,30 +311,28 @@ def test_typed_text_and_numbers_apply_when_the_typing_is_finished(win):
         _wait_live(lambda: len(applied) > 1)
         assert len(applied) == 2 and not app_settings().value("opt/library_folders")
         # a typed number too: on Enter, the box left or the window closed
-        spin = dlg._row_widgets["opt/undo_mb"]
+        spin = dlg._row_widgets["opt/history_mb"]
         assert not spin.keyboardTracking()
         spin.setFocus()
         spin.selectAll()
         QtTest.QTest.keyClicks(spin, "500", QtCore.Qt.NoModifier, 40)
         _wait_live()
         assert len(applied) == 2
-        # the Simulate engine path, typed and the window closed
-        engine = dlg._row_widgets["sim/ctsim_path"].edit
-        engine.setFocus()  # (the number box is left)
+        # another path, typed and the window closed
+        maps = dlg._row_widgets["opt/shared_install"].edit
+        maps.setFocus()  # (the number box is left)
         _wait_live(lambda: len(applied) > 2)
         assert len(applied) == 3
-        QtTest.QTest.keyClicks(engine, r"C:\Tools\ctsim.exe", QtCore.Qt.NoModifier, 20)
+        QtTest.QTest.keyClicks(maps, r"C:\Shared", QtCore.Qt.NoModifier, 20)
         _wait_live()
         assert len(applied) == 3
         dlg.close_live()
         assert len(applied) == 4
     finally:
         caches.clear = real_clear
-    from ctgedit.sim import client as C
-
-    assert app_settings().value("opt/undo_mb", type=int) == 500
-    assert app_settings().value(C.SETTING) == r"C:\Tools\ctsim.exe"
-    app_settings().remove(C.SETTING)
+    assert app_settings().value("opt/history_mb", type=int) == 500
+    assert app_settings().value("opt/shared_install") == r"C:\Shared"
+    app_settings().remove("opt/shared_install")
     dlg.deleteLater()
 
 

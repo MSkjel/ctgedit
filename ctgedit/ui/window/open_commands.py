@@ -104,7 +104,6 @@ class OpenCommands:
             self._open_element(r.path, r.element)
 
     #: ms a step on the GUI thread runs before its busy note shows over the canvas
-    #: (Settings > Jobs > Long jobs, ui/prefs/job_options)
     BUSY_NOTE_MS = 400
 
     @contextlib.contextmanager
@@ -291,23 +290,24 @@ class OpenCommands:
 
     def _frame_content(self) -> None:
         """Zoom to the element's objects (they keep their element
-        coordinates, often far from the canvas origin), at most at Settings > Canvas
-        'Largest zoom when an element opens'; not when it opened where it was left."""
+        coordinates, often far from the canvas origin), at most at
+        a cap of its own; not when it opened where it was left."""
         if self.doc is None or not self.doc.page.objects:
             return
         entry = next((e for e in self._docs if e["doc"] is self.doc), None)
         if entry is not None and entry.get("view_restored"):
             return
-        from ..panels.doc_tabs import open_zoom_cap
+        from .tab_views import OPEN_ZOOM_CAP_ELEMENT
 
-        cap = open_zoom_cap(element=True) or self.view.ZOOM_MAX
         box = self.doc.selection_extent([i for i, o in enumerate(self.doc.page.objects) if o.parent is None])
         if box is None:
             return
         l, t, r, b = box
         # one small margin
         with contextlib.suppress(Exception):
-            self.view.frame_rect(QtCore.QRectF(l, t, max(1, r - l), max(1, b - t)), margin=0.04, max_zoom=cap)
+            self.view.frame_rect(
+                QtCore.QRectF(l, t, max(1, r - l), max(1, b - t)), margin=0.04, max_zoom=OPEN_ZOOM_CAP_ELEMENT
+            )
 
     def new_blank_dialog(self, kind: str = "") -> None:
         """File > New...: the page browser's New mode (what to create, its project, library

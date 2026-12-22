@@ -20,12 +20,6 @@ SPEEDS = options.SPEEDS
 #: the action property holding a command's tool tip without its key (set_tip: the key after
 #: it follows Settings > Keyboard)
 TIP_PROP = "ctg_tip_text"
-#: the Step button's tool tip by Simulate Settings > Step runs (options.STEPS)
-STEP_TIPS = {
-    "scan": "Run one page scan while the clock is paused",
-    "ten": "Run ten page scans while the clock is paused",
-    "second": "Run one second of simulated time while the clock is paused",
-}
 #: a status's note role -> the level of the banner under the strip
 BANNER_LEVELS = {"warn": "warning", "danger": "error"}
 
@@ -148,7 +142,7 @@ class StatusStrip(QtWidgets.QWidget):
             "restart", "Restart", "Start the simulation again with the project as it is now"
         )
         self.act_stop = self._command("stop", "Stop", "End the simulation; the page keeps its last values")
-        self.act_step = self._command("step", "Step", STEP_TIPS[options.step()], "F10")
+        self.act_step = self._command("step", "Step", "Run one page scan while the clock is paused", "F10")
 
     def _field(self, label: str, name: str) -> QtWidgets.QComboBox:
         """A labelled choice in the row (the label and the box wrap together)."""
@@ -177,8 +171,7 @@ class StatusStrip(QtWidgets.QWidget):
         self.speed.setToolTip("How fast the simulated clock runs")
         for v in SPEEDS:
             self.speed.addItem(options.speed_label(v), v)
-        # (Simulate Settings > Clock speed at start: what a new simulation starts at)
-        self.speed.setCurrentIndex(SPEEDS.index(options.start_speed()))
+        self.speed.setCurrentIndex(SPEEDS.index(1.0))
         self.reached = QtWidgets.QLabel("")
         theme.set_note_role(self.reached, "warn")
         self.reached.setToolTip("The computer cannot run this simulation as fast as asked")

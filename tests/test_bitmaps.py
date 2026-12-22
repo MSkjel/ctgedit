@@ -546,17 +546,20 @@ def win(fx_install):
         MainWindow.instances.remove(w)
 
 
+@pytest.fixture(autouse=True)
+def _options_accepted(monkeypatch):
+    """The picture options window answers OK (tests/test_pictures.py has its choices)."""
+    from ctgedit.ui.dialog import picture_import as PI
+
+    monkeypatch.setattr(PI.PictureImportDialog, "exec", lambda self: QtWidgets.QDialog.Accepted)
+
+
 def _open(win, tmp_path):
     """Open the host page of the fx_install copy (``tmp_path`` holds the pictures the test
     writes)."""
     win.open_document(win._fx_host)
     win.act_snap.setChecked(False)
     win.doc.derive_check = True
-    # these tests check CtDraw's import: Settings > Canvas 'never' opens no picture options
-    # (tests/test_pictures.py has the options)
-    from ctgedit.ui.prefs.settings import app_settings
-
-    app_settings().setValue("opt/picture_options", "never")
 
 
 def _png(tmp_path, name="pic.png", w=6, h=4, colour=(10, 20, 30), border=None):

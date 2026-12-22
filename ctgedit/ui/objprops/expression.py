@@ -16,13 +16,14 @@ from ..style.theme import px
 
 from ...format.cnum import is_digits
 from ... import cicode_names as _cicode_names
-from ..panels import panel_options as _panels
 from . import validators as V
 from .range_field import RangeField, default_range, join_range, split_range
 from ...infra.logsetup import note_exception as _note_exc
 
 #: Qt's roles, read once (an attribute of QtCore.Qt costs about 1 us)
 _DISPLAY_ROLE = QtCore.Qt.DisplayRole
+#: the pause in the typing after which the text is checked (ms)
+CHECK_PAUSE_MS = 700
 _EDIT_ROLE = QtCore.Qt.EditRole
 _FOREGROUND_ROLE = QtCore.Qt.ForegroundRole
 _TOOLTIP_ROLE = QtCore.Qt.ToolTipRole
@@ -675,12 +676,6 @@ class ExpressionField(QtWidgets.QLineEdit):
     #: the field's menu holds the assist's actions itself (cicode_assist)
     assist_menu = True
 
-    @staticmethod
-    def min_completion() -> int:
-        """The letters of a name typed before the list of names opens: Settings > Editing >
-        Expressions > Suggest names after (2; 0 = it never opens)."""
-        return _panels.TAG_SUGGEST_AFTER
-
     def __init__(
         self,
         context: Optional[ExpressionContext] = None,
@@ -708,8 +703,6 @@ class ExpressionField(QtWidgets.QLineEdit):
         self._checked_text: Optional[str] = None
         self._check_timer = QtCore.QTimer(self)
         self._check_timer.setSingleShot(True)
-        # (the pause: Settings > Editing > Expressions > Check after a pause of, read when
-        # the timer starts: ui/prefs/timing_options)
         self._check_timer.timeout.connect(self.check_now)
         self._wizard_entries = tuple(wizard or ())
         if wizard:
@@ -1087,11 +1080,10 @@ class ExpressionField(QtWidgets.QLineEdit):
         c = self._completer
         if c is None or self.isReadOnly():
             return
-        from .cicode_assist import nothing_to_complete, show_completion
+        from .cicode_assist import SUGGEST_AFTER, nothing_to_complete, show_completion
 
         start, _cur, tok = self._token()
-        need = self.min_completion()
-        if need <= 0 or len(tok) < need or is_digits(tok[0]) or self._no_names_at(start):
+        if len(tok) < SUGGEST_AFTER or is_digits(tok[0]) or self._no_names_at(start):
             c.popup().hide()  # (a number: '> 100' is no tag name)
             return
         if self._dynamic is not None:
@@ -1125,9 +1117,7 @@ class ExpressionField(QtWidgets.QLineEdit):
         self._update_hint()
         self.valueChanged.emit(self.value())
         if self._checker is not None and not self.isReadOnly():
-            from ..prefs import timing_options
-
-            self._check_timer.start(timing_options.EXPRESSION_CHECK_MS)  # (a pause: the check)
+            self._check_timer.start(CHECK_PAUSE_MS)  # (a pause: the check)
 
     def _finished(self) -> None:
         # a range typed the old way ('(Tag)^(0,100)') moves into the range fields

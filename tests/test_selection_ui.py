@@ -11,7 +11,6 @@ from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
 from qtkit import app as _app
 
 CTRL = QtCore.Qt.ControlModifier
-SHIFT = QtCore.Qt.ShiftModifier
 NOMOD = QtCore.Qt.NoModifier
 LEFT = QtCore.Qt.LeftButton
 #: the synthetic objects lie this far below the page, where nothing else is
@@ -40,18 +39,14 @@ def _open(src):
 
 def _close(w):
     from ctgedit.ui.editor import canvas_look as C_look
-    from ctgedit.ui.editor import canvas_look as C_look
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import app_settings
 
     for e in getattr(w, "_docs", []):
         e["doc"].dirty = False
     if w in MainWindow.instances:
         MainWindow.instances.remove(w)
     w.hide()
-    C_look.set_modifier_scheme("builder", "ctrl")
-    app_settings().remove("canvas/ctrl_shift_drag")
-    app_settings().remove("canvas/drag_copy_key")
+    C_look.set_modifier_scheme("builder")
 
 
 @pytest.fixture()
@@ -207,49 +202,6 @@ def test_the_picture_leaves_the_saved_bytes_alone(mixer, tmp_path):
     assert w.doc.serialize() == twin.serialize()
 
 
-# ================================================================== Ctrl+Shift + drag
-def test_ctrl_shift_drag_is_a_touch_box_by_the_setting(about):
-    from ctgedit.ui.prefs.settings import app_settings
-
-    w, v = about, about.view
-    a = _rect(w, 300, 300, 340, 330)
-    b = _rect(w, 400, 300, 440, 330)
-    both = CTRL | SHIFT
-    # the default: a zoom box
-    assert v.CTRL_SHIFT_DRAG == "zoom"
-    _press(v, _at(v, 290, 290), both)
-    assert v._zbox is not None
-    v.cancel_drag()
-    _release(v, _at(v, 290, 290), both)
-    app_settings().setValue("canvas/ctrl_shift_drag", "touch")
-    w.apply_select_options()
-    assert v.CTRL_SHIFT_DRAG == "touch"
-    v.set_marquee_mode("enclose")
-    # from a press on the first rectangle, left to right: a Touch box all the same
-    v.select_units([], reveal=False)
-    start = _at(v, 320, 315)
-    _press(v, start, both)
-    assert v._zbox is None and v._marquee is None  # (a click yet: it may toggle)
-    _move(v, start + QtCore.QPoint(40, 0), both)
-    _move(v, _at(v, 410, 320), both)
-    assert v._marquee is not None and v._marquee_touch
-    _release(v, _at(v, 410, 320), both)
-    _pump(1)
-    assert v.selection_roots() == [a, b]  # both crossed, neither enclosed
-    assert w.doc.page.objects[a].geometry.x == 300  # nothing moved
-    # a Ctrl+Shift click on an object still adds it or takes it out
-    _press(v, _at(v, 420, 315), both)
-    _release(v, _at(v, 420, 315), both)
-    assert v.selection_roots() == [a]
-    # from the empty page too
-    v.select_units([], reveal=False)
-    _press(v, _at(v, 290, 360), both)
-    _move(v, _at(v, 330, 320), both)
-    _move(v, _at(v, 350, 310), both)
-    _release(v, _at(v, 350, 310), both)
-    assert v.selection_roots() == [a]
-
-
 # ================================================================== the right-click menu
 def test_the_right_click_menu_has_select_same(about):
     from ctgedit.ui.window import context_menu as CM
@@ -265,20 +217,6 @@ def test_the_right_click_menu_has_select_same(about):
     w._set_selection([])
     menu = CM.build_canvas_menu(w, QtCore.QPoint(-50, -50), [])
     assert "Select Same" not in [m.title() for m in menu.findChildren(QtWidgets.QMenu)]
-
-
-# ================================================================== the keys' tool tips
-def test_the_smart_guides_tool_tip_names_the_free_move_key(about):
-    from ctgedit.ui.prefs.settings import app_settings
-
-    w = about
-    assert "hold Alt to drag freely" in w.act_smart_guides.toolTip()
-    app_settings().setValue("canvas/drag_copy_key", "alt")
-    w.apply_select_options()
-    assert "hold Alt+Shift to drag freely" in w.act_smart_guides.toolTip()
-    app_settings().setValue("canvas/drag_copy_key", "ctrl")
-    w.apply_select_options()
-    assert "hold Alt to drag freely" in w.act_smart_guides.toolTip()
 
 
 # ================================================================== Tab with nothing to select

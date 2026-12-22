@@ -48,10 +48,8 @@ def take(name: str, root: str, work: str, out: str) -> str:
     """One screenshot, in this process (a QApplication per process: one shot each)."""
     theme, page, select, simulate = SHOTS[name]
     os.environ["CTG_SCADA_ROOT"] = root
-    os.environ["CTG_LIB_SIBLINGS"] = "0"
     os.environ["CTG_SETTINGS_INI"] = os.path.join(work, "settings-%s.ini" % name)
     os.environ["CTG_DATA_DIR"] = os.path.join(work, "data-%s" % name)
-    os.environ["CTG_NO_DISPLAY_CHECK"] = "1"
     from PySide6 import QtWidgets
 
     app = QtWidgets.QApplication(["ctgedit"])

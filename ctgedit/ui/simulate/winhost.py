@@ -24,11 +24,9 @@ def as_int(v, default: int = 0) -> int:
         return default
 
 
-def placement(w: dict, tab_per_window: bool = False) -> str:
-    """How window ``w`` (a windowsChanged entry) is shown: TAB (Open each window in a tab of
-    its own), EMBEDDED (a pinned child: inside its parent) or POPUP."""
-    if tab_per_window:
-        return TAB
+def placement(w: dict) -> str:
+    """How window ``w`` (a windowsChanged entry) is shown: EMBEDDED (a pinned child: inside
+    its parent) or POPUP."""
     mode = as_int(w.get("mode"))
     if mode & MODE_PINNED and as_int(w.get("parent"), -1) >= 0:
         return EMBEDDED

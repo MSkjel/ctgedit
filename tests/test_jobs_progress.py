@@ -1,6 +1,5 @@
 """Long jobs show progress and can be cancelled."""
 
-from ctgedit.ui.main_window import MainWindow
 import contextlib
 import os
 import shutil
@@ -82,7 +81,7 @@ class _FakeProgress:
         self.title, self.head, self.phase, self.cancel_text = title, head, phase, cancel
         self.kw = kw  # (show_after_ms, status_bar, lets_tabs_update ...)
         self.ticks, self.pulses, self.closed = [], 0, False
-        self.stats = stats if stats is not None else RunStats.from_settings()
+        self.stats = stats if stats is not None else RunStats()
         if phase:
             self.stats.begin_phase(phase, int(total))
         self._cancelled = False
@@ -344,7 +343,7 @@ def test_the_compile_runs_from_a_timer_and_the_result_names_the_time(
     c = notify.centre(win)
     c.clear()
     got = []
-    assert win.compile_project(show="errors", then=got.append) is True
+    assert win.compile_project(then=got.append) is True
     p = fake_progress.made[-1]
     assert p.title == "Compile" and not p.closed and got == []  # (the call came back at once)
     compile_ended()
@@ -354,10 +353,10 @@ def test_the_compile_runs_from_a_timer_and_the_result_names_the_time(
 
 # -- 6: the display check ------------------------------------------------------------------
 def test_check_page_display_is_window_modal_and_polls_from_the_loop(win, monkeypatch):
-    from ctgedit.ui.prefs import job_options
+    from ctgedit.ui.jobs import helper_job
     from ctgedit.ui.jobs import job_progress
 
-    monkeypatch.setattr(job_options, "poll_ms", lambda: 5)
+    monkeypatch.setattr(helper_job, "POLL_MS", 5)
     modalities = []
 
     class Rec(job_progress.JobProgress):
@@ -535,69 +534,6 @@ def test_find_has_a_time_line(fx_page):
         dlg.close()
 
 
-# -- 11: the timings are settings ----------------------------------------------------------
-def test_the_long_job_timings_are_settings_applied_live(win):
-    from ctgedit.ui.jobs import genie_jobs, helper_job, tasks
-    from ctgedit.ui.prefs import job_options
-    from ctgedit.ui.browser import preview
-    from ctgedit.ui.prefs.settings import app_settings
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-    from ctgedit.ui.simulate import modeljob
-
-    st = app_settings()
-    try:
-        assert job_options.values() == {
-            "opt/task_report_s": 5,
-            "opt/job_poll_ms": 300,
-            "opt/worker_idle_s": 300,
-            "opt/worker_low_memory_mb": 1500,
-            "opt/preview_timeout_s": 120,
-            "opt/model_wait_s": 120,
-            "opt/busy_note_ms": 400,
-            "opt/users_note_s": 60,
-            "opt/users_read_window_ms": 2000,
-            "opt/save_helper_records": 1000,
-            "opt/save_window_ms": 10000,
-        }
-        for k, v in (
-            ("opt/task_report_s", 9),
-            ("opt/job_poll_ms", 150),
-            ("opt/worker_idle_s", 60),
-            ("opt/worker_low_memory_mb", 2000),
-            ("opt/preview_timeout_s", 30),
-            ("opt/model_wait_s", 45),
-            ("opt/busy_note_ms", 900),
-            ("opt/users_note_s", 0),
-        ):
-            st.setValue(k, v)
-        win.apply_job_options()
-        assert tasks.LONG_S == 9 and helper_job.POLL_MS == 150 and job_options.poll_ms() == 150
-        assert genie_jobs.WarmWorker.IDLE_S == 60 and genie_jobs.WarmWorker.LOW_MEMORY_MB == 2000
-        assert preview._PreviewRenderer.TIMEOUT_S == 30 and modeljob.WAIT_S == 45
-        assert MainWindow.BUSY_NOTE_MS == 900
-        assert job_options.users_note_s() == 0
-        # out of its span or garbled: the default
-        st.setValue("opt/job_poll_ms", 7)
-        st.setValue("opt/task_report_s", "soon")
-        win.apply_job_options()
-        assert helper_job.POLL_MS == 300 and tasks.LONG_S == 5
-        rows = {r.key: r for r in SettingsDialog.ROWS if r.section == "Long jobs"}
-        assert set(rows) == set(job_options.KEYS)
-        assert all(r.apply == "window:apply_job_options" for r in rows.values())
-        helpers = [r for r in SettingsDialog.ROWS if r.key == "opt/pages_per_helper"]
-        assert helpers and helpers[0].section == "Helper processes"
-        dlg = SettingsDialog(win)
-        try:
-            assert isinstance(dlg._row_widgets["opt/job_poll_ms"], QtWidgets.QSpinBox)
-        finally:
-            dlg.close()
-            dlg.deleteLater()
-    finally:
-        for k in job_options.KEYS:
-            st.remove(k)
-        job_options.load()
-
-
 # -- 12: the Tags panel --------------------------------------------------------------------
 def test_a_tag_read_can_be_stopped(fx_install):
     from ctgedit.infra import caches
@@ -688,9 +624,9 @@ def test_choosing_a_root_with_the_panel_hidden_reads_nothing_now(fx_install, mon
 # -- 13: Run's wait ------------------------------------------------------------------------
 def test_runs_wait_can_be_left_and_the_end_is_told(win, fake_progress, monkeypatch, fx_install):
     from ctgedit.backend import compiler, runtime
-    from ctgedit.ui.prefs import job_options
+    from ctgedit.ui.jobs import helper_job
 
-    monkeypatch.setattr(job_options, "poll_ms", lambda: 10)
+    monkeypatch.setattr(helper_job, "POLL_MS", 10)
     monkeypatch.setattr(win, "_compile_target", lambda: (fx_install.project("FxMain"), ""))
     monkeypatch.setattr(compiler, "in_active_install", lambda d: True)
     monkeypatch.setattr(compiler, "root_project_for", lambda d: "FxMain")
@@ -843,9 +779,9 @@ def test_save_all_of_an_element_not_shown_leaves_the_canvas_on_the_shown_tab(
     assert win.statusBar().currentMessage().startswith("Saved 1 page.")
 
 
-def test_the_finished_note_of_a_genie_update_stays_as_long_as_the_setting_says(win, monkeypatch, tmp_path):
+def test_the_finished_note_of_a_genie_update_goes_after_its_time(win, monkeypatch, tmp_path):
     from ctgedit.workers import genie_worker as GW
-    from ctgedit.ui.prefs.settings import app_settings
+    from ctgedit.ui.window.users_chain import _ChainRun
 
     monkeypatch.setattr(
         GW,
@@ -859,32 +795,23 @@ def test_the_finished_note_of_a_genie_update_stays_as_long_as_the_setting_says(w
             "libraries": [],
         },
     )
-    st = app_settings()
-    try:
-        st.setValue("opt/users_note_s", 0)  # (until its Close)
-        assert win._start_users_run(str(tmp_path / "lib.ctm"), "g", "lib.g")
-        job = win._users_job
+    monkeypatch.setattr(_ChainRun, "NOTE_MS", 600)
+    assert win._start_users_run(str(tmp_path / "lib.ctm"), "g", "lib.g")
+    job = win._users_job
 
-        def alive(w):
-            try:
-                return w.parent() is not None
-            except RuntimeError:  # (removed and deleted)
-                return False
+    def alive(w):
+        try:
+            return w.parent() is not None
+        except RuntimeError:  # (removed and deleted)
+            return False
 
-        QtTest.QTest.qWait(150)
-        assert alive(job)
-        st.setValue("opt/users_note_s", 1)
-        assert win._start_users_run(str(tmp_path / "lib.ctm"), "g", "lib.g")
-        job2 = win._users_job
-        assert job2 is not job
-        for _ in range(60):
-            QtTest.QTest.qWait(50)
-            if not alive(job2):
-                break
-        assert not alive(job2)  # (removed after a second)
-        assert alive(job)  # (the first one stays)
-    finally:
-        st.remove("opt/users_note_s")
+    QtTest.QTest.qWait(150)
+    assert alive(job)
+    for _ in range(60):
+        QtTest.QTest.qWait(50)
+        if not alive(job):
+            break
+    assert not alive(job)
 
 
 def test_the_results_window_shows_what_needs_you_and_the_rest_on_demand(app):

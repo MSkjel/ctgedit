@@ -120,7 +120,7 @@ class DisplayValueEditor(ConditionsEditing):
 
     def _build(self) -> QtWidgets.QWidget:
         from ..editor.caption_edit import CaptionEdit
-        from ..editor.inplace_text import enter_hint  # (Settings > Editing > Text)
+        from ..editor.inplace_text import ENTER_HINT
 
         page = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(page)
@@ -152,16 +152,13 @@ class DisplayValueEditor(ConditionsEditing):
         self._on_expr.valueChanged.connect(lambda t: self._set_expression(t, self._on_expr))
         f.addRow(_EXPR_LABEL[D.ON_OFF], self._on_expr)
         self._off_text = CaptionEdit("", lines=2)
-        # (the tips follow Settings > Editing > Text: CaptionEdit.set_tip)
-        self._off_text.set_tip(
-            lambda: "The text while the condition is FALSE (the object's text). " + enter_hint()
-        )
+        self._off_text.setToolTip("The text while the condition is FALSE (the object's text). " + ENTER_HINT)
         self._off_text.textChanged.connect(
             lambda: self._set_static(D.from_edit(self._off_text.text()), self._off_text)
         )
         f.addRow("OFF text:", self._off_text)
         self._on_text = CaptionEdit("", lines=2)
-        self._on_text.set_tip(lambda: "The text while the condition is TRUE. " + enter_hint())
+        self._on_text.setToolTip("The text while the condition is TRUE. " + ENTER_HINT)
         self._on_text.textChanged.connect(self._on_on_text)
         f.addRow("ON text:", self._on_text)
         self._stack.addWidget(self._panel(w, D.ON_OFF))
@@ -382,12 +379,11 @@ class DisplayValueEditor(ConditionsEditing):
         page's Text field is off while one of those types is chosen."""
         if self._caption is None:
             return
-        from ..editor.inplace_text import enter_hint  # (Settings > Editing > Text)
+        from ..editor.inplace_text import ENTER_HINT
 
         text_type = self._td.mode in (D.ON_OFF, D.MULTI_STATE, D.ARRAY)
         self._caption.setEnabled(text_type)
-        # (a text type's tip follows the setting: CaptionEdit.set_tip)
-        self._caption.set_tip(enter_hint if text_type else "Set on the Display Value page")
+        self._caption.setToolTip(ENTER_HINT if text_type else "Set on the Display Value page")
 
     def _on_general_caption(self) -> None:
         if not self._syncing:

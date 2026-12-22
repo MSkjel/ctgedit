@@ -891,7 +891,6 @@ def resize_object(
     anchor=None,
     held=None,
     per_entry: bool = True,
-    stretch: bool = True,
 ) -> None:
     """Resize an object to ``new_rect``, scaling its nodes and anchor."""
     legacy, placement = _lazy("legacy"), _lazy("placement")
@@ -919,7 +918,7 @@ def resize_object(
     if (
         po.type_code == 0x05
         and (po.subtype_size & 0x2)
-        and resize_text(po, new_rect, anchor=anchor, held=held, per_entry=per_entry, stretch=stretch)
+        and resize_text(po, new_rect, anchor=anchor, held=held, per_entry=per_entry)
     ):
         refresh_bags(po)
         return
@@ -1622,9 +1621,7 @@ def refit_text(po: PageObject) -> bool:
     return True
 
 
-def resize_text(
-    po: PageObject, new_rect, anchor=None, held=None, per_entry: bool = True, stretch: bool = True
-) -> bool:
+def resize_text(po: PageObject, new_rect, anchor=None, held=None, per_entry: bool = True) -> bool:
     """CtDraw's text resize."""
     tail = parse_text_tail(po)
     gh = parse_geom_header(po.body_raw)
@@ -1636,7 +1633,6 @@ def resize_text(
         anchor=anchor,
         held=held,
         per_entry=per_entry,
-        stretch=stretch,
     )
 
 
@@ -1724,7 +1720,7 @@ def _top_level_text(po: PageObject) -> bool:
     return m1 == m2 == m3 and all(abs(x - y) < 1e-9 and abs(y - z) < 1e-9 for x, y, z in zip(L, S2, T))
 
 
-def _text_scale_plan(po: PageObject, M6, held=None, per_entry: bool = False, stretch: bool = True):
+def _text_scale_plan(po: PageObject, M6, held=None, per_entry: bool = False):
     """How CtDraw applies the page map ``M6`` to a text."""
     gh = parse_geom_header(po.body_raw)
     if gh is None:
@@ -1735,10 +1731,6 @@ def _text_scale_plan(po: PageObject, M6, held=None, per_entry: bool = False, str
     L2 = compose_text_map(L0, m0, M6, per_entry)[0]
     if keeps and not _top_level_text(po):
         return "matrix", L2  # (a parent's transform in its Total: kept)
-    if not keeps and not stretch and L2[0] * L2[3] - L2[1] * L2[2] > 0:
-        return "bake", L2  # (Settings > Editing: no stretched texts)
-    if keeps and not stretch and not text_transform_bakes(M6, old):
-        return "bake resize", L2  # (the same for a mirrored or stretched text)
     if not text_transform_bakes(L2, local_box(L0, old)):
         return "matrix", L2
     if not keeps:
@@ -1746,7 +1738,7 @@ def _text_scale_plan(po: PageObject, M6, held=None, per_entry: bool = False, str
     return ("bake matrix" if _unit_is_identity(L2) else "matrix"), L2
 
 
-def text_resize_bakes(po: PageObject, new_rect, held=None, from_box=None, stretch: bool = True) -> bool:
+def text_resize_bakes(po: PageObject, new_rect, held=None, from_box=None) -> bool:
     """True when a resize of the text to ``new_rect`` is baked into it (:func:`resize_text`,
     :func:`text_transform_bakes`), False when it keeps a matrix. ``from_box`` = the box the
     resize starts from (its extent, rect1, by default)."""
@@ -1754,7 +1746,7 @@ def text_resize_bakes(po: PageObject, new_rect, held=None, from_box=None, stretc
     if gh is None:
         return True
     old = norm_rect(from_box) if from_box is not None else norm_rect(gh.rect1)
-    plan = _text_scale_plan(po, box_map(old, norm_rect(new_rect)), held, True, stretch)
+    plan = _text_scale_plan(po, box_map(old, norm_rect(new_rect)), held, True)
     return plan is None or plan[0] != "matrix"
 
 
@@ -1764,9 +1756,7 @@ def _unit_is_identity(m6) -> bool:
     return a > 0 and d > 0 and abs(b) < 1e-9 and abs(c) < 1e-9
 
 
-def scale_text(
-    po: PageObject, M6, anchor=None, held=None, per_entry: bool = False, stretch: bool = True
-) -> bool:
+def scale_text(po: PageObject, M6, anchor=None, held=None, per_entry: bool = False) -> bool:
     """Scale a text by the page map ``M6``, as CtDraw does."""
     tail = parse_text_tail(po)
     gh = parse_geom_header(po.body_raw)
@@ -1776,41 +1766,13 @@ def scale_text(
     kept = keep_collapsed_axes(M6, old)
     if kept != tuple(M6):
         M6, anchor = kept, None  # (the caller's anchor went with the collapsed map)
-    kind, L2 = _text_scale_plan(po, M6, held, per_entry, stretch)
+    kind, L2 = _text_scale_plan(po, M6, held, per_entry)
     if kind == "matrix":
         return scale_text_matrix(po, M6, held=held, per_entry=per_entry)
-    if kind == "bake resize":
-        return _bake_resize_keep_matrix(po, M6, held, per_entry, old) or scale_text_matrix(
-            po, M6, held=held, per_entry=per_entry
-        )
     s = math.hypot(L2[2], L2[3])
     if kind == "bake matrix":
         return _bake_text_matrix(po, L2, s, M6, old)
-    if not stretch and held is None and tail["orient"] in (3, 4):
-        s = math.hypot(L2[0], L2[1])  # (no stretch: a vertical text's height is across)
     return _bake_plain_text(po, M6, s, anchor)
-
-
-def _bake_resize_keep_matrix(po: PageObject, M6, held, per_entry: bool, old) -> bool:
-    """Apply an uneven resize to a text that keeps a matrix, without stretching it."""
-    placement = _lazy("placement")
-    tail = parse_text_tail(po)
-    m0, L0 = _text_local(po, held)
-    a, b, c, d = L0[:4]
-    gx, gy = (1.0, 0.0) if tail["orient"] in (3, 4) else (0.0, 1.0)
-    vx, vy = a * gx + c * gy, b * gx + d * gy
-    n = math.hypot(vx, vy)
-    A, B, C, D = M6[:4]
-    s = math.hypot(A * vx + C * vy, B * vx + D * vy) / n if n > 1e-12 else 1.0
-    L2 = compose_text_map(L0, m0, M6, per_entry)[0]
-    ex, ey = tail["echo"]
-    px, py = L2[0] * ex + L2[2] * ey + L2[4], L2[1] * ex + L2[3] * ey + L2[5]
-    L1 = (a, b, c, d, px - (a * ex + c * ey), py - (b * ex + d * ey))
-    if not bake_text_scale(po, s):
-        return False
-    placement.write_slots(po, [((m0 | 0x01) if m0 else 0x0F, L1)] * 3)
-    relayout_text(po, fallback=(old, tuple(M6)))
-    return True
 
 
 def fit_new_text(po: PageObject, rect) -> bool:

@@ -89,7 +89,7 @@ def test_a_library_drag_shows_the_outline_where_the_drop_lands(win):
     size = win.doc.library_element_size("fxgenie", "fx_value", "ctm")
     assert r is not None and (r.width(), r.height()) == (size[0], size[1])
     p = v.mapToScene(vp)
-    expect = v.place_corner(int(p.x()), int(p.y()), size, "top_left", v._snap)
+    expect = v.placement_point(int(p.x()), int(p.y()), v._snap)
     assert (int(r.left()), int(r.top())) == expect
     v.dragLeaveEvent(QtGui.QDragLeaveEvent())
     assert v.place_ghost_rect() is None

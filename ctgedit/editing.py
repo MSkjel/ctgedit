@@ -538,7 +538,7 @@ class EditableDocument(
 
     def _trim_undo(self) -> None:
         """Drop the oldest undo steps past _undo_page_cap() (the newest UNDO_KEEP_MIN stay):
-        one page keeps at most two thirds of Settings > Editing > Undo memory."""
+        one page keeps at most two thirds of UNDO_BYTES_TOTAL."""
         undo = self._undo
         if len(undo) <= UNDO_KEEP_MIN or getattr(self, "_batching", 0):
             return
@@ -2239,8 +2239,7 @@ class ElementDocument(EditableDocument):
                 return target
         # what CtDraw's save leaves of the turn memory, as a page save does
         # (GeometryEdits._turn_memo_after_save; history.py _after_page_write)
-        if not getattr(type(self), "REVERSIBLE_TURNS", False):
-            self._turn_memo_after_save()
+        self._turn_memo_after_save()
         self._take_stored(target, name)
         self.super_pages = pages
         return target
@@ -2307,7 +2306,7 @@ class ElementDocument(EditableDocument):
         lib = self.session.pe.library if self.session is not None else None
         # the element as the library stores it now: an earlier version (Page History)
         # (the first save after File > Page History > Restore keeps what it replaces)
-        self._keep_element_version(target, name, force=getattr(self, "restored_version", None) is not None)
+        self._keep_element_version(target, name)
         self.restored_version = None
         E.store_element(
             target,
@@ -2466,11 +2465,10 @@ class ElementDocument(EditableDocument):
         self._rerender_page()
 
     @staticmethod
-    def _keep_element_version(target: str, name: str, force: bool = False) -> None:
+    def _keep_element_version(target: str, name: str) -> None:
         """Keep element ``name`` as library ``target`` stores it (before a save replaces
         it) as an earlier version: a library holding that element alone (infra/history.py).
-        Nothing when versions are off or the element is not stored yet; never raises.
-        ``force``: also within Settings 'New earlier version at most every'."""
+        Nothing when versions are off or the element is not stored yet; never raises."""
         from .infra import history as H
 
         if not H.enabled() or not os.path.exists(target):
@@ -2497,7 +2495,7 @@ class ElementDocument(EditableDocument):
             return
         from .doc.history import keep_earlier_version
 
-        keep_earlier_version(target, data, element=pe.name, force=force)
+        keep_earlier_version(target, data, element=pe.name)
 
     def _create_super_pages(self, target: str, page_thumbnail=None) -> List[dict]:
         """Create the pages of attached super genies the project doesn't have yet."""
@@ -2529,8 +2527,7 @@ _caches.register(
 
 #: the documents with undo history (one undo budget for the process)
 _UNDO_DOCS: "weakref.WeakSet" = weakref.WeakSet()
-#: the undo history all open documents may keep together (Settings > Editing > Undo memory:
-#: ui/prefs/settings.apply_undo_budget); one page alone keeps at most two thirds of it
+#: the undo history all open documents may keep together; one page alone keeps at most two thirds of it
 #: (_undo_page_cap)
 UNDO_BYTES_TOTAL = 384 * 1024 * 1024
 

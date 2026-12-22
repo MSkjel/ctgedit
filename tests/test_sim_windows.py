@@ -90,7 +90,6 @@ def test_placement_rules():
     assert H.placement({"mode": 0, "parent": -1}) == H.POPUP
     # a pinned bit without a parent is a window of its own
     assert H.placement({"mode": 0x80003, "parent": -1}) == H.POPUP
-    assert H.placement({"mode": 0x80403, "parent": 0}, tab_per_window=True) == H.TAB
     # the page fits its window unless mode 1024 keeps its size; 4096 frees the aspect
     assert H.content_scale({"mode": 0, "w": 200, "h": 50}, 100, 100) == (0.5, 0.5)
     assert H.content_scale({"mode": 0x1000, "w": 200, "h": 50}, 100, 100) == (2.0, 0.5)
@@ -278,28 +277,6 @@ def test_closing_a_tab_closes_the_windows_shown_in_it(servers, hub, project):
         _close(win, srv, app)
 
 
-def test_tab_per_window_setting_keeps_the_old_tabs(servers, hub, project):
-    from ctgedit.ui.simulate import options
-
-    app = _app()
-    main, pages = project
-    options.put("tab_per_window", True)
-    srv, win, sim, sp, pump = _open(app, servers, hub, main)
-    try:
-        mine = sim.window
-        srv.open_window(1, "PaneA", pages["PaneA"], parent=mine, mode=PINNED, x=0, y=0)
-        srv.open_window(2, "!Pop", pages["!Pop"], parent=mine, mode=POPUP, x=10, y=10)
-        assert wait_for(lambda: (win.tick(), win.tabs.count() == 3)[1], timeout=15, pump=pump)
-        assert not win.views()
-        for _k in range(3):
-            srv.broadcast("ctsim/windowsChanged", srv.windows_body())
-            assert wait_for(lambda: (win.tick(), True)[1], timeout=15, pump=pump)
-        assert win.tabs.count() == 3
-    finally:
-        options.put("tab_per_window", False)
-        _close(win, srv, app)
-
-
 def test_a_window_of_its_own_gets_a_popup_once_every_tab_knows_its_window(servers, hub, project):
     """A WinNew window (no parent) nobody shows is a popup of the tab; the tab's own window
     and windows other tabs show are not."""
@@ -375,25 +352,6 @@ def test_views_keep_their_last_values_when_the_simulator_stops(servers, hub, pro
         assert not win.views()
     finally:
         _close(win, srv, app)
-
-
-def test_settings_dialog_has_the_tab_per_window_option():
-    _app()
-    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
-    from ctgedit.ui.simulate import options
-
-    d = SettingsDialog(None, page="Simulate")
-    assert d.row_value("sim/tab_per_window") is False
-    d._set_row_value("sim/tab_per_window", True)
-    d._apply(accept=False)
-    d.deleteLater()
-    assert options.get("tab_per_window")
-    d2 = SettingsDialog(None, page="Simulate")
-    assert d2.row_value("sim/tab_per_window") is True
-    d2.restore_defaults()
-    d2._apply(accept=False)
-    d2.deleteLater()
-    assert not options.get("tab_per_window")
 
 
 def _rendered(scene, src, w, h):

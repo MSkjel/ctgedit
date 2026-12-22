@@ -28,7 +28,6 @@ from .properties_parts import (
     METADATA,
     ROW_TIPS,
     TOUCH_ROWS,
-    panel_option,
     parse_colour_pair,
 )
 from .properties_widgets import AddAnimationCombo, MixedField
@@ -163,7 +162,7 @@ class MultiAnimation:
             text = str(props[i].get(key) or "").strip()
             return int(text) if re.fullmatch(r"-?\d+", text) else dflt
 
-        sp = MixedField(lo=lo, hi=hi, suffix=unit, live_steps=panel_option("props_arrow_live"))
+        sp = MixedField(lo=lo, hi=hi, suffix=unit, live_steps=True)
         sp.set_mixed(common(props[i].get(key) for i in have) is None, own(have[0], max(lo, 0)))
         sp.setProperty("propKey", key)
         if key in ROW_TIPS:

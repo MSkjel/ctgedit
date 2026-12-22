@@ -12,14 +12,6 @@ from ...editing import ui_state
 LEVEL_EDGE = {"info": "accent", "success": "tip", "warning": "warn", "error": "danger"}
 
 
-def disk_change_prompt() -> str:
-    """'bar' (a notice over the page, the default) or 'dialog' (the Changed on Disk box)."""
-    from ..prefs.settings import app_settings
-
-    v = str(app_settings().value("ui/disk_change_prompt", "bar") or "bar")
-    return v if v in ("bar", "dialog") else "bar"
-
-
 class Notice(NamedTuple):
     key: str
     level: str
@@ -267,10 +259,8 @@ class PageNoticeBar(QtWidgets.QWidget):
                     ),
                 )
             )
-        from ..prefs.settings import option
-
         items = list(st.auto_changes or ())
-        if items and not st.auto_bar_dismissed and option("show_auto_changes"):
+        if items and not st.auto_bar_dismissed:
             undo = (
                 (("Undo", lambda: (self.undoRequested.emit(), False)[1]),)
                 if any(c is not None for _w, c in items)

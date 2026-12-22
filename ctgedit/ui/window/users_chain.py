@@ -16,7 +16,6 @@ from ..main_window_base import (
     ElementDocument,
     QtCore,
     QtWidgets,
-    app_settings,
     contextlib,
     editing_mod,
     json,
@@ -237,12 +236,7 @@ class UsersChain:
         # takes it as its own at once, _take_chain_write)
         run_state().chain_progress = run.files["progress_file"]
         # (the open tabs' genie updates that have not landed: they land when they are done,
-        # the run's end brings the tabs up to date again; with Settings 'Open tabs wait for
-        # the update of what uses a saved genie' they wait for the run's end, composed once
-        # (files._hold_tab_updates_for_run))
-        if self._tabs_wait_for_runs():
-            with contextlib.suppress(Exception):
-                self._hold_tab_updates_for_run()
+        # the run's end brings the tabs up to date again)
         run.show_note()
         if run.inline:
             run.run_inline()
@@ -327,7 +321,7 @@ class UsersChain:
             # (a tab it found current, its automatic changes in the store, reads it
             # again)
             self._reload_saved_tabs(res.get("tabs_saved") or [], res)
-            if option("auto_update_genies"):
+            if option("auto_update"):
                 for w in editor_windows():
                     with contextlib.suppress(Exception), self._updates_for("follow"):
                         w._queue_open_genie_updates()
@@ -476,32 +470,31 @@ class UsersChain:
         """' n pages open in tabs take the change there.'"""
         from ..names import plural
 
-        key = "opt/auto_update_template" if kind == "template" else "opt/auto_update_genies"
         if n is None:
-            if app_settings().value(key, True, type=bool):
+            if option("auto_update"):
                 return " Pages and %s open in tabs that use it take the change there." % (
                     "templates" if kind == "template" else "genies"
                 )
             if kind == "template":
                 return (
-                    " Pages open in tabs that use it are not updated there (Apply a "
-                    "changed template again is off)."
+                    " Pages open in tabs that use it are not updated there (the automatic "
+                    "update is off in Settings)."
                 )
             return (
                 " Pages open in tabs that use it take it there only where they place "
-                "it directly (Update changed genies is off)."
+                "it directly (the automatic update is off in Settings)."
             )
         if not n:
             return ""
         where = "%s open in %s" % (plural(n, "page"), "a tab" if n == 1 else "tabs")
-        if app_settings().value(key, True, type=bool):
+        if option("auto_update"):
             return " %s %s the change there." % (where, "takes" if n == 1 else "take")
         if kind == "template":
-            return " %s %s not updated there (Apply a changed template again is off)." % (
+            return " %s %s not updated there (the automatic update is off in Settings)." % (
                 where,
                 "is" if n == 1 else "are",
             )
-        return " %s %s it there only where %s it directly (Update changed genies is off)." % (
+        return " %s %s it there only where %s it directly (the automatic update is off in Settings)." % (
             where,
             "takes" if n == 1 else "take",
             "it places" if n == 1 else "they place",
@@ -591,10 +584,10 @@ class UsersChain:
             with contextlib.suppress(RuntimeError):
                 w._chain_templates_in_tabs(saved)
         # (then the placed symbols, as a page's open meets them before its genies; every
-        # window's tabs: Settings > Pages, Update changed symbols)
+        # window's tabs)
         with contextlib.suppress(Exception):
             self._follow_symbols_in_tabs()
-        if option("auto_update_genies"):
+        if option("auto_update"):
             for w in editor_windows():
                 # (a tab that took the save: its update finishes that step, files.
                 # _fold_into_save_step)
@@ -615,7 +608,7 @@ class UsersChain:
         saved = {str(x).lower() for x in saved or ()}
         if not saved:
             return 0
-        tpl_on = option("auto_update_template")
+        tpl_on = option("auto_update")
         changed, from_super = 0, 0
         for e in list(getattr(self, "_docs", ())):
             d = e["doc"]
@@ -914,7 +907,7 @@ class UsersChain:
                     if d is w.doc:
                         w._refresh()
                     w._update_title()
-        if look and option("auto_update_genies"):
+        if look and option("auto_update"):
             for w, d in look:
                 with contextlib.suppress(Exception):
                     w._update_stale_genies(d, first=d is w.doc)
@@ -992,6 +985,9 @@ class _ChainRun:
     progress and its end. Its Qt connections are lambdas: a signal holds a bound method of
     a plain object weakly, and the connections are what keep the run alive."""
 
+    #: how long the note of a finished update stays in the status bar
+    NOTE_MS = 60000
+
     def __init__(self, win, lib_path: str, element: str, name: str, in_builder: list):
         from ..jobs.helper_job import RecordTail
         from ..jobs.run_stats import RunStats
@@ -1010,7 +1006,7 @@ class _ChainRun:
         # one closed before the run ended unsaved is updated by nobody)
         self.seen: dict = {}
         # (the progress figures: the genies phase, then the pages with their records)
-        self.stats, self.tail = RunStats.from_settings(), RecordTail()
+        self.stats, self.tail = RunStats(), RecordTail()
 
     def start_helper(self) -> bool:
         """Write the helper's request and its lists, and start it (inline: it runs later, in
@@ -1022,7 +1018,7 @@ class _ChainRun:
         from ...io import updatepages
 
         from ..jobs import helper_budget
-        from ..prefs.settings import pages_per_helper
+        from ..prefs.settings import PAGES_PER_HELPER
 
         win = self.win
         self.parts = max(1, helper_budget.room("update"))
@@ -1051,9 +1047,9 @@ class _ChainRun:
                 "backup": updatepages.backup_dir(),
                 "elements": True,
                 # (the closed pages shared between helpers as far as the budget of every job's
-                # helpers goes: Settings > Jobs > Helper processes)
+                # helpers goes: Settings > General > Helper processes)
                 "parts": self.parts,
-                "pages_per_helper": pages_per_helper(),
+                "pages_per_helper": PAGES_PER_HELPER,
                 **files,
             }
             with open(req, "w", encoding="utf-8") as fh:
@@ -1082,7 +1078,7 @@ class _ChainRun:
     def show_note(self) -> None:
         """The run's note on the status bar (its text, Stop), its poll timer and its task."""
         from ..jobs import tasks
-        from ..prefs.job_options import poll_ms
+        from ..jobs.helper_job import POLL_MS
 
         win = self.win
         self.job = job = QtWidgets.QWidget()
@@ -1097,7 +1093,7 @@ class _ChainRun:
         win.statusBar().addPermanentWidget(job)
         win._users_job = job  # (tests read its label)
         self.timer = QtCore.QTimer(win)
-        self.timer.setInterval(poll_ms())
+        self.timer.setInterval(POLL_MS)
         # (a background task too: the tasks button lists it with Cancel, and its end stays
         # in the window's messages with Details: a user who was away finds it there)
         self.task = tasks.begin(
@@ -1196,7 +1192,7 @@ class _ChainRun:
             # widest, so the fields beside it stay put)
             hold_width(
                 label,
-                [with_figures(text, t) for t in stats.widest_times()] if stats.show else (),
+                [with_figures(text, t) for t in stats.widest_times()],
             )
 
     def run_inline(self) -> None:
@@ -1369,14 +1365,10 @@ class _ChainRun:
         btn.setIcon(_icon("close"))
         btn.setToolTip("Close this note")
         btn.setEnabled(True)
-        # (the note stays Settings > Long jobs 'Keep the note of a finished genie update
-        # for', times Appearance > Messages stay; 0: until its Close)
-        from ..prefs.job_options import users_note_s
+        # (the note goes after NOTE_MS, times Settings > Appearance > Messages stay)
         from ..notify import scaled_ms
 
-        stay = users_note_s()
-        if stay > 0:
-            QtCore.QTimer.singleShot(scaled_ms(stay * 1000), self.job, lambda: self.remove_note())
+        QtCore.QTimer.singleShot(scaled_ms(self.NOTE_MS), self.job, lambda: self.remove_note())
         # (a save that waited for this run goes next)
         if UpdatePagesRun.users_queue:
             QtCore.QTimer.singleShot(0, win, win._next_users_run)

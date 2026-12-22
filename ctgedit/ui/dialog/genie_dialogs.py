@@ -820,7 +820,6 @@ def _descriptions(library: str, element: str):
 class _GenieDialogBase(QtWidgets.QDialog):
     """What both genie dialogs share: header, form rows, notes, buttons."""
 
-    groupRequested = QtCore.Signal()
     #: the form scrolls and its long fields widen (UI guide section 9)
     RESIZE = "both"
     #: where a form's size and position are kept (one entry per genie)
@@ -835,7 +834,6 @@ class _GenieDialogBase(QtWidgets.QDialog):
         list_values,
         tag_names,
         an,
-        group_button: bool,
         problems,
         default_title: str,
         pickers=None,
@@ -908,14 +906,7 @@ class _GenieDialogBase(QtWidgets.QDialog):
             note.setWordWrap(True)
             set_note_role(note, "text_dim")
             lay.addWidget(note)
-        # (Group… is the window's own: left)
-        buttons = dialog_buttons(
-            self,
-            extra=(("Group…", self.groupRequested.emit, "Open the genie's Object Properties"),)
-            if group_button
-            else (),
-        )
-        self.group_button = buttons.extra[0] if group_button else None
+        buttons = dialog_buttons(self)
         self.reference_button = None
         if self.help_topic:
             b = buttons.addButton("Genie Reference", QtWidgets.QDialogButtonBox.HelpRole)
@@ -1064,7 +1055,6 @@ class GenieSubstitutionDialog(_GenieDialogBase):
         form=None,
         list_values: Optional[Callable] = None,
         an: Optional[int] = None,
-        group_button: bool = False,
         problems=(),
         ref: str = "",
         pickers=None,
@@ -1087,7 +1077,6 @@ class GenieSubstitutionDialog(_GenieDialogBase):
             list_values=list_values,
             tag_names=tag_names,
             an=an,
-            group_button=group_button,
             problems=problems,
             default_title="Genie Parameters" + (" - %s" % ref if ref else ""),
             pickers=pickers,
@@ -1138,7 +1127,6 @@ class GeniePasteDialog(_GenieDialogBase):
             list_values=list_values,
             tag_names=tag_names,
             an=an,
-            group_button=False,
             problems=problems,
             default_title="Paste Genie - %s" % title,
             pickers=pickers,

@@ -93,7 +93,7 @@ def test_a_moved_animation_point_has_its_marker_where_it_went(fx):
 @pytest.mark.parametrize("which", ["top", "hidden"])
 def test_a_label_moved_off_a_stack_shows_the_stack_as_a_derive_does(fx, which):
     """FxTextKinds' three gated 'Login...' labels stacked at one place: only the topmost is
-    drawn (Settings > Canvas, stacked labels). A label moved off the stack leaves the stack
+    drawn. A label moved off the stack leaves the stack
     as a full derive shows it."""
     from ctgedit.editing import EditableDocument
 

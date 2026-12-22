@@ -30,12 +30,7 @@ def win(monkeypatch):
     from ctgedit.ui.main_window import MainWindow
     from ctgedit.ui.prefs.settings import app_settings
 
-    for k in (
-        "auto_placeholder_missing",
-        "auto_update_genies",
-        "auto_update_symbols",
-        "auto_update_template",
-    ):
+    for k in ("auto_update",):
         app_settings().setValue("opt/" + k, False)
     w = MainWindow()
     w.resize(1280, 760)
@@ -71,16 +66,6 @@ def _touch(path, s=5):
     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + s * 10**9))
 
 
-def _top_units(doc, n):
-    objs = doc.page.objects
-    out = [
-        k
-        for k, o in enumerate(objs)
-        if o.parent is None and not o.raw.get("_from_template") and o.geometry is not None
-    ]
-    return out[:n]
-
-
 # ======================================================================= changed on disk
 def test_reload_of_a_page_edited_since_the_notice_asks_first(fx_install, win, monkeypatch):
     """A notice shown on a clean page, then the user edits: Reload asks (revert's own
@@ -107,12 +92,11 @@ def test_reload_of_a_page_edited_since_the_notice_asks_first(fx_install, win, mo
 
 
 def test_a_reload_by_itself_waits_while_a_dialog_is_open(fx_install, win):
-    """'Reload it' (opt/disk_reload always) in the default bar mode: not under a modal box
+    """'Reload it' (opt/disk_reload always): not under a modal box
     (the page would change under the code waiting for the box); once it closed, it does."""
-    from ctgedit.ui.prefs.settings import app_settings, set_disk_reload
+    from ctgedit.ui.prefs.settings import app_settings
 
-    set_disk_reload("always")
-    app_settings().setValue("ui/disk_change_prompt", "bar")
+    app_settings().setValue("opt/disk_reload", "always")
     p = _copy(fx_install, "M")
     win.open_document(p)
     before = win.doc
@@ -133,40 +117,6 @@ def test_a_reload_by_itself_waits_while_a_dialog_is_open(fx_install, win):
     win._disk_timer.stop()
     win._check_disk_changes()  # (the timer's turn, box closed)
     assert win.doc is not before and not win.doc.dirty
-
-
-# ======================================================================= tasks
-def test_the_display_check_task_goes_with_its_page_and_with_its_cancel(fx_install, win):
-    from ctgedit.ui.jobs import tasks
-
-    p = _copy(fx_install, "C")
-    win.open_document(p)
-    doc = win.doc
-
-    class FakeCheck:
-        stopped = 0
-
-        def poll(self):
-            return None
-
-        def cancel(self):
-            FakeCheck.stopped += 1
-
-    win._display_running = (doc, FakeCheck(), "k")
-    win._display_task = tasks.begin(
-        "display", "Checking the display of C\u2026", cancel=win._cancel_display_check, window=win, quiet=True
-    )
-    doc.dirty = False
-    win._close_tab_asked(next(i for i, e in enumerate(win._docs) if e["doc"] is doc))
-    _pump()
-    assert FakeCheck.stopped == 1 and win.__dict__.get("_display_running") is None
-    assert tasks.running(win) == [] and win.status_tasks.isHidden()
-    # a task whose check already ended: its Cancel still removes it
-    tok = win._display_task = tasks.begin(
-        "display", "Checking the display of D\u2026", cancel=win._cancel_display_check, window=win
-    )
-    assert tasks.cancel(tok)
-    assert tok not in tasks.registry().tasks and win.status_tasks.isHidden()
 
 
 def test_a_task_of_a_closed_window_shows_nowhere(win):
@@ -245,44 +195,6 @@ def test_a_quiet_task_tells_nothing_and_alerts_only_when_it_failed(win, monkeypa
     assert c.entries == [] and alerts == [win]
     tasks.end(tasks.begin("find", "Finding\u2026", window=win))  # (not quiet: told)
     assert [m.text for m in c.entries] == ["Finding: done."]
-
-
-def test_the_automatic_display_check_ends_quietly(fx_install, win, monkeypatch):
-    from ctgedit.diag import display_check
-    from ctgedit.ui import notify
-    from ctgedit.ui.jobs import tasks
-
-    monkeypatch.setattr(tasks, "LONG_S", -1.0)
-    win.open_document(_copy(fx_install, "Q"))
-    doc = win.doc
-
-    class FakeCheck:
-        def __init__(self, path):
-            self.path = path
-            self.answer = None
-
-        def start(self):
-            return True
-
-        def poll(self):
-            return self.answer
-
-        def cancel(self):
-            pass
-
-    monkeypatch.setattr(display_check, "DisplayCheck", FakeCheck)
-    monkeypatch.setattr(win, "_display_check_wanted", lambda d: True)
-    win._display_queue = [doc]
-    win._display_tick()
-    t = tasks.registry().tasks[win._display_task]
-    assert t.quiet and t.kind == "display"
-    c = notify.centre(win)
-    c.clear()
-    win._display_running[1].answer = {"error": "no process"}
-    win._display_tick()
-    assert "_display_task" not in win.__dict__ and tasks.running(win) == []
-    assert not any("Checking the display" in m.text for m in c.entries)
-    win.__dict__.get("_display_timer") and win._display_timer.stop()
 
 
 # ======================================================================= notices
@@ -507,33 +419,3 @@ def test_a_relink_on_the_linkage_page_shows_a_toast_with_undo(fx_install, win):
         assert doc.symbol_link(PID_SYMBOL)["element"] == old
     finally:
         dlg.deleteLater()
-
-
-# ======================================================================= the taskbar
-def test_turning_the_taskbar_setting_off_clears_the_button(win, monkeypatch):
-    from ctgedit.ui.prefs import settings_pages
-    from ctgedit.ui.jobs import taskbar, tasks
-    from ctgedit.ui.prefs.settings import app_settings
-
-    calls = []
-    monkeypatch.setattr(taskbar, "available", lambda: True)
-    monkeypatch.setattr(taskbar, "_taskbar", lambda: object())
-    monkeypatch.setattr(taskbar, "_hwnd", lambda w: 4242)
-    monkeypatch.setattr(taskbar, "_call", lambda ptr, slot, *a: calls.append((slot, a[-1].value)) or 0)
-    monkeypatch.setattr(taskbar, "_shown", {})
-    app_settings().setValue("ui/taskbar_progress", True)
-    tok = tasks.begin("compile", "Compiling FxMain\u2026", window=win)
-    assert taskbar._shown.get(4242) == (taskbar.INDETERMINATE, 0, 0)
-    calls.clear()
-    app_settings().setValue("ui/taskbar_progress", False)
-    settings_pages.run_apply_hooks(["ui/taskbar_progress"])  # (the Settings window's apply)
-    assert (taskbar._SET_STATE, taskbar.NOPROGRESS) in calls and 4242 not in taskbar._shown
-    # off while a task runs, then it ends: the clear is sent too
-    app_settings().setValue("ui/taskbar_progress", True)
-    tasks.progress(tok, 1, 4)
-    assert 4242 in taskbar._shown
-    app_settings().setValue("ui/taskbar_progress", False)
-    calls.clear()
-    tasks.end(tok)
-    assert (taskbar._SET_STATE, taskbar.NOPROGRESS) in calls and 4242 not in taskbar._shown
-    app_settings().setValue("ui/taskbar_progress", True)

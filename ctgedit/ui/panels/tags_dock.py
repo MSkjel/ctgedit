@@ -404,31 +404,11 @@ class _Loader(QtCore.QObject):
 
 
 # ----------------------------------------------------------------- the panel
-#: Settings > Appearance > Tags panel: the first widths' numbers and their spans (declared
-#: in ui/prefs/settings.SETTINGS_KEYS and WHOLE_SPANS). The defaults: Type at most 80 px, Tag
-#: 42 % and Equipment 29 % of the rest (Project the remainder), Tag at least 90 px, Equipment
-#: and Project at least 60 px.
-COLUMN_SPANS = {
-    "tags/type_max_width": (40, 400),
-    "tags/name_share": (10, 80),
-    "tags/equipment_share": (10, 80),
-    "tags/name_min_width": (24, 400),
-    "tags/min_column_width": (24, 400),
-}
-
-
-def _apply_column_settings(window) -> None:
-    dock = getattr(window, "tags_dock", None)
-    if dock is not None:
-        dock.apply_column_settings()
-
-
-def _register_hooks() -> None:
-    from ..prefs import settings_pages as SP
-
-    for key in COLUMN_SPANS:
-        if _apply_column_settings not in SP.APPLY_HOOKS.get(key, []):
-            SP.register_apply(key, _apply_column_settings)
+#: the first widths: Type at most this wide (px); Tag and Equipment their shares of the rest
+#: (Project takes what is left), each at least this wide (px)
+TYPE_MAX_WIDTH = 80
+NAME_SHARE, EQUIPMENT_SHARE = 0.42, 0.29
+NAME_MIN_WIDTH, OTHER_MIN_WIDTH = 90, 60
 
 
 def _end_token(token) -> None:
@@ -508,7 +488,6 @@ class TagsDock(QtWidgets.QWidget):
         # the panel's width so that Tag, Type, Equipment and Project are all in view. The widths
         # the user sets are remembered; Comment follows them, the scroll bar shows it.)
         make_resizable(self._table, "TagsDock/tags", stretch=None, fit_on_first_fill=False, caps={0: 0.5})
-        _register_hooks()
         self._table.setSortingEnabled(True)
         self._table.verticalHeader().setVisible(False)
         self._table.verticalHeader().setDefaultSectionSize(row_height())
@@ -726,41 +705,26 @@ class TagsDock(QtWidgets.QWidget):
 
     def _fit_columns(self, key=None) -> None:
         """Initial column widths for the Tags panel."""
-        from ..prefs.settings import whole
-
         hdr = self._table.horizontalHeader()
         col = {c: DOCK_COLUMNS.index(c) for c in DOCK_COLUMNS}
         kept = self.__dict__.setdefault("_type_widths", OrderedDict())
-        type_max = whole("tags/type_max_width", COLUMN_SPANS["tags/type_max_width"])
-        type_w = kept.get((key, type_max)) if key is not None else None
+        type_w = kept.get(key) if key is not None else None
         if type_w is None:
             # (the first 200 rows say what a Type column needs)
             hdr.setResizeContentsPrecision(200)
             self._table.resizeColumnToContents(col["type"])
-            type_w = min(hdr.sectionSize(col["type"]), type_max)
+            type_w = min(hdr.sectionSize(col["type"]), TYPE_MAX_WIDTH)
             if key is not None:
-                kept[(key, type_max)] = type_w
+                kept[key] = type_w
                 while len(kept) > 8:
                     kept.popitem(last=False)
         hdr.resizeSection(col["type"], type_w)
-        name_min = whole("tags/name_min_width", COLUMN_SPANS["tags/name_min_width"])
-        least = whole("tags/min_column_width", COLUMN_SPANS["tags/min_column_width"])
-        name_share = whole("tags/name_share", COLUMN_SPANS["tags/name_share"]) / 100.0
-        equip_share = whole("tags/equipment_share", COLUMN_SPANS["tags/equipment_share"]) / 100.0
         rest = max(0, self._table.viewport().width() - type_w)
-        name_w = max(name_min, int(rest * name_share))
-        equip_w = max(least, int(rest * equip_share))
+        name_w = max(NAME_MIN_WIDTH, int(rest * NAME_SHARE))
+        equip_w = max(OTHER_MIN_WIDTH, int(rest * EQUIPMENT_SHARE))
         hdr.resizeSection(col["name"], name_w)
         hdr.resizeSection(col["equip"], equip_w)
-        hdr.resizeSection(col["project"], max(least, rest - name_w - equip_w))
-
-    def apply_column_settings(self) -> None:
-        """Settings > Appearance > Tags panel changed: the first widths again (a width the
-        user set stays)."""
-        from .. import tables
-
-        if not tables.has_user_widths(self._table):
-            self._fit_columns()
+        hdr.resizeSection(col["project"], max(OTHER_MIN_WIDTH, rest - name_w - equip_w))
 
     def _fill_projects(self, keep) -> None:
         counts = self._model.project_counts()
