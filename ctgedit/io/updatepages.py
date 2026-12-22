@@ -1,4 +1,4 @@
-"""Tools > Update Pages: bring a project's pages up to date with changed library genies and
+"""Project > Update Pages: bring a project's pages up to date with changed library genies and
 templates."""
 
 from __future__ import annotations
@@ -307,7 +307,8 @@ def run_page_list(dirs: Iterable[str], skip: Iterable[str] = ()) -> Tuple[List[s
 
 
 def project_pages(project_dir: str, registered_only: bool = True) -> List[str]:
-    """The project's page files, sorted by name."""
+    """The project's page files, sorted by name. Raises when its pages.DBF cannot be read
+    (``registered_only``)."""
     paths = sorted(glob.glob(os.path.join(project_dir, "*.ctg")), key=lambda p: os.path.basename(p).lower())
     if not registered_only:
         return paths
@@ -317,6 +318,12 @@ def project_pages(project_dir: str, registered_only: bool = True) -> List[str]:
     if proj._pages_path() is None:
         return paths
     names = {n.lower()[:PAGE_NAME_LEN] for n in proj.page_names()}
+    if not names:
+        from ..format.dbf import Dbf
+
+        # (a table in use or damaged has no names either)
+        with Dbf(proj._pages_path(), writable=False):
+            pass
     return [p for p in paths if os.path.splitext(os.path.basename(p))[0].lower()[:PAGE_NAME_LEN] in names]
 
 
@@ -1230,7 +1237,7 @@ def restore_backup(
     entries: Optional[Iterable[int]] = None,
     keep_current: bool = False,
 ) -> RestoreReport:
-    """Tools > Restore Backup: put pages back as they were before an Update Pages run.
+    """Project > Restore Backup: put pages back as they were before an Update Pages run.
     ``saved`` (a batch answer's "saved"): only these pages, by project folder and name, each
     only while its .ctg is still the one the run saved (else it is left: ``changed``).
     ``entries``: only the manifest entries of these indices. ``keep_current``: the files it
@@ -1248,12 +1255,14 @@ def restore_backup(
         if not undo:
             return
         if e.get("original"):
-            if os.path.exists(e["original"]):
-                backups.backup_file(undo, "restore", e["original"], once=True, what=e.get("what", ""))
+            if not os.path.exists(e["original"]):
+                return
+            backups.backup_file(undo, "restore", e["original"], once=True, what=e.get("what", ""))
         else:
             page = os.path.join(e.get("project", ""), e.get("page", "") + ".ctg")
-            if os.path.exists(page):
-                _backup_page(page, undo, kind="restore")
+            if not os.path.exists(page):
+                return
+            _backup_page(page, undo, kind="restore")
         rep.undo = undo
 
     want = {p.lower() for p in pages} if pages is not None else None
@@ -1271,14 +1280,16 @@ def restore_backup(
             if libraries:
                 try:
                     keep(e)
-                    backups.restore_file(folder, e)
                     if e.get("what") == "table":
-                        rep.tables.append(lib)
                         from . import pgregister
 
+                        pgregister.restore_table(lib, backups.read_entry(folder, e))
+                        rep.tables.append(lib)
                         pgregister.mark_uncompiled(os.path.dirname(lib))
-                    elif lib.lower().endswith(LIBRARY_EXTS):
-                        rep.libraries.append(lib)
+                    else:
+                        backups.restore_file(folder, e)
+                        if lib.lower().endswith(LIBRARY_EXTS):
+                            rep.libraries.append(lib)
                     rep.restored.append(os.path.basename(lib))
                 except Exception as ex:  # noqa: BLE001
                     _note_exc("updatepages.restore_backup", lib=lib)

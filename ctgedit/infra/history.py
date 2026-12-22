@@ -224,6 +224,39 @@ def _total(root: Optional[str] = None) -> int:
     return _TOTAL[rkey]
 
 
+def follow(move, pairs) -> bool:
+    """The versions of ``pairs`` [(old, new)], each a (path, element), go to their new names, as one
+    step of the caller's update: ``move(src, dst)`` renames a folder and is undone with it
+    (journal.Transaction.move). Names may swap. Versions a page of a new name left behind
+    (it is gone) go to a name that came free. False when they could not be moved: each stays
+    under its old name, nothing else is stopped."""
+    root = history_root()
+    here = lambda k: os.path.isdir(os.path.join(root, k))  # noqa: E731
+    keys = [(key_for(*o), key_for(*n)) for o, n in pairs]
+    leaving, taken = {o for o, _n in keys}, {n for _o, n in keys}
+    free = [o for o, _n in keys if o not in taken]
+    keys += [(n, free.pop()) for _o, n in list(keys) if n not in leaving and here(n)]
+    keys = [(o, n) for o, n in keys if o != n and here(o)]
+    spare = "%s.moving-%d-%d"
+    now = time.time_ns()
+    steps = [(o, spare % (o, os.getpid(), now)) for o, _n in keys]
+    steps += [(spare % (o, os.getpid(), now), n) for o, n in keys]
+    done = []
+    try:
+        for a, b in steps:
+            move(os.path.join(root, a), os.path.join(root, b))
+            done.append((a, b))
+    except OSError:
+        from .logsetup import note_exception
+
+        note_exception("history.follow", pages=[n for _o, n in pairs][:5])
+        for a, b in reversed(done):
+            with contextlib.suppress(OSError):  # (the journal puts it back when the update fails)
+                move(os.path.join(root, b), os.path.join(root, a))
+        return False
+    return True
+
+
 def _version(m: dict, folder: str, r: dict) -> Version:
     return Version(
         str(m.get("path", "")),
@@ -242,6 +275,7 @@ def list_versions(path: str, element: str = "", root: Optional[str] = None) -> L
     """The earlier versions of ``path`` (``element``) whose copy is there, newest first."""
     folder = folder_for(path, element, root)
     m = read_manifest(folder)
+    m["path"] = os.path.abspath(path)  # (a page that moved: the manifest names its first file)
     out = [_version(m, folder, r) for r in (m.get("versions") or []) if isinstance(r, dict)]
     out = [v for v in out if os.path.isfile(v.file)]
     out.sort(key=lambda v: -v.replaced_at)

@@ -171,7 +171,7 @@ def test_line_and_fill_colours_are_separate_slots(host, tmp_path):
     assert cb.slots[G.SLOT_FILL] == (0x00FF00, 0x0000FF)
     # a flashing colour makes the object dynamic
     assert doc.parsed.page.objects[i].subtype_size & 0x10
-    assert dlg.apply() is False  # nothing left to write
+    assert dlg.apply() is None  # nothing left to write
     re = _reopen(doc, tmp_path)
     cb = _block(re, i)
     assert cb.slots[G.SLOT_LINE] == (0xFF0000, 0xFF0000)
@@ -348,7 +348,7 @@ def test_text_font_foreground_and_script(host, tmp_path):
     st = doc.page.objects[i].style
     assert st.bold and st.italic and st.underline and st.text_colour == 0x123456
     assert st.justify.value == "centre"
-    assert dlg.apply() is False
+    assert dlg.apply() is None
     # Western again: the charset is not stored (the system default)
     assert doc.set_text_charset(i, 0)
     tail = G.parse_text_tail(doc.parsed.page.objects[i])
@@ -439,7 +439,7 @@ def test_button_page_types_custom_fill_and_symbol(host, tmp_path):
     assert face["custom_fill"] and face["up"] == (0xCC0000, 0xCC0000)
     assert face["down"] == (0x660000, 0x660000) and face["caption"] == "Start^nMotor"
     assert doc.page.objects[i].raw.get("_button_face") == 0xCC0000
-    assert dlg.apply() is False
+    assert dlg.apply() is None
     # Custom Fill off writes CtDraw's XP defaults
     dlg._chk_custom.setChecked(False)
     assert dlg.apply() is True

@@ -724,9 +724,9 @@ class SymbolSetDialog(QtWidgets.QDialog):
         if self.apply() is not False:
             self.accept()
 
-    def apply(self):
-        """Write the sheet (one undo step). False when it could not be written
-        (the reason shows in the dialog)."""
+    def apply(self) -> Optional[bool]:
+        """Write the sheet (one undo step). True: changed; None: nothing to change; False:
+        it could not be written (the reason shows in the dialog)."""
         if not self._editable:
             return None
         v = self.values()

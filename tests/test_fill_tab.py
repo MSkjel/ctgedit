@@ -365,7 +365,7 @@ def test_each_type_round_trips(fx_page):
     dlg = _sheet(doc2, i)
     assert dlg.fill_color_editor.current().mode == F.GRADIENT
     assert dlg.tab_marked("Fill", "Colour")
-    assert dlg.apply() is False  # nothing changed
+    assert dlg.apply() is None  # nothing changed
     dlg.close()
 
 

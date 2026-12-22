@@ -1,4 +1,4 @@
-"""Tools > Pack Libraries and Pack Database: confirm, and pick a project."""
+"""Project > Pack Libraries and Pack Database: confirm, and pick a project."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ class PackLibrariesDialog(QtWidgets.QDialog):
 
 
 class PackDatabaseDialog(PackLibrariesDialog):
-    """Tools > Pack Database."""
+    """Project > Pack Database."""
 
     TITLE = "Pack Database"
     INTRO = (

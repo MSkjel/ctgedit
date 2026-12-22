@@ -9,13 +9,12 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...features import genie_uses as GU
 from ...features import tag_uses as TU
+from ...features.genie_steps import series_values
 from ...features.object_labels import object_label
 from ..dialog_buttons import dialog_buttons
 from ..number_field import NumberField
-
 from ..style.theme import color, px
 from ..tables import make_resizable
-from ..window.genie_series import series_values
 
 
 class _CellDelegate(QtWidgets.QStyledItemDelegate):
@@ -174,9 +173,12 @@ class InputsTableDialog(QtWidgets.QDialog):
         cells = {}
         for c, rows in self._picked().items():
             name = self.names[c]
-            first = {name: self.value(rows[0], c)}
-            series = series_values(self.ref, {}, first, len(rows), self.step_field.value())
-            cells.update({(r, c): v[name] for r, v in zip(rows, series)})
+            first, step = self.value(rows[0], c), self.step_field.value()
+            if first.isascii() and first.isdigit():  # (a plain number: no tag or label)
+                series = [str(int(first) + step * k).zfill(len(first)) for k in range(len(rows))]
+            else:
+                series = [v[name] for v in series_values({name: first}, len(rows), step, {})]
+            cells.update({(r, c): v for r, v in zip(rows, series)})
         same = all(self.value(r, c) == v for (r, c), v in cells.items())
         self._set(cells)
         if same and cells:

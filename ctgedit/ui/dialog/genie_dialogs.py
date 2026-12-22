@@ -11,7 +11,7 @@ from collections import OrderedDict
 from typing import Callable, Dict, List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
-from ..style.theme import font, px, row_height, set_note_role
+from ..style.theme import font, note_label, px, row_height, set_note_role
 from ...infra.logsetup import note_exception as _note_exc
 
 # display labels for common genie binding keys (the default form)
@@ -646,6 +646,25 @@ class GenieParamsForm(QtWidgets.QWidget):
         canvas.set_natural_size(QtCore.QSize(right + 8, bottom + 6))
         return canvas
 
+    def mark_stepped(self, names) -> None:
+        """Frame the fields whose number is one higher than the last time (``names``)."""
+        for name in names:
+            w = self.editor(name)
+            if w is not None:
+                w = w if isinstance(w, QtWidgets.QComboBox) else getattr(w, "edit", w)
+                w.setProperty("ctgStepped", True)
+                w.setAccessibleDescription("One higher than last time")
+
+    def chosen(self) -> List[str]:
+        """The parameters whose value is one of the choices of their list."""
+        out = []
+        for name, (get, w) in self.editors.items():
+            if isinstance(w, _MultiListField):
+                out.append(name)
+            elif isinstance(w, QtWidgets.QComboBox) and w.findText(get(), QtCore.Qt.MatchFixedString) >= 0:
+                out.append(name)
+        return out
+
     # ------------------------------------------------------------------ values
     def values(self) -> "OrderedDict[str, str]":
         """parameter -> value of every editable row (the AN row is not a value)."""
@@ -1106,7 +1125,10 @@ class GeniePasteDialog(_GenieDialogBase):
         uses=None,
         decl=None,
         size=None,
+        stepped=(),
     ):
+        """``stepped``: the parameters whose number is one higher than the last time (their
+        fields are marked, and named under the title)."""
         super().__init__(parent)
         self._decl = dict(decl or {})
         self._setup(
@@ -1122,6 +1144,10 @@ class GeniePasteDialog(_GenieDialogBase):
             pickers=pickers,
             uses=uses,
         )
+        if stepped:
+            self.params_form.mark_stepped(stepped)
+            note = note_label("One higher than last time: %s." % ", ".join(stepped))
+            self.layout().insertWidget(self.layout().indexOf(self.params_form), note)
         self._add_copies(size or (0, 0))
 
     def _add_copies(self, size) -> None:
@@ -1170,10 +1196,11 @@ class GeniePasteDialog(_GenieDialogBase):
 
     def copies(self, at) -> list:
         """(corner, values) of each copy, the first at ``at``."""
-        from ..window.genie_series import series_values
+        from ...features.genie_steps import series_values
 
         corners = self.corners(at)
-        values = series_values(self.ref, self._decl, self.values(), len(corners), self.step_field.value())
+        chosen = self.params_form.chosen()
+        values = series_values(self.values(), len(corners), self.step_field.value(), self._decl, chosen)
         return list(zip(corners, values))
 
     def values(self) -> "OrderedDict[str, str]":

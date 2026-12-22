@@ -216,7 +216,7 @@ def test_center_axis_express_and_custom_write_ctdraws_keys(MIXER, tmp_path):
     p.grid.set_point((0, 0), emit=True)
     assert dlg.apply()
     assert not {"ROTMODE", "ROTXORG", "ROTYORG"} & set(doc.object_properties(i))
-    assert dlg.apply() is False  # nothing pending
+    assert dlg.apply() is None  # nothing pending
     # scaling: the left edge / a custom line below the middle
     _w(dlg, "SZX").setText("Level_1")
     _axis(dlg, "sx").grid.set_point((-1, 0), emit=True)
@@ -273,7 +273,7 @@ def test_clear_property_resets_the_axis_unless_the_slider_shares_it(MIXER, tmp_p
     dlg = _sheet(doc, j)
     dlg._clear(MO.MOVE_ROT)
     assert _axis(dlg).state() == (False, 0, 1)
-    assert dlg.apply() is False
+    assert dlg.apply() is None
     assert doc.object_properties(j)["ROTYORG"] == "1"
     # a custom offset the page cannot show is kept, and Clear removes it
     k = _rect(doc, (200, 5, 280, 60))

@@ -262,6 +262,22 @@ def test_the_inputs_table_fills_down_and_numbers(win, table):
     assert [win.doc.genie_all_params(i)["Description"] for i in now] == ["LINE09", "LINE11", "LINE13"]
 
 
+@pytest.mark.parametrize(
+    "first, want",
+    [
+        ("P101_RUN", ["P101_RUN", "P102_RUN", "P103_RUN"]),  # (the number need not end the name)
+        ("P-08", ["P-08", "P-09", "P-10"]),
+        ("7", ["7", "8", "9"]),
+    ],
+)
+def test_a_series_counts_the_number_wherever_it_is(table, first, want):
+    _pick(table, "Description")
+    c = table.names.index("Description")
+    table._set({(0, c): first})
+    table.number_series()
+    assert _column(table, "Description") == want
+
+
 def test_a_series_without_a_number_says_so(table):
     c = table.names.index("Description")
     table._set({(r, c): "Pump" for r in range(3)})

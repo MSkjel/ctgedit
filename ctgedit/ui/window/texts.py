@@ -25,7 +25,7 @@ def lock_hint(win) -> str:
 
 def command_path(where, attr: str, name: str) -> str:
     """Where the window's command ``attr`` ('act_restore_backup') is in the menus now
-    ('Tools > Restore Backup'), for a text said in or over the editor window of ``where``;
+    ('Project > Restore Backup'), for a text said in or over the editor window of ``where``;
     ``name`` when there is no such window (a tool)."""
     from ..notify import editor_window
 
@@ -35,5 +35,5 @@ def command_path(where, attr: str, name: str) -> str:
 
 
 def restore_hint(where=None) -> str:
-    """'Tools > Restore Backup puts them back': after a run that made a backup."""
+    """'Project > Restore Backup puts them back': after a run that made a backup."""
     return "%s puts them back" % command_path(where, "act_restore_backup", "Restore Backup")

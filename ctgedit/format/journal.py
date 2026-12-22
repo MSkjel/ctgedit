@@ -1,15 +1,18 @@
-"""Undo journal for files we patch in place."""
+"""Undo journal for files we patch in place, replace or move."""
 
 from __future__ import annotations
 
 from ..infra.paths import path_key
+from .fileio import move_file, replace_file
 
 import base64
 import contextlib
+import errno
 import glob
 import itertools
 import json
 import os
+import shutil
 import threading
 import time
 from typing import Dict, List, Optional, Tuple
@@ -54,6 +57,8 @@ class Transaction:
         self._files: Dict[str, _File] = {}
         self.depth = 0
         self.written: List[str] = []  # files this transaction changed
+        self._temps: List[str] = []  # files that go when it ends, either way
+        self._moved: set = set()  # the paths replace() and move() changed
         # the project locks of the folders it writes (released at its end)
         self._locks = contextlib.ExitStack()
         self._locked: set = set()
@@ -136,6 +141,54 @@ class Transaction:
         if f.path not in self.written:
             self.written.append(f.path)
 
+    # -- whole files -----------------------------------------------------------------
+    def scratch(self, path: str) -> str:
+        """``path``, a file of this transaction's own: it is removed when the transaction
+        ends, whichever way (and by the recovery when this process dies)."""
+        path = os.path.abspath(path)
+        self.hold(os.path.dirname(path))
+        self._line({"op": "temp", "path": path})
+        self._temps.append(path)
+        return path
+
+    def _whole(self, *paths: str) -> None:
+        """``paths`` are replaced or moved as whole files: never patched in place too (the
+        recovery undoes the moves before the patches)."""
+        for p in paths:
+            if path_key(p) in self._files:
+                raise ValueError("%s is patched in this update" % os.path.basename(p))
+            self._moved.add(path_key(p))
+
+    def replace(self, new: str, path: str) -> None:
+        """Put the finished file ``new`` in the place of ``path``; ``path`` is there at
+        every moment and an undo brings the old one back."""
+        path, new = os.path.abspath(path), os.path.abspath(new)
+        self.hold(os.path.dirname(path))
+        self._whole(path)
+        old = self.scratch("%s.%d-%d.old" % (path, os.getpid(), next(_seq)))
+        try:
+            os.link(path, old)
+        except OSError:  # swallow-ok: a file system without hard links: a copy
+            shutil.copy2(path, old)
+        self._line({"op": "swap", "path": path, "old": old, "size": os.path.getsize(new)})
+        replace_file(new, path)
+        self.written.append(path)
+
+    def move(self, src: str, dst: str, own: bool = False) -> None:
+        """Rename ``src`` to ``dst``, which must not exist. ``own``: ctgedit's own data (the
+        earlier versions of a page): no project's file, and one that cannot be put back
+        keeps no project waiting."""
+        src, dst = os.path.abspath(src), os.path.abspath(dst)
+        if not own:
+            self.hold(os.path.dirname(src))
+            self.hold(os.path.dirname(dst))
+        self._whole(src, dst)
+        if os.path.exists(dst) and path_key(src) != path_key(dst):
+            raise FileExistsError(errno.EEXIST, "There is a file of that name already", dst)
+        self._line({"op": "move", "src": src, "dst": dst, "own": int(own)})
+        move_file(src, dst)
+        self.written.append(dst)
+
     # -- end -------------------------------------------------------------------------
     def _close_journal(self, committed: bool = False) -> None:
         if self._fh is not None:
@@ -152,7 +205,8 @@ class Transaction:
     def commit(self) -> None:
         try:
             self._close_journal(committed=True)
-            if self.path:
+            # (a file left behind keeps the journal: the next holder of the lock removes it)
+            if self.path and _drop_temps(self._temps):
                 with contextlib.suppress(OSError):
                     os.remove(self.path)
         finally:
@@ -166,11 +220,12 @@ class Transaction:
             self._close_journal()
             if not self.path:
                 return []
-            restored, failed = _replay(self.path, check_size=False)
-            if not failed:
+            log = _read(self.path)
+            restored, skipped, errors = _replay(log, check_size=False)
+            if not skipped and not errors:
                 # (kept when it can be neither removed nor marked: the next holder of the
                 # project's lock replays it again, before anything is written)
-                _retire(self.path)
+                _finish(self.path, log)
             return restored
         finally:
             self._release_locks()
@@ -272,6 +327,8 @@ def open_patch(path: str):
     if own:
         txn = Transaction("patch %s" % os.path.basename(path))
     try:
+        if path_key(path) in txn._moved:
+            raise ValueError("%s is replaced in this update" % os.path.basename(path))
         txn.hold(os.path.dirname(os.path.abspath(path)))
         fh = open(path, "r+b")
     except BaseException:
@@ -289,10 +346,33 @@ def open_patch(path: str):
 
 
 # ------------------------------------------------------------------------------ replay
-def _read(path: str) -> Tuple[dict, Dict[int, dict], List[dict]]:
-    """(head, files, writes) of a journal; a committed one has nothing to
-    undo (no writes)."""
-    head, files, writes = {}, {}, []
+class _Log:
+    """A journal file as read: ``head``, the files patched and their writes, the replaced
+    and moved files, the files to remove, and whether the update was finished (nothing of
+    it is undone then)."""
+
+    def __init__(self) -> None:
+        self.head: dict = {}
+        self.files: Dict[int, dict] = {}
+        self.writes: List[dict] = []
+        self.moves: List[dict] = []  # (the 'swap' and 'move' lines, in order)
+        self.temps: List[str] = []
+        self.done = False
+
+    def folders(self) -> List[str]:
+        """The project folders it touches (own data left out)."""
+        out = {os.path.dirname(f["path"]) for f in self.files.values()}
+        out |= {os.path.dirname(t) for t in self.temps}
+        for m in self.moves:
+            if m["op"] == "swap":
+                out.add(os.path.dirname(m["path"]))
+            elif not m.get("own"):
+                out |= {os.path.dirname(m["src"]), os.path.dirname(m["dst"])}
+        return sorted(out)
+
+
+def _read(path: str) -> _Log:
+    log = _Log()
     torn = False
     with open(path, encoding="utf-8") as fh:
         for n, line in enumerate(fh):
@@ -300,35 +380,44 @@ def _read(path: str) -> Tuple[dict, Dict[int, dict], List[dict]]:
                 obj = json.loads(line)
             except ValueError:
                 # a torn last line: its write never started (only the commit mark
-                # _retire adds can follow it)
+                # _mark_done adds can follow it)
                 torn = True
                 continue
             op = obj.get("op")
             if op == "commit":
-                return head, files, []
+                log.done = True
+                log.writes, log.moves = [], []
+                return log
             if torn:
                 continue
             if n == 0 and op == "begin":
-                head = obj
+                log.head = obj
             elif op == "file":
-                files[obj["id"]] = dict(obj, end=obj["size"])
-            elif op == "w" and obj.get("id") in files:
-                writes.append(obj)
-                files[obj["id"]]["end"] = obj["end"]
-    return head, files, writes
+                log.files[obj["id"]] = dict(obj, end=obj["size"])
+            elif op == "w" and obj.get("id") in log.files:
+                log.writes.append(obj)
+                log.files[obj["id"]]["end"] = obj["end"]
+            elif op in ("swap", "move"):
+                log.moves.append(obj)
+            elif op == "temp":
+                log.temps.append(obj["path"])
+    return log
 
 
-def _retire(path: str) -> bool:
-    """A journal that was replayed (or needs no replay) never replays again: it is
-    removed, or, when another program holds it (a virus scanner), marked committed.
-    False when neither could be done."""
-    try:
-        os.remove(path)
-        return True
-    except FileNotFoundError:
-        return True
-    except OSError:
-        pass
+def _drop_temps(paths) -> bool:
+    """Remove the files of a finished (or undone) update that are left; whether all went."""
+    left = False
+    for p in paths:
+        try:
+            os.remove(p)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            left = True
+    return not left
+
+
+def _mark_done(path: str) -> bool:
     try:
         with open(path, "a", encoding="utf-8") as fh:
             # (a new line first: the journal may end in a torn line)
@@ -338,19 +427,67 @@ def _retire(path: str) -> bool:
         return False
 
 
-def _replay(path: str, check_size: bool) -> Tuple[List[str], List[str]]:
-    """Put the pre-images back and truncate files to their original length."""
-    restored, skipped, errors = _replay3(path, check_size)
-    return restored, skipped + errors
+def _finish(path: str, log: _Log) -> bool:
+    """A journal that was replayed (or needs no replay) never replays again: its left files
+    and the journal are removed, or, when another program holds one (a virus scanner), it
+    is marked committed. False when neither could be done."""
+    if _drop_temps(log.temps):
+        try:
+            os.remove(path)
+            return True
+        except FileNotFoundError:
+            return True
+        except OSError:
+            pass
+    return log.done or _mark_done(path)
 
 
-def _replay3(path: str, check_size: bool) -> Tuple[List[str], List[str], List[str]]:
-    """:func:`_replay` with the files it left apart: (restored, skipped -- changed since
-    or gone --, errors -- they cannot be written now)."""
-    _head, files, writes = _read(path)
+def _undo_moves(log: _Log, check_size: bool) -> Tuple[List[str], List[str], List[str]]:
+    """Put the replaced and moved files back, the last first."""
     restored, skipped, errors = [], [], []
-    for fid, f in files.items():
-        mine = [w for w in writes if w["id"] == fid]
+    swaps = [m for m in log.moves if m["op"] == "swap" and os.path.exists(m["old"])]
+    keep_new = False
+    if check_size:
+        for m in swaps:
+            try:
+                size = os.path.getsize(m["path"])
+            except OSError:  # swallow-ok: gone: the old one comes back
+                continue
+            # (another program wrote it since: a table and its index stay as they are)
+            keep_new |= size not in (m["size"], os.path.getsize(m["old"]))
+    for m in reversed(log.moves):
+        try:
+            if m["op"] == "swap":
+                if not os.path.exists(m["old"]):
+                    continue  # (back already)
+                if keep_new:
+                    skipped.append(m["path"])
+                    continue
+                replace_file(m["old"], m["path"])
+                restored.append(m["path"])
+                continue
+            there = os.path.exists(m["dst"])
+            same = path_key(m["src"]) == path_key(m["dst"])  # (a change of case)
+            if there and (same or not os.path.exists(m["src"])):
+                move_file(m["dst"], m["src"])
+                restored.append(m["src"])
+            elif not there and not os.path.exists(m["src"]):
+                skipped.append(m["src"])
+        except OSError:
+            if m.get("own"):
+                skipped.append(m["src"])
+            else:
+                errors.append(m.get("path") or m["src"])
+    return restored, skipped, errors
+
+
+def _replay(log: _Log, check_size: bool) -> Tuple[List[str], List[str], List[str]]:
+    """Put the moved files and the pre-images back and truncate files to their original
+    length: (restored, skipped -- changed since or gone --, errors -- they cannot be
+    written now)."""
+    restored, skipped, errors = _undo_moves(log, check_size)
+    for fid, f in log.files.items():
+        mine = [w for w in log.writes if w["id"] == fid]
         if not mine:
             continue
         try:
@@ -409,19 +546,23 @@ def recover_project(project_dir: str) -> List[dict]:
         if path_key(path) in own:
             continue
         try:
-            head, files, writes = _read(path)
+            log = _read(path)
         except OSError:
             continue  # (removed meanwhile: recovered elsewhere)
-        if not files:
+        folders = log.folders()
+        if not folders:
             # (nothing logged yet: a writer of another project may be starting it)
-            if _dead(head, path):
-                with contextlib.suppress(OSError):
-                    os.remove(path)
+            if _dead(log.head, path) and not log.moves:
+                _finish(path, log)
             continue
-        if any(projectlock.key_of(os.path.dirname(f["path"])) != want for f in files.values()):
-            continue  # (another project's, or several projects')
-        if writes:
-            restored, skipped, errors = _replay3(path, check_size=True)
+        keys = {projectlock.key_of(d) for d in folders}
+        if want not in keys:
+            continue  # (another project's)
+        if len(keys) > 1:
+            _recover_shared(path, [d for d in folders if projectlock.key_of(d) != want], name)
+            continue
+        if log.writes or log.moves:
+            restored, skipped, errors = _replay(log, check_size=True)
             if errors:
                 raise JournalRecoveryError(
                     "An unfinished update of %s by ctgedit could not be undone: %s cannot "
@@ -429,8 +570,8 @@ def recover_project(project_dir: str) -> List[dict]:
                     % (name, ", ".join(os.path.basename(p) for p in errors))
                 )
             if restored or skipped:
-                notes.append(_note(head, restored, skipped))
-        if not _retire(path):
+                notes.append(_note(log.head, restored, skipped))
+        if not _finish(path, log):
             raise JournalRecoveryError(
                 "An unfinished update of %s by ctgedit was undone, but its journal %s "
                 "cannot be removed now." % (name, os.path.basename(path))
@@ -439,6 +580,29 @@ def recover_project(project_dir: str) -> List[dict]:
         with _NOTES_LOCK:
             _NOTES.extend(notes)
     return notes
+
+
+#: how long the recovery of an update of several projects waits for each of the others
+SHARED_WAIT = 2.0
+
+
+def _recover_shared(path: str, others: List[str], name: str) -> None:
+    """The unfinished journal ``path`` that also touched the projects ``others``: undone
+    with their locks held too (the lock of the last one undoes it)."""
+    from . import projectlock
+
+    try:
+        with contextlib.ExitStack() as st:
+            for d in others:
+                st.enter_context(projectlock.project(d, timeout=SHARED_WAIT))
+            note = _undo(path)
+            if note is not None:
+                with _NOTES_LOCK:
+                    _NOTES.append(note)
+    except projectlock.ProjectBusyError as e:
+        raise JournalRecoveryError(
+            "An unfinished update of %s and other projects by ctgedit could not be undone. %s" % (name, e)
+        ) from e
 
 
 def take_notes() -> List[dict]:
@@ -450,6 +614,23 @@ def take_notes() -> List[dict]:
     return out
 
 
+def _undo(path: str) -> Optional[dict]:
+    """Undo the journal ``path``, the locks of all its projects held: its note, None when
+    nothing was undone."""
+    try:
+        log = _read(path)
+    except OSError:  # swallow-ok: undone meanwhile
+        return None
+    restored, skipped, errors = _replay(log, check_size=True)
+    if errors:
+        raise JournalRecoveryError(
+            "An unfinished update by ctgedit could not be undone: %s cannot be written now "
+            "(is Plant SCADA Studio open?)." % ", ".join(os.path.basename(p) for p in errors)
+        )
+    _finish(path, log)
+    return _note(log.head, restored, skipped) if restored or skipped else None
+
+
 def recover_stale() -> List[dict]:
     """Roll back the journals of processes that died before finishing them."""
     from . import projectlock
@@ -457,34 +638,27 @@ def recover_stale() -> List[dict]:
     out = []
     for path in _journals():
         try:
-            head, files, _writes = _read(path)
+            log = _read(path)
         except OSError:
             continue
-        if not _dead(head, path):
+        if not _dead(log.head, path):
             continue  # still running (this process, too)
-        folders = sorted({os.path.dirname(f["path"]) for f in files.values()}, key=projectlock.key_of)
-        locked = {projectlock.key_of(d) for d in folders}
+        folders = sorted(log.folders(), key=projectlock.key_of)
         try:
             with contextlib.ExitStack() as st:
                 for d in folders:
-                    st.enter_context(projectlock.project(d, timeout=2.0))
-                if not os.path.exists(path):
-                    continue  # (rolled back when its lock was taken)
+                    st.enter_context(projectlock.project(d, timeout=SHARED_WAIT))
                 try:
-                    head, files, _writes = _read(path)
+                    log = _read(path)
                 except OSError:
-                    continue
-                if not _dead(head, path) or any(
-                    projectlock.key_of(os.path.dirname(f["path"])) not in locked for f in files.values()
-                ):
+                    continue  # (rolled back when its lock was taken)
+                if not _dead(log.head, path) or sorted(log.folders(), key=projectlock.key_of) != folders:
                     continue  # (its writer had only begun: it is alive)
-                restored, skipped, errors = _replay3(path, check_size=True)
-                if not errors:
-                    _retire(path)
-                if restored or skipped or errors:
-                    out.append(_note(head, restored, skipped, errors))
+                note = _undo(path)
+                if note is not None:
+                    out.append(note)
         except projectlock.ProjectBusyError, projectlock.LockCancelled:
             continue
         except JournalRecoveryError as e:
-            out.append(_note(head, (), (), [str(e)]))
+            out.append(_note(log.head, (), (), [str(e)]))
     return take_notes() + out

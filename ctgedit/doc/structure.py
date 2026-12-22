@@ -9,6 +9,7 @@ from ..editing_base import (  # noqa: F401
     Iterable,
     KEYBOARD_ONLY_TCS,
     List,
+    ObjectKind,
     Optional,
     PageObject,
     Sequence,
@@ -616,6 +617,32 @@ class StructureEdits:
                 out.add(j)
         return sorted(out)
 
+    def edit_units(self, indices: Iterable[int]) -> List[int]:
+        """The objects a copy or a group of ``indices`` takes, each whole: a member picked
+        inside a plain group is a unit of its own, a record of a genie stands for the genie."""
+        page = self.page
+        if page is None:
+            return sorted(set(indices))
+        objs = page.objects
+        units = set()
+        for i in {i for i in indices if 0 <= i < len(objs)}:
+            u = i
+            for a in page.ancestors(i):
+                if objs[a].kind is not ObjectKind.GROUP or objs[a].is_genie:
+                    u = a
+            units.add(u)
+        return [u for u in sorted(units) if not units.intersection(page.ancestors(u))]
+
+    def group_members(self, indices: Iterable[int]) -> Tuple[List[int], Optional[int]]:
+        """(what Group joins of ``indices``, the plain group they are in or None): their units
+        in the innermost group that holds them all."""
+        units = self.edit_units(indices)
+        paths = [self.page.ancestors(u)[::-1] + [u] for u in units] if self.page is not None else []
+        depth = 0
+        while len(paths) > 1 and len({p[depth] for p in paths}) == 1:
+            depth += 1
+        return sorted({p[depth] for p in paths}), (paths[0][depth - 1] if depth else None)
+
     def delete_objects(self, indices: Iterable[int]) -> None:
         """Delete objects, and the subtrees of containers."""
         drop = set(self.expand_to_subtrees(indices))
@@ -636,27 +663,52 @@ class StructureEdits:
         self.delete_objects([index])
 
     def duplicate_objects(self, indices: Sequence[int], offset: int = 10) -> List[int]:
-        """Duplicate whole subtrees (so a group/genie copies as one unit).
-
-        Each selected subtree block is deep-copied, offset, and appended at the top
-        of the z-order as a new root subtree. Returns each new subtree's root index."""
+        """Duplicate whole units (:meth:`edit_units`: a group or genie as one, a member
+        picked inside a group in that group). Each copy goes on top of the page, or of its
+        group. Returns the index of each copy."""
+        units = self.edit_units(indices)
+        parents = [self.page.objects[u].parent for u in units]
+        if offset and any(p is not None for p in parents):
+            return self.duplicate_and_move(indices, offset, offset)  # (their group follows)
         objs = self.parsed.page.objects
-        roots = sorted({self.root_of(i) for i in indices})
-        at = len(objs)
-        new_roots: List[int] = []
+        copies: dict = {}  # group (None: the page) -> its new records
+        heads: List[PageObject] = []
         added: List[PageObject] = []
         used = self._used_handles()
-        for r in roots:
+        for r, parent in zip(units, parents):
             block = self.subtree(r)  # contiguous, sorted
             dups = [factory.clone_object(objs[j]) for j in block]
             self._translate_detached(dups, offset, offset)
             old = [geom.get_handle(p) for p in dups]
             self._renumber(dups, used)
-            new_roots.append(at + len(added))
-            added.extend(self._fix_copies(dups, old))
+            dups = self._fix_copies(dups, old)
+            heads.append(dups[0])
+            copies.setdefault(parent, []).extend(dups)
+            added.extend(dups)
         self._unique_pasted_names(added)
-        self._append_placed(added, self._copy_link_entries(added, self._link_entries()), "duplicate")
-        return new_roots
+        # (a group's touch and keyboard records stay behind its members)
+        after = {}
+        for g in copies:
+            kids = (
+                [k for k in self._direct_children(g) if objs[k].type_code not in inputs.INPUT_TCS]
+                if g is not None
+                else []
+            )
+            after[inputs.subtree_end(objs, kids[-1]) if kids else len(objs)] = g
+        order: List[PageObject] = []
+        for i in range(len(objs) + 1):
+            if i in after:
+                order.extend(copies[after[i]])
+            order.extend(objs[i : i + 1])
+        counts = [
+            (objs[g], objs[g].class_flag, objs[g].class_flag + parents.count(g))
+            for g in copies
+            if g is not None
+        ]
+        links = self._copy_link_entries(added, self._link_entries())
+        self._put_placed(links, "duplicate", added, order, counts)
+        at = {id(po): k for k, po in enumerate(order)}
+        return [at[id(po)] for po in heads]
 
     def duplicate_and_move(
         self, indices: Sequence[int], dx: int, dy: int, label: str = "duplicate"
@@ -671,9 +723,9 @@ class StructureEdits:
 
     # -- group / ungroup (structural forest edits) ---------------------------
     def group_objects(self, indices: Sequence[int]) -> Optional[int]:
-        """Arrange > Group."""
+        """Arrange > Group (members of one group: a group inside it)."""
         objs = self.parsed.page.objects
-        roots = sorted({self.root_of(i) for i in indices if 0 <= i < len(objs)})
+        roots, parent = self.group_members(indices)
         if len(roots) < 2:
             return None
         moved: List[int] = []
@@ -693,7 +745,11 @@ class StructureEdits:
             if i in moved_set:
                 continue
             order.append(po)
-        self._structural("group", order)
+        counts = []
+        if parent is not None:
+            n = objs[parent].class_flag
+            counts.append((objs[parent], n, n - len(roots) + 1))
+        self._structural("group", order, counts)
         return new_index
 
     # dwFlags bit 0x4 = CtDraw's NOSELECT lock (& 8): Edit > Lock sets it
@@ -1486,7 +1542,10 @@ class StructureEdits:
         self._renumber(recs, used, keep_free=True)
         recs = self._fix_copies(recs, old)
         self._unique_pasted_names(recs, replaced=at if replace else None)
-        return self._put_placed(recs, self._copy_link_entries(recs, links), "restore object", at, gone)
+        objs = self.parsed.page.objects
+        order = objs[:at] + recs + objs[at + gone :]
+        self._put_placed(self._copy_link_entries(recs, links), "restore object", recs, order)
+        return at
 
     def _refuse_pasted_cycle(self, recs: List[PageObject]) -> None:
         """In a genie window, refuse a paste that would make the genie contain itself."""

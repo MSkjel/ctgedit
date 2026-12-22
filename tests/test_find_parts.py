@@ -39,9 +39,9 @@ def test_merged_parts_answer_as_one_search(monkeypatch, fx_project):
     from ctgedit.workers import find_worker as FW
 
     main = fx_project("FxMain")
-    pages = FW.pages_of([main])[:20]
+    pages = FW.pages_of([main], [])[:20]
     assert len(pages) == 20
-    monkeypatch.setattr(FW, "pages_of", lambda projects: pages)
+    monkeypatch.setattr(FW, "pages_of", lambda projects, failed: pages)
     skip = [pages[3]]
     for cap in (FW.MAX_ROWS, 25):
         monkeypatch.setattr(FW, "MAX_ROWS", cap)
@@ -83,8 +83,8 @@ def test_a_part_stops_once_its_rows_pass_the_limit(monkeypatch, fx_project):
     from ctgedit.workers import find_worker as FW
 
     main = fx_project("FxMain")
-    pages = FW.pages_of([main])[:20]
-    monkeypatch.setattr(FW, "pages_of", lambda projects: pages)
+    pages = FW.pages_of([main], [])[:20]
+    monkeypatch.setattr(FW, "pages_of", lambda projects, failed: pages)
     monkeypatch.setattr(FW, "MAX_ROWS", 5)
     part = FW.find(_req("e", projects=[main], part=[0, 2]))
     found = [len(r[2]) for r in part["records"] if r[1] == "hits"]
@@ -105,13 +105,13 @@ def test_helper_jobs_search_in_processes_and_answer_as_one(tmp_path, fx_install)
     from ctgedit.ui.jobs.helper_job import HelperJobs
 
     proj = fx_install.new_project("FxFind", tables=False)
-    for p in FW.pages_of([fx_install.project("FxMain")])[:12]:
+    for p in FW.pages_of([fx_install.project("FxMain")], [])[:12]:
         shutil.copyfile(p, os.path.join(proj, os.path.basename(p)))
     req = dict(_req("pump", projects=[proj]), mode="find")
     want = FW.find(req)
     assert want["rows"]
     got, progress = [], []
-    job = HelperJobs(None, FW.command, req, str(tmp_path / "jobs"), 2, len(FW.pages_of([proj])), FW.merge)
+    job = HelperJobs(None, FW.command, req, str(tmp_path / "jobs"), 2, len(FW.pages_of([proj], [])), FW.merge)
     job.progress.connect(lambda i, n, name: progress.append((i, n)))
     job.finished.connect(got.append)
     assert job.start()

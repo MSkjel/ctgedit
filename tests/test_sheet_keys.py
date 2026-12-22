@@ -330,7 +330,7 @@ def test_clear_property_removes_every_key_of_the_property(page):
     _w(dlg, "MVXMAXPT").setValue(20)
     assert dlg.apply()
     dlg._clear(subs[("Slider", "Horizontal")])
-    assert dlg.apply() is False  # nothing to remove
+    assert dlg.apply() is None  # nothing to remove
     rp = doc.object_properties(i)
     assert (rp["MVX"], rp["MVXMINPT"], rp["MVXMAXPT"]) == ("Level_1", "10", "20")
     dlg._clear(subs[("Movement", "Horizontal")])
@@ -433,7 +433,7 @@ def test_disable_when_stores_ctdraws_default_style(page):
     rp = doc.object_properties(i)
     assert (rp["DISABLED"], rp["GREY_STYLE"]) == ("NOT Operator_OK", "GRAY_SUNK")
     assert _w(dlg, "GREY_STYLE").currentText() == "Embossed"  # the sheet shows it
-    assert dlg.apply() is False  # and nothing is pending
+    assert dlg.apply() is None  # and nothing is pending
     _w(dlg, "GREY_STYLE").setCurrentIndex(3)  # Hidden
     assert dlg.apply() and doc.object_properties(i)["GREY_STYLE"] == "GRAY_HIDE"
     # a chosen style without 'Disable when' is stored as chosen, nothing added

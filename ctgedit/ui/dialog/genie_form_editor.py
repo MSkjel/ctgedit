@@ -423,8 +423,6 @@ class GenieFormEditor(QtWidgets.QDialog):
         self.btn_save = box.addButton("Save", Q.QDialogButtonBox.ApplyRole)
         self.btn_save.clicked.connect(self.save)
         self.btn_close = box.button(Q.QDialogButtonBox.Close)
-        self.btn_close.setAutoDefault(False)
-        self.btn_close.setDefault(False)
         theme.set_primary(self.btn_save).setDefault(True)
         lay.addWidget(box)
         sc = QtGui.QShortcut(QtGui.QKeySequence.Save, self)

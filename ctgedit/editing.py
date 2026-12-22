@@ -147,6 +147,8 @@ class EditableDocument(
     _open_identity = None
     # the last save wrote the page but not yet its project database rows (io/pendingrows)
     rows_pending = False
+    #: the last save could not write the page's pages.DBF row (its properties stay staged)
+    record_refused = False
 
     # -- lifecycle -----------------------------------------------------------
     @classmethod
@@ -2034,13 +2036,12 @@ class ElementDocument(EditableDocument):
         (genie_worker.compute_element; the session page's bytes go beside it): the element,
         the stored block it was opened from (sha1: the worker refuses another one), the
         members whose template was edited, a moved hot spot."""
-        import hashlib
 
         hs = getattr(self, "_hotspot", None)
         return {
             "library": self.path,
             "element": self.session.pe.name,
-            "block_sha1": hashlib.sha1(bytes(self.session.pe.block.data)).hexdigest(),
+            "block_sha1": self.session.pe.content_sha1(),
             "edited": sorted(int(h) for h in (self._template_edited or ())),
             "hotspot": list(hs) if hs is not None else None,
         }
@@ -2048,13 +2049,12 @@ class ElementDocument(EditableDocument):
     @classmethod
     def for_nested_update(cls, req: dict, data: bytes) -> "ElementDocument":
         """The element document for a worker request."""
-        import hashlib
         from .format.element_session import open_element_session
         from .format.page import parse_ctg_bytes
 
         lib_path, name = req["library"], req["element"]
         sess, _parsed = open_element_session(lib_path, name)
-        if hashlib.sha1(bytes(sess.pe.block.data)).hexdigest() != req.get("block_sha1"):
+        if sess.pe.content_sha1() != req.get("block_sha1"):
             raise ElementChangedMeanwhile("%s changed in its library since the tab opened it" % name)
         doc = cls(path=lib_path)
         doc.session = sess
@@ -2317,7 +2317,7 @@ class ElementDocument(EditableDocument):
             newer=True,
             version=lib.version if lib else 9,
             word2=lib.word2 if lib else 0x0C,
-            expect=bytes(self.session.pe.block.data)
+            expect=self.session.pe.content
             if expect_stored and not moved and self.session is not None
             else None,
         )
@@ -2401,21 +2401,21 @@ class ElementDocument(EditableDocument):
         it is not stored (or the library cannot be read)."""
         if self.session is None:
             return None
-        from .format.element import LibraryFile
+        from .format.element import LibraryFile, stored_content
 
         try:
             lib = LibraryFile.open(self.path)
         except OSError:  # swallow-ok: not readable now: no version to compare
             return None
         s = lib.find(self.session.pe.name)
-        return hashlib.sha1(bytes(lib.block_data(s))).hexdigest() if s is not None else None
+        return hashlib.sha1(stored_content(lib, s)).hexdigest() if s is not None else None
 
     def baseline_block_sha1(self) -> Optional[str]:
         """The SHA-1 (hex) of the block this tab holds as stored (what 'changed on disk'
         compares with), None for a new element."""
         if self.session is None:
             return None
-        return hashlib.sha1(bytes(self.session.pe.block.data)).hexdigest()
+        return self.session.pe.content_sha1()
 
     def adopt_disk_version(self, opened=None) -> None:
         """Take the library's current copy of the element as this tab's baseline."""

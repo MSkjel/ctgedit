@@ -193,7 +193,7 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
         QtCore.QTimer.singleShot(0, self, self.scan)
 
     # -- the helper process ------------------------------------------------------------
-    def _run(self, req: dict, label: str, done: Callable[[dict], None]) -> None:
+    def _run(self, req: dict, label: str, done: Callable[[dict], None], writes: str = "") -> None:
         from ...workers import picture_worker as PW
         from ...infra.paths import data_dir
         from ..jobs.helper_job import HelperJob
@@ -205,6 +205,7 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
             data_dir("pictures"),
             skip_paths=self._open_paths,
             label=label,
+            writes=writes,
         )
         # (the figures of the run: the time so far, the estimate and the rate, ui/jobs/run_stats)
         from ..jobs.run_stats import RunStats
@@ -382,9 +383,18 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
             "backup": backups.new_folder("pictures"),
         }
 
+    def _another_run(self, what: str) -> bool:
+        """A run that reads or writes the project's pages goes on: said, and ``what`` waits."""
+        from ..jobs.update_run import UpdatePagesRun
+
+        why = UpdatePagesRun.busy_text(what)
+        if why:
+            self._helper.say(why, failed=True, log=False)
+        return bool(why)
+
     def _make_symbol(self) -> None:
         g = self._current()
-        if g is None or self._helper.running():
+        if g is None or self._helper.running() or self._another_run("Make the symbol"):
             return
         n = self.groups.indexOfTopLevelItem(self.groups.currentItem()) + 1
         dlg = _SymbolNameDialog("picture%d" % n, self.project_dir, self)
@@ -414,11 +424,16 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
             make=True,
             first={"page": first["page"], "index": first["index"]},
         )
-        self._run(req, "Making the library symbol", lambda res: self._applied(res, g, "symbol", (lib, el)))
+        self._run(
+            req,
+            "Making the library symbol",
+            lambda res: self._applied(res, g, "symbol", (lib, el)),
+            writes="Make Library Symbol",
+        )
 
     def _replace_everywhere(self) -> None:
         g = self._current()
-        if g is None or self._helper.running():
+        if g is None or self._helper.running() or self._another_run("Replace the picture"):
             return
         from .bitmap_import import PictureError, build, import_filter, open_source
         from .picture_import import PictureImportDialog
@@ -464,7 +479,12 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
             return
         req["pixels"] = pixels
         self._job_files = [p["file"] for p in pixels.values()]
-        self._run(req, "Replacing the picture", lambda res: self._applied(res, g, "replace", (src, opts)))
+        self._run(
+            req,
+            "Replacing the picture",
+            lambda res: self._applied(res, g, "replace", (src, opts)),
+            writes="Replace Everywhere",
+        )
 
     def _applied(self, res: dict, g: dict, mode: str, what) -> None:
         """The worker's answer; then the pages open in an editor are changed there."""

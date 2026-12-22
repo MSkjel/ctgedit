@@ -25,3 +25,55 @@ def canvas_picture(view):
     img.fill(0)
     vp.render(img, QtCore.QPoint(), QtGui.QRegion(), QtWidgets.QWidget.RenderFlag.DrawWindowBackground)
     return img
+
+
+def fake_compiler(monkeypatch, result=None, looks=0):
+    """The compiler replaced by one that ends with ``result`` (None: a clean compile) after
+    ``looks`` looks; never the real one. Returns the projects it compiled."""
+    from ctgedit.backend import compiler
+    from ctgedit.ui.prefs import job_options
+
+    ran = []
+
+    class Compile:
+        cancelled = False
+
+        def __init__(self, project):
+            ran.append(project)
+            self.project, self.left = project, looks
+
+        def cancel(self):
+            Compile.cancelled = True
+
+        def step(self):
+            self.left -= 1
+            if self.left >= 0 and not Compile.cancelled:
+                return None
+            if result is not None:
+                return result
+            return compiler.CompileResult(
+                project=self.project,
+                outcome="cancelled" if Compile.cancelled else "completed",
+                exit_code=0,
+                seconds=1.0,
+            )
+
+    monkeypatch.setattr(compiler, "Compile", Compile)
+    monkeypatch.setattr(job_options, "poll_ms", lambda: 1)
+    return ran
+
+
+def compile_ended(seconds=10.0):
+    """Run the event loop until no compile goes on."""
+    import time
+
+    from PySide6 import QtWidgets
+
+    from ctgedit.ui.jobs.update_run import UpdatePagesRun
+
+    end = time.monotonic() + seconds
+    while UpdatePagesRun.writer() == "Compile" and time.monotonic() < end:
+        QtWidgets.QApplication.processEvents()
+        time.sleep(0.001)
+    assert UpdatePagesRun.writer() != "Compile"
+    QtWidgets.QApplication.processEvents()

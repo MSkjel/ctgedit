@@ -365,6 +365,7 @@ class GeometryEdits:
         """Translate objects (anchor + rects + vertex arrays together)."""
         if not indices or (dx == 0 and dy == 0):
             return
+        self._follow_structure()
         # a container never moves without its members
         idx = self.expand_to_subtrees(i for i in indices if 0 <= i < len(self.objects))
 
@@ -452,9 +453,24 @@ class GeometryEdits:
             if pb != geom.norm_rect(gh.rect2):
                 geom.set_rect2(po, pb)
 
+    def _follow_structure(self) -> bool:
+        """Derive the page when its model still has the objects of before a structural step (one
+        in this batch, or in the undo or redo that runs): an index names another object in it
+        then. True when it was derived."""
+        der = getattr(self, "_derivation", None)
+        if der is None or not getattr(self, "_rerender_pending", False):
+            return False
+        objs = self.parsed.page.objects
+        if len(der.records) == len(objs) and all(a is b for a, b in zip(der.records, objs)):
+            return False
+        self._derive_in_batch()
+        return True
+
     def _shift_model(self, idx: Sequence[int], ddx: int, ddy: int) -> None:
-        """Move the derived objects of records ``idx`` in place (a move does not derive; their
-        units are derived again on the next derive)."""
+        """Move the derived objects of records ``idx``, which have moved, in place (a move does
+        not derive; their units are derived again on the next derive)."""
+        if self._follow_structure():
+            return  # (derived from the moved records)
         self._touch_model(idx, move=(ddx, ddy))
         for i in idx:
             if i < len(self.page.objects):

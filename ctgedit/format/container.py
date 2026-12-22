@@ -43,6 +43,16 @@ class Block:
         return self.size == 0 or (self.name.lower() == "deleted" and (self.tag & 0xFF) == 0)
 
 
+def read_header(data: bytes) -> tuple:
+    """(version, word2, created, modified, directory slots) of a page or library file. A file
+    too short for them raises a ValueError that says so."""
+    if not data:
+        raise ValueError("the file is empty (0 bytes)")
+    if len(data) < HEADER_FIXED:
+        raise ValueError("the file is damaged (only %d bytes)" % len(data))
+    return struct.unpack_from("<HHIII", data, 0)
+
+
 @dataclass
 class Container:
     version: int
@@ -62,7 +72,7 @@ class Container:
         """``keep_raw=False`` does not keep the file bytes in :attr:`raw`: a
         process-cached library would otherwise hold its whole file twice (the
         bytes and a copy per block)."""
-        version, word2, ts_c, ts_m, dword_c = struct.unpack_from("<HHIII", data, 0)
+        version, word2, ts_c, ts_m, dword_c = read_header(data)
         c = cls(version, word2, ts_c, ts_m, dword_c, raw=data if keep_raw else b"")
         # Directory = fixed array of `dword_c` slots from HEADER_FIXED.
         capacity = directory_capacity(dword_c)

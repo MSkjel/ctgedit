@@ -115,7 +115,8 @@ def _find_part(req: dict, k: int, n: int, progress=None, skip_now=None) -> dict:
 
     opts = options_from_json(req["options"])
     skip = {path_key(p) for p in req.get("skip") or ()}
-    pages = list(req["pages"]) if req.get("pages") is not None else pages_of(req["projects"])
+    unread: list = []  # (projects)
+    pages = list(req["pages"]) if req.get("pages") is not None else pages_of(req["projects"], unread)
     mine = range(k, len(pages), n)
     prefilter = FR.PagePrefilter(opts)
     records: list = []
@@ -142,7 +143,7 @@ def _find_part(req: dict, k: int, n: int, progress=None, skip_now=None) -> dict:
         if found > MAX_ROWS:
             break
     FI.trim()
-    return {"format": FORMAT, "part": [k, n], "pages": len(pages), "records": records}
+    return {"format": FORMAT, "part": [k, n], "pages": len(pages), "records": records, "unread": unread}
 
 
 def merge(answers: List[dict]) -> dict:
@@ -158,7 +159,8 @@ def merge(answers: List[dict]) -> dict:
     for a in answers:
         for rec in a.get("records") or ():
             by_page[rec[0]] = rec
-    rows, failed, searched = [], [], 0
+    # (every part names the same projects)
+    rows, failed, searched = [], list(dict.fromkeys(p for a in answers for p in a.get("unread") or ())), 0
     more = False
     for i in range(total):
         rec = by_page.get(i)
@@ -200,7 +202,7 @@ def replace(req: dict, progress=None, skip_now=None) -> dict:
     opts = options_from_json(req["options"])
     replacement = str(req.get("replacement") or "")
     out = batchjob.batch_answer(FORMAT, req.get("backup"), replaced=0, parameters=0, read_only=0, problems=[])
-    pages = list(req.get("pages") or pages_of(req["projects"]))
+    pages = list(req.get("pages") or pages_of(req["projects"], out["failed"]))
     prefilter = FR.PagePrefilter(opts)
 
     def edit(path):
@@ -233,10 +235,11 @@ def input_names(req, progress=None, skip_now=None):
 
     opts = options_from_json(req["options"])
     kept = FI.KeptSearch(opts)
-    pages = pages_of(req["projects"])
+    unread: list = []
+    pages = pages_of(req["projects"], unread)
     skip = {path_key(p) for p in req.get("skip", ())}
     names = set()
-    failed = 0
+    failed = len(unread)
     for i, path in enumerate(pages):
         if progress and progress(i, len(pages), FR.page_name_of(path)) is False:
             break

@@ -23,9 +23,9 @@ def indexed(fx_project, monkeypatch):
     from ctgedit.workers import find_worker as FW
 
     main = fx_project("FxMain")
-    pages = FW.pages_of([main])[:16]
+    pages = FW.pages_of([main], [])[:16]
     assert len(pages) == 16
-    monkeypatch.setattr(FW, "pages_of", lambda projects: pages)
+    monkeypatch.setattr(FW, "pages_of", lambda projects, failed: pages)
     with monkeypatch.context() as m:
         m.setattr(FR.PagePrefilter, "may_match", lambda self, path, data: True)
         FW.find(_req(FR.FindOptions("x"), [main]))
@@ -237,12 +237,29 @@ def test_a_change_that_needs_a_page_read_clears_the_list(fx_install, monkeypatch
         dlg._ed_find.setText("pump")
         dlg.find_all()
         assert dlg.hits() and not dlg.searching()
-        p = next(p for p in FW.pages_of(dlg.project_folders()) if not p.endswith("FxParts.ctg"))
+        p = next(p for p in FW.pages_of(dlg.project_folders(), []) if not p.endswith("FxParts.ctg"))
         st = os.stat(p)
         os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
         dlg._ed_find.setText("pumps")
         dlg._refresh_now()
         assert dlg._list.topLevelItemCount() == 0 and not dlg._following
         assert dlg._status.text() == "Search again to update the results."
+    finally:
+        dlg.done(0)
+
+
+def test_a_project_whose_pages_cannot_be_listed_is_named(fx_install):
+    """A damaged pages.DBF is no project without pages: the search says it was not searched."""
+    from ctgedit.format.projects import pages_table
+
+    dlg = _dialog(fx_install)
+    try:
+        (folder,) = dlg.project_folders()
+        with open(pages_table(folder), "wb") as fh:
+            fh.write(b"\x03\x00")
+        dlg._ed_find.setText("zz_not_on_any_page")
+        dlg.find_all()
+        assert not dlg.searching()
+        assert "Not searched: FxMain\\pages.DBF: not a DBF." in dlg._status.text()
     finally:
         dlg.done(0)

@@ -58,7 +58,7 @@ class _Job(QtCore.QObject):
     finished = QtCore.Signal(dict)
     made: list = []
 
-    def __init__(self, _parent, _command, req, _folder, label=""):
+    def __init__(self, _parent, _command, req, _folder, label="", writes=""):
         super().__init__()
         self.req, self.label, self.stopping = req, label, False
         _Job.made.append(self)

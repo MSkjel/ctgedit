@@ -21,7 +21,9 @@ message's page and selects the object whose AN it names. A Cicode file opens in 
 uses for it. The messages of a page saved since the compile are dimmed: compile again to see
 whether they are gone.
 
-The editor stays usable while the project compiles.
+The editor stays usable while the project compiles. Save, Update Pages and the other commands that
+change project files wait until it has finished. The results open behind your work, and **Show
+Results** in the message opens them again.
 
 By default the panel opens only when the compile has errors or didn't finish. Settings > Jobs >
 "After Compile, show the results" can show it for warnings too, or always. See
@@ -31,7 +33,8 @@ By default the panel opens only when the compile has errors or didn't finish. Se
 
 File > Run in Plant SCADA ([[F5]]) saves and compiles, then shows the updated page in the running
 runtime without restarting it. If the runtime runs another project, ctgedit asks before stopping
-it. With no runtime running, it starts one.
+it. After a compile the question waits in a message, so it never interrupts you. With no runtime
+running, it starts one.
 
 A library element can't run on its own: the command is **Open Runtime Manager** then. **Simulate
 Page** ([[Ctrl+F5]]) runs a page without the runtime.

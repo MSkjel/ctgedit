@@ -7,7 +7,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
+from PySide6 import QtCore, QtGui, QtTest, QtWidgets  # noqa: E402
 from qtkit import app as _app
 
 
@@ -194,7 +194,6 @@ def test_dialog_buttons_safe_default_extra_left_and_help():
         dlg, ok="Delete", safe_default=True, extra=[("Copy Details", None)], help=lambda: helped.append(1)
     )
     assert box.button(B.Ok).text() == "Delete"
-    assert box.button(B.Cancel).isDefault() and not box.button(B.Ok).isDefault()
     assert [box.buttonRole(b) for b in box.extra] == [B.ResetRole]
     box.button(B.Help).click()
     assert helped == [1]
@@ -203,6 +202,27 @@ def test_dialog_buttons_safe_default_extra_left_and_help():
     box3 = close_buttons(dlg, extra=[QtWidgets.QPushButton("Open Folder")])
     assert box3.button(B.Close) is not None and box3.button(B.Ok) is None
     assert box3.buttonRole(box3.extra[0]) == B.ResetRole
+
+
+@pytest.mark.parametrize("field", [False, True])
+def test_enter_never_runs_an_action_with_a_safe_default(field):
+    _app()
+    from ctgedit.ui.dialog_buttons import dialog_buttons
+
+    B = QtWidgets.QDialogButtonBox
+    dlg = QtWidgets.QDialog()
+    lay = QtWidgets.QVBoxLayout(dlg)
+    edit = QtWidgets.QLineEdit()
+    if field:
+        lay.addWidget(edit)
+    box = dialog_buttons(dlg, ok="Delete", safe_default=True)
+    lay.addWidget(box)
+    dlg.show()
+    assert not box.button(B.Ok).isDefault()
+    assert box.button(B.Cancel).isDefault() is not field  # (typed text is not lost to Enter)
+    QtTest.QTest.keyClick(edit if field else dlg, QtCore.Qt.Key_Return)
+    assert dlg.result() == QtWidgets.QDialog.Rejected and dlg.isVisible() is field
+    dlg.deleteLater()
 
 
 # ------------------------------------------------------------------ questions
@@ -298,8 +318,11 @@ def test_say_keeps_a_level_and_offers_undo_and_hint_is_not_kept():
 
     w = _Win()
 
+    class Step:
+        pass
+
     class Doc:
-        _undo = ["step"]
+        _undo = [Step()]
 
     w.doc = Doc()
     m = N.say(w, "Locked 3 objects", "success", undo=True)

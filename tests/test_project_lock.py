@@ -362,6 +362,77 @@ def test_a_replayed_journal_that_cannot_be_removed_is_never_replayed_again(tmp_p
     journal.take_notes()
 
 
+def test_a_file_left_by_a_finished_replace_goes_with_the_next_lock(tmp_path, monkeypatch):
+    """The old file of a replace that a scanner holds at the end: the update stays, and the
+    next holder of the lock removes it."""
+    from ctgedit.format import journal
+    from ctgedit.format import projectlock as PL
+
+    a, fa = _project(tmp_path, "A")
+    new = a / "new"
+    new.write_bytes(b"new")
+    with monkeypatch.context() as mp:
+        mp.setattr(journal, "_drop_temps", lambda paths: not paths)
+        with journal.transaction("test") as txn:
+            txn.replace(str(new), str(fa))
+    assert fa.read_bytes() == b"new" and len(_journals()) == 1 and len(list(a.iterdir())) == 2
+    assert journal.recover_stale() == []  # (its writer lives)
+    with PL.project(str(a)):
+        pass
+    assert fa.read_bytes() == b"new" and not _journals() and list(a.iterdir()) == [fa]
+    assert journal.take_notes() == []
+
+
+def test_a_dead_update_of_two_projects_is_undone_by_the_next_writer_of_one(tmp_path):
+    from ctgedit.format import journal
+    from ctgedit.format import projectlock as PL
+
+    a, fa = _project(tmp_path, "A")
+    b, fb = _project(tmp_path, "B")
+    p = _holder("project", str(b), tmp_path)
+    ja, jb = _dead_journal(str(fa)), _dead_journal(str(fb))
+    with open(jb, encoding="utf-8") as fh:
+        rest = [dict(json.loads(x), id=1) for x in fh.read().splitlines()[1:]]
+    os.remove(jb)
+    with open(ja, "a", encoding="utf-8") as fh:
+        fh.write("".join(json.dumps(x) + "\n" for x in rest))
+    try:
+        with pytest.raises(journal.JournalRecoveryError):  # (nothing may write over it)
+            with PL.project(str(a)):
+                pass
+        assert fa.read_bytes() != bytes(range(64)) and os.path.exists(ja)
+    finally:
+        p.kill()
+        p.wait(30)
+    with PL.project(str(b)):
+        assert fa.read_bytes() == bytes(range(64)) == fb.read_bytes() and not _journals()
+    assert len(journal.take_notes()) == 1
+
+
+def test_a_table_another_program_wrote_after_a_dead_replace_is_kept(tmp_path):
+    from ctgedit.format import journal
+    from ctgedit.format import projectlock as PL
+
+    from faultkit import Faults
+
+    a, fa = _project(tmp_path, "A")
+    new = a / "new"
+    new.write_bytes(b"new")
+    with pytest.MonkeyPatch.context() as mp:
+        faults = Faults(mp)
+        with faults.at(5, "kill"):
+            with journal.transaction("test") as txn:
+                txn.replace(str(new), str(fa))
+                txn.scratch(str(a / "x"))
+                txn.scratch(str(a / "y"))
+    assert fa.read_bytes() == b"new"
+    fa.write_bytes(b"new and rows")
+    with PL.project(str(a)):
+        pass
+    assert fa.read_bytes() == b"new and rows" and list(a.iterdir()) == [fa] and not _journals()
+    assert journal.take_notes()[0]["skipped"] == [str(fa)]
+
+
 def test_recover_stale_leaves_a_journal_whose_lock_is_busy(tmp_path):
     from ctgedit.format import journal
 

@@ -381,7 +381,7 @@ class UsersChain:
         if res.get("recovered"):
             # (database writes a dead ctgedit process left half done, rolled back)
             with contextlib.suppress(RuntimeError):
-                self.report_journal_recovery(list(res["recovered"]))
+                self.tell_journal_recovery(list(res["recovered"]))
 
     def _chain_result_text(self, res: dict, name: str, kind: str, saved, kinds_of, upd, failed) -> str:
         """The note's text of a chain that ended: what it updated (``upd`` = the closed

@@ -4606,7 +4606,9 @@ def _run_compile(ctx: Oracle, unit: Unit) -> None:
     from ctgedit.backend import compiler
 
     proj = unit.data["project"]
-    r = compiler.compile_project(proj, timeout=1800.0)
+    run = compiler.Compile(proj)
+    while (r := run.step()) is None:
+        time.sleep(0.4)
     ctx.emit_json(unit, "verdict.json", asdict(r), "The compiler's result on %s." % proj)
 
 

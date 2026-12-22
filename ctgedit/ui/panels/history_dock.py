@@ -424,6 +424,11 @@ class HistoryCommands:
                     ch = None
                 units = {doc.root_of(i) for i in self._sel if 0 <= i < len(objs)}
                 if ch and len(ch) <= max(8, 4 * len(units)):
+                    # (members selected inside a group that changed: they, not all of it)
+                    inside = {i for i in self._sel if 0 <= i < len(objs) and i not in units}
+                    ch = (set(ch) - {doc.root_of(i) for i in inside}) | {
+                        i for i in inside if doc.root_of(i) in ch
+                    }
                     changed = tuple(objs[r] for r in sorted(ch) if r < len(objs))
                     # (a selected record the step replaced by an edited copy is gone now:
                     # Undo brings it back)
@@ -510,6 +515,7 @@ class HistoryCommands:
             return False
         objs = self.doc.page.objects
         # a member selected with its unit root counts once (the canvas selects units)
+        idx = self.view.inside_entered(idx)
         self.view.set_selection(idx)
         self._on_canvas_selection(idx)
         boxes = []

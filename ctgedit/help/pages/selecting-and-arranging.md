@@ -22,9 +22,12 @@ With the Select tool ([[V]]):
   everything again.
 
 To work inside a group, double-click it: the object under the pointer is selected, and clicks pick
-the group's objects until you click outside it. [[Esc]] selects the whole group again. Inside a
-genie, use the [Objects panel](objects-panel.md), or [[Ctrl]]+double-click to open the inner
-object's own properties.
+the group's objects until you click outside it. Duplicate, [[Ctrl]]+drag and Group work on them
+inside the group, and Undo and Delete keep you in it. [[Esc]] goes up one level: it selects the
+group, then leaves the group that one is in.
+
+Inside a genie, use the [Objects panel](objects-panel.md), or [[Ctrl]]+double-click to open the
+inner object's own properties.
 
 ### Select Same, Invert Selection, Select Previous
 

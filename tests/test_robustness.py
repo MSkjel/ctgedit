@@ -439,6 +439,11 @@ def test_restore_backup_command_puts_packed_libraries_back(win, tmp_path, monkey
     told = []
     monkeypatch.setattr(
         type(win),
+        "_tell_run_results",
+        lambda self, title, lines, **k: told.append((title, "\n".join(lines))),
+    )
+    monkeypatch.setattr(
+        type(win),
         "_show_run_results",
         lambda self, title, lines, **k: told.append((title, "\n".join(lines))) or False,
     )
@@ -535,6 +540,41 @@ def test_a_restore_backs_up_what_it_replaces(tmp_path):
     assert again.restored == ["a.ci"] and a.read_bytes() == b"a new"
 
 
+def test_a_deleted_page_has_no_later_edits_to_lose(tmp_path):
+    """Restore Backup right after Delete Page: the page is ticked and not marked as edited;
+    one made again under the same name since is."""
+    from ctgedit.infra import backups
+    from ctgedit.io import updatepages
+    from ctgedit.ui.recovery import RestoreBackupDialog
+
+    _app()
+    page = tmp_path / "Proj" / "Gone.ctg"
+    page.parent.mkdir()
+    page.write_bytes(b"page")
+    folder = updatepages.backup_page_for_delete(str(page))
+    page.unlink()
+    (b,) = [x for x in backups.list_backups() if x.path == folder]
+    dlg = RestoreBackupDialog([b])
+    assert RestoreBackupDialog.EDITED not in dlg.contents.item(0).text()
+    assert dlg.picked() == [0] and dlg.btn_restore.isEnabled()
+    page.write_bytes(b"another page")
+    assert b.edited_since(b.entries[0])
+
+
+def test_a_restore_that_replaced_nothing_names_no_backup(tmp_path):
+    from ctgedit.infra import backups
+    from ctgedit.io import updatepages
+
+    folder = str(tmp_path / "bk" / "references-1")
+    a = tmp_path / "a.ci"
+    a.write_bytes(b"a old")
+    backups.backup_file(folder, "references", str(a))
+    a.unlink()
+    rep = updatepages.restore_backup(folder, keep_current=True)
+    assert rep.restored == ["a.ci"] and a.read_bytes() == b"a old"
+    assert rep.undo == ""
+
+
 def test_a_clean_exit_removes_the_processes_copies(tmp_path):
     from ctgedit.infra import autosave
 
@@ -599,7 +639,8 @@ def _two_libraries(tmp_path, smoke):
 
 def test_pack_keeps_every_element_and_backs_up_first(tmp_path, smoke):
     from ctgedit.format import element as E
-    from ctgedit.format.projects import _element_content, pack_libraries, restore_pack_backup
+    from ctgedit.format.element import stored_content
+    from ctgedit.format.projects import pack_libraries, restore_pack_backup
     from ctgedit.infra import backups
 
     proj, libs = _two_libraries(tmp_path, smoke)
@@ -607,7 +648,7 @@ def test_pack_keeps_every_element_and_backs_up_first(tmp_path, smoke):
     contents = {}
     for p in libs:
         L = E.LibraryFile.open(p)
-        contents[p] = {n: _element_content(L, L.find(n)) for n in L.element_names()}
+        contents[p] = {n: stored_content(L, L.find(n)) for n in L.element_names()}
         assert DEAD not in contents[p]
     folder = backups.new_folder("pack")
     res = pack_libraries(proj, backup=folder)
@@ -660,30 +701,30 @@ def test_directory_growth_moves_the_overlapped_block_to_the_end(tmp_path, fx_ins
     that followed it (as CtDraw moves it). On fxmany.ctl's first nine elements; the bytes
     CtDraw writes for a shipped library are pinned in tests_corpus/test_robustness.py."""
     from ctgedit.format import element as E
-    from ctgedit.format.projects import _element_content
+    from ctgedit.format.element import stored_content
 
     src = E.LibraryFile.open(fx_install.file("FxLib", "fxmany.ctl"))
     names = src.element_names()[:9]
     eight = E.LibraryFile.new(src.version, src.word2, 1)
     for n in names[:8]:
-        eight.write_element(n, _element_content(src, src.find(n)))
+        eight.write_element(n, stored_content(src, src.find(n)))
     assert eight.dword_c == 8
     old = eight.find(names[0]).size  # its extent before the move
     lib = str(tmp_path / "eight.ctl")
     open(lib, "wb").write(eight.to_bytes())
-    E.store_element(lib, names[8], _element_content(src, src.find(names[8])))
+    E.store_element(lib, names[8], stored_content(src, src.find(names[8])))
     data = open(lib, "rb").read()
     L = E.LibraryFile(data)
     assert L.element_names() == names
     a, d = L.find(names[0]), L.find(names[1])
-    content = _element_content(src, src.find(names[0]))
+    content = stored_content(src, src.find(names[0]))
     assert (L.dword_c, a.tag) == (13, 0x0101)
     assert a.offset == max(L.find(n).offset for n in names)  # moved to the end
     assert old == len(content) + 0x200 and a.size == old + 0x200
     assert data[a.offset : a.offset + len(content)] == content
     assert data[a.offset + old : a.offset + a.size] == data[d.offset : d.offset + 0x200]
     for n in names:
-        assert _element_content(L, L.find(n)) == _element_content(src, src.find(n))
+        assert stored_content(L, L.find(n)) == stored_content(src, src.find(n))
 
 
 def test_new_container_and_directory_chunks_follow_ctdraw():
@@ -712,12 +753,13 @@ def test_pack_copies_a_last_block_that_outgrew_its_entry(tmp_path, smoke):
     the length from the page head, so the pack must not cut the element off at the recorded size."""
     import struct
     from ctgedit.format import element as E
-    from ctgedit.format.projects import _element_content, packed_library
+    from ctgedit.format.element import stored_content
+    from ctgedit.format.projects import packed_library
 
     data = bytearray(open(smoke, "rb").read())
     L = E.LibraryFile(bytes(data))
     s4 = L.find(LAST)
-    full = _element_content(L, s4)
+    full = stored_content(L, s4)
     assert s4.tag == 0x0101 and len(full) > 1000
     o = 16 + s4.index * 42 + 2 + 32 + 4  # the entry's size field
     struct.pack_into("<I", data, o, len(full) - 700)
@@ -760,7 +802,6 @@ def test_pack_is_refused_while_the_graphics_builder_runs(win, pages, tmp_path, m
     assert {p: open(p, "rb").read() for p in libs} == before
     # without it the pack runs and makes a backup
     monkeypatch.setattr(gb, "ctdraw_pids", lambda: [])
-    monkeypatch.setattr(type(win), "_show_run_results", lambda self, title, lines, **k: False)
     win._pack_libraries([os.path.dirname(win.doc.path)])
     from ctgedit.ui.jobs.update_run import UpdatePagesRun
 

@@ -243,7 +243,7 @@ SETTINGS_KEYS = {
     # helper of a page job gets at least (pages_per_helper)
     "opt/helper_processes": 0,
     "opt/pages_per_helper": 8,
-    # Tools > Update Pages: the root project it last ran on (its name)
+    # Project > Update Pages: the root project it last ran on (its name)
     # the progress figures of Update Pages, its chain, Update Users and the chain after a
     # genie save (ui/jobs/run_stats): shown or not, and the estimate's 'enough data' (items done
     # AND seconds run) and its smoothing (s)
@@ -757,7 +757,7 @@ KEY_GROUPS = (
     ("ui/menu_quick_row", "Ribbon and Quick Access"),
     ("ui/hud_buttons", "Ribbon and Quick Access"),
     ("objprops/", "Options"),
-    # Tools > Update Pages: the root project and the ticks per root
+    # Project > Update Pages: the root project and the ticks per root
     ("updatepages/", "Options"),
     ("tables/", "Options"),
 )

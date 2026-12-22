@@ -433,7 +433,9 @@ class ViewState:
             "act_select_same_anim",
             "act_hide_toggle",
         ),
-        "multi": ("act_same_size", "act_group", "act_space_equally", "act_arrange_grid"),
+        "multi": ("act_same_size", "act_space_equally", "act_arrange_grid"),
+        # two objects of the page, or of one group
+        "group": ("act_group",),
         "three": ("act_dist_h", "act_dist_v"),
         "page": (
             "act_check_page",
@@ -551,9 +553,9 @@ class ViewState:
         "act_zoom_window",
         "act_activex_tool",
         "act_messages",
-        # Tools > Update Pages: any root project, also with nothing open
+        # Project > Update Pages: any root project, also with nothing open
         "act_update_pages",
-        # Tools > Rename Pages, Check Project: whole projects, also with nothing open
+        # Project > Rename Pages, Check Project: whole projects, also with nothing open
         "act_rename_pages",
         "act_check_project",
         # the findings held (of a project or a compile too)
@@ -660,6 +662,7 @@ class ViewState:
             "doc": has_doc,
             "sel": has_sel,
             "multi": n_units > 1,
+            "group": n_units > 1 or (has_sel and len(self.doc.group_members(self._sel)[0]) > 1),
             "three": n_units > 2,
             "page": is_page,
             "project": in_project,

@@ -113,3 +113,29 @@ def test_every_command_moved_is_still_in_a_menu(win):
     assert crumbs["act_lock_toggle"] == "Edit > Lock"
     assert crumbs["sel.filter.shapes"] == "Edit > Select > Select Only"
     assert crumbs["act_close_builder"] == "Tools"
+
+
+def test_no_text_sends_the_user_to_a_menu_the_command_is_not_in(win):
+    """A 'Tools > X' in a text names a command of the Tools menu, 'Project > X' one of the
+    Project menu."""
+    import ast
+    import pathlib
+    import re
+
+    import ctgedit
+
+    names = {
+        title: {a.text().replace("&", "").rstrip("…") for a in _menu(win, title).actions() if a.text()}
+        for title in ("Tools", "Project")
+    }
+    wrong = []
+    for path in sorted(pathlib.Path(ctgedit.__file__).parent.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for n in ast.walk(tree):
+            if not (isinstance(n, ast.Constant) and isinstance(n.value, str)):
+                continue
+            for title, other in (("Tools", "Project"), ("Project", "Tools")):
+                for said in re.findall(r"\b%s > ([A-Z][\w ]+)" % title, n.value):
+                    if any(said.startswith(x) for x in names[other] - names[title]):
+                        wrong.append("%s:%d: %s > %s" % (path.name, n.lineno, title, said))
+    assert not wrong

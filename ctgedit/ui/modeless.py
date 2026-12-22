@@ -61,6 +61,17 @@ def has_pending(dlg) -> bool:
         return False
 
 
+def commit_typing(dlg) -> bool:
+    """Take the number being typed in ``dlg``: a number field keeps its old value until it is
+    left. False when the text is no number (the field is marked, its value stays)."""
+    w = dlg.focusWidget()
+    if not isinstance(w, QtWidgets.QAbstractSpinBox) or w.isReadOnly():
+        return True
+    marked = bool(w.property("ctgInvalid"))
+    w.interpretText()
+    return marked or not w.property("ctgInvalid")
+
+
 def _rebind(fn, old, new):
     """``fn`` (a callback a window was opened with) acting on editor window ``new`` instead
     of ``old``: a bound method of ``old`` becomes ``new``'s; a closure over ``old`` (the
@@ -310,9 +321,16 @@ class ModelessMixin:
     def _window_key(self, dlg, name: str) -> None:
         """A key of the editor window pressed in ``dlg`` (:meth:`_forward_window_keys`)."""
         host = getattr(dlg, "_ctg_host", self)
-        if name in ("act_save", "act_save_all") and has_pending(dlg):
-            if not host._apply_pending_windows([(dlg, "")]):
-                return  # (the window says what is wrong)
+        if name in ("act_save", "act_save_all"):
+            if not commit_typing(dlg) or (has_pending(dlg) and not host._apply_pending_windows([(dlg, "")])):
+                from .notify import say
+
+                say(
+                    host,
+                    "Not saved: the values typed in %s could not be applied." % dlg.windowTitle(),
+                    "warning",
+                )
+                return
         act = getattr(host, name, None)
         if act is not None and act.isEnabled():
             act.trigger()
@@ -397,6 +415,12 @@ class ModelessMixin:
             if i is not None:
                 dlg._ctg_index = i
                 dlg._ctg_sig = self._modeless_sig(doc, i)
+
+    def _retarget_modeless(self, dlg, index: int) -> None:
+        """The open object window ``dlg`` shows the object at ``index`` now."""
+        dlg._ctg_target = _records(self.doc)[index]
+        dlg._ctg_index = index
+        self._rebase_modeless(dlg)
 
     def _rekey_modeless(self, dlg) -> None:
         """An object window whose record was replaced (its own Apply on a
@@ -705,21 +729,25 @@ class ModelessMixin:
     def _pending_windows(self, doc) -> list:
         """(window, name) of the windows of ``doc`` with typed values not
         applied yet."""
-        return [
-            (dlg, dlg.windowTitle() or dlg._ctg_title or "a window")
-            for dlg in self._page_windows(doc)
-            if has_pending(dlg)
-        ]
+        out = []
+        for dlg in self._page_windows(doc):
+            commit_typing(dlg)
+            if has_pending(dlg):
+                out.append((dlg, dlg.windowTitle() or dlg._ctg_title or "a window"))
+        return out
 
     @staticmethod
     def _apply_pending_windows(pending) -> bool:
         """Apply the typed values of ``pending`` windows (the page's Save).
-        False when one could not be applied."""
+        False when one could not be applied. A window's ``apply()`` returns True (changed),
+        None (nothing to change) or False (not applied)."""
         for dlg, _name in pending:
             if getattr(dlg, "_ctg_dropped", False):
                 # (closed since the question listed it, its object gone when its tab was
                 # shown: its index names another object now; the close note said so)
                 continue
+            if not commit_typing(dlg):
+                return False
             fn = getattr(dlg, "_ctg_apply", None) or getattr(dlg, "apply", None)
             if fn is None:
                 if getattr(dlg, "_ctg_on_accept", None) is None:

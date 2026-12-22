@@ -101,7 +101,7 @@ File > Export Page… saves the page as PNG (at 100 to 300 %), SVG or PDF, witho
 ## Earlier versions of a page
 
 Each save keeps the previous version in `%LOCALAPPDATA%\ctgedit\history`. File > Page History…
-lists them, newest first. For a version:
+lists them, newest first. They follow a page you rename or move. For a version:
 
 - **Open Read-Only** opens it in its own tab to look at or copy from.
 - **Compare** marks the differences on the canvas and in the
@@ -156,7 +156,7 @@ afterwards. Deleting a library element first lists the pages that use it.
 
 In the page browser, select the page and click **Move…**, then choose the project. A backup is
 made first; **Project > Restore Backup** puts it back. If the project already has a page of that
-name, rename one of them first.
+name, rename one of them first. If the project's database is in use, the page isn't moved.
 
 Pages that open the moved page by name find it only where the new project is included. Compile
 both projects afterwards.

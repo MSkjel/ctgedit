@@ -443,6 +443,9 @@ class PageEdits:
         keys = self.__dict__.get("_page_keys_staged")
         if keys is not None:
             out["page_keys"] = [dict(r) for r in keys]
+        source = self.__dict__.get("_page_props_source")
+        if source is not None:
+            out["page_source"] = list(source)
         return out
 
     def restore_staged_page_state(self, state: dict) -> None:
@@ -451,6 +454,37 @@ class PageEdits:
         self._page_rec_staged = {str(k).upper(): str(v) for k, v in (state.get("page_record") or {}).items()}
         keys = state.get("page_keys")
         self._page_keys_staged = None if keys is None else [dict(r) for r in keys]
+        self._page_props_source = tuple(state.get("page_source") or ()) or None
+
+    def _stage_page_props_of(self, source: Tuple[str, str], project_dir: str) -> None:
+        """The database of ``project_dir`` refused this page (a Save As): stage the
+        properties and keyboard commands of the page ``source`` (folder, name) it is a copy
+        of, under the edits staged already, so the next save writes them whatever becomes
+        of that page. When they cannot be read now either, the next save asks for them
+        again."""
+        from ..format.fileio import find_ci
+        from ..io import pgregister
+        from ..io.project import Project
+
+        self._page_props_source = source
+        try:
+            if not Project(project_dir).has_page_table():
+                self._page_props_source = None  # (no project: it takes none)
+                return
+            row = Project(source[0]).read_page_record(source[1])
+            keys = pgregister.page_keyboard_rows(*source)
+        except Exception:  # noqa: BLE001
+            _note_exc("pageops.PageEdits._stage_page_props_of", path=self.path, source=source[1])
+            return
+        self._page_props_source = None
+        if row is None:
+            return
+        self._page_rec_staged = {
+            **{k.upper(): v for k, v in row.items() if k.upper() != "NAME"},
+            **self.page_record_staged(),
+        }
+        if self.__dict__.get("_page_keys_staged") is None and find_ci(project_dir, "pgkey.DBF"):
+            self._page_keys_staged = keys
 
     def _flush_page_record(self, proj, name: str, *, copy_keys_from=None) -> List[str]:
         """Write staged pages.DBF edits and keyboard commands during save."""

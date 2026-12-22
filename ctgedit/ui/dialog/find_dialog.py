@@ -516,9 +516,6 @@ class FindReplaceDialog(QtWidgets.QDialog):
         # (the selected row's buttons left, Close right; the help system adds its Help button
         # to the box)
         box = close_buttons(self, extra=(self._b_goto, self._b_props))
-        close = box.button(QtWidgets.QDialogButtonBox.Close)
-        close.setAutoDefault(False)
-        close.setDefault(False)
         # (Enter finds the next match)
         set_primary(self._b_next).setDefault(True)
         lay.addWidget(box)
@@ -760,18 +757,15 @@ class FindReplaceDialog(QtWidgets.QDialog):
     def _closed_from_index(self, key) -> dict:
         """The closed pages' search ``key`` (_closed_search_key) as far as Find's index holds
         the pages as they are now (features/find_index): {'pages': the project's pages in
-        order, 'rows': {path key: a page's rows}, 'stale': the pages a helper has to read,
+        order, 'unread': the projects whose pages could not be listed, 'rows': {path key: a page's rows}, 'stale': the pages a helper has to read,
         'more': the rows went past find_worker.MAX_ROWS}. Kept for the search that follows
         (_start_closed)."""
         from ...features import find_index as FI
         from ...workers import find_worker as FW
 
         opts, projects, open_paths = key
-        try:
-            pages = FW.pages_of(projects)
-        except Exception:  # noqa: BLE001
-            _note_exc("find_dialog._closed_from_index")
-            pages = []
+        unread: list = []
+        pages = FW.pages_of(projects, unread)
         open_keys = {path_key(p) for p in open_paths}
         kept = FI.KeptSearch(opts)
         rows: dict = {}
@@ -795,7 +789,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 if n > FW.MAX_ROWS:
                     more = True  # (the list is full by this page: the later ones are not read)
                     break
-        ans = {"pages": pages, "rows": rows, "stale": stale, "more": more}
+        ans = {"pages": pages, "unread": unread, "rows": rows, "stale": stale, "more": more}
         self._index_answer = (key, ans)
         return ans
 
@@ -928,7 +922,10 @@ class FindReplaceDialog(QtWidgets.QDialog):
                     "%d page%s could not be read."
                     % (len(res["failed"]), "" if len(res["failed"]) == 1 else "s")
                 )
-            self._set_closed_note(" ".join(notes), log=bool(res.get("failed")))
+            unread = (self.__dict__.get("_index_rows") or {}).get("unread") or []
+            if unread:
+                notes.append("Not searched: %s." % "; ".join(unread[:3]))
+            self._set_closed_note(" ".join(notes), log=bool(res.get("failed") or unread))
         open_hits = [h for h in self._hits if not isinstance(h, ClosedHit)]
         self._hits = open_hits + self._closed
         self._fill()
@@ -1690,6 +1687,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 else "Wait until the closed pages have been searched."
             )
             return False
+        if self._another_run("Replace in the closed pages"):
+            return False
         folders = self.project_folders()
         closed = sorted({h.path for h in self._closed})
         from ..messages import confirm
@@ -1738,6 +1737,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             data_dir("find"),
             skip_paths=self._open_paths,
             label="Replace All in closed pages",
+            writes="Replace All",
         )
         self._job_stats = RunStats.from_settings()
         self._job_stats.begin_phase("replace", len(closed))
@@ -1759,6 +1759,15 @@ class FindReplaceDialog(QtWidgets.QDialog):
             self._replace_ended()
             self._helper.show_log(True)
         return False
+
+    def _another_run(self, what: str) -> bool:
+        """A run that reads or writes the project's pages goes on: said, and ``what`` waits."""
+        from ..jobs.update_run import UpdatePagesRun
+
+        why = UpdatePagesRun.busy_text(what)
+        if why:
+            self._helper.say(why, failed=True, log=False)
+        return bool(why)
 
     #: a Replace All of the closed pages runs (its job is never dropped for a new search)
     _replacing = False
@@ -1809,7 +1818,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         rep.add(closed)
         notes = []
         if upd:
-            # (the backup is named and opened from here; Tools > Restore Backup
+            # (the backup is named and opened from here; Project > Restore Backup
             # puts the pages back)
             notes.append(
                 "Saved %d closed page%s, backed up first in %s. Undo Replace All puts them back."
@@ -1845,7 +1854,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         backup. A tab with a later change keeps it (its replace step is no longer the last:
         it is left, and said)."""
         u = self._undo_set
-        if not u:
+        if not u or (u["saved"] and self._another_run("Undo Replace All")):
             return
         undone, kept = [], []
         try:

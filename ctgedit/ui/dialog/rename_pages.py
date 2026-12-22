@@ -1,4 +1,4 @@
-"""Tools > Rename Pages."""
+"""Project > Rename Pages."""
 
 from __future__ import annotations
 
@@ -174,7 +174,6 @@ class RenamePagesDialog(QtWidgets.QDialog):
         B = QtWidgets.QDialogButtonBox
         self._buttons = close_buttons(self)
         self._ok = self._buttons.addButton("Rename", B.AcceptRole)
-        self._buttons.button(B.Close).setDefault(False)
         set_primary(self._ok).setDefault(True)
         self._buttons.accepted.connect(self.rename)
         lay.addWidget(self._buttons)
@@ -525,7 +524,9 @@ class RenamePagesDialog(QtWidgets.QDialog):
             "link_dirs": list(opts["link_dirs"]),
             "backup": backups.new_folder("rename"),
         }
-        job = HelperJob(self, RW.command, req, data_dir("rename"), label="Rename Pages")
+        job = HelperJob(
+            self, RW.command, req, data_dir("rename"), label="Rename Pages", writes="Rename Pages"
+        )
         if self._hold is not None:
             self._hold(held)
         if not self._helper.run(
@@ -550,6 +551,9 @@ class RenamePagesDialog(QtWidgets.QDialog):
         failed = list(res.get("failed") or ()) + list(res.get("errors") or ())
         if res.get("error"):
             failed.append(str(res["error"]))
+            from ...format import journal
+
+            journal.recover_stale()  # (a helper that died: its half of a rename goes back)
         if self._moved is not None:
             self._moved(
                 [(os.path.join(d, o + ".ctg"), os.path.join(d, n + ".ctg")) for d, o, n in done], held

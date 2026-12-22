@@ -21,64 +21,42 @@ from ..main_window_base import (
     QtGui,
     os,
 )
-import re
 
 from ...infra import caches as _caches
 from ..names import plural_word
 from ..notify import hint, say
 from .texts import OPEN_PAGE_FIRST
 
-#: the values last placed with each genie ('lib.element' lower case -> {parameter: value}),
-#: this session: the next Paste Genie form starts from them, a tag's number stepped
+#: the values last placed with each genie ('lib.element' lower case -> ({parameter: value},
+#: the parameters picked from a list)), this session: the next Paste Genie form starts from
+#: them, the number of its tag and labels one higher (features/genie_steps)
 _LAST_GENIE_VALUES: dict = {}
 _caches.register("window.new_object_colours._LAST_GENIE_VALUES", _LAST_GENIE_VALUES, on=("tests",))
 
-#: a value with a letter and a trailing number ('PUMP1', 'FX_PUMP09'): the number is stepped
-_STEPPED = re.compile(r"^(.*[A-Za-z_].*?)(\d+)$")
-
-
-def step_value(value: str) -> str:
-    """``value`` with its trailing number one higher, its width kept ('PUMP09' ->
-    'PUMP10'); a plain number or a value with no trailing number stays as it is."""
-    m = _STEPPED.match(value or "")
-    if m is None:
-        return value
-    digits = m.group(2)
-    return "%s%0*d" % (m.group(1), len(digits), int(digits) + 1)
-
 
 def next_genie_values(ref: str, decl: dict):
-    """The values the next placement of genie ``ref`` starts from: the last ones placed,
-    each tag stepped (None when it was not placed yet this session)."""
-    last = _LAST_GENIE_VALUES.get(ref.lower())
+    """The values the next placement of genie ``ref`` starts from (None when it was not
+    placed yet this session), and those whose number went one higher."""
+    from ...features.genie_steps import stepped_values
+
+    last, chosen = _LAST_GENIE_VALUES.get(ref.lower(), (None, ()))
     if last is None:
-        return None
-    if not decl:
-        return {k: step_value(str(v)) for k, v in last.items()}
-    low = {str(k).lower(): v for k, v in last.items()}
-    out = dict(decl)
-    for k in out:
-        v = low.get(str(k).lower())
-        if v is not None:
-            out[k] = step_value(str(v))
-    return out
+        return None, {}
+    low = {str(k).lower(): str(v) for k, v in last.items()}
+    out = {k: low.get(str(k).lower(), v) for k, v in decl.items()} if decl else dict(last)
+    stepped = stepped_values(out, decl, chosen)
+    out.update(stepped)
+    return out, stepped
 
 
-@contextlib.contextmanager
-def genie_values_kept(ref: str):
-    """The last values of genie ``ref`` are put back after the block."""
-    kept = _LAST_GENIE_VALUES.get(ref.lower())
-    try:
-        yield
-    finally:
-        _LAST_GENIE_VALUES.pop(ref.lower(), None)
-        note_genie_values(ref, kept)
-
-
-def note_genie_values(ref: str, values) -> None:
-    """Remember the values genie ``ref`` was placed with."""
-    if values is not None:
-        _LAST_GENIE_VALUES[ref.lower()] = dict(values)
+def note_genie_values(ref: str, values, chosen=None) -> None:
+    """Remember the values genie ``ref`` was placed with; ``chosen``: the parameters picked
+    from a list (None: placed without the form, as the last time)."""
+    if values is None:
+        return
+    if chosen is None:
+        chosen = _LAST_GENIE_VALUES.get(ref.lower(), (None, ()))[1]
+    _LAST_GENIE_VALUES[ref.lower()] = (dict(values), tuple(chosen))
 
 
 def shift_held() -> bool:
@@ -418,7 +396,8 @@ class NewObjectColours:
             # same element placed where the reference has it; where the outline showed it)
             snap = getattr(self, "act_snap", None)
             x, y = self.view.place_corner(x, y, size, anchor, bool(snap is not None and snap.isChecked()))
-            params = None
+            params = chosen = None
+            placed_with = ""
             copies: list = []  # Paste Genie's copies: (corner, values) of each
             if ext == "ctm":
                 # (a genie placed into itself, or into a genie it holds a copy of: said
@@ -438,10 +417,12 @@ class NewObjectColours:
                 # shows the same form on Paste as on Edit
                 form = self.doc.genie_form_for(library, element)
                 ref = "%s.%s" % (library, element)
-                last = next_genie_values(ref, decl or {})
+                last, stepped = next_genie_values(ref, decl or {})
                 if last is not None and shift_held():
-                    # Shift: the last values, a tag's number stepped, without the form
+                    # Shift: the last values, their number one higher, without the form
                     params = last
+                    if stepped:
+                        placed_with = " with " + ", ".join("%s %s" % kv for kv in stepped.items())
                 elif decl or form is not None:
                     from ..dialog.genie_dialogs import GeniePasteDialog
 
@@ -460,6 +441,7 @@ class NewObjectColours:
                         uses=self.doc.genie_uses_for(library, element, decl),
                         decl=decl,
                         size=size,
+                        stepped=stepped,
                     )
                     show = self.view.set_place_copies
                     dlg.copiesChanged.connect(lambda d=dlg: show(d.corners((x, y)), size))
@@ -471,6 +453,7 @@ class NewObjectColours:
                         show([], None)
                     params = dlg.values()
                     copies = dlg.copies((x, y))
+                    chosen = dlg.params_form.chosen()
             # a symbol is pasted linked or as an unlinked copy (the Linked
             # setting: Library panel / Edit > Library > Paste Symbols Linked)
             linked = ext != "ctl" or paste_linked()
@@ -500,19 +483,20 @@ class NewObjectColours:
                 warn(self, "Place", "%s.%s: %s" % (library, element, e))
                 return None
             if idx is not None and ext == "ctm":
-                note_genie_values("%s.%s" % (library, element), params)
+                note_genie_values("%s.%s" % (library, element), params, chosen)
             self._sel = placed
             self._refresh()
             with contextlib.suppress(Exception):
                 self.library_dock.note_placed(library, element, ext)
             say(
                 self,
-                "Placed %s%s.%s%s."
+                "Placed %s%s.%s%s%s."
                 % (
                     "%d of " % len(placed) if copies[1:] else "",
                     library,
                     element,
                     "" if linked else " (an unlinked copy)",
+                    placed_with,
                 ),
                 "success",
                 undo=True,
@@ -521,7 +505,7 @@ class NewObjectColours:
             if idx is not None and ext == "ctm" and no_forms:
                 self._genie_object_forms(idx)
             elif idx is not None and ext == "ctl" and option("props_on_new"):
-                QtCore.QTimer.singleShot(0, self, lambda i=idx: self._props_after_new(i))
+                self._props_after_new(idx)
         finally:
             if not ((idx is not None or cancelled) and getattr(self, "_keep_tool", False)):
                 self._set_tool("select")

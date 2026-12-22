@@ -1095,12 +1095,14 @@ class ElementUsers:
 
     def _next_users_run(self) -> None:
         """Start the next waiting chain of _update_closed_pages when nothing else runs
-        (another chain, Update Pages and its chain, a run in this process whose open tabs
-        have not followed it yet: UpdatePagesRun.tabs_following); else look again in a
+        (another chain, Update Pages and its chain, a compile or another job that writes, a run
+        in this process whose open tabs have not followed it yet:
+        UpdatePagesRun.tabs_following); else look again in a
         second."""
         from ..jobs.update_run import UpdatePagesRun as R
 
-        if R.users_busy or R.active is not None or R.chain_busy or R.tabs_following:
+        job = R.writer()
+        if R.users_busy or R.active is not None or R.chain_busy or R.tabs_following or job:
             if R.users_queue and not R.users_retry:
                 R.users_retry = True
 
@@ -1110,11 +1112,11 @@ class ElementUsers:
                         self._next_users_run()
 
                 QtCore.QTimer.singleShot(1000, again)
-                if R.active is not None or R.chain_busy:
+                if R.active is not None or R.chain_busy or job:
                     say(
                         self,
-                        "Update Pages is running. What uses %s is updated when it has "
-                        "finished." % R.users_queue[0][1][2],
+                        "%s is running. What uses %s is updated when it has finished."
+                        % (job or "Update Pages", R.users_queue[0][1][2]),
                     )
                 elif not R.users_busy:
                     say(

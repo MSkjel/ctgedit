@@ -141,6 +141,9 @@ def widget_state(w):
     return None
 
 
+#: an ActiveX control: its pages are built from the members of its own control
+_ACTIVEX_TC = 0x0D
+
 #: the tool tip of a tab with the 'has settings' mark
 CONFIGURED_TIP = "Has settings"
 
@@ -181,8 +184,13 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
     # the pages take the extra room both ways
     RESIZE = "both"
 
-    def __init__(self, doc, index: int, parent=None, tag_names=None, read_only=None, definition=None):
+    def __init__(
+        self, doc, index: int, parent=None, tag_names=None, read_only=None, definition=None, page: str = ""
+    ):
+        """``page``: the id of the page shown first, when the object has it."""
         super().__init__(parent)
+        #: the page chosen in this window: the sheet that replaces it shows it too
+        self._page_wanted = page
         self._doc = doc
         self._index = index
         obj = doc.page.objects[index]
@@ -214,6 +222,8 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         self._planning = False
         self._initial: dict[str, object] = {}
         self._cleared: list = []
+        self._live_check_queued = False
+        self._marked = None
         self._locked_keys: set = set()
         self._comment_marker = False
         #: keys whose stored value carried CtDraw's '<User>' marker (kept on write)
@@ -233,20 +243,10 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         self._selected = 0  # how many objects are selected with this one (set_selected)
         self._one_box = Banner()  # with several selected: which one this edits
         self._set_title()
-        if read_only is None:
-            reason = self.context.read_only
-        elif read_only is True:
-            reason = self.context.read_only or "These properties are shown read-only."
-        else:
-            reason = str(read_only or "")
-        self.read_only_reason = reason
-        # a genie MEMBER's read-only sheet still edits its Access > General
-        # (CtDraw 8.50's member sheet) -- unless the caller asked for all read-only
-        editable = R.member_editable_keys(doc, index) if reason and read_only is not True else frozenset()
-        #: upper-case keys a read-only sheet still edits (a genie member's Access > General)
-        self._editable_keys = frozenset(k.upper() for k in editable)
-        self._partial = bool(reason and self._editable_keys)
+        self.read_only_reason, self._editable_keys = self._read_only_of(self.context, read_only)
+        self._partial = bool(self.read_only_reason and self._editable_keys)
         self._definition = definition
+        self._shape = self._shape_of(self.context, self.read_only_reason, definition)
         self.expression_context = ExpressionContext.for_document(doc, tag_names or ())
         #: the widget that had the keyboard when the sheet opened (the canvas, a panel's
         #: link): it gets the keyboard back when the sheet closes (_give_focus_back)
@@ -295,14 +295,106 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
                 fn()
         self._refresh_marks()
         self._take_snapshots()
-        if _panels.OPEN_TAB == "last":
-            # (Settings > Editing > Objects: the page a sheet of this kind showed last)
-            last = _LAST_PAGE.get(self._kind)
-            if last and last != self.current_page_id() and last in self.page_ids():
-                self.show_page(last)
         # the keyboard focus on the first field, not on OK (else Enter after a
         # double-click on an object would close the sheet)
         QtCore.QTimer.singleShot(0, self, self._focus_first_field)
+
+    # -- the next object in the same window -----------------------------------------------
+    def _shape_of(self, ctx, reason: str, definition) -> Optional[tuple]:
+        """What the pages are built for, apart from the object's values: the same pages show
+        two objects of one shape. None: the pages hold more of the object than its values."""
+        if ctx.type_code == _ACTIVEX_TC:
+            return None
+        from ...format.geometry import find_colour_block
+
+        doc, i = self._doc, ctx.index
+        inp = doc.input_commands(i)
+        return (
+            doc.page.objects[i].kind.value,
+            ctx.type_code,
+            ctx.dwflags & 0x201,  # (linked, a nested genie)
+            ctx.link_ext,
+            tuple(p.id for p in R.pages_for(ctx)),
+            reason,
+            tuple(sorted(R.member_editable_keys(doc, i))) if reason else (),
+            definition is not None,
+            (inp["editable"], inp["button"], inp["reason"]),
+            find_colour_block(doc.parsed.page.objects[i]) is None,
+        )
+
+    def _fields_fit(self, props: dict) -> bool:
+        """The fields built can show ``props``: a number box a whole number, a choice one of
+        its own entries."""
+        for entries in self._fields.values():
+            for f, w in entries:
+                if f.kind == "int" and isinstance(w, OptionalSpin) != self._int_ok(f, props):
+                    return False
+                if isinstance(w, _CHOICES) and w.count() > 1 + len(f.choices):
+                    return False
+        return True
+
+    def chosen_page(self) -> str:
+        """The page chosen in this window ('' = none: the first one is shown)."""
+        return self._page_wanted
+
+    def show_object(self, index: int, read_only=None, definition=None) -> bool:
+        """Show another object of the page in this window, in the pages already built: the
+        page shown and its scroll position stay. What was typed is applied before (the
+        caller). False when the object needs other pages: another sheet shows it."""
+        ctx = R.SheetContext.for_object(self._doc, index)
+        shape = self._shape_of(ctx, self._read_only_of(ctx, read_only)[0], definition)
+        if shape is None or shape != self._shape or not self._fields_fit(ctx.props):
+            return False
+        self.changed = False
+        self.failures = []
+        self._error = False
+        self._status.hide()
+        self._mark_field(None, "")
+        self._definition = definition
+        self.context = ctx
+        self.retarget(ctx.index)
+        self._load_values()
+        for ed in self._eds:
+            (getattr(ed, "refresh", None) or ed.reload)()
+        for ed in self._eds:
+            fn = getattr(ed, "enable_state", None)
+            if fn is not None:
+                fn()
+        self._refresh_marks()
+        self._take_snapshots()
+        for b in (QtWidgets.QDialogButtonBox.Ok, QtWidgets.QDialogButtonBox.Apply):
+            if self._buttons.button(b) is not None:
+                self._buttons.button(b).setEnabled(True)
+        return True
+
+    def _page_scroll(self):
+        """The scroll area of the page shown, or None."""
+        outer = self._tabs.currentWidget()
+        inner = outer.currentWidget() if isinstance(outer, QtWidgets.QTabWidget) else outer
+        return inner if isinstance(inner, QtWidgets.QScrollArea) else None
+
+    def scroll_position(self) -> int:
+        """How far the page shown is scrolled down."""
+        area = self._page_scroll()
+        return area.verticalScrollBar().value() if area is not None else 0
+
+    def scroll_to(self, value: int) -> None:
+        area = self._page_scroll()
+        if area is not None:
+            area.verticalScrollBar().setValue(value)
+
+    def _read_only_of(self, ctx, read_only) -> tuple:
+        """(why the sheet of ``ctx``'s object is read-only or '', the upper-case keys it
+        edits all the same). A genie MEMBER's sheet still edits its Access > General
+        (CtDraw 8.50's member sheet), unless the caller asked for all read-only."""
+        if read_only is None:
+            reason = ctx.read_only
+        elif read_only is True:
+            return ctx.read_only or "These properties are shown read-only.", frozenset()
+        else:
+            reason = str(read_only or "")
+        keys = R.member_editable_keys(self._doc, ctx.index) if reason else ()
+        return reason, frozenset(k.upper() for k in keys)
 
     def is_pinned(self) -> bool:
         """The sheet stays on its object (else it follows the selection)."""
@@ -368,7 +460,7 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         the message its tool tip); the field framed before is cleared."""
         from ..style.theme import mark_invalid
 
-        old = getattr(self, "_marked", None)
+        old = self._marked
         if old is not None and old is not widget:
             mark_invalid(old, "")
         self._marked = None
@@ -439,6 +531,7 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
                 if inner.count():
                     self._tabs.addTab(inner, tab)
                     inner.currentChanged.connect(self._on_page_shown)
+            self._show_wanted()
         finally:
             self._planning = False
         self._tabs.currentChanged.connect(self._on_page_shown)
@@ -458,6 +551,18 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             note.setWordWrap(True)
             note.setAlignment(QtCore.Qt.AlignTop | QtCore.Qt.AlignLeft)
             self._tabs.addTab(note, "General")
+
+    def _show_wanted(self) -> None:
+        """The page to show first to the front: the one chosen in this window, else the one
+        a sheet of this kind showed last (Settings > Editing > Objects), else the first."""
+        last = _LAST_PAGE.get(self._kind, "") if _panels.OPEN_TAB == "last" else ""
+        for wanted in (self._page_wanted, last):
+            for p, w, k in self._pages:
+                if p.id == wanted:
+                    self._tabs.setCurrentWidget(w)
+                    w.setCurrentIndex(k)
+                    QtCore.QTimer.singleShot(0, self, self.fit_page_width)
+                    return
 
     _ROOT_DROP_WHY = "Set this in the genie definition."
 
@@ -668,7 +773,7 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             self._build_shown()
             pid = self.current_page_id()
             if pid:
-                _LAST_PAGE[self._kind] = pid
+                _LAST_PAGE[self._kind] = self._page_wanted = pid
 
     def current_page_id(self) -> str:
         """The registry id of the page shown ('' = none: an object without pages)."""
@@ -763,6 +868,9 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             flatten_page(w)
         k = self._tabs.indexOf(holder)
         current = self._tabs.currentIndex() == k
+        if isinstance(w, QtWidgets.QTabWidget):
+            sub = holder.tabText(holder.currentIndex())
+            w.setCurrentIndex(next((i for i in range(w.count()) if w.tabText(i) == sub), 0))
         self._tabs.blockSignals(True)
         try:
             self._tabs.removeTab(k)
@@ -910,18 +1018,19 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         return self._eds
 
     # -- builders ------------------------------------------------------------------
-    def _int_ok(self, f: Field) -> bool:
+    @staticmethod
+    def _int_ok(f: Field, props: dict) -> bool:
         """A stored value a spin box can show as it is (else a text field keeps
         it verbatim: a genie '%param%', a padded number)."""
         import re
 
-        v = self._props.get(f.key)
+        v = props.get(f.key)
         return v is None or (re.fullmatch(r"-?\d+", v) is not None and f.lo <= int(v) <= f.hi)
 
     def make_field(self, f: Field) -> QtWidgets.QWidget:
         """The widget of field ``f``, bound to its key."""
         kind = f.kind
-        if kind == "int" and not self._int_ok(f):
+        if kind == "int" and not self._int_ok(f, self._props):
             kind = "text"
         if kind == "int":
             w = OptionalSpin(f.lo, f.hi, f.default, f.suffix)
@@ -1109,7 +1218,7 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         movement's) and the continuous boxes enabled only with a slider tag."""
         if self._syncing:
             return
-        if not getattr(self, "_live_check_queued", False):
+        if not self._live_check_queued:
             self._live_check_queued = True
             QtCore.QTimer.singleShot(0, self, self._check_live)
         self._syncing = True
@@ -1271,6 +1380,10 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
 
     def _edit_definition(self) -> None:
         self.editDefinitionRequested.emit()
+
+    def definition(self):
+        """Where the genie or template of a read-only sheet's object is (None: nowhere)."""
+        return self._definition
 
     def is_read_only(self) -> bool:
         return bool(self.read_only_reason)
@@ -1446,10 +1559,11 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             return list(self._eds)
         return [ed for ed in self._eds if getattr(ed, "member_editable", False)]
 
-    def apply(self) -> bool:
-        """Write every change on the sheet as ONE undo step."""
+    def apply(self) -> Optional[bool]:
+        """Write every change on the sheet as ONE undo step. True: changed; None: nothing to
+        change; False: something could not be stored (the sheet says what)."""
         if self.read_only_reason and not self._partial:
-            return False
+            return None
         self._build_for_apply()
         doc, i = self._doc, self._index
         self._error = False
@@ -1543,7 +1657,9 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
                 fn = getattr(ed, "after_step", None)
                 if callable(fn):
                     fn()
-        return changed
+        if self._error:
+            return False
+        return True if changed else None
 
     # -- modeless: the page changes underneath ------------
     def _field_owners(self) -> list:

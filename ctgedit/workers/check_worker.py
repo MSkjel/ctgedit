@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 #: the registered pages of the projects (folders), in project then name order
+from .batchjob import TABLE_ERRORS, table_problem
 from .batchjob import project_pages as pages_of
 
 import os
@@ -66,9 +67,9 @@ def _table_labels(table: str, row: dict, col: str):
     return "Keyboard commands", "Key %s" % row.get("KEY_SEQ", "").strip(), "Command"
 
 
-def table_fields(project_dir: str) -> List[dict]:
+def table_fields(project_dir: str, failed: List[str]) -> List[dict]:
     """The Cicode in ``project_dir``'s tables (TABLE_CICODE), one dict per value: table, record,
-    field, text, name, object, label."""
+    field, text, name, object, label. A table that cannot be read is named in ``failed``."""
     from ..format.dbf import Dbf
     from ..format.fileio import find_ci
 
@@ -77,27 +78,34 @@ def table_fields(project_dir: str) -> List[dict]:
         path = find_ci(project_dir, table)
         if path is None:
             continue
-        with Dbf(path, writable=False) as d:
-            use = [c for c in cols if c in d.fmap]
-            for i in range(d.nrec):
-                r = d.read(i)
-                if r[:1] == b"*":
-                    continue
-                for c in use:
-                    text = d.field(r, c)
-                    if text.strip():
-                        name, obj, label = _table_labels(table, d.decode(r), c)
-                        out.append(
-                            {
-                                "table": path,
-                                "record": i,
-                                "field": c,
-                                "text": text,
-                                "name": name,
-                                "object": obj,
-                                "label": label,
-                            }
-                        )
+        try:
+            with Dbf(path, writable=False) as d:
+                use = [c for c in cols if c in d.fmap]
+                for i in range(d.nrec):
+                    r = d.read(i)
+                    if r[:1] == b"*":
+                        continue
+                    for c in use:
+                        text = d.field(r, c)
+                        if text.strip():
+                            name, obj, label = _table_labels(table, d.decode(r), c)
+                            out.append(
+                                {
+                                    "table": path,
+                                    "record": i,
+                                    "field": c,
+                                    "text": text,
+                                    "name": name,
+                                    "object": obj,
+                                    "label": label,
+                                }
+                            )
+        except TABLE_ERRORS as e:
+            why = table_problem(path, e)
+            if why.lower() not in [
+                f.lower() for f in failed
+            ]:  # (pages.DBF: the list of the pages read it too)
+                failed.append(why)
     return out
 
 
@@ -195,11 +203,19 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
 
     # (the kinds and levels the filter turns off: their checks skipped, their rows left out)
     off = CK.normalise(req.get("off"))
-    pages = pages_of(req["projects"])
+    failed: List[str] = []
+    pages = pages_of(req["projects"], failed)
     k, n = req.get("part") or (0, 1)
     k, n = int(k), max(1, int(n))
     mine = list(range(len(pages) * k // n, len(pages) * (k + 1) // n))
-    ans: dict = {"format": FORMAT, "rows": [], "pages": len(pages), "checked": 0, "failed": [], "engine": {}}
+    ans: dict = {
+        "format": FORMAT,
+        "rows": [],
+        "pages": len(pages),
+        "checked": 0,
+        "failed": failed,
+        "engine": {},
+    }
     # (the one engine running: {folder: session}; None = it could not start or failed, said once)
     sessions: dict = {}
     dead: set = set()
@@ -232,11 +248,18 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
         sessions[key] = s
         return s
 
+    stopped = False
+
+    def stop_asked() -> bool:
+        """Stop was asked for while the tables are checked."""
+        return progress is not None and progress(len(mine), len(mine), "tables") is False
+
     try:
         for j, i in enumerate(mine):
             path = pages[i]
             name = os.path.splitext(os.path.basename(path))[0]
             if progress is not None and progress(j, len(mine), name) is False:
+                stopped = True
                 break
             try:
                 doc = EditableDocument.open(path)
@@ -263,15 +286,21 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
                 ans["rows"].append(dict(row, _i=i) if req.get("part") else row)
         # (the project whose engine runs first: it is not started again)
         tables = sorted(req["projects"], key=lambda d: _folder(d) not in sessions)
-        for d in tables if not CK.ENGINE_CODES <= off and k == 0 else ():
+        for d in tables if not stopped and not CK.ENGINE_CODES <= off and k == 0 else ():
+            if stop_asked():
+                break
             s = session(d)
-            if s is None or (progress is not None and progress(len(mine), len(mine), "tables") is False):
+            if s is None:
                 continue
-            for f in table_fields(d):
+            for f in table_fields(d, failed):
+                if stop_asked():
+                    stopped = True
+                    break
                 try:
                     result = check_text(s, f["text"], "command")
                 except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it
                     ans["engine"][os.path.basename(d)] = str(e).strip() or type(e).__name__
+                    dead.add(_folder(d))
                     break
                 ans["rows"].extend(
                     r for r in table_rows(d, f, result) if CK.shown(r["code"], r["level"], off)
@@ -279,6 +308,8 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
                 if len(ans["rows"]) >= MAX_ROWS:
                     ans["more"] = True
                     return ans
+            if stopped or stop_asked():
+                break
             if _folder(d) in dead:
                 continue
             try:
@@ -300,26 +331,35 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
 
 def merge(answers: List[dict]) -> dict:
     """The answer of a check in parts (:func:`check` with ``part``): the pages' rows in page
-    order, then the tables' and functions', up to MAX_ROWS. A part's error is the answer."""
-    for a in answers:
+    order, then the tables' and functions', up to MAX_ROWS. A part that failed is named in
+    'failed'; the answer is an error when every part failed."""
+    errors = {}
+    for k, a in enumerate(answers):
         if a.get("error") or a.get("format") != FORMAT:
-            return a if a.get("error") else {"format": FORMAT, "error": "format %r" % a.get("format")}
+            errors[k] = a.get("error") or "format %r" % a.get("format")
+    if errors and len(errors) == len(answers):
+        return {"format": FORMAT, "error": next(iter(errors.values()))}
     out: dict = {"format": FORMAT, "rows": [], "checked": 0, "failed": [], "engine": {}}
-    out["pages"] = max((int(a.get("pages", 0)) for a in answers), default=0)
+    out["pages"] = total = max((int(a.get("pages", 0)) for a in answers), default=0)
+    for k, why in errors.items():
+        first, last = total * k // len(answers) + 1, total * (k + 1) // len(answers)
+        what = "pages %d to %d of %d" % (first, last, total)
+        out["failed"].append("%s%s: %s" % (what, "" if k else " and the project tables", why))
     rows = []
-    for a in answers:
+    for a in (a for k, a in enumerate(answers) if k not in errors):
         rows += a.get("rows") or ()
         out["checked"] += int(a.get("checked", 0))
         out["failed"] += list(a.get("failed") or ())
         out["engine"].update(a.get("engine") or {})
-        out["more"] = bool(out.get("more") or a.get("more"))
+        for flag in ("more", "stopped"):
+            if a.get(flag):
+                out[flag] = True
     # (the pages' rows by page, each page's in its order; the rest after them)
     rows.sort(key=lambda r: r.get("_i", out["pages"]))
     if len(rows) > MAX_ROWS:
         rows, out["more"] = rows[:MAX_ROWS], True
+    out["failed"] = list(dict.fromkeys(out["failed"]))  # (every part names a project it cannot read)
     out["rows"] = [{kk: v for kk, v in r.items() if kk != "_i"} for r in rows]
-    if not out.get("more"):
-        out.pop("more")
     return out
 
 
@@ -371,7 +411,8 @@ def _offset(text: str, line: int, column: int):
 def replace_in_tables(edits, backup: str = "") -> tuple:
     """Give the table references ``edits`` (table, record, field, line, column, old, new) their
     new names, the last in a value first, each table backed up into ``backup`` first (Restore
-    Backup puts it back). Returns (replaced, problems)."""
+    Backup puts it back). A table in use or damaged stays as it was, named in the problems.
+    Returns (replaced, problems)."""
     from ..format import journal, projectlock
     from ..infra import backups
     from ..io import pgregister
@@ -382,13 +423,17 @@ def replace_in_tables(edits, backup: str = "") -> tuple:
         by_table.setdefault(e["table"], {}).setdefault(int(e["record"]), []).append(e)
     for path, records in by_table.items():
         d_dir = os.path.dirname(path)
-        with projectlock.project(d_dir), journal.transaction("replace references"):
-            if backup:
-                backups.backup_file(backup, "references", path, once=True, what="table")
-            changed = _replace_in_table(path, records, problems)
-        if changed:
-            replaced += changed
-            pgregister.mark_uncompiled(d_dir)
+        try:
+            with projectlock.project(d_dir), journal.transaction("replace references"):
+                if backup:
+                    backups.backup_file(backup, "references", path, once=True, what="table")
+                changed = _replace_in_table(path, records, problems)
+                if changed:
+                    pgregister.mark_uncompiled(d_dir)
+        except TABLE_ERRORS as e:
+            problems.append(table_problem(path, e))
+            continue
+        replaced += changed
     return replaced, problems
 
 
@@ -399,7 +444,8 @@ def _replace_in_table(path: str, records: dict, problems: list) -> int:
     changed = 0
     with Dbf(path) as d:
         for rec, es in records.items():
-            row = d.decode(d.read(rec))
+            stored = d.read(rec)
+            row = d.decode(stored) if stored[:1] == b" " else {}  # (deleted since the check)
             n = 0
             for e in sorted(es, key=lambda e: (e["field"], -int(e["line"]), -int(e["column"]))):
                 text = row.get(e["field"], "")

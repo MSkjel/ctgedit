@@ -428,7 +428,8 @@ def delete_instances(items: Sequence[UnusedInstance], backup: Optional[str] = No
     """Delete the instances ``items`` (their options files and their elements
     from ``cache.ctm``, which is then packed). With ``backup`` (a folder)
     every file changed is copied there first and listed in its manifest
-    (Tools > Restore Backup puts it back). Returns the files changed."""
+    (Project > Restore Backup puts it back). Returns the files changed."""
+    from . import projectlock
     from .projects import packed_library
 
     changed: List[str] = []
@@ -441,23 +442,22 @@ def delete_instances(items: Sequence[UnusedInstance], backup: Optional[str] = No
             lib = os.path.join(d, CACHE_FILE)
             gone = [it.hash for it in its if it.has_element]
             if gone and os.path.isfile(lib):
-                with open(lib, "rb") as fh:
-                    orig = fh.read()
-                lf = E.LibraryFile.open(lib)
-                names = {n.lower(): n for n in lf.element_names()}
-                hit = False
-                for h in gone:
-                    if h.lower() in names:
-                        lf.delete_element(names[h.lower()])
-                        hit = True
-                if hit:
-                    lf.ts_modified = E.ctdraw_timestamp()
-                    data = lf.to_bytes()
-                    packed = packed_library(data)
-                    if backup:
-                        backups.backup_file(backup, "pack", lib, orig, under=project_dir)
-                    write_atomic(lib, packed if packed is not None else data)
-                    changed.append(lib)
+                with projectlock.file(lib):
+                    with open(lib, "rb") as fh:
+                        orig = fh.read()
+                    lf = E.LibraryFile(orig)
+                    names = {n.lower(): n for n in lf.element_names()}
+                    hit = [names[h.lower()] for h in gone if h.lower() in names]
+                    for n in hit:
+                        lf.delete_element(n)
+                    if hit:
+                        lf.ts_modified = E.ctdraw_timestamp()
+                        data = lf.to_bytes()
+                        packed = packed_library(data)
+                        if backup:
+                            backups.backup_file(backup, "pack", lib, orig, under=project_dir)
+                        write_atomic(lib, packed if packed is not None else data)
+                        changed.append(lib)
             for it in its:
                 if it.options_file and os.path.isfile(it.options_file):
                     if backup:

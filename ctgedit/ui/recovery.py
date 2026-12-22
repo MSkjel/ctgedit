@@ -275,7 +275,7 @@ class RecoveryDialog(QtWidgets.QDialog):
 
 
 class RestoreBackupDialog(QtWidgets.QDialog):
-    """Tools > Restore Backup: pick a backup a run took and the files of it to restore. A file
+    """Project > Restore Backup: pick a backup a run took and the files of it to restore. A file
     edited since the run is marked and left unticked; the files a restore replaces are
     backed up first (a "Restore Backup" backup), so a restore can be undone."""
 

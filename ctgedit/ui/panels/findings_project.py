@@ -1,4 +1,4 @@
-"""Tools > Check Project as a source of the Findings panel, and Rename Pages' Replace
+"""Project > Check Project as a source of the Findings panel, and Rename Pages' Replace
 References."""
 
 from __future__ import annotations
@@ -124,7 +124,7 @@ class ProjectSource(Source):
             old.deleteLater()
 
     def open_for(self, project_dir: str = "", includes: bool = False, renames=None) -> None:
-        """Tools > Check Project: the findings held stay. With ``renames`` ({old: new}, Rename
+        """Project > Check Project: the findings held stay. With ``renames`` ({old: new}, Rename
         Pages) the check of ``project_dir`` starts, for the references to the renamed pages."""
         if self._helper.running():
             return
@@ -300,10 +300,7 @@ class ProjectSource(Source):
         from ..jobs import helper_budget
         from ..jobs.helper_job import HelperJobs
 
-        try:
-            total = len(CW.pages_of(req["projects"]))
-        except Exception:  # noqa: BLE001 -- swallow-ok: one helper then, which says what failed
-            total = 0
+        total = len(CW.pages_of(req["projects"], []))  # (the helpers say what they could not read)
         parts = helper_budget.parts_for(total)
         if parts > 1:
             job = HelperJobs(
@@ -514,7 +511,14 @@ class ProjectSource(Source):
             "backup": backup,
             "builder_open": builder_open_pages(),
         }
-        job = HelperJob(self, CW.command, req, data_dir("check"), label="Replace References")
+        job = HelperJob(
+            self,
+            CW.command,
+            req,
+            data_dir("check"),
+            label="Replace References",
+            writes="Replace References",
+        )
         self._helper.stop_button.setToolTip(STOP_REPLACE)
         self._replacing = True
         if not self._helper.run(

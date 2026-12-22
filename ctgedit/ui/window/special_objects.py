@@ -255,6 +255,8 @@ class SpecialObjects:
         if self.doc is None or not self._sel:
             say(self, "Select the objects to copy first.", "warning")
             return
+        if self._compile_reads():
+            return
         from ..dialog.library_dialogs import CopyToLibraryDialog
 
         dlg = CopyToLibraryDialog(
@@ -349,7 +351,7 @@ class SpecialObjects:
         self._refresh()
         # CtDraw opens the new object's sheet (not only with 'Open properties
         # after drawing'), to be filled in: it takes the keyboard
-        QtCore.QTimer.singleShot(0, self, lambda i=idx: self.object_properties(i))
+        self._sheet_later(idx)
         return idx
 
     def _insert_activex_dialog(self) -> None:

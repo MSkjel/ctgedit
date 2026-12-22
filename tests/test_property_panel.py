@@ -532,3 +532,15 @@ def test_every_section_starts_its_fields_at_one_edge(shapes):
             edges.add(fld.widget().mapTo(root, QtCore.QPoint(0, 0)).x())
     panel.close()
     assert len(edges) == 1, edges
+
+
+def test_a_genies_page_form_lists_its_parameters(fx_install):
+    from ctgedit.editing import ElementDocument
+    from ctgedit.format.genie_place import declared_params, load_element
+    from ctgedit.ui.panels.properties import PropertyPanel
+
+    lib = os.path.join(fx_install.project("FxLib"), "fxgenie.ctm")
+    want = declared_params(load_element(lib, "fx_pump"))
+    assert want
+    doc = ElementDocument.open_element(lib, "fx_pump")
+    assert PropertyPanel._element_params(doc) == dict(want)

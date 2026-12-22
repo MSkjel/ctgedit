@@ -1,7 +1,9 @@
-"""Tools > Check Project (workers/check_worker, ui/dialog/check_project) and Rename Pages'
+"""Project > Check Project (workers/check_worker, ui/panels/findings_project) and Rename Pages'
 Replace References."""
 
 import os
+
+import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -109,7 +111,7 @@ def test_replace_references_changes_the_tables_at_the_engines_place(fx_install):
 
     pdir = fx_install.project("FxMain")
     assert Project(pdir).update_page_record("FxShapes", {"ENTRY_FUNC": ENTRY})
-    (f,) = [f for f in CW.table_fields(pdir) if f["field"] == "ENTRY_FUNC" and f["name"] == "FxShapes"]
+    (f,) = [f for f in CW.table_fields(pdir, []) if f["field"] == "ENTRY_FUNC" and f["name"] == "FxShapes"]
     edit = dict(f, line=2, column=13, old="FxOld", new="FxNewName")
     assert CW.replace_in_tables([edit]) == (1, [])
     # only the literal the engine found: Message's text keeps the name
@@ -222,7 +224,7 @@ def test_the_window_replaces_a_table_reference_in_place(fx_install):
 
     pdir = fx_install.project("FxMain")
     assert Project(pdir).update_page_record("FxShapes", {"ENTRY_FUNC": ENTRY})
-    (f,) = [f for f in CW.table_fields(pdir) if f["field"] == "ENTRY_FUNC" and f["name"] == "FxShapes"]
+    (f,) = [f for f in CW.table_fields(pdir, []) if f["field"] == "ENTRY_FUNC" and f["name"] == "FxShapes"]
     result = {
         "warnings": [
             {
@@ -423,3 +425,188 @@ def test_a_check_helper_runs_one_simulator_at_a_time(fx_install, monkeypatch):
         assert most[0] == 1 and not live
         # (a project's engine started once in a part: its pages and tables come together)
         assert len(started) == len(set(started))
+
+
+def _refs(projects):
+    """A reference to FxOld in the page properties of a page of each project: the edits that
+    rename it."""
+    from ctgedit.io.project import Project
+    from ctgedit.workers import check_worker as CW
+
+    edits = []
+    for d in projects:
+        page = Project(d).page_names()[0]
+        assert Project(d).update_page_record(page, {"ENTRY_FUNC": 'PageDisplay("FxOld")'})
+        (f,) = [f for f in CW.table_fields(d, []) if "FxOld" in f["text"]]
+        edits.append(dict(f, line=1, column=13, old="FxOld", new="FxNewName"))
+    return edits
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows share modes")
+def test_a_table_in_use_or_damaged_leaves_the_rest_of_the_check(fx_install, monkeypatch):
+    from ctgedit.format.fileio import find_ci
+    from ctgedit.sim import client as C
+    from ctgedit.workers import check_worker as CW
+    from faultkit import hold
+
+    main, demo = fx_install.project("FxMain"), fx_install.project("FxDemo")
+    _menu_command(main, 'PageDisplay("FxOld")')
+    _refs([demo])
+    monkeypatch.setattr(C, "open_session", lambda d, **_k: _Engine())
+    req = {"format": CW.FORMAT, "projects": [demo, main], "engine": ""}
+    whole = CW.check(dict(req))
+    assert not whole["failed"] and len([r for r in whole["rows"] if r.get("table")]) == 2
+    # a table another program has open: the others are checked
+    close = hold(find_ci(main, "pagemenu.DBF"), share=0)
+    try:
+        ans = CW.check(dict(req))
+    finally:
+        close()
+    assert ans["checked"] == whole["checked"] and [r["project"] for r in ans["rows"] if r.get("table")] == [
+        "FxDemo"
+    ]
+    (why,) = ans["failed"]
+    assert why.lower().startswith("fxmain\\pagemenu.dbf: ")
+    # a damaged one, and a project whose pages cannot be listed: named once by the parts together
+    with open(os.path.join(demo, "keyboard.dbf"), "wb") as fh:
+        fh.write(b"\x03\x00")
+    with open(find_ci(demo, "pages.DBF"), "wb"):
+        pass
+    ans = CW.merge([CW.check(dict(req, part=[k, 2])) for k in range(2)])
+    assert 0 < ans["checked"] < whole["checked"] and [r["name"] for r in ans["rows"] if r.get("table")] == [
+        "Menu Navigation"
+    ]
+    assert sorted(f.split(": ")[0].lower() for f in ans["failed"]) == [
+        "fxdemo\\keyboard.dbf",
+        "fxdemo\\pages.dbf",
+    ]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows share modes")
+def test_a_project_table_in_use_is_named_by_a_find_in_closed_pages(fx_install):
+    from ctgedit.features import find_replace as FR
+    from ctgedit.format.fileio import find_ci
+    from ctgedit.workers import find_worker as FW
+    from faultkit import hold
+
+    main, demo = fx_install.project("FxMain"), fx_install.project("FxDemo")
+    req = {"projects": [main, demo], "options": FW.options_to_json(FR.FindOptions("e"))}
+    close = hold(find_ci(demo, "pages.DBF"), share=0)
+    try:
+        one = FW.find(dict(req))
+        parts = FW.merge([FW.find(dict(req, part=[k, 2])) for k in range(2)])
+    finally:
+        close()
+    for ans in (one, parts):
+        assert (
+            ans["rows"]
+            and len(ans["failed"]) == 1
+            and ans["failed"][0].lower().startswith("fxdemo\\pages.dbf")
+        )
+
+
+def test_a_helper_that_fails_leaves_the_findings_of_the_others():
+    from ctgedit.workers import check_worker as CW
+
+    good = {
+        "format": CW.FORMAT,
+        "pages": 9,
+        "checked": 3,
+        "rows": [{"name": "P", "_i": 4}],
+        "failed": ["x: y"],
+    }
+    bad = {"format": CW.FORMAT, "error": "MemoryError: "}
+    ans = CW.merge([bad, dict(good, stopped=True), bad])
+    assert "error" not in ans and ans["rows"] == [{"name": "P"}] and ans["checked"] == 3 and ans["stopped"]
+    assert ans["failed"] == [
+        "pages 1 to 3 of 9 and the project tables: MemoryError: ",
+        "pages 7 to 9 of 9: MemoryError: ",
+        "x: y",
+    ]
+    assert CW.merge([bad, bad])["error"] == "MemoryError: "
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows share modes")
+def test_replace_references_goes_on_after_a_table_in_use(fx_install, monkeypatch):
+    from ctgedit.format.fileio import find_ci
+    from ctgedit.infra import backups
+    from ctgedit.io.project import Project
+    from ctgedit.workers import check_worker as CW
+    from faultkit import files, hold, journals
+    from pathlib import Path
+
+    projects = [fx_install.project(p) for p in ("FxMain", "FxDemo", "FxOther")]
+    edits = _refs(projects)
+    before = files(Path(projects[1]))
+    close = hold(find_ci(projects[1], "pages.DBF"), share=1)  # (it can be read, not written)
+    try:
+        replaced, problems = CW.replace_in_tables(edits, backups.new_folder("references"))
+    finally:
+        close()
+    assert replaced == 2 and len(problems) == 1 and problems[0].lower().startswith("fxdemo\\pages.dbf: ")
+    assert files(Path(projects[1])) == before and not journals()
+    got = [Project(d).page_record(e["name"])["ENTRY_FUNC"] for d, e in zip(projects, edits)]
+    assert got == ['PageDisplay("%s")' % n for n in ("FxNewName", "FxOld", "FxNewName")]
+
+
+def test_replace_references_leaves_a_row_deleted_since(fx_install, monkeypatch):
+    from ctgedit.io.project import Project
+    from ctgedit.workers import check_worker as CW
+
+    pdir = fx_install.project("FxMain")
+    (edit,) = _refs([pdir])
+    Project(pdir).delete_page_record(edit["name"])
+    replaced, problems = CW.replace_in_tables([edit])
+    assert replaced == 0 and len(problems) == 1
+    assert Project(pdir).page_record(edit["name"]) is None
+
+
+def test_stop_starts_no_further_simulator(fx_install, monkeypatch):
+    from ctgedit.sim import client as C
+    from ctgedit.workers import check_worker as CW
+
+    projects = [fx_install.project(p) for p in ("FxMain", "FxDemo", "FxSa", "FxOther")]
+    _refs(projects)
+    started, asked = [], []
+
+    class Engine(_Engine):
+        def request(self, name, args, timeout=None):
+            asked.append(name)
+            return super().request(name, args, timeout)
+
+    monkeypatch.setattr(C, "open_session", lambda d, **_k: (started.append(d), Engine())[1])
+    req = {"format": CW.FORMAT, "projects": projects, "engine": ""}
+    # (Stop during the pages)
+    CW.check(dict(req), progress=lambda i, n, name: i < 3)
+    assert len(started) <= 1 and "checkFunctions" not in asked
+    # (Stop during the first project's tables)
+    started.clear()
+    asked.clear()
+    n_tables = [0]
+
+    def progress(i, n, name):
+        n_tables[0] += i >= n
+        return n_tables[0] < 2
+
+    CW.check(dict(req, off=[]), progress=progress)
+    assert "checkFunctions" not in asked and n_tables[0] == 2
+
+
+def test_an_engine_that_fails_on_a_table_is_asked_no_more(fx_install, monkeypatch):
+    from ctgedit.sim import client as C
+    from ctgedit.workers import check_worker as CW
+
+    pdir = fx_install.project("FxMain")
+    _menu_command(pdir, 'PageDisplay("FxOld")')
+    asked = []
+
+    class Engine(_Engine):
+        def request(self, name, args, timeout=None):
+            asked.append(name)
+            if "FxOld" in str(args.get("text")):
+                raise TimeoutError("no answer")
+            return super().request(name, args, timeout)
+
+    monkeypatch.setattr(C, "open_session", lambda d, **_k: Engine())
+    ans = CW.check({"projects": [pdir], "engine": ""})
+    assert ans["engine"] == {"FxMain": "no answer"} and "checkFunctions" not in asked

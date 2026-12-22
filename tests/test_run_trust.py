@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6 import QtCore, QtWidgets  # noqa: E402
 
-from qtkit import app as _app  # noqa: E402
+from qtkit import app as _app, compile_ended, fake_compiler  # noqa: E402
 
 
 def _pump(n=6):
@@ -191,30 +191,115 @@ def test_update_pages_and_compile_progress_leave_the_editor_usable(win, monkeypa
     assert JobProgress(win, "x", "y").prog.windowModality() == QtCore.Qt.WindowModal
     import inspect
 
-    from ctgedit.ui.window import update_runs, workspace
+    from ctgedit.ui.jobs import compile_run
+    from ctgedit.ui.window import update_runs
 
     assert "modal=False" in inspect.getsource(update_runs.UpdateRuns._update_pages_in_worker)
-    assert "modal=False" in inspect.getsource(workspace)
+    assert "modal=False" in inspect.getsource(compile_run)
 
 
 def test_compile_waits_for_update_pages_and_runs_once(win, monkeypatch, fx_install):
+    from ctgedit.backend import compiler
     from ctgedit.ui.jobs.update_run import UpdatePagesRun
 
     win.open_document(fx_install.page("FxShapes"))
-    ran = []
-    monkeypatch.setattr(type(win), "_compile_project", lambda self, t, s: ran.append(t) or "done")
+    ran = fake_compiler(monkeypatch, looks=10**9)
+    monkeypatch.setattr(compiler, "root_project_for", lambda d: "FxMain")
+    monkeypatch.setattr(type(win), "_outside_install", lambda self, _d, _v: False)
     UpdatePagesRun.active = object()
     try:
-        assert win.compile_project() is None and not ran
+        assert not win.compile_project() and not ran
         assert "Update Pages is running" in win.statusBar().currentMessage()
     finally:
         UpdatePagesRun.reset()
-    type(win)._compile_running = True
-    try:
-        assert win.compile_project() is None and not ran
-    finally:
-        type(win)._compile_running = False
-    assert win.compile_project() == "done" and ran
+    assert win.compile_project() and ran == ["FxMain"]
+    assert not win.compile_project() and ran == ["FxMain"]
+    assert "Compile is running" in win.statusBar().currentMessage()
+    compiler.Compile.cancelled = True
+    compile_ended()
+
+
+def test_while_a_compile_runs_nothing_writes_what_it_reads(win, monkeypatch, fx_install):
+    """The runs that write pages, libraries or tables wait for the compile, and Save too."""
+    from ctgedit.backend import compiler
+    from ctgedit.ui import lifecycle
+    from ctgedit.ui.jobs.update_run import UpdatePagesRun
+    from ctgedit.ui.window import pack_commands
+
+    page = fx_install.page("FxShapes")
+    win.open_document(page)
+    monkeypatch.setattr(compiler, "root_project_for", lambda d: "FxMain")
+    monkeypatch.setattr(type(win), "_outside_install", lambda self, _d, _v: False)
+    fake_compiler(monkeypatch, looks=10**9)
+    before = open(page, "rb").read()
+    assert win.compile_project()
+    why = "Compile is running. Run Update Pages when it has finished."
+    assert UpdatePagesRun.busy_text("Run Update Pages") == why
+    said = []
+    monkeypatch.setattr(lifecycle, "_warn", lambda _p, _t, text: said.append(text))
+
+    def asked(*_a, **_k):
+        raise AssertionError("it asked")
+
+    assert lifecycle.delete_page(win, page, ask=asked) is None
+    assert lifecycle.move_page(win, page, ask=asked) is None
+    assert len(said) == 2 and all(t.startswith("Compile is running. ") for t in said)
+    monkeypatch.setattr(pack_commands, "inform", lambda _p, _t, text: said.append(text))
+    win._pack_libraries([os.path.dirname(page)])
+    assert said[-1] == "Compile is running. Pack the libraries when it has finished."
+    win.doc.create_object("rectangle", rect=(5, 5, 50, 40), colour=0x336699)
+    assert not win.save() and win.doc.dirty and open(page, "rb").read() == before
+    assert "Compile is running. Save when it has finished." in win.statusBar().currentMessage()
+    compiler.Compile.cancelled = True
+    compile_ended()
+    assert win.save() and not win.doc.dirty
+
+
+def test_a_compile_that_ends_leaves_the_keyboard_where_it_is(win, monkeypatch, fx_install):
+    """Its messages show in the Findings panel, which does not take the keyboard."""
+    from ctgedit.backend import compiler
+
+    win.open_document(fx_install.page("FxShapes"))
+    fake_compiler(monkeypatch)
+    monkeypatch.setattr(compiler, "root_project_for", lambda d: "FxMain")
+    monkeypatch.setattr(type(win), "_outside_install", lambda self, _d, _v: False)
+    win.show()
+    win.activateWindow()
+    win.view.setFocus()
+    before = win.focusWidget()
+    assert before is not None
+    assert win.compile_project()
+    compile_ended()
+    _app().processEvents()
+    assert not win.dock_findings.isHidden() and win.findings.source().name == "compile"
+    assert win.focusWidget() is before
+
+
+def test_run_after_a_compile_offers_to_stop_the_other_runtime(win, monkeypatch, fx_install):
+    """The compile ends while the user works on: the question waits behind a message."""
+    from ctgedit.backend import compiler, runtime
+    from ctgedit.ui import notify
+
+    win.open_document(fx_install.page("FxShapes"))
+    fake_compiler(monkeypatch)
+    monkeypatch.setattr(compiler, "root_project_for", lambda d: "FxMain")
+    monkeypatch.setattr(type(win), "_outside_install", lambda self, _d, _v: False)
+    monkeypatch.setattr(type(win), "_ask_compile_before_run", lambda self: True)
+    monkeypatch.setattr(runtime, "is_running", lambda: True)
+    monkeypatch.setattr(runtime, "runs_project", lambda d: False)
+    monkeypatch.setattr(runtime, "running_project", lambda: "Other")
+    asked, started = [], []
+    monkeypatch.setattr(type(win), "_confirm", lambda self, *a, **k: asked.append(a) or True)
+    monkeypatch.setattr(type(win), "_start_runtime", lambda self, d, r: started.append(r))
+    win._run_project()
+    compile_ended()
+    assert not asked and not started
+    entry = notify.centre(win).newest_first()[0]
+    assert "running project Other" in entry.text
+    (action,) = entry.actions
+    assert action.label == "Stop and Run FxMain…"
+    action.fn()
+    assert len(asked) == 1 and started == [True]
 
 
 # ------------------------------------------------------------------ compile Go To

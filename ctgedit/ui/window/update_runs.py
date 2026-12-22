@@ -40,7 +40,7 @@ from .texts import restore_hint
 
 
 class UpdateRuns:
-    """Tools > Update Pages, the open documents its runs follow, and Tools > Restore Backup."""
+    """Project > Update Pages, the open documents its runs follow, and Project > Restore Backup."""
 
     # -------------------------------------------------- open documents and Update Pages runs
     @staticmethod
@@ -75,8 +75,10 @@ class UpdateRuns:
     ) -> "OpenTabsUpdate":
         """:meth:`_update_open_documents` behind a window-modal progress window (``title``,
         the 'tabs' phase of ``stats``: the run's figures, ui/jobs/job_progress) with Cancel
-        between the pages; no window when no page of ``dirs`` is open in a tab."""
+        between the pages, shown without the keyboard once the step takes a while; no window
+        when no page of ``dirs`` is open in a tab."""
         from ..jobs.job_progress import JobProgress
+        from ..prefs.job_options import users_read_window_ms
 
         docs = self._open_documents_in(dirs, only)
         if not docs:
@@ -90,6 +92,8 @@ class UpdateRuns:
             stats=stats,
             total=n,
             cancel="Stop After This Page",
+            show_after_ms=users_read_window_ms(),
+            activate=False,
         )
 
         def tick(i, total, name):
@@ -393,7 +397,7 @@ class UpdateRuns:
         load()
 
     def _update_pages(self, *, chain=None) -> None:
-        """Tools > Update Pages."""
+        """Project > Update Pages."""
         hold = TabsHold("Update Pages")
         with self._cache_notice_held():
             try:
@@ -481,6 +485,7 @@ class UpdateRuns:
         if rep is None:
             self._update_pages_not_run(chain, backup, hold)
             return
+        self._let_the_user_finish("Update Pages")
         rep.left_out = [os.path.splitext(os.path.basename(p))[0] for p in opts.get("leave") or ()]
         tabs = self._update_pages_tabs(rep, dirs, opts, clock, marks, chain, hold)
         self._note_pages_closed_meanwhile(rep, tabs)
@@ -494,6 +499,22 @@ class UpdateRuns:
             with contextlib.suppress(RuntimeError):
                 w._refresh()
         self._tell_update_pages(rep, backup, tabs, chain, clock)
+
+    def _let_the_user_finish(self, title: str) -> None:
+        """The run ``title`` is about to change the pages open in tabs: it waits until a text
+        being typed on a canvas, a drag or an open dialog is done (the window cannot close
+        until then: the run's end needs it)."""
+        from ..jobs.job_progress import CloseGuard
+        from ..jobs.when_free import user_busy, wait_until_free
+
+        if not user_busy():
+            return
+        say(self, "%s updates the open pages when you have finished here." % title)
+        guard = CloseGuard(self.window(), title)
+        try:
+            wait_until_free(self)
+        finally:
+            guard.release()
 
     def _ask_update_pages(self, chain):
         """The Update Pages window, started from the open page's project: (the window, its
@@ -654,8 +675,8 @@ class UpdateRuns:
         )
 
     def _tell_update_pages(self, rep, backup, tabs, chain, clock) -> None:
-        """The result of an Update Pages run: logged, shown, then the Used By windows, the
-        database writes rolled back and the compile it offered."""
+        """The result of an Update Pages run: logged and told, then the Used By windows and
+        the database writes rolled back."""
         from ...infra import backups, logsetup
 
         lines = self._update_pages_summary(rep, backup, tabs, chain=chain)
@@ -682,7 +703,7 @@ class UpdateRuns:
         chain_saved = chain is not None and bool(chain.elements_saved or chain.elements_in_editor)
         from ..jobs.run_results import page_rows
 
-        compile_now = self._show_run_results(
+        self._tell_run_results(
             "Update Pages",
             lines,
             backup=backup if backup and (rep.updated or chain_saved) else "",
@@ -692,31 +713,49 @@ class UpdateRuns:
         # (the Used By windows read their users again)
         self._follow_used_by_windows()
         if rep.recovered:
-            # (database writes a dead helper left half done, rolled back: said after the
-            # result has been read, never over it)
-            self.report_journal_recovery(list(rep.recovered))
-        if compile_now:
-            # (after this run's hold: CtDraw's cache notice first, then the compile window)
-            QtCore.QTimer.singleShot(0, self, self.compile_project_command)
+            # (database writes a dead helper left half done, rolled back)
+            self.tell_journal_recovery(list(rep.recovered))
 
-    def _show_run_results(
-        self, title: str, lines, backup: str = "", compile_offer: bool = False, pages=()
-    ) -> bool:
-        """Show a run's result window (``pages``: its page table, run_results.page_rows);
-        True when Compile Project was clicked. Its Restore opens Restore Backup on
-        ``backup``."""
-        from ..notify import notify
-        from ..jobs.run_results import RunResultsDialog
-
+    def _show_run_results(self, title: str, lines, backup: str = "", **shown) -> bool:
+        """The result of a run the user waited for: kept in the messages, its window opened
+        (:meth:`_open_run_results`)."""
         lines = [str(x) for x in lines]
+        self._note_run_result(title, lines, backup)
+        return self._open_run_results(title, lines, backup=backup, **shown)
+
+    def _tell_run_results(self, title: str, lines, backup: str = "", **shown) -> None:
+        """The result of a run in the background: a message whose Show Results opens its
+        window (:meth:`_open_run_results`). The user's work goes on."""
+        lines = [str(x) for x in lines]
+
+        def show():
+            if self._open_run_results(title, lines, backup=backup, **shown):
+                self.compile_project_command()
+
+        self._note_run_result(title, lines, backup, actions=[("Show Results", show)], toast=True)
+
+    def _note_run_result(self, title: str, lines, backup: str, actions=(), toast: bool = False) -> None:
+        """A run's first line in the messages, a warning when a line needs the user."""
+        from ..notify import notify
+
         if lines:
             notify(
                 self,
                 lines[0],
                 self._run_level(lines),
+                actions=actions,
                 key="run:%s" % title,
+                toast=toast,
                 detail="Backup: %s" % backup if backup else "",
             )
+
+    def _open_run_results(
+        self, title: str, lines, backup: str = "", compile_offer: bool = False, pages=()
+    ) -> bool:
+        """A run's result window (``pages``: its page table, run_results.page_rows); True
+        when Compile Project was clicked. Its Restore opens Restore Backup on ``backup``."""
+        from ..jobs.run_results import RunResultsDialog
+
         dlg = RunResultsDialog(
             title,
             lines,
@@ -1230,7 +1269,7 @@ class UpdateRuns:
     # ------------------------------------------------------------------------ restore backup
 
     def _restore_backup_dialog(self, select: str = "") -> None:
-        """Tools > Restore Backup: put back the pages (and their project
+        """Project > Restore Backup: put back the pages (and their project
         database rows) or the libraries a run of Update Pages / Pack
         Libraries rewrote. Pages open here are reloaded afterwards; pages open
         in the Graphics Builder are skipped. ``select``: the backup shown first."""

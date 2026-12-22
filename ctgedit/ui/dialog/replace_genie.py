@@ -5,7 +5,8 @@ from __future__ import annotations
 from ...infra.paths import path_key
 
 from ..names import name_list, plural
-from ..notify import hint, say
+from ..jobs.when_free import when_free
+from ..notify import hint, notify, say
 from .menu_text import command
 
 import contextlib
@@ -409,14 +410,15 @@ class ProjectReplaceRun(QtCore.QObject):
             if res.get("error"):
                 self._end()
                 self.result_text = "%s failed: %s" % (label, res["error"])
-                self._tell(self.result_text, error=True)
+                self._tell(self.result_text, "error")
                 return
-            done(res)
+            # (the step asks, or changes the open tabs: not under the user's hands)
+            when_free(self, lambda: done(res))
 
         job.finished.connect(finished)
         if not job.start():
             self.result_text = "The pages could not be read."
-            self._tell(self.result_text, error=True)
+            self._tell(self.result_text, "error")
             return False
         self.job = job
         hint(self.win, label + "…")
@@ -435,6 +437,7 @@ class ProjectReplaceRun(QtCore.QObject):
             say(self.win, why, "warning")
             return False
         ProjectReplaceRun.active = self
+        UpdatePagesRun.writers.append(self)
         ok = self._run(
             dict(self._base(), mode="find"), "Finding what uses %s" % _names_of(self.old), self._found
         )
@@ -444,6 +447,10 @@ class ProjectReplaceRun(QtCore.QObject):
 
     def busy(self) -> bool:
         return ProjectReplaceRun.active is self
+
+    #: what the other runs say they wait for (UpdatePagesRun.writers)
+    writes = "Replace Genie"
+    writing = busy
 
     def _end(self) -> None:
         if ProjectReplaceRun.active is self:
@@ -465,12 +472,9 @@ class ProjectReplaceRun(QtCore.QObject):
             lines = lines[: self.ASK_LINES] + ["And %d more." % (len(lines) - self.ASK_LINES)]
         return confirm_destructive(self.win, "Replace Genie", text, "Replace", detail="\n".join(lines))
 
-    def _tell(self, text: str, error: bool = False, actions=()) -> None:
-        if getattr(self.win, "_replace_genie_quiet", False):
-            return  # (tests)
-        from .. import messages
-
-        (messages.error_box if error else messages.info_box)(self.win, "Replace Genie", text, actions=actions)
+    def _tell(self, text: str, level: str, actions=()) -> None:
+        """How the run ended, as a message: the user works on meanwhile."""
+        notify(self.win, text, level, actions=actions, key="replace-genie", toast=True)
 
     # -- the steps -------------------------------------------------------------------
     def _found(self, res: dict) -> None:
@@ -557,11 +561,11 @@ class ProjectReplaceRun(QtCore.QObject):
             return
         from ..jobs.update_run import UpdatePagesRun
 
-        why = UpdatePagesRun.busy_text("Run Replace Genie again")
+        why = UpdatePagesRun.busy_text("Run Replace Genie again", but=self)
         if why:
             # (a run started while the question was open)
             self._end()
-            self._tell(why, error=True)
+            self._tell(why, "error")
             return
         # the open tabs take the same parameter list as the closed pages and genies (the
         # dialog's and the ones the finding read from the old genies' libraries), so a %Tok%
@@ -674,11 +678,12 @@ class ProjectReplaceRun(QtCore.QObject):
             done.append("on %s" % plural(len(upd) + n_open_pages, "page"))
         if els or n_open_els:
             done.append("in %s" % plural(len(els) + n_open_els, "library genie"))
-        text = "Replaced %s with %s %s." % (
+        head = "Replaced %s with %s %s." % (
             _names_of(self.old),
             _name(self.new),
             " and ".join(done) if done else "nowhere",
         )
+        text = head
         if els:
             text += " Library genies saved: %s." % name_list(els, 8)
         if chain_els or chain_pages:
@@ -708,7 +713,7 @@ class ProjectReplaceRun(QtCore.QObject):
         if res.get("open_in_builder"):
             text += " Left (open in the Graphics Builder): %s." % name_list(res["open_in_builder"], 8)
         if res.get("stopped"):
-            text = "Stopped. " + text
+            head, text = "Stopped. " + head, "Stopped. " + text
         self.result_text = text
         from ...infra import logsetup
 
@@ -727,10 +732,19 @@ class ProjectReplaceRun(QtCore.QObject):
         )
         from .. import messages
 
-        actions = []
+        folder = []
         if (upd or saved) and res.get("backup"):
-            actions.append(messages.open_folder_action("Open Backup Folder", res["backup"]))
-        self._tell(text, actions=actions)
+            folder.append(messages.open_folder_action("Open Backup Folder", res["backup"]))
+        self._tell(
+            head,
+            "warning" if failed or left or res.get("stopped") else "success",
+            actions=[
+                (
+                    "Show Results",
+                    lambda: messages.info_box(self.win, "Replace Genie", text, actions=folder),
+                )
+            ],
+        )
 
 
 def replace_genie(win) -> None:

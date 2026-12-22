@@ -240,7 +240,7 @@ def test_check_project_starts_only_when_asked(win, monkeypatch):
     assert win.findings.empty.state.label.text().startswith("Not checked yet")
     win.findings.run_btn.click()
     assert ran == [1]
-    # Rename Pages checks at once, for the references; Tools > Check Project ends that
+    # Rename Pages checks at once, for the references; Project > Check Project ends that
     pdir = os.path.dirname(win.doc.path)
     win._check_project_command(pdir, False, {"FxOld": "FxNew"})
     assert ran == [1, 1] and project.renames == {"fxold": "FxNew"}

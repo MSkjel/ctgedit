@@ -286,3 +286,31 @@ def test_decimal_field_keeps_to_its_range():
     assert "from 0 to 1" in g.toolTip()
     _type(g, "0.25")
     assert g.value() == pytest.approx(0.25) and not theme.is_invalid(g)
+
+
+@pytest.mark.parametrize("typed, value", [("2,5", 2.5), ("2.5", 2.5), (",5", 0.5), ("1,5+1", 2.5)])
+def test_a_decimal_comma_is_a_decimal_point(typed, value):
+    """The numeric keypad types a comma on many keyboards; it was dropped (2,5 read as 25)."""
+    from ctgedit.ui.number_field import DecimalField
+
+    _app()
+    f = DecimalField(value=1.0)
+    f.lineEdit().selectAll()
+    QTest.keyClicks(f.lineEdit(), typed)
+    QTest.keyClick(f.lineEdit(), QtCore.Qt.Key_Return)
+    assert f.value() == value and f.lineEdit().text() == f.textFromValue(value)
+
+
+def test_a_whole_number_field_takes_no_comma_and_two_commas_are_no_number():
+    from ctgedit.ui.number_field import DecimalField, NumberField
+
+    _app()
+    n = NumberField(value=1)
+    n.lineEdit().selectAll()
+    QTest.keyClicks(n.lineEdit(), "2,5")
+    assert "," not in n.lineEdit().text()
+    d = DecimalField(value=1.0)
+    d.lineEdit().selectAll()
+    QTest.keyClicks(d.lineEdit(), "1,234,5")
+    QTest.keyClick(d.lineEdit(), QtCore.Qt.Key_Return)
+    assert d.value() == 1.0 and d.property("ctgInvalid")

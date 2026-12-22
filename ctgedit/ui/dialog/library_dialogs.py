@@ -143,6 +143,7 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
             self.library.set_library(library)
         self._preview_toggled(self._chk_preview.isChecked())
         self._library_changed()
+        self._ed_elem.setFocus()
 
     def project_dir(self) -> str:
         return self.library.project_dir()
@@ -481,9 +482,8 @@ class UsedByDialog(QtWidgets.QDialog):
         self._btn_update.setVisible(on_update is not None)
         self._btn_refresh.setVisible(on_refresh is not None)
         # (Enter opens the row, as a double-click does; focus on the others never takes it)
-        for b in (self._btn_update, self._btn_refresh, buttons.button(QtWidgets.QDialogButtonBox.Close)):
+        for b in (self._btn_update, self._btn_refresh):
             b.setAutoDefault(False)
-            b.setDefault(False)
         set_primary(self._btn_open).setDefault(True)
         lay.addWidget(buttons)
         self.set_usage(usage)

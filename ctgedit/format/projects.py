@@ -187,29 +187,6 @@ class PackResult(tuple):
         return self
 
 
-def _element_content(lib, slot) -> bytes:
-    """What CtDraw copies of an element."""
-    import struct
-
-    blk = lib.block_data(slot)
-    if len(blk) >= 0x34:
-        legacy = lib.word2 < 0x0C
-        objdata, _n, thumb = struct.unpack_from("<III", blk, 0)
-        links = struct.unpack_from("<I", blk, 0x0C if legacy else 0x1C)[0]
-        need = (0x24 if legacy else 0x34) + links * 0x60 + objdata + (0 if legacy else thumb)
-        if len(blk) < need <= len(lib.buf) - slot.offset:
-            blk = bytes(lib.buf[slot.offset : slot.offset + need])
-    legacy = lib.word2 < 0x0C
-    head = 0x24 if legacy else 0x34
-    if len(blk) < head:
-        return blk
-    objdata = struct.unpack_from("<I", blk, 0)[0]
-    thumb = 0 if legacy else struct.unpack_from("<I", blk, 0x08)[0]
-    links = struct.unpack_from("<I", blk, 0x0C if legacy else 0x1C)[0]
-    need = head + links * 0x60 + objdata + thumb
-    return blk[:need] if head <= need <= len(blk) else blk
-
-
 def _library_properties(lib) -> bytes:
     """The library properties a pack carries over."""
     import struct
@@ -231,7 +208,7 @@ def _library_properties(lib) -> bytes:
 
 def packed_library(data: bytes) -> Optional[bytes]:
     """Pack one library file, as CtDraw does."""
-    from .element import LibraryFile, ctdraw_timestamp
+    from .element import LibraryFile, ctdraw_timestamp, stored_content
 
     src = LibraryFile(data)
     live, dead = [], 0
@@ -243,7 +220,7 @@ def packed_library(data: bytes) -> Optional[bytes]:
         else:
             dead += 1
     out = LibraryFile.new(src.version, src.word2, ctdraw_timestamp())
-    contents = [(s.name, _element_content(src, s)) for s in live]
+    contents = [(s.name, stored_content(src, s)) for s in live]
     for name, content in contents:
         out.write_element(name, content)
     packed = out.to_bytes() + _library_properties(src)
@@ -260,63 +237,81 @@ def packed_library(data: bytes) -> Optional[bytes]:
 
 
 def pack_libraries(project_dir: str, backup: Optional[str] = None) -> PackResult:
-    """Tools > Pack Libraries: pack every library in ``project_dir``."""
+    """Project > Pack Libraries: pack every library in ``project_dir``, each one read and
+    written under its lock: an element saved meanwhile is in the file it packs."""
+    from . import projectlock
     from .fileio import write_atomic
 
-    failures, plan = [], []
     try:
         names = sorted(os.listdir(project_dir), key=str.lower)
     except OSError:
         return PackResult(0, 0)
+    failures: List[Tuple[str, str]] = []
+    done: List[Tuple[str, bytes, bytes]] = []
     for fn in names:
         if not fn.lower().endswith(LIBRARY_EXTS):
             continue
         path = os.path.join(project_dir, fn)
         try:
-            with open(path, "rb") as fh:
-                data = fh.read()
-            packed = packed_library(data)
-        except Exception as e:  # noqa: BLE001 -- swallow-ok: never die on a foreign file; the failure goes back to the caller
-            failures.append((path, "not packed: it could not be read as a library (%s)" % e))
-            continue
-        if packed is not None:
-            plan.append((path, data, packed))
-    done: List[Tuple[str, bytes]] = []
-    saved = 0
-    for path, data, packed in plan:
-        stage = "backed up"
-        try:
-            if backup:
-                backups.backup_file(backup, "pack", path, data)
-            stage = "written"
-            write_atomic(path, packed)
-        except Exception as e:  # noqa: BLE001 -- put back what this run changed
-            undo_failed = []
-            for p, old in reversed(done):
+            with projectlock.file(path):
                 try:
-                    write_atomic(p, old)
-                except OSError:
-                    undo_failed.append(os.path.basename(p))
-            why = getattr(e, "strerror", None) or str(e) or type(e).__name__
-            msg = "Pack Libraries stopped: %s could not be %s (%s)." % (os.path.basename(path), stage, why)
-            if undo_failed:
-                msg += " %s could not be put back. Restore them from the backup in %s." % (
-                    ", ".join(undo_failed),
-                    backup or "(no backup was taken)",
-                )
-            elif done:
-                msg += " The %d librar%s packed before it %s put back as %s were." % (
-                    len(done),
-                    "y" if len(done) == 1 else "ies",
-                    "was" if len(done) == 1 else "were",
-                    "it" if len(done) == 1 else "they",
-                )
-            else:
-                msg += " No library was changed."
-            raise PackError(msg) from e
-        done.append((path, data))
-        saved += max(0, len(data) - len(packed))
-    return PackResult(len(done), saved, [p for p, _d in done], failures, backup)
+                    with open(path, "rb") as fh:
+                        data = fh.read()
+                    packed = packed_library(data)
+                except Exception as e:  # noqa: BLE001 -- swallow-ok: never die on a foreign file; the failure goes back to the caller
+                    failures.append((path, "not packed: it could not be read as a library (%s)" % e))
+                    continue
+                if packed is None:
+                    continue
+                stage = "backed up"
+                try:
+                    if backup:
+                        backups.backup_file(backup, "pack", path, data)
+                    stage = "written"
+                    write_atomic(path, packed)
+                except Exception as e:  # noqa: BLE001 -- put back what this run changed
+                    raise PackError(_pack_stopped(path, stage, e, done, backup)) from e
+        except projectlock.FileBusyError as e:
+            failures.append((path, "not packed: %s" % e))
+            continue
+        done.append((path, data, packed))
+    saved = sum(max(0, len(data) - len(packed)) for _p, data, packed in done)
+    return PackResult(len(done), saved, [p for p, _d, _k in done], failures, backup)
+
+
+def _pack_stopped(path: str, stage: str, e: Exception, done, backup: Optional[str]) -> str:
+    """Put the libraries ``done`` [(path, its bytes before, packed)] back after ``path``
+    could not be ``stage``: the message. One saved since it was packed stays: it holds the
+    newer elements."""
+    from . import projectlock
+    from .fileio import write_atomic
+
+    failed = []
+    for p, old, packed in reversed(done):
+        try:
+            with projectlock.file(p):
+                with open(p, "rb") as fh:
+                    if fh.read() != packed:
+                        continue
+                write_atomic(p, old)
+        except OSError:
+            failed.append(os.path.basename(p))
+    why = getattr(e, "strerror", None) or str(e) or type(e).__name__
+    msg = "Pack Libraries stopped: %s could not be %s (%s)." % (os.path.basename(path), stage, why)
+    if failed:
+        msg += " %s could not be put back. Restore them from the backup in %s." % (
+            ", ".join(failed),
+            backup or "(no backup was taken)",
+        )
+    elif done:
+        msg += " The %d librar%s packed before it %s put back." % (
+            len(done),
+            "y" if len(done) == 1 else "ies",
+            "was" if len(done) == 1 else "were",
+        )
+    else:
+        msg += " No library was changed."
+    return msg
 
 
 class CompositePackResult(tuple):

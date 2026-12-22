@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import datetime as _dt
+import io
 import os
 import struct
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, Iterator, List, NamedTuple, Optional, Sequence, Tuple
 
 from .textcodec import CODEC, UnencodableTextError, encode_field, truncate
 
@@ -38,11 +39,12 @@ ASCII_SAME = _ASCII_SAME
 class Dbf:
     """A DBF opened for in-place update (``mode='r+b'``) or reading."""
 
-    def __init__(self, path: str, writable: bool = True):
+    def __init__(self, path: str, writable: bool = True, fh=None):
         from . import journal
 
         self.path = path
-        self.fh = journal.open_patch(path) if writable else open(path, "rb")
+        # (``fh``: a table in memory)
+        self.fh = fh or (journal.open_patch(path) if writable else open(path, "rb"))
         hdr = self.fh.read(32)
         if len(hdr) < 32:
             self.fh.close()
@@ -188,6 +190,21 @@ class Dbf:
             i += k
         return out
 
+    def column(self, name: str) -> Iterator[Tuple[bytes, bytes]]:
+        """(delete flag, raw bytes of field ``name``) of every record, in order."""
+        o, ln = self.fmap[name.upper()]
+        row = struct.Struct("c%dx%ds%dx" % (o - 1, ln, self.rlen - o - ln))
+        per = max(1, (4 << 20) // self.rlen)
+        i = 0
+        while i < self.nrec:
+            self.fh.seek(self._off(i))
+            buf = self.fh.read(min(per, self.nrec - i) * self.rlen)
+            n = len(buf) // self.rlen
+            if not n:
+                break  # (cut short)
+            yield from row.iter_unpack(buf[: n * self.rlen])
+            i += n
+
     def write(self, i: int, rec: bytes) -> None:
         assert len(rec) == self.rlen
         self.fh.seek(self._off(i))
@@ -236,17 +253,21 @@ def _kcmp(a: Tuple[bytes, int], b: Tuple[bytes, int], case: bool = False) -> int
     return (a[1] > b[1]) - (a[1] < b[1])
 
 
-def create_ndx(path: str, expr: str, klen: int) -> None:
-    """A new, empty index on the char field ``expr`` (the Project Editor's own
-    layout: entry = 8 + key rounded up to 4, (512 - 8) // entry keys a node,
-    root = page 1, an empty leaf)."""
+def _ndx_header(expr: str, klen: int) -> bytes:
+    """The header page of a new index on the char field ``expr`` (the Project Editor's own
+    layout: entry = 8 + key rounded up to 4, (512 - 8) // entry keys a node, root = page 1)."""
     esize = 8 + ((klen + 3) & ~3)
     h = bytearray(PAGE_SIZE)
     struct.pack_into("<IIIHHHH", h, 0, 1, 2, 0, klen, (PAGE_SIZE - 8) // esize, 0, esize)
     e = expr.encode(CODEC)
     h[24 : 24 + len(e)] = e
+    return bytes(h)
+
+
+def create_ndx(path: str, expr: str, klen: int) -> None:
+    """A new, empty index on the char field ``expr`` (an empty leaf for its root)."""
     with open(path, "wb") as fh:
-        fh.write(bytes(h) + bytes(PAGE_SIZE))
+        fh.write(_ndx_header(expr, klen) + bytes(PAGE_SIZE))
 
 
 class Ndx:
@@ -256,7 +277,7 @@ class Ndx:
     #: keys compare with case (see __init__)
     case = False
 
-    def __init__(self, path: str, writable: bool = True, case: bool = False):
+    def __init__(self, path: str, writable: bool = True, case: bool = False, fh=None):
         from . import journal
 
         self.path = path
@@ -264,7 +285,8 @@ class Ndx:
         #: keys compare with case (the index was made with the case flag
         #: 0x800: pglang under [LANGUAGE] CaseSensitive)
         self.case = case
-        self.fh = journal.open_patch(path) if writable else open(path, "rb")
+        # (``fh``: an index being built in memory, index_bytes)
+        self.fh = fh or (journal.open_patch(path) if writable else open(path, "rb"))
         h = self.fh.read(PAGE_SIZE)
         if len(h) < 24:
             self.fh.close()
@@ -291,6 +313,11 @@ class Ndx:
 
     def __exit__(self, et, *exc):
         self.close(ok=et is None)
+
+    def reload(self) -> None:
+        """Read the root and the page count again (:func:`rebuild_ndx` wrote the file)."""
+        self.fh.seek(0)
+        self.root, self.npages = struct.unpack("<II", self.fh.read(8))
 
     # ---------------------------------------------------------------- nodes
     def _read(self, pg: int):
@@ -467,6 +494,10 @@ class Ndx:
         walk(self.root)
         return out
 
+    def empty(self) -> bool:
+        """The index holds no key at all."""
+        return self._read(self.root) == ([], 0)
+
     def entries(self) -> List[Tuple[bytes, int]]:
         """All (key, record number) in index order."""
         out: List[Tuple[bytes, int]] = []
@@ -489,115 +520,174 @@ class Ndx:
 
 
 # ------------------------------------------------------------------------------- pack
-def pack_table(
-    path: str, indexes: Sequence[str] = (), when: Optional[_dt.date] = None, case: bool = False
-) -> int:
-    """Remove deleted records from a DBF and rebuild its indexes."""
-    with open(path, "rb") as fh:
-        hdr = bytearray(fh.read(32))
-        if len(hdr) < 32:
-            raise ValueError("%s: not a DBF" % path)
-        nrec, hlen, rlen = struct.unpack_from("<IHH", hdr, 4)
-        fh.seek(0)
-        head = bytearray(fh.read(hlen))
-        dropped = 0
-        tmp = path + ".pack"
-        kept = 0
-        try:
-            with open(tmp, "wb") as out:
-                out.write(bytes(head))
-                per = max(1, (4 << 20) // max(1, rlen))
-                i = 0
-                while i < nrec:
-                    k = min(per, nrec - i)
-                    buf = fh.read(k * rlen)
-                    n = len(buf) // rlen
-                    for j in range(n):
-                        rec = buf[j * rlen : (j + 1) * rlen]
-                        if rec[:1] == b"*":
-                            dropped += 1
-                        else:
-                            out.write(rec)
-                            kept += 1
-                    if n < k:
-                        break
-                    i += k
-                out.write(EOF_MARK)
-            if not dropped:
-                os.remove(tmp)
-                return 0
-            d = when or _today()
-            with open(tmp, "r+b") as out:
-                out.seek(1)
-                out.write(bytes((d.year - 1900, d.month, d.day)))
-                out.seek(4)
-                out.write(struct.pack("<I", kept))
-        except BaseException:
-            if os.path.exists(tmp):
-                os.remove(tmp)
-            raise
-    # the indexes, rebuilt from the packed records (built beside, swapped in after)
-    built = []
+def index_order(table: Dbf, path: str, case: bool = False) -> Optional[bool]:
+    """How the index ``path`` of ``table`` orders its keys (True: with case), None when it
+    does not match the table. It matches when every live record is in it once under its own
+    key and nothing else is; a deleted record may be missing (a reindex leaves it out).
+    ``case``: the order to name when the keys fit both."""
     try:
-        for ndx_path in indexes:
-            with open(ndx_path, "rb") as fh:
-                h = fh.read(PAGE_SIZE)
-            klen = struct.unpack_from("<H", h, 12)[0]
-            expr = h[24 : 24 + 220].split(b"\0")[0].decode(CODEC).strip()
-            nt = ndx_path + ".pack"
-            create_ndx(nt, expr, klen)
-            with open(nt, "r+b") as fh:  # keep the original's unique flag
-                fh.seek(23)
-                fh.write(h[23:24])
-            t = Dbf(tmp, writable=False)
-            try:
-                if expr.upper() in t.fmap:
-                    items = []
-                    for r in range(t.nrec):
-                        items.append((t.field(t.read(r), expr), r + 1))
-                    nx = Ndx(nt, writable=False)
-                    nx.close()
-                    _fill_index(nt, items, case)
-            finally:
-                t.close()
-            built.append((nt, ndx_path))
-    except BaseException:
-        for nt, _p in built:
-            if os.path.exists(nt):
-                os.remove(nt)
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        raise
-    os.replace(tmp, path)
-    for nt, ndx_path in built:
-        os.replace(nt, ndx_path)
-    return dropped
+        with Ndx(path, writable=False, case=case) as nx:
+            if nx.expr.upper() not in table.fmap:
+                return None
+            entries = nx.entries()
+            klen, expr = nx.klen, nx.expr
+    except ValueError, struct.error, RecursionError:
+        return None  # (cut short, or its pages point nowhere or in a circle)
+    fold = (lambda k: k) if case else bytes.lower
+    keys = {r: fold(k) for k, r in entries}
+    if len(keys) != len(entries):
+        return None
+    found = 0
+    for r, (flag, raw) in enumerate(table.column(expr), 1):
+        got = keys.get(r)
+        if got is None:
+            if flag != b"*":
+                return None
+        elif got != fold(raw[:klen].ljust(klen)):
+            return None
+        else:
+            found += 1
+    if found != len(entries):
+        return None
+
+    def ordered(f) -> bool:
+        ks = [f(k) for k, _r in entries]
+        return all(a <= b for a, b in zip(ks, ks[1:]))
+
+    for want in (case, not case):
+        if ordered((lambda k: k) if want else bytes.lower):
+            return want
+    return None
+
+
+def index_bytes(header: bytes, items, case: bool = False) -> bytes:
+    """A new index with the expression, key length and unique flag of the index whose first
+    page is ``header``, holding ``items`` (value, 1-based record number)."""
+    klen = struct.unpack_from("<H", header, 12)[0]
+    expr = header[24 : 24 + 220].split(b"\0")[0].decode(CODEC).strip()
+    page = bytearray(_ndx_header(expr, klen))
+    page[23:24] = header[23:24]
+    buf = io.BytesIO(bytes(page) + bytes(PAGE_SIZE))
+    Ndx("", case=case, fh=buf).insert_many(items)
+    return buf.getvalue()
+
+
+def _index_of(table: Dbf, path: str, case: bool) -> bytes:
+    """The index at ``path`` built again from every record of ``table`` (deleted ones too,
+    as an index holds them)."""
+    with open(path, "rb") as fh:
+        header = fh.read(PAGE_SIZE)
+    expr = header[24 : 24 + 220].split(b"\0")[0].decode(CODEC).strip()
+    if expr.upper() not in table.fmap:
+        raise ValueError("its index is on %s, which is no column of the table" % (expr or "nothing"))
+    keys = (raw.rstrip(b" ").decode(CODEC) for _flag, raw in table.column(expr))
+    return index_bytes(header, ((k, r) for r, k in enumerate(keys, 1)), case)
+
+
+class Packed(NamedTuple):
+    """What :func:`pack_table` did."""
+
+    removed: int  # deleted records removed
+    reindexed: bool  # an index that did not match its table was built again
+
+
+def pack_table(
+    path: str,
+    indexes: Sequence[str] = (),
+    when: Optional[_dt.date] = None,
+    case: bool = False,
+    keep_records: bool = False,
+) -> Packed:
+    """Remove the deleted records of a DBF (``keep_records``: none, every record keeps its
+    number) and build its indexes again; also an index that does not match its table. The
+    table and its indexes change together or not at all."""
+    from . import journal
+    from .fileio import file_stamp
+
+    stamps = {p: file_stamp(p) for p in (path, *indexes)}
+    with journal.transaction("pack %s" % os.path.basename(path)) as txn:
+        ready: List[Tuple[str, str]] = []
+
+        def scratch(target: str) -> str:
+            ready.append((txn.scratch(target + ".pack"), target))
+            return ready[-1][0]
+
+        with Dbf(path, writable=False) as table:
+            orders = {p: index_order(table, p, case) for p in indexes}
+            flags = [f for f, _raw in table.column(table.fields[0][0])] if table.fields else []
+            removed = 0 if keep_records else flags.count(b"*")
+            if not removed and None not in orders.values():
+                return Packed(0, False)
+            source = _write_packed(table, scratch(path), len(flags) - removed, when) if removed else path
+            del flags
+        with Dbf(source, writable=False) as table:
+            for p, order in orders.items():
+                if removed or order is None:
+                    data = _index_of(table, p, case if order is None else order)
+                    with open(scratch(p), "wb") as out:
+                        _finish_file(out, data)
+        for p, was in stamps.items():
+            if file_stamp(p) != was:
+                raise ValueError("another program wrote %s meanwhile" % os.path.basename(p))
+        for new, target in ready:
+            txn.replace(new, target)
+    return Packed(removed, None in orders.values())
+
+
+def replace_table(path: str, data: bytes, indexes: Sequence[str] = (), case: bool = False) -> None:
+    """Put the table ``data`` in the place of ``path`` (or where there is none) with its
+    ``indexes`` built again from it: all of them or nothing."""
+    from . import journal
+
+    with journal.transaction("replace %s" % os.path.basename(path)) as txn:
+        ready = [(txn.scratch(path + ".new"), path)]
+        with open(ready[0][0], "wb") as out:
+            _finish_file(out, data)
+        with Dbf(ready[0][0], writable=False) as table:
+            for p in indexes:
+                ready.append((txn.scratch(p + ".new"), p))
+                with open(ready[-1][0], "wb") as out:
+                    _finish_file(out, _index_of(table, p, case))
+        for new, target in ready:
+            (txn.replace if os.path.exists(target) else txn.move)(new, target)
+
+
+def _finish_file(out, data: bytes) -> None:
+    """Write the last of a file and put it on the disk before it takes another's place."""
+    out.write(data)
+    out.flush()
+    os.fsync(out.fileno())
+
+
+def _write_packed(table: Dbf, path: str, kept: int, when: Optional[_dt.date]) -> str:
+    """The records of ``table`` that are not deleted, ``kept`` of them, as a table at
+    ``path``."""
+    table.fh.seek(0)
+    head = bytearray(table.fh.read(table.hlen))
+    d = when or _today()
+    head[1:4] = bytes((d.year - 1900, d.month, d.day))
+    struct.pack_into("<I", head, 4, kept)
+    rl = table.rlen
+    per = max(1, (4 << 20) // rl)
+    with open(path, "wb") as out:
+        out.write(bytes(head))
+        for i in range(0, table.nrec, per):
+            table.fh.seek(table._off(i))
+            buf = table.fh.read(min(per, table.nrec - i) * rl)
+            flags = buf[::rl]
+            out.write(b"".join(buf[j * rl : (j + 1) * rl] for j in range(len(buf) // rl) if flags[j] != 0x2A))
+        _finish_file(out, EOF_MARK)
+    return path
 
 
 def rebuild_ndx(dbf: "Dbf", ndx_path: str, case: bool = False) -> None:
-    """Build index ``ndx_path`` again from every record of the open table ``dbf`` (deleted
-    ones too, as an index holds them) and write it over the old one through the journal. A
-    new index with fewer pages than the old keeps the old page count, the pages after its
-    last unused."""
+    """Build index ``ndx_path`` again from the open table ``dbf`` and write it over the old
+    one through the journal. A new index with fewer pages than the old keeps the old page
+    count, the pages after its last unused."""
     from . import journal
 
-    with open(ndx_path, "rb") as fh:
-        h = fh.read(PAGE_SIZE)
     old_pages = os.path.getsize(ndx_path) // PAGE_SIZE
-    klen = struct.unpack_from("<H", h, 12)[0]
-    expr = h[24 : 24 + 220].split(b"\0")[0].decode(CODEC).strip()
-    tmp = ndx_path + ".rebuild"
-    try:
-        create_ndx(tmp, expr, klen)
-        with open(tmp, "r+b") as fh:  # keep the original's unique flag
-            fh.seek(23)
-            fh.write(h[23:24])
-        _fill_index(tmp, [(dbf.field(dbf.read(r), expr), r + 1) for r in range(dbf.nrec)], case)
-        with open(tmp, "rb") as fh:
-            data = bytearray(fh.read())
-    finally:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+    data = bytearray(_index_of(dbf, ndx_path, case))
     pages = len(data) // PAGE_SIZE
     if pages < old_pages:
         data += bytes((old_pages - pages) * PAGE_SIZE)
@@ -605,26 +695,6 @@ def rebuild_ndx(dbf: "Dbf", ndx_path: str, case: bool = False) -> None:
     with journal.open_patch(ndx_path) as fh:
         fh.seek(0)
         fh.write(bytes(data))
-
-
-def _fill_index(path: str, items, case: bool = False) -> None:
-    """Insert ``items`` (value, 1-based record number) into the new index at ``path``
-    (a plain file handle: the index is not yet part of the project)."""
-    nx = Ndx.__new__(Ndx)
-    nx.path = path
-    nx.writable = True
-    nx.case = case
-    nx.fh = open(path, "r+b")
-    try:
-        h = nx.fh.read(PAGE_SIZE)
-        nx.root, nx.npages = struct.unpack_from("<II", h, 0)
-        nx.klen, nx.kpn, nx.ktype, nx.esize = struct.unpack_from("<HHHH", h, 12)
-        nx.unique = h[23]
-        nx.expr = h[24 : 24 + 220].split(b"\0")[0].decode(CODEC).strip()
-        nx._cache, nx._dirty = None, set()
-        nx.insert_many(items)
-    finally:
-        nx.fh.close()
 
 
 # --------------------------------------------------------------------------- new tables
@@ -684,10 +754,7 @@ def create_table(
             raise ValueError("no such field: %s" % field)
         ndx = os.path.splitext(path)[0] + ".NDX"
         create_ndx(ndx, field.upper(), width)
-        t = Dbf(path, writable=False)
-        try:
-            items = [(t.field(t.read(r), field), r + 1) for r in range(t.nrec)]
-        finally:
-            t.close()
-        if items:
-            _fill_index(ndx, items)
+        with Dbf(path, writable=False) as t:
+            data = _index_of(t, ndx, False)
+        with open(ndx, "wb") as fh:
+            fh.write(data)

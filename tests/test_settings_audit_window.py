@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
 from PySide6 import QtCore, QtTest, QtWidgets  # noqa: E402
-from qtkit import app as _app
+from qtkit import app as _app, compile_ended, fake_compiler
 
 #: FxMain's small page the tabs tests copy (A, B ...)
 SMALL = "FxThumb"
@@ -599,17 +599,17 @@ def test_after_compile_show_the_results(win, fx_install, monkeypatch):
     )
     # (never the real compiler; the fake install's page counts as a project of the install)
     monkeypatch.setattr(compiler, "root_project_for", lambda _d: "FxPerf")
-    monkeypatch.setattr(compiler, "compile_project", lambda *_a, **_k: res)
+    fake_compiler(monkeypatch, res)
     monkeypatch.setattr(type(win), "_outside_install", lambda self, _d, _v: False)
     monkeypatch.setattr(type(win), "_settle_other_unsaved", lambda self, _c: True)
     shown = []
-    monkeypatch.setattr(type(win), "_show_compile_results", lambda self, r, page="": shown.append(r))
+    monkeypatch.setattr(type(win), "_show_compile_results", lambda self, r, page="", **_k: shown.append(r))
 
     def compile_now():
         shown.clear()
         win.act_compile.setEnabled(True)  # (a copy outside the install is not compiled)
         win.act_compile.trigger()
-        _pump()
+        compile_ended()
         return bool(shown)
 
     assert not compile_now()  # default: warnings only do not open it
@@ -626,7 +626,7 @@ def test_after_compile_show_the_results(win, fx_install, monkeypatch):
     assert compile_now()  # always
     # the command hands the setting on; Run keeps its own (only a failed compile)
     calls = []
-    monkeypatch.setattr(type(win), "compile_project", lambda self, show="always": calls.append(show))
+    monkeypatch.setattr(type(win), "compile_project", lambda self, show="always", **_k: calls.append(show))
     win.act_compile.trigger()
     assert calls == ["always"]
 

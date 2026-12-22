@@ -4997,7 +4997,8 @@ def build_indexes(b: Build, projects=None) -> None:
             ]
         dbf.create_ndx(index, "NAME", width)
         if items:
-            dbf._fill_index(index, items)
+            with dbf.Ndx(index) as x:
+                x.insert_many(items)
 
 
 def build_project_files(b: Build, projects=None) -> None:

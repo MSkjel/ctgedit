@@ -486,6 +486,10 @@ class DecimalField(_TypedField, QtWidgets.QDoubleSpinBox):
     def _step(self, step) -> float:
         return max(10.0 ** -self.decimals(), float(step))
 
+    def _body(self, text: str) -> str:
+        """A decimal comma (the numeric keypad's key on many keyboards) is a decimal point."""
+        return super()._body(text).replace(",", ".")
+
     def textFromValue(self, v: float) -> str:  # noqa: N802 -- Qt API
         """Without trailing zeros (2.5, not 2.500), and without the locale's group marks
         (a sum is typed with '.')."""

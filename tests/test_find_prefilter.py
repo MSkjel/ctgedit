@@ -60,9 +60,9 @@ def _find(req, prefilter: bool, monkeypatch):
 def test_the_answers_equal_a_search_of_every_page(main, monkeypatch):
     from ctgedit.workers import find_worker as FW
 
-    pages = FW.pages_of([main])[:24]
+    pages = FW.pages_of([main], [])[:24]
     assert len(pages) == 24
-    monkeypatch.setattr(FW, "pages_of", lambda projects: pages)
+    monkeypatch.setattr(FW, "pages_of", lambda projects, failed: pages)
     hits = 0
     for text, scopes, match in NEEDLES:
         req = _req(text, scopes, match, [main])
@@ -87,7 +87,7 @@ def test_a_page_it_skips_has_no_hits(main):
     from ctgedit.workers import find_worker as FW
     from ctgedit.editing import EditableDocument
 
-    pages = FW.pages_of([main])[:30]
+    pages = FW.pages_of([main], [])[:30]
     skipped = 0
     for text, scopes, match, regex in [n + (False,) for n in NEEDLES] + [n + (True,) for n in REGEX_NEEDLES]:
         opts = FW.options_from_json(dict(_req(text, scopes, match, ())["options"], regex=regex))
@@ -166,7 +166,7 @@ def test_a_title_in_the_page_table_alone_is_found(main):
 
     pj = Project(main)
     found = None
-    for p in FW.pages_of([main]):
+    for p in FW.pages_of([main], []):
         name = os.path.splitext(os.path.basename(p))[0]
         title = (pj.page_record(name) or {}).get("TITLE", "")
         with open(p, "rb") as fh:

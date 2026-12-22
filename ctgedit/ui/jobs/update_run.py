@@ -51,9 +51,10 @@ class UpdatePagesRun(QtCore.QObject):
     #: element saved; ui/window/library._update_closed_pages): Update Pages and Pack
     #: Libraries wait for it, and a chain asked for meanwhile waits in :attr:`users_queue`
     users_busy: str = ""
-    #: Pack Libraries or Pack Database is running in its helper process (its name): the
-    #: runs wait for it
-    pack_busy: str = ""
+    #: the other jobs that write the projects' files (a compile, Pack Libraries, Rename
+    #: Pages, Replace Genie ...): each has its name in ``writes`` and says whether it is
+    #: still ``writing()``. The runs wait for it, and it for them
+    writers: list = []
     #: a run in the editor's process (Update Users, Update Pages with or without its chain)
     #: has not brought the open tabs up to date yet: Update Pages' pages, the open pages'
     #: step, the element tabs' updates queued (LibraryCommands._follow_run_saves). Simulate's
@@ -84,15 +85,23 @@ class UpdatePagesRun(QtCore.QObject):
         """No run going on, none waiting (the tests: each starts with none)."""
         cls.active = None
         cls.chain_busy = False
-        cls.users_busy = cls.pack_busy = cls.tabs_run = cls.chain_progress = ""
+        cls.users_busy = cls.tabs_run = cls.chain_progress = ""
+        cls.writers = []
         cls.tabs_following = cls.users_retry = cls.used_by_due = False
         cls.users_queue = []
         cls.users_reads = 0
 
     @classmethod
-    def busy_text(cls, what: str) -> str:
-        """'' when no run that writes libraries or pages goes on, else why ``what`` waits
-        ('Run Update Pages', 'Pack the libraries')."""
+    def writer(cls, but=None) -> str:
+        """The name of the job in :attr:`writers` that is running (not ``but``), or ''."""
+        cls.writers = [j for j in cls.writers if j.writing()]
+        return next((j.writes for j in cls.writers if j is not but), "")
+
+    @classmethod
+    def busy_text(cls, what: str, but=None) -> str:
+        """'' when no run that reads or writes a project's libraries, pages or tables goes on
+        (``but``: the job that asks), else why ``what`` waits ('Run Update Pages', 'Pack the
+        libraries')."""
         if cls.users_busy:
             return (
                 "The library genies and pages that use %s are being updated. %s when "
@@ -100,8 +109,9 @@ class UpdatePagesRun(QtCore.QObject):
             )
         if cls.active is not None or cls.chain_busy:
             return "Update Pages is running. %s when it has finished." % what
-        if cls.pack_busy:
-            return "%s is running. %s when it has finished." % (cls.pack_busy, what)
+        job = cls.writer(but)
+        if job:
+            return "%s is running. %s when it has finished." % (job, what)
         if cls.tabs_following:
             # (a run's open tabs' step: its progress window lets events through. Named: Update
             # Pages without its chain updates no library)

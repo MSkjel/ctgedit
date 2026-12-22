@@ -5,6 +5,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 import types
 
 import pytest
@@ -13,7 +14,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
 from PySide6 import QtGui, QtWidgets  # noqa: E402
-from qtkit import app as _app
+from qtkit import app as _app, compile_ended, fake_compiler
 
 #: the page the tests copy: FxMain's FxShapes of the fake install (tests/fixtures/FxInstall)
 SAMPLE_PAGE = "FxShapes"
@@ -254,31 +255,29 @@ def test_compile_and_run_stop_when_the_save_fails(win, pages, monkeypatch):
     _edit(win.doc)
     _read_only(p)
     calls = []
-    monkeypatch.setattr(compiler, "compile_project", lambda *a, **k: calls.append(a))
+    monkeypatch.setattr(compiler, "Compile", lambda *a: calls.append(a))
     monkeypatch.setattr(compiler, "root_project_for", lambda d: "X")
     monkeypatch.setattr(runtime, "start", lambda *a, **k: calls.append(("start",) + a))
     _Boxes(monkeypatch)
-    assert win.compile_project() is None
+    assert not win.compile_project()
     win._run_project()
     assert calls == []
     assert win.doc.dirty
 
 
-def _fake_compile(win, monkeypatch):
-    monkeypatch.setattr(
-        win,
-        "compile_project",
-        lambda show="always": types.SimpleNamespace(
-            errors=[], warnings=[], outcome="completed", project="MyProject"
-        ),
-    )
+def _not_compiled(win, monkeypatch):
+    """Run starts without a compile (Run Without Compiling)."""
+    from ctgedit.backend import compiler
+
+    monkeypatch.setattr(win, "_ask_compile_before_run", lambda: False)
+    monkeypatch.setattr(compiler, "root_project_for", lambda d: "MyProject")
 
 
 def test_run_asks_before_stopping_a_runtime_of_another_project(win, pages, monkeypatch):
     from ctgedit.backend import runtime
 
     win.open_document(pages("A.ctg"))
-    _fake_compile(win, monkeypatch)
+    _not_compiled(win, monkeypatch)
     monkeypatch.setattr(runtime, "is_running", lambda: True)
     monkeypatch.setattr(runtime, "runs_project", lambda d: False)
     monkeypatch.setattr(runtime, "running_project", lambda: "LivePlant")
@@ -291,6 +290,11 @@ def test_run_asks_before_stopping_a_runtime_of_another_project(win, pages, monke
     assert stops == [] and starts == []
     boxes.role = QtWidgets.QMessageBox.AcceptRole
     win._run_project()
+    for _ in range(500):
+        if starts:
+            break
+        QtWidgets.QApplication.processEvents()
+        time.sleep(0.01)
     assert len(starts) == 1
 
 
@@ -298,7 +302,7 @@ def test_run_asks_before_restarting_when_ctapi_cannot_redisplay(win, pages, monk
     from ctgedit.backend import ctapi, runtime
 
     win.open_document(pages("A.ctg"))
-    _fake_compile(win, monkeypatch)
+    _not_compiled(win, monkeypatch)
     monkeypatch.setattr(runtime, "is_running", lambda: True)
     monkeypatch.setattr(runtime, "runs_project", lambda d: True)
 
@@ -366,14 +370,14 @@ def test_compile_and_run_refuse_a_page_outside_the_active_install(win, pages, mo
     _edit(win.doc)
     calls = []
     monkeypatch.setattr(compiler, "in_active_install", lambda d: False)
-    monkeypatch.setattr(compiler, "compile_project", lambda *a, **k: calls.append(a))
+    monkeypatch.setattr(compiler, "Compile", lambda *a: calls.append(a))
     monkeypatch.setattr(runtime, "start", lambda *a, **k: calls.append(("start",) + a))
     _Boxes(monkeypatch)
 
     def said():
         return notify.centre(win).newest_first()[0].text
 
-    assert win.compile_project() is None
+    assert not win.compile_project()
     assert said().startswith("Not compiled: ") and "not a project of the active Plant SCADA install" in said()
     win._run_project()
     assert said().startswith("Not run: ")
@@ -511,23 +515,16 @@ def test_compile_asks_about_other_unsaved_files_of_the_project(win, pages, monke
     doc_a = win.doc
     win.open_document(b)
     _edit(win.doc)
-    calls = []
-    monkeypatch.setattr(
-        compiler,
-        "compile_project",
-        lambda *x, **k: (
-            calls.append(x)
-            or compiler.CompileResult(project="X", outcome="completed", exit_code=0, seconds=0.1)
-        ),
-    )
+    calls = fake_compiler(monkeypatch)
     monkeypatch.setattr(compiler, "root_project_for", lambda d: "X")
     monkeypatch.setattr(win, "_show_modeless", lambda *a, **k: None, raising=False)
     boxes = _Boxes(monkeypatch, QtWidgets.QMessageBox.RejectRole)  # Cancel
-    assert win.compile_project() is None
+    assert not win.compile_project()
     assert calls == [] and "A.ctg" in boxes.text and doc_a.dirty
     _edit(win.doc)
     boxes = _Boxes(monkeypatch, QtWidgets.QMessageBox.AcceptRole)  # Save All and Compile
     win.compile_project()
+    compile_ended()
     assert calls and not doc_a.dirty
 
 

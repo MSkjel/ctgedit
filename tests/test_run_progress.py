@@ -363,11 +363,11 @@ def _update_pages(app, monkeypatch, tmp_path, stopped=False):
     monkeypatch.setattr(QtWidgets.QMessageBox, "question", lambda *a, **k: QtWidgets.QMessageBox.Yes)
     w, shown = _window(app, monkeypatch)
     monkeypatch.setattr(type(w), "_show_cache_notice_box", lambda self, warn: events.append("notice"))
-    # (the result window of the run: its lines, as the box showed them)
+    # (the result of the run: its lines)
     monkeypatch.setattr(
         type(w),
-        "_show_run_results",
-        lambda self, title, lines, **k: events.append("box: " + "\n".join(lines)) or False,
+        "_tell_run_results",
+        lambda self, title, lines, **k: events.append("box: " + "\n".join(lines)),
     )
 
     def pages(job, parts=None):

@@ -1007,6 +1007,7 @@ QPlainTextEdit:disabled, QTextEdit:disabled { color: %(disabled)s; background: %
     border-color: %(border)s; }
 QLineEdit[ctgInvalid="true"], QSpinBox[ctgInvalid="true"], QComboBox[ctgInvalid="true"],
 QPlainTextEdit[ctgInvalid="true"] { border: 1px solid %(danger)s; }
+QLineEdit[ctgStepped="true"], QComboBox[ctgStepped="true"] { border-left: 3px solid %(accent)s; }
 QComboBox QAbstractItemView { background: %(panel)s; border: 1px solid %(border)s;
     selection-background-color: %(selection)s; selection-color: %(sel_text)s; }
 

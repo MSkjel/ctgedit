@@ -539,6 +539,8 @@ def _staged_differs(doc) -> bool:
     state = state() if state is not None else {}
     if not state:
         return False
+    if state.get("page_source"):
+        return True  # (a Save As whose properties were not written yet)
     rec = state.get("page_record") or {}
     if rec:
         disk = doc.page_record_on_disk() or {}

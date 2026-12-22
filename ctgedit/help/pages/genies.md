@@ -9,8 +9,10 @@ parameters, and the genie itself through its definition.
 Drag a genie from the [Library panel](library-panel.md), double-click it there and click the page,
 or use Edit > Paste Genie… ([[F11]]). ctgedit asks for its parameters, in the genie's **form** if
 its library has one (see [Genie forms](#genie-forms)). The second time, the form starts from the
-values you used last, with a tag's trailing number one higher (PUMP1 becomes PUMP2). Hold
-[[Shift]] as you click or drop to place it with those values and no form.
+values you used last, with the number of its tag and labels one higher: P201_RUN and P-201 become
+P202_RUN and P-202. The changed fields are framed and named above the form. Defaults, expressions
+and values picked from a list stay as they were. Hold [[Shift]] as you click or drop to place it
+with those values and no form.
 
 To place several in a row, set **Copies** in the form. **Step** is how much the numbers go up from
 one copy to the next, and **Across** and **Down** are the distances between them. The page shows
@@ -80,8 +82,8 @@ includes** for those too. ctgedit asks first, then changes and saves the library
 templates and pages that place it.
 
 Open pages and genies are changed in their tabs but not saved. Pages open in the Graphics Builder,
-shipped libraries and unregistered pages are left alone and named in the result. Everything is
-backed up first.
+shipped libraries and unregistered pages are left alone and named under **Show Results** in the
+message at the end. Everything is backed up first.
 
 ## Genie forms
 

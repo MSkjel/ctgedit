@@ -113,7 +113,8 @@ objects take no clicks. Objects the page's Cicode hides (`DspShow`) can't be sho
 
 Project > Check Project runs Check Page on every page of a project, and with **And the projects
 it includes**, on those too. It also checks the page events, menus, keyboard commands and the
-project's Cicode files. Click **Check** to start; **Stop** ends it.
+project's Cicode files. Click **Check** to start; **Stop** ends it. A table another program has
+open is named below the list, and the rest is checked.
 
 The search box filters the [list](#the-findings-panel) by text. Kinds the filter hides aren't looked
 for, so turning one back on needs another check.
@@ -121,9 +122,10 @@ for, so turning one back on needs another check.
 ## Pack the project database
 
 Deleting, renaming and saving pages leaves deleted rows in the project's database tables. Project >
-Pack Database… removes them and rebuilds the indexes, as Studio's Pack does. Close Plant SCADA
-Studio and the Graphics Builder first. A table the project's change log still names keeps its
-rows until the project is compiled.
+Pack Database… removes them and rebuilds the indexes, as Studio's Pack does. It also rebuilds an
+index that doesn't match its table. Close Plant SCADA Studio and the Graphics Builder first: a
+table another program has open stays as it was. A table the project's change log still names keeps
+its rows until the project is compiled.
 
 ## Check the page display
 
@@ -167,7 +169,7 @@ Delete Page and Duplicate Pictures back up every file they rewrite first. Their 
 **Restore…** ([The summary](update-pages.md#the-summary)). Project > Restore Backup… lists the
 backups and the files each holds. A file edited since the run is marked and unticked. Untick
 any file to leave it as it is. **Restore** puts the ticked files back, with the pages' database
-rows.
+rows. Pages added to the project since the backup stay in it.
 
 Before it does, Restore Backup backs up the files it replaces. To undo a restore, restore that
 "Restore Backup" backup. ctgedit keeps the last 10 backups of each kind for up to 30 days

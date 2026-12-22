@@ -96,7 +96,6 @@ class UnresolvedReferencesDialog(QtWidgets.QDialog):
         self.btn_copy = bb.extra[0]
         if log:
             self.btn_log = bb.extra[1]
-        bb.button(QtWidgets.QDialogButtonBox.Close).setDefault(True)
         lay.addWidget(bb)
         self.resize(760, 460)
 

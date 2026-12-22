@@ -30,6 +30,11 @@ from ..editing_base import (  # noqa: F401
 from ..infra.logsetup import note_exception as _note_exc
 
 
+def page_place(path: str) -> tuple:
+    """(project folder, page name) of a page file."""
+    return os.path.dirname(os.path.abspath(path)), os.path.splitext(os.path.basename(path))[0]
+
+
 def keep_earlier_version(path: str, data: bytes, element: str = "", force: bool = False) -> None:
     """Keep the on-disk copy of ``path`` as an earlier version before a save replaces it."""
     try:
@@ -451,7 +456,7 @@ class HistoryAndSave:
         name = os.path.splitext(os.path.basename(target))[0]
         src_path = self.path
         save_as = path_key(target) != path_key(src_path)
-        self.rows_pending = False
+        self.rows_pending = self.record_refused = False
         self.save_warning = ""
         if batch:
             self._batch_save_checks(target, tdir, in_project, backup)
@@ -724,6 +729,11 @@ class HistoryAndSave:
         from ..io.project import Project
 
         pdir = os.path.dirname(os.path.abspath(target))
+        # the page whose properties this one takes: the source of a Save As, or of the Save As
+        # before, whose project database refused them
+        source = self.__dict__.get("_page_props_source")
+        if save_as and source is None:
+            source = page_place(src_path)
         try:
             proj = Project(pdir)
             copied = False
@@ -731,17 +741,15 @@ class HistoryAndSave:
             # one journaled unit: a failure half-way leaves pages.DBF / pgkey
             # as they were
             with projectlock.project(pdir), journal.transaction("register page %s" % name) as txn:
-                if save_as:
+                if source is not None:
                     # Save As keeps the page's PROPERTIES: its pages.DBF row (title,
                     # area, events -- a copied SA master page must still run
                     # Workspace_Init()) and its page-wide keyboard commands, which
                     # live only in pgkey.DBF
-                    src_dir = os.path.dirname(os.path.abspath(src_path))
-                    src_name = os.path.splitext(os.path.basename(src_path))[0]
-                    copied = proj.copy_page_record(src_dir, src_name, name)
+                    copied = proj.copy_page_record(source[0], source[1], name)
                     if copied:
-                        keys_from = (src_dir, src_name)
-                if not copied and proj.page_record(name) is None:
+                        keys_from = source
+                if not copied and proj.read_page_record(name) is None:
                     proj.add_page_record(name)
                 # the Page Properties edits made since the last save (staged
                 # in the document, like CtDraw's in-memory page properties)
@@ -759,10 +767,14 @@ class HistoryAndSave:
             # values again, and the next save writes them)
             self._page_rec_staged = {}
             self._page_keys_staged = None
+            self._page_props_source = None
             return list(txn.written)
         except Exception as e:  # noqa: BLE001 -- registration must never block a save
             if raise_errors:
                 raise
+            self.record_refused = True
+            if source is not None:
+                self._stage_page_props_of(source, pdir)
             if isinstance(e, PermissionError):
                 self.save_warning = (
                     "pages.DBF is locked (is Plant SCADA Studio open?). The "

@@ -50,7 +50,7 @@ class FindingsCommands:
         return os.path.dirname(os.path.abspath(path)) if path.lower().endswith(".ctg") else ""
 
     def _check_project_command(self, project_dir: str = "", includes: bool = False, renames=None) -> None:
-        """Tools > Check Project; with ``renames`` (Rename Pages) it checks at once."""
+        """Project > Check Project; with ``renames`` (Rename Pages) it checks at once."""
         project = self.findings.sources["project"]
         project.open_for(project_dir or self._shown_project_dir(), includes, renames)
         self._show_findings("project")

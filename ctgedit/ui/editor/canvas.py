@@ -490,9 +490,11 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._align_preview = {}
         self._selection: list[int] = []  # flat union of all units (for move)
         self._resolve_unit = lambda i: [i]  # canvas click -> top-level unit
-        #: the group a double-click entered (its index): a click inside it picks its
-        #: members; a selection outside it, or Esc, leaves it
-        self._entered: int | None = None
+        #: the group a double-click entered (its record, which stays the same through edits,
+        #: Undo and Redo): a click inside it picks its members; a click outside it, or Esc,
+        #: leaves it
+        self._entered = None
+        self._records = lambda: ()  # the page's records, by index
         #: a library element being placed (the Symbol tool armed with one, or a drag from
         #: the Library panel): {"size": (w, h), "anchor": ...}; its outline follows the
         #: pointer at "at" (the scene point where its top-left lands)
@@ -791,6 +793,10 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     def set_unit_resolver(self, fn) -> None:
         """``fn(index) -> list[int]`` maps a CLICKED leaf to its top-level unit."""
         self._resolve_unit = fn or (lambda i: [i])
+
+    def set_records(self, fn) -> None:
+        """``fn() -> list``: the records of the page shown (the entered group is one)."""
+        self._records = fn or (lambda: ())
 
     def set_subtree_resolver(self, fn) -> None:
         """``fn(index) -> list[int]`` maps an EXACT node to its own subtree (used for
@@ -2218,10 +2224,11 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             flat.extend(u)
         self._sel_set = set(flat)
         self._selection = sorted(self._sel_set)
-        if self._entered is not None and (
-            not clean or any(self._child_of(self._entered, min(u)) is None for u in clean)
-        ):
-            self._entered = None  # (a selection outside the group leaves it)
+        if self._entered is not None:
+            # (a selection outside the group leaves it; nothing selected, only by a click)
+            g = self.entered_group()
+            if emit if not clean else g is None or any(self._child_of(g, min(u)) is None for u in clean):
+                self._entered = None
         if self._node_owner is not None and self._single_object_unit() != self._node_owner:
             # another selection: its nodes are not the old object's
             self._node_sel = set()
@@ -2965,11 +2972,10 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
 
     def entered_group(self):
         """The index of the group a double-click entered, or None."""
-        g = self._entered
-        if g is not None and not self._plain_group(g):
-            self._entered = None
+        if self._entered is None:
             return None
-        return g
+        g = next((i for i, po in enumerate(self._records()) if po is self._entered), None)
+        return g if self._plain_group(g) else None
 
     def _child_of(self, group: int, h: int):
         """The direct member of ``group`` that holds record ``h`` (None: not inside it)."""
@@ -3001,21 +3007,43 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         c = self._child_of(group, h)
         if c is None:
             return False
-        self._entered = group
+        self._entered = self._records()[group]
         self.select_units([self._resolve_subtree(c)], reveal=False)
         self.statusMessage.emit("Inside %s. Esc leaves the group." % self.unit_label(group))
         self.viewport().update()
         return True
 
     def leave_group(self) -> bool:
-        """Esc inside an entered group: the group is selected whole. False when none is
-        entered."""
+        """Esc inside an entered group: the group is selected whole, inside the group it is
+        in. False when none is entered."""
         g = self.entered_group()
         if g is None:
             return False
-        self._entered = None
+        outer = self._page_objects()[g].parent
+        self._entered = self._records()[outer] if self._plain_group(outer) else None
         self.select_units([self._resolve_subtree(g)], reveal=False)
+        if self._entered is not None:
+            self.statusMessage.emit("Inside %s. Esc leaves the group." % self.unit_label(outer))
         return True
+
+    def inside_entered(self, indices) -> list:
+        """``indices`` (what an undone step changed) as members of the entered group, when
+        they are all in it or are the groups round it; else as they are."""
+        g = self.entered_group()
+        if g is None:
+            return list(indices)
+        objs = self._page_objects()
+        out, round_it = [], {g}
+        while objs[g].parent is not None and objs[g].parent not in round_it:
+            g = objs[g].parent
+            round_it.add(g)
+        for i in indices:
+            c = self._child_of(self.entered_group(), i)
+            if c is not None:
+                out.append(c)
+            elif i not in round_it:
+                return list(indices)
+        return sorted(set(out))
 
     def _guide_grab(self, viewpos: QtCore.QPoint, mods):
         """The guideline a left press grabs, or None."""

@@ -555,14 +555,25 @@ def button_order_problems(dlg: QtWidgets.QWidget) -> List[str]:
 
 
 def keyboard_problems(dlg: QtWidgets.QWidget) -> List[str]:
-    """Enter does something (a default button where there is a button box), focus does not
-    start on Help or Cancel, and no two controls share a shortcut letter (Alt+letter)."""
+    """Enter does something (a default button where there is a button box), but in a dialog
+    with typed fields never Close or Cancel (what was typed would go); focus does not start on
+    Help or Cancel, and no two controls share a shortcut letter (Alt+letter)."""
     out = []
     B = QtWidgets.QDialogButtonBox
     boxes = [b for b in dlg.findChildren(B) if b.window() is dlg and b.isVisibleTo(dlg)]
     pushes = [b for b in dlg.findChildren(QtWidgets.QPushButton) if b.window() is dlg and b.isVisibleTo(dlg)]
-    if boxes and not any(b.isDefault() for b in pushes):
+    typed = [
+        e
+        for e in dlg.findChildren(QtWidgets.QLineEdit)
+        if e.window() is dlg and e.isVisibleTo(dlg) and e.isEnabledTo(dlg) and not e.isReadOnly()
+    ]
+    default = next((b for b in pushes if b.isDefault()), None)
+    if default is None and boxes and not typed:
         out.append("no default button: Enter does nothing")
+    if default is not None and typed:
+        role = next((box.buttonRole(default) for box in boxes if default in box.buttons()), None)
+        if role == B.RejectRole:
+            out.append("Enter in a field is %r" % default.text())
     f = QtWidgets.QApplication.focusWidget()
     if f is not None and f.window() is dlg and isinstance(f, QtWidgets.QAbstractButton):
         role = next((box.buttonRole(f) for box in boxes if f in box.buttons()), None)

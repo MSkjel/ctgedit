@@ -27,7 +27,7 @@ from .files import NESTED_DONE
 from .open_genie_updates import (
     redo_wait_s,
 )
-from ..messages import OVERWRITE, SAVE_AS, ask_save_over, confirm_destructive, notice_box
+from ..messages import OVERWRITE, SAVE_AS, ask_save_over, confirm_destructive, notice_box, warn
 from ..notify import hint, say
 from ..prefs.keymap import menu_path
 
@@ -795,11 +795,13 @@ class AutoChanges:
         self._show_cache_notice_box(warn)
 
     def _show_cache_notice_box(self, warn: str) -> None:
-        """The non-blocking box of _library_cache_notice (a seam: tests count it)."""
+        """The box of _library_cache_notice (a seam: tests count it): it blocks nothing and
+        leaves the keyboard where it is (a run in the background can end with it)."""
         from ..builder_close import add_close_button
 
         box = notice_box(self, "Graphics Builder Is Open", warn)
         add_close_button(box, self)
+        box.setAttribute(QtCore.Qt.WA_ShowWithoutActivating)
         box.show()
 
     def _close_graphics_builder(self) -> None:
@@ -880,8 +882,22 @@ class AutoChanges:
             errors.append("%s was not saved: a newer page has that name." % name)
         return "cancel"
 
+    def _compile_reads(self, errors=None) -> bool:
+        """A compile reads the saved files: a save waits until it has finished (said)."""
+        from ..jobs.update_run import UpdatePagesRun
+
+        if UpdatePagesRun.writer() != "Compile":
+            return False
+        why = UpdatePagesRun.busy_text("Save")
+        if errors is not None:
+            errors.append(why)
+        say(self, why, "warning")
+        return True
+
     def _save_to(self, path=None, errors=None) -> bool:
         """Save, and report anything the save couldn't do."""
+        if self._compile_reads(errors):
+            return False
         if isinstance(self.doc, ElementDocument):
             return self._save_element_to(path, errors=errors)
         if path_key(self.doc.path) in SharedState.renaming:
@@ -930,12 +946,12 @@ class AutoChanges:
 
         AutosaveController.forget(self.doc)
         self._watch(self.doc.path)  # a replace drops the watch
-        warn = getattr(self.doc, "save_warning", "")
-        if warn:
+        warning = getattr(self.doc, "save_warning", "")
+        if warning:
             if errors is not None:
-                errors.append("%s: %s" % (os.path.basename(self.doc.path), warn))
+                errors.append("%s: %s" % (os.path.basename(self.doc.path), warning))
             else:
-                warn(self, "Save", warn)
+                warn(self, "Save", warning)
         self._refresh_runtime_page()
         with contextlib.suppress(Exception):  # page browser listings
             from ...io.catalog import catalog_for

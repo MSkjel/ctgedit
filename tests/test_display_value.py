@@ -278,7 +278,7 @@ def test_noop_apply_keeps_every_text_byte_identical(tmp_path):
             body, flags, undo = bytes(po.body_raw), po.subtype_size, len(doc._undo)
             dlg, ed = _sheet(doc, i)
             modes.add(ed.current().mode)
-            assert dlg.apply() is False
+            assert dlg.apply() is None
             po2 = doc.parsed.page.objects[i]
             assert bytes(po2.body_raw) == body and po2.subtype_size == flags
             assert len(doc._undo) == undo

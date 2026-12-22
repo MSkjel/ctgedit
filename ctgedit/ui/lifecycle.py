@@ -43,6 +43,17 @@ def _warn(parent, title: str, text: str) -> None:
     warn(parent, title, text)
 
 
+def _another_run(parent, title: str, what: str) -> bool:
+    """A run that reads or writes the projects' files goes on (a compile, Update Pages ...):
+    said, and ``what`` waits."""
+    from .jobs.update_run import UpdatePagesRun
+
+    why = UpdatePagesRun.busy_text(what)
+    if why:
+        _warn(parent, title, why)
+    return bool(why)
+
+
 def _notice(parent, title: str, text: str) -> None:
     """A NON-blocking notice (the deletion is done; this is a caveat)."""
     notice_box(parent, title, text).show()
@@ -123,6 +134,8 @@ def delete_page(
 ) -> Optional[dict]:
     """Ask, then delete page ``path`` (see :func:`ctgedit.io.project.delete_page`).
     Returns its report, or None when cancelled / refused."""
+    if _another_run(parent, "Delete Page", "Delete the page"):
+        return None
     choice = (ask or ask_delete_page)(parent, path)
     if choice not in (PAGE_FILES, PAGE_PROJECT):
         return None
@@ -148,8 +161,11 @@ def _report_left_files(parent, title: str, path: str, rep: dict) -> None:
         )
 
 
-def _delete_page_now(parent, path: str, files: bool, catalog, title: str) -> Optional[dict]:
-    """Back up, then delete page ``path``: its report, or None (said)."""
+def _delete_page_now(
+    parent, path: str, files: bool, catalog, title: str, moved_to: str = ""
+) -> Optional[dict]:
+    """Back up, then delete page ``path`` (``moved_to``: it is that file now): its report, or
+    None (said)."""
     from ..io.project import delete_page as _delete_page
     from ..io.updatepages import backup_page_for_delete
 
@@ -170,7 +186,7 @@ def _delete_page_now(parent, path: str, files: bool, catalog, title: str) -> Opt
         )
         return None
     try:
-        rep = _delete_page(pdir, name, files=files)
+        rep = _delete_page(pdir, name, files=files, moved_to=moved_to)
         rep["backup"] = backup
     except PermissionError as e:
         _warn(
@@ -236,10 +252,13 @@ def move_page(
     parent, path: str, *, before: Optional[BeforeHook] = None, ask: Optional[Callable] = None, catalog=None
 ) -> Optional[str]:
     """Move page ``path`` to another project: saved there (its pages.DBF row and keyboard
-    rows copied, as Save As does), then deleted here with a backup. The new path, or None."""
+    rows copied, as Save As does), then deleted here with a backup. The page stays here, and
+    the copy goes, unless the other project took all of it. The new path, or None."""
     from ..editing import EditableDocument
     from ..editing_base import check_page_name
 
+    if _another_run(parent, "Move Page", "Move the page"):
+        return None
     target = (ask or ask_move_page)(parent, path, move_targets(path, catalog))
     if not target:
         return None
@@ -269,20 +288,69 @@ def move_page(
         return None
     finally:
         touch_catalog(catalog, target)
-    rep = _delete_page_now(parent, path, True, catalog, "Move Page")
-    _after(after)  # (the old file is gone or kept: its tabs show a page that moved)
+    lost = _not_taken_over(doc, path, dest)
+    rep = None if lost else _delete_page_now(parent, path, True, catalog, "Move Page", dest)
     if rep is None:
-        _warn(
-            parent,
-            "Move Page",
-            "'%s' is now in project '%s' too, but is still in '%s'."
-            % (name, _project_name(dest), _project_name(path)),
-        )
-    else:
-        _report_left_files(parent, "Move Page", path, rep)
+        said = "Page '%s' was not moved%s" % (name, ": " + lost if lost else ".")
+        if not _take_back(doc, dest):
+            said += "\n\nThe copy in project '%s' could not be removed. Delete it there." % _project_name(
+                dest
+            )
+        touch_catalog(catalog, target)
+        _warn(parent, "Move Page", said)
+        return None
+    _after(after)  # (the old file is gone: its tabs show a page that moved)
+    _report_left_files(parent, "Move Page", path, rep)
     if doc.save_warning:
         _warn(parent, "Move Page", doc.save_warning)
     return dest
+
+
+def _not_taken_over(doc, path: str, dest: str) -> str:
+    """Why the page saved at ``dest`` is not all of the page at ``path`` yet: its project
+    did not register it, or has no place for some of its properties. '' when it is."""
+    from ..io import pgregister
+    from ..io.project import Project
+
+    if doc.record_refused or doc.rows_pending or not doc.page_record_registered():
+        return doc.save_warning or "project '%s' did not register it." % _project_name(dest)
+    name = _page_stem(path)
+    src, dst = os.path.dirname(os.path.abspath(path)), os.path.dirname(os.path.abspath(dest))
+    try:
+        old, new = Project(src).read_page_record(name) or {}, Project(dst).read_page_record(name) or {}
+        keys = [pgregister.page_keyboard_rows(d, name) for d in (src, dst)]
+    except (OSError, ValueError, KeyError) as e:
+        return "its properties could not be compared: %s" % e
+    lost = [k for k, v in old.items() if v.strip() and (new.get(k) or "").strip() != v.strip()]
+    if len(keys[0]) != len(keys[1]):
+        lost.append("keyboard commands")
+    if lost:
+        return "project '%s' cannot store its %s." % (_project_name(dest), name_list(lost, _LIST_MAX))
+    return ""
+
+
+def _take_back(doc, dest: str) -> bool:
+    """Remove the page ``doc`` just saved at ``dest`` again, its rows too; False when it is
+    still there."""
+    from ..io import pendingrows
+    from ..io.project import delete_page as _delete_page
+
+    if not doc.record_refused:
+        try:
+            return not _delete_page(os.path.dirname(dest), _page_stem(dest))["errors"]
+        except (OSError, ValueError) as e:
+            _note_exc("lifecycle.take_back", path=dest, why=str(e))
+            return False
+    pendingrows.clear(dest)  # (no row was written)
+    gone = True
+    for p in (dest, os.path.splitext(dest)[0] + ".ctF"):
+        try:
+            os.remove(p)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            gone = False
+    return gone
 
 
 # --------------------------------------------------------------------------- elements
@@ -380,6 +448,8 @@ def delete_element(
 ) -> bool:
     """Warn about the pages using it, ask, then delete ``element`` from its
     library (marked deleted until Pack Libraries). True when deleted."""
+    if _another_run(parent, "Delete", "Delete the element"):
+        return False
     usage = element_usage(lib_path, element, catalog)
     if not (ask or ask_delete_element)(parent, lib_path, element, usage):
         return False
@@ -456,6 +526,8 @@ def rename_element(
 ) -> Optional[str]:
     """Ask for a new name, then rename ``element`` in its library. Returns the
     name written (a super genie keeps '@SUPER'), or None."""
+    if _another_run(parent, "Rename", "Rename the element"):
+        return None
     usage = element_usage(lib_path, element, catalog)
     new = (ask or ask_element_name)(parent, lib_path, element, usage)
     if not new or new == element:

@@ -984,11 +984,15 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
     def _element_params(doc) -> dict:
         """A genie element's declared %parameters% (name -> default), as its
         paste dialog will list them (declarations of the current records)."""
+        import os
+
         try:
             from ...format import genie_place as GP
 
             class _El:
                 records = doc._tree()
+                lib_path = doc.path
+                library = os.path.splitext(os.path.basename(doc.path))[0]
 
             return dict(GP.declared_params(_El))
         except Exception:  # noqa: BLE001

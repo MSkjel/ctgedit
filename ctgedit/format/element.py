@@ -3,13 +3,22 @@
 from __future__ import annotations
 
 import copy
+import functools
+import hashlib
 import os
 import struct
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple  # noqa: F401 (re-exported)
 
 from .cnum import c_atoi
-from ctgedit.format.container import Block, ENTRY_SIZE, HEADER_FIXED, NAME_LEN, directory_capacity
+from ctgedit.format.container import (
+    Block,
+    ENTRY_SIZE,
+    HEADER_FIXED,
+    NAME_LEN,
+    directory_capacity,
+    read_header,
+)
 from ctgedit.format.page import (
     PAGE_HEAD_SIZE,
     LINK_ENTRY_SIZE,
@@ -119,10 +128,10 @@ class LibraryFile:
         self._dir_grown = False  # the directory grew; moves wait for close
         self._retiled = False  # the directory was retiled (before the first change)
         self._dirty = False  # the directory changed
-        (self.version, self.word2, self.ts_created, self.ts_modified, self.dword_c) = struct.unpack_from(
-            "<HHIII", data, 0
-        )
+        self.version, self.word2, self.ts_created, self.ts_modified, self.dword_c = read_header(data)
         cap = directory_capacity(self.dword_c)
+        if len(data) < HEADER_FIXED + cap * ENTRY_SIZE:
+            raise ValueError("the library is cut short (it ends inside its list of elements)")
         self.slots = [
             Slot(i, bytes(data[HEADER_FIXED + i * ENTRY_SIZE : HEADER_FIXED + (i + 1) * ENTRY_SIZE]))
             for i in range(cap)
@@ -627,6 +636,15 @@ class ParsedElement:
         return self.page.objects[: self.root_end]
 
     @property
+    def content(self) -> bytes:
+        """The element as stored, without the spare space of its block (a pack of the library
+        drops that: the same element)."""
+        return block_content(self.block.data, self.word2)
+
+    def content_sha1(self) -> str:
+        return hashlib.sha1(self.content).hexdigest()
+
+    @property
     def ext(self) -> str:
         return os.path.splitext(self.lib_path)[1].lower().lstrip(".")
 
@@ -637,6 +655,31 @@ def single_element_library(library: LibraryFile, name: str, content: bytes) -> b
     one = LibraryFile.new(library.version, library.word2, library.ts_modified)
     one.write_element(name, content)
     return one.to_bytes()
+
+
+def _content_size(blk: bytes, word2: int) -> int:
+    """The bytes the head of an element's block gives it: head .. thumbnail."""
+    legacy = word2 < 0x0C
+    if len(blk) < (0x24 if legacy else 0x34):
+        return len(blk)
+    objdata, _n, thumb = struct.unpack_from("<III", blk, 0)
+    links = struct.unpack_from("<I", blk, 0x0C if legacy else 0x1C)[0]
+    return (0x24 if legacy else 0x34) + links * 0x60 + objdata + (0 if legacy else thumb)
+
+
+def block_content(blk: bytes, word2: int) -> bytes:
+    """What CtDraw copies of an element whose block holds ``blk``."""
+    return bytes(blk[: _content_size(blk, word2)])
+
+
+def stored_content(lib: LibraryFile, slot: Slot) -> bytes:
+    """:func:`block_content` of an element of ``lib``, whole also when its directory entry
+    gives a size too small for it."""
+    blk = lib.block_data(slot)
+    need = _content_size(blk, lib.word2)
+    if len(blk) < need <= len(lib.buf) - slot.offset:
+        blk = lib.buf[slot.offset : slot.offset + need]
+    return bytes(blk[:need])
 
 
 def open_element(lib_path: str, element: str, library: Optional[LibraryFile] = None) -> ParsedElement:
@@ -785,7 +828,7 @@ def store_element(
         s = lib.find(name)
         if s is not None and lib.block_data(s)[: len(content)] == content:
             return target  # nothing to write
-        if expect is not None and (s is None or lib.block_data(s) != bytes(expect)):
+        if expect is not None and (s is None or stored_content(lib, s) != expect):
             raise ElementChangedMeanwhile(
                 "%s changed in %s since it was read" % (name, os.path.basename(target))
             )
@@ -854,13 +897,16 @@ def check_library_name(name: str) -> str:
 
 def delete_library_element(lib_path: str, element: str) -> bool:
     """Delete an element from a library, as CtDraw's Open dialog does."""
-    lib = LibraryFile.open(lib_path)
-    if lib.delete_element(element) is None:
-        return False
-    # CtDraw's close writes the changed directory back with a new container
-    # ts_modified (header now)
-    lib.ts_modified = ctdraw_timestamp()
-    _write_library(lib_path, lib)
+    from . import projectlock
+
+    with projectlock.file(lib_path):
+        lib = LibraryFile.open(lib_path)
+        if lib.delete_element(element) is None:
+            return False
+        # CtDraw's close writes the changed directory back with a new container
+        # ts_modified (header now)
+        lib.ts_modified = ctdraw_timestamp()
+        _write_library(lib_path, lib)
     return True
 
 
@@ -873,10 +919,17 @@ def rename_library_element(lib_path: str, old: str, new: str) -> str:
     err = check_element_name(new)
     if err:
         raise ValueError(err)
-    lib = LibraryFile.open(lib_path)
-    lib.rename_element(old, new)
-    lib.ts_modified = ctdraw_timestamp()
-    _write_library(lib_path, lib)
+    from ..infra import history
+    from . import journal, projectlock
+
+    with projectlock.file(lib_path):
+        lib = LibraryFile.open(lib_path)
+        lib.rename_element(old, new)
+        lib.ts_modified = ctdraw_timestamp()
+        with journal.transaction("rename element %s" % old) as txn:
+            move = functools.partial(txn.move, own=True)
+            history.follow(move, [((lib_path, old), (lib_path, new))])
+            _write_library(lib_path, lib)
     return new
 
 
@@ -918,12 +971,11 @@ def root_group(
     from ctgedit.format import factory, placement
     from ctgedit.format import geometry as G
 
-    r1s, r2s = [], []
-    for k in roots:
-        gh = G.parse_geom_header(recs[k].body_raw)
-        if gh is not None and recs[k].type_code not in G.INPUT_TYPE_CODES:
-            r1s.append(G.norm_rect(gh.rect1))
-            r2s.append(tuple(gh.rect2))
+    boxed = [(recs[k], gh) for k in roots if (gh := G.parse_geom_header(recs[k].body_raw)) is not None]
+    drawn = [gh for po, gh in boxed if po.type_code not in G.INPUT_TYPE_CODES]
+    # (a root over keyboard commands only has theirs)
+    drawn = drawn or [gh for _po, gh in boxed]
+    r1s, r2s = [G.norm_rect(gh.rect1) for gh in drawn], [tuple(gh.rect2) for gh in drawn]
     u1 = (min(r[0] for r in r1s), min(r[1] for r in r1s), max(r[2] for r in r1s), max(r[3] for r in r1s))
     u2 = (min(r[0] for r in r2s), min(r[1] for r in r2s), max(r[2] for r in r2s), max(r[3] for r in r2s))
     if handle is None:
@@ -1199,4 +1251,4 @@ def element_changed_on_disk(pe: ParsedElement) -> bool:
     except OSError:
         return True
     s = lib.find(pe.name)
-    return s is None or lib.block_data(s) != pe.block.data
+    return s is None or stored_content(lib, s) != pe.content

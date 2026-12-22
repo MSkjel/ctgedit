@@ -1,4 +1,4 @@
-"""Tools > Pack Libraries and Pack Database."""
+"""Project > Pack Libraries and Pack Database."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ class PackCommands:
     # ------------------------------------------------------- pack libraries and the database
 
     def _pack_libraries_dialog(self) -> None:
-        """Tools > Pack Libraries: the project (the page's, or any with no page open) and the
+        """Project > Pack Libraries: the project (the page's, or any with no page open) and the
         included projects, then the pack."""
         if self._update_pages_running():
             return
@@ -38,8 +38,8 @@ class PackCommands:
             self._pack_libraries(dirs)
 
     def _pack_database_dialog(self) -> None:
-        """Tools > Pack Database: the project and the included projects, then the pack in a
-        helper process; the results window when it ends."""
+        """Project > Pack Database: the project and the included projects, then the pack in a
+        helper process; a message when it ends."""
         if self._update_pages_running():
             return
         from ..dialog.pack_dialog import PackDatabaseDialog
@@ -55,8 +55,8 @@ class PackCommands:
             self._pack_database(dirs)
 
     def _update_pages_running(self) -> bool:
-        """Update Pages is running (its helpers read the libraries and the composition
-        caches): say so; Pack Libraries waits until it has finished."""
+        """Another run reads or writes the libraries (Update Pages, a compile ...): said;
+        Pack Libraries waits until it has finished."""
         from ..jobs.update_run import UpdatePagesRun
 
         text = UpdatePagesRun.busy_text("Pack the libraries")
@@ -96,27 +96,26 @@ class PackCommands:
             "run Pack Database again",
         ):
             return False
-        from ..jobs.update_run import UpdatePagesRun
 
         job = HelperJob(
-            self, PW.command, {"format": PW.FORMAT, "dirs": dirs}, data_dir("pack"), label="Pack Database"
+            self,
+            PW.command,
+            {"format": PW.FORMAT, "dirs": dirs},
+            data_dir("pack"),
+            label="Pack Database",
+            writes="Pack Database",
         )
         job.finished.connect(lambda res: self._database_packed(job, res))
-        UpdatePagesRun.pack_busy = "Pack Database"
         if not job.start():
-            UpdatePagesRun.pack_busy = ""
             warn(self, "Pack Database", "The database could not be packed: the helper process did not start.")
             return False
         self._pack_job = job
         return True
 
     def _database_packed(self, job, res: dict) -> None:
-        from ..jobs.update_run import UpdatePagesRun
-
         if getattr(self, "_pack_job", None) is job:
             self._pack_job = None
-        UpdatePagesRun.pack_busy = ""
-        self._show_run_results("Pack Database", self._pack_database_lines(res))
+        self._tell_run_results("Pack Database", self._pack_database_lines(res))
 
     @staticmethod
     def _pack_database_lines(res: dict) -> list:
@@ -135,6 +134,9 @@ class PackCommands:
         for p in projects:
             for table, n in sorted(p["packed"].items(), key=lambda kv: -kv[1])[:20]:
                 lines.append("%s %s: %s removed." % (p["project"], table, plural(n, "deleted row")))
+        reindexed = ["%s %s" % (p["project"], t) for p in projects for t in p["reindexed"]]
+        if reindexed:
+            lines.append("Indexes that did not match their table, rebuilt: %s." % ", ".join(reindexed))
         kept = ["%s %s" % (p["project"], t) for p in projects for t in p["kept"]]
         if kept:
             lines.append("")
@@ -151,7 +153,7 @@ class PackCommands:
         return lines
 
     def _pack_libraries(self, dirs: list) -> None:
-        """Tools > Pack Libraries: the libraries of the project folders ``dirs`` (the dialog
+        """Project > Pack Libraries: the libraries of the project folders ``dirs`` (the dialog
         asked)."""
         if not dirs or self._update_pages_running():
             return
@@ -207,7 +209,6 @@ class PackCommands:
         from ...infra.paths import data_dir
         from ...workers import pack_worker as PW
         from ..jobs.helper_job import HelperJob
-        from ..jobs.update_run import UpdatePagesRun
 
         req = {
             "format": PW.FORMAT,
@@ -217,11 +218,11 @@ class PackCommands:
             "prune": [d for d in dirs if prune and d in unused],
             "open_links": [list(x) for x in open_links],
         }
-        job = HelperJob(self, PW.command, req, data_dir("pack"), label="Pack Libraries")
+        job = HelperJob(
+            self, PW.command, req, data_dir("pack"), label="Pack Libraries", writes="Pack Libraries"
+        )
         job.finished.connect(lambda res: self._libraries_packed(job, res, folder))
-        UpdatePagesRun.pack_busy = "Pack Libraries"
         if not job.start():
-            UpdatePagesRun.pack_busy = ""
             warn(
                 self, "Pack Libraries", "The libraries could not be packed: the helper process did not start."
             )
@@ -230,13 +231,11 @@ class PackCommands:
 
     def _libraries_packed(self, job, res: dict, folder: str) -> None:
         """Pack Libraries' helper ended: the libraries it rewrote are read again, then its
-        result (a stop: the error box with the backup of what it packed before)."""
+        result (a stop: an error with the backup of what it packed before)."""
         from ...infra import backups, logsetup
-        from ..jobs.update_run import UpdatePagesRun
 
         if getattr(self, "_pack_job", None) is job:
             self._pack_job = None
-        UpdatePagesRun.pack_busy = ""
         packed = list(res.get("packed") or ())
         failures = [tuple(f) for f in res.get("failures") or ()]
         if packed:
@@ -248,26 +247,26 @@ class PackCommands:
         why = res.get("stopped_by") or res.get("error")
         if why:
             logsetup.get("pack").error("%s", why)
-            from ..messages import error_box, open_folder_action
+            from ..messages import open_folder_action
+            from ..notify import notify
 
-            error_box(
+            notify(
                 self,
-                "Pack Libraries",
-                str(why),
-                next_steps=(
-                    "The libraries packed before this stay packed; their originals are in %s." % folder,
-                )
-                if packed
-                else (),
+                "The libraries could not all be packed: %s" % full_stop(str(why)),
+                "error",
                 actions=(open_folder_action("Open Backup Folder", folder),)
                 if packed and os.path.isdir(folder)
                 else (),
+                toast=True,
+                detail="The libraries packed before this stay packed; their originals are in %s." % folder
+                if packed
+                else "",
             )
             return
         with contextlib.suppress(Exception):
             backups.seal(folder)
             backups.prune()
-        self._show_run_results(
+        self._tell_run_results(
             "Pack Libraries",
             self._pack_result_lines(
                 int(res.get("files") or 0),
@@ -282,8 +281,8 @@ class PackCommands:
 
     @staticmethod
     def _pack_result_lines(files: int, saved: int, pruned: int, packed: bool, folder: str, failures) -> list:
-        """The lines of Pack Libraries' result (the results window, _show_run_results): the
-        counts, the backup folder with Tools > Restore Backup when files were rewritten, the
+        """The lines of Pack Libraries' result (_tell_run_results): the
+        counts, the backup folder with Project > Restore Backup when files were rewritten, the
         files left as they were."""
         from ..names import plural
 

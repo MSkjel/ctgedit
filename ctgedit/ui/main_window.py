@@ -2371,6 +2371,7 @@ class MainWindow(
         self.view.verticalScrollBar().valueChanged.connect(self._schedule_hud)
         # canvas click -> the top-level assembly (move whole groups)
         self.view.set_unit_resolver(self._unit_for)
+        self.view.set_records(lambda: self._records_of(self.doc) if self.doc is not None else ())
         self.view.set_units_key(self._units_state_key)
         # tree/programmatic selection -> the exact node's own subtree
         self.view.set_subtree_resolver(self._subtree_for)

@@ -10,7 +10,7 @@ import time
 from typing import Optional
 
 TMP_SUFFIX = ".ctgedit-tmp"
-#: the replace is tried this many times, this many seconds apart, while Windows refuses it
+#: a replace or a rename is tried this many times, this many seconds apart, while Windows refuses it
 #: with access denied (5) or a sharing violation (32)
 REPLACE_TRIES = 20
 REPLACE_STEP = 0.05
@@ -46,10 +46,20 @@ def find_ci(folder: str, name: str):
     return None
 
 
-def _replace(tmp: str, path: str) -> None:
+def replace_file(tmp: str, path: str) -> None:
+    """``os.replace``, tried again while another program holds the file for a moment."""
+    _patiently(os.replace, tmp, path)
+
+
+def move_file(src: str, dst: str) -> None:
+    """``os.rename`` (never over an existing file), tried again as :func:`replace_file`."""
+    _patiently(os.rename, src, dst)
+
+
+def _patiently(do, a: str, b: str) -> None:
     for k in range(REPLACE_TRIES):
         try:
-            os.replace(tmp, path)
+            do(a, b)
             return
         except PermissionError as e:
             if getattr(e, "winerror", None) not in (5, 32) or k == REPLACE_TRIES - 1:
@@ -79,7 +89,7 @@ def write_atomic(path: str, data: bytes) -> None:
             fh.write(data)
             fh.flush()
             os.fsync(fh.fileno())
-        _replace(tmp, path)
+        replace_file(tmp, path)
     except BaseException:
         try:
             os.remove(tmp)

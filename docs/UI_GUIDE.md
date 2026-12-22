@@ -27,7 +27,8 @@
 ## Dialogs and windows
 
 - A new dialog reuses the picker an existing dialog uses for the same choice.
-- Enter is the safe default when a dialog would discard or overwrite something.
+- Enter is the safe default when a dialog would discard or overwrite something. In a dialog
+  with fields to type in, Enter is never Close or Cancel (`ui/dialog_buttons` sees to it).
 - Long-running work shows progress and can be stopped ("Stop" / "Stop After This Page").
 - Windows that stay open while the user works (Find and Replace, the Simulate window) are modeless and follow the page shown.
 - Dialogs and panels lay out for the window's text size; nothing is a fixed pixel size that
@@ -46,7 +47,7 @@
   Apply) or `close_buttons` (Close only: a dialog that shows something or applies as you
   go). The dialog's own actions (`extra=`) sit left (ResetRole); OK / Cancel / Apply / Close
   and Help together right. `safe_default=True` makes Cancel the Enter default when OK
-  deletes, discards or overwrites. The accent fill marks the dialog's one action, always the
+  deletes, discards or overwrites (no default when the dialog has fields). The accent fill marks the dialog's one action, always the
   same button (`theme.set_primary`; `dialog_buttons` sets it on OK), never Cancel or Close. No two controls share an Alt letter.
 - OK / Cancel when the dialog's changes apply on OK; Close when they apply as made, or the
   dialog only shows. Never both models for the same kind of window.

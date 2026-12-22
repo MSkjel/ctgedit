@@ -2,7 +2,8 @@
 
 The rule (docs/UI_GUIDE.md): the dialog's own actions (Copy Details, Open Folder, Reset)
 sit on the left; OK / Cancel / Apply / Close and Help together on the right. Enter is a
-default button, and the safe one when the action discards or overwrites.
+default button, and the safe one when the action discards or overwrites. In a dialog with
+fields to type in, Enter is never Close or Cancel: what was typed would go with the window.
 
 - :func:`dialog_buttons`: OK (named for its action) and Cancel, with Apply.
 - :func:`close_buttons`: Close only (a window that shows, or applies as you go).
@@ -17,11 +18,39 @@ from __future__ import annotations
 
 from typing import Callable, Iterable, List, Optional
 
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtWidgets
 
 from .style.theme import set_primary
 
 B = QtWidgets.QDialogButtonBox
+
+
+class _SafeEnter(QtCore.QObject):
+    """Makes ``button`` (Close or Cancel) the default of ``dlg`` as it shows, unless the dialog
+    has a default of its own or a field to type in: Enter in a field ends the typing only.
+    ``action``: the button that is never the default (its box makes it one as it shows)."""
+
+    def __init__(self, dlg: QtWidgets.QDialog, button: QtWidgets.QPushButton, action=None):
+        super().__init__(dlg)
+        self._button = button
+        self._action = action
+        button.setAutoDefault(False)
+        dlg.installEventFilter(self)
+
+    def eventFilter(self, dlg, e) -> bool:  # noqa: N802 -- Qt API
+        if e.type() == QtCore.QEvent.Show:
+            if self._action is not None:
+                self._action.setDefault(False)
+            pushes = dlg.findChildren(QtWidgets.QPushButton)
+            if not any(b.isDefault() and b.window() is dlg for b in pushes):
+                if not any(
+                    f.isEnabledTo(dlg) and not f.isReadOnly() for f in dlg.findChildren(QtWidgets.QLineEdit)
+                ):
+                    self._button.setDefault(True)
+                else:
+                    for b in pushes:  # (Qt makes the first such button the default)
+                        b.setAutoDefault(False)
+        return False
 
 
 def _add_extra(box: QtWidgets.QDialogButtonBox, extra: Iterable) -> List[QtWidgets.QAbstractButton]:
@@ -64,7 +93,8 @@ def dialog_buttons(
     """OK and Cancel, with Apply when ``apply`` is given: OK named after its action (``ok``,
     'Paste', 'Resize') when that is clearer; ``accept`` / ``reject`` / ``apply`` run on the
     buttons (by default the dialog's accept() and reject()). ``safe_default``: Enter is
-    Cancel (the action discards, deletes or overwrites); ``extra``: the dialog's own
+    Cancel, or nothing in a dialog with fields (the action discards, deletes or overwrites);
+    ``extra``: the dialog's own
     buttons, left (a button or (text, slot[, tip])); ``help``: a Help button. Add the box to
     the dialog's layout; ``box.extra`` lists the extra buttons."""
     box = B(B.Ok | B.Cancel | (B.Apply if apply is not None else B.NoButton), dlg)
@@ -79,8 +109,7 @@ def dialog_buttons(
     okb, cancel = set_primary(box.button(B.Ok)), box.button(B.Cancel)
     if safe_default:
         okb.setAutoDefault(False)
-        okb.setDefault(False)
-        cancel.setDefault(True)
+        _SafeEnter(dlg, cancel, okb)
     else:
         okb.setDefault(True)
     return box
@@ -101,7 +130,7 @@ def close_buttons(
     box.rejected.connect(close or dlg.reject)
     box.extra = _add_extra(box, extra)
     _add_help(box, help)
-    box.button(B.Close).setDefault(True)
+    _SafeEnter(dlg, box.button(B.Close))
     return box
 
 

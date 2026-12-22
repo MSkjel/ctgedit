@@ -192,4 +192,4 @@ def test_the_help_has_the_sections():
         assert head in window, head
     assert "Saved" in window and "[[Alt+F5]]" in window
     saving = open(os.path.join(here, "opening-and-saving.md"), encoding="utf-8").read()
-    assert "## Earlier versions of a page" in saving and "Restore…" in saving
+    assert "## Earlier versions of a page" in saving and "**Restore**" in saving

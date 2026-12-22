@@ -85,8 +85,9 @@ Object Properties has the tabs the Graphics Builder shows for that kind of objec
 
 - **OK** applies and closes, **Apply** applies and stays, **Cancel** closes. Each Apply is one
   undo step.
-- The sheet stays open and shows the object you select. While it has values not applied, it stays
-  on its object, which the page marks. Opening another object's sheet applies them first.
+- The sheet stays open and shows the object you select, on the same tab when that object has it.
+  While it has values not applied, it stays on its object, which the page marks.
+  Opening another object's sheet applies them first.
 - **Pin** keeps a sheet on its object; select another object and open its sheet for a second one.
   A pin badge marks a pinned sheet's object on the page.
 - [[Ctrl+S]] applies the sheet and saves the page. [[Ctrl+Z]] undoes in the page unless the field

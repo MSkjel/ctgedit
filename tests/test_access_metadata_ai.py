@@ -936,7 +936,7 @@ def test_alarm_indicator_page(page):
     dlg = _sheet(doc, g)
     ai = dlg.alarm_editor
     assert not ai.has.isChecked() and not ai.width.isEnabled()
-    assert dlg.apply() is False  # nothing changed: nothing written
+    assert dlg.apply() is None  # nothing changed: nothing written
     ai.has.setChecked(True)
     assert ai.width.isEnabled() and ai.padding.isEnabled()
     ai.width.setValue(3)

@@ -1744,7 +1744,7 @@ class LibraryEdits:
                 newer=True,
                 version=lib.version,
                 word2=lib.word2,
-                expect=bytes(doc.session.pe.block.data),
+                expect=doc.session.pe.content,
             )
         except Exception:  # noqa: BLE001 -- the element stays as copied (out of date)
             from ..infra import logsetup
@@ -3362,12 +3362,15 @@ class LibraryEdits:
             order[k] = cp
 
     def _append_placed(self, recs: List[PageObject], entries, label: str) -> int:
-        """Append a placed instance and its link entries as one undo step (:meth:`_put_placed`)."""
-        return self._put_placed(recs, entries, label, len(self.parsed.page.objects))
+        """Append a placed instance and its link entries as one undo step. Returns its index."""
+        order = list(self.parsed.page.objects)
+        self._put_placed(entries, label, recs, order + list(recs))
+        return len(order)
 
-    def _put_placed(self, recs: List[PageObject], entries, label: str, at: int, gone: int = 0) -> int:
-        """Put whole units at ``at`` in place of the ``gone`` records there, with their link
-        entries, as one undo step. Returns ``at``."""
+    def _put_placed(self, entries, label: str, recs: List[PageObject], order: list, counts=()) -> None:
+        """Make ``order`` the page's record list, with the new ``recs`` in it, and add their
+        link entries, as one undo step. ``counts``: the changed child counts
+        (:meth:`_structural`)."""
         from ..format import genie_place as GP
 
         pb = self.parsed.page
@@ -3379,18 +3382,18 @@ class LibraryEdits:
         GP.add_link_entries(
             probe, entries, keep_older=True, current=GP.current_entry_lookup(self._resolver())
         )
-        order = old[0][:at] + list(recs) + old[0][at + gone :]
         new = (order, probe.link_table_raw, probe.link_count)
 
-        def apply(state):
+        def apply(state, which):
             order, raw, count = state
+            for po, *cc in counts:
+                po.class_flag = cc[which]
             pb.objects[:] = order
             pb.object_count = len(order)
             pb.link_table_raw, pb.link_count = raw, count
             self._rerender_page()
 
-        self._apply(label, lambda: apply(new), lambda: apply(old))
-        return at
+        self._apply(label, lambda: apply(new, 1), lambda: apply(old, 0))
 
     # -- composite genies (Visual Templates) ---------------------------------
     def _composite_links_seen(self, data: Optional[bytes] = None) -> set:

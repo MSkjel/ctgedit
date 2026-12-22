@@ -113,7 +113,8 @@ class BackupInfo:
 
     def edited_since(self, entry: dict) -> bool:
         """The file(s) of ``entry`` changed after the run that took the backup: their content
-        is not what :func:`seal` noted at the run's end (no note: modified after it)."""
+        is not what :func:`seal` noted at the run's end (no note: modified after it). A file
+        that is gone has no edits."""
         return edited_since(self.path, entry, self.sealed)
 
     @property
@@ -200,6 +201,8 @@ def edited_since(folder: str, entry: dict, sealed: Optional[dict] = None) -> boo
     if sealed is None:
         sealed = read_manifest(folder).get("after") or {}
     for f in entry_files(entry):
+        if not os.path.exists(f):
+            continue  # (deleted: there are no edits to lose)
         key = os.path.normcase(os.path.abspath(f))
         if key in sealed:
             if _tag(f) != sealed[key]:
@@ -221,13 +224,21 @@ def kept_text() -> str:
     return "The newest %d of each kind are kept%s." % (KEEP, days)
 
 
+def read_entry(folder: str, entry: dict) -> bytes:
+    """The bytes the backup ``folder`` keeps of a manifest ``entry`` (:func:`backup_file`)."""
+    with open(os.path.join(folder, entry["backup"]), "rb") as fh:
+        return fh.read()
+
+
 def restore_file(folder: str, entry: dict) -> str:
-    """Put the file of a manifest ``entry`` (:func:`backup_file`) back; its path."""
+    """Put the file of a manifest ``entry`` (:func:`backup_file`) back, under its lock (a
+    library being saved now); its path."""
+    from ..format import projectlock
     from ..format.fileio import write_atomic
 
-    with open(os.path.join(folder, entry["backup"]), "rb") as fh:
-        data = fh.read()
-    write_atomic(entry["original"], data)
+    data = read_entry(folder, entry)
+    with projectlock.file(entry["original"]):
+        write_atomic(entry["original"], data)
     return entry["original"]
 
 

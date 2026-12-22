@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_update_pages_chain import _fake_report  # noqa: E402
 
 from ctgedit.ui.jobs.run_stats import RunStats  # noqa: E402
-from qtkit import app as _app
+from qtkit import app as _app, compile_ended, fake_compiler  # noqa: E402
 
 
 def _pump(n=6):
@@ -285,59 +285,71 @@ def test_save_all_keeps_the_shown_tab_and_can_stop(win, fake_progress, pages, mo
 
 
 # -- 5: the compile ------------------------------------------------------------------------
-def test_the_compiler_loop_waits_through_the_given_wait(monkeypatch, tmp_path):
+def test_a_look_at_the_compiler_never_waits(monkeypatch, tmp_path):
     from ctgedit.backend import compiler, winui
 
     monkeypatch.setattr(compiler, "exe_path", lambda: str(tmp_path / "CtCmp32.exe"))
     monkeypatch.setattr(compiler, "active_ini", lambda: str(tmp_path / "Config" / "citect.ini"))
     monkeypatch.setattr(winui, "pids_of", lambda img: [])
-    monkeypatch.setattr(winui, "windows_of", lambda pid: [])
+    monkeypatch.setattr(winui, "windows_of", lambda pid: [7])
+    monkeypatch.setattr(winui, "children", lambda h: [])
+    monkeypatch.setattr(winui, "is_message_box", lambda kids: False)
+    monkeypatch.setattr(winui, "find_button", lambda kids, text: 8)
+    clicks = []
+    monkeypatch.setattr(winui, "click", clicks.append)
 
     class Proc:
         returncode = 0
         pid = 1
 
         def __init__(self, cmd):
-            self.n = 0
+            self.n, self.killed = 0, False
 
         def poll(self):
             self.n += 1
-            return 0 if self.n > 3 else None
+            return 0 if self.n > 3 or self.killed else None
+
+        def kill(self):
+            self.killed = True
 
     monkeypatch.setattr(compiler.subprocess, "Popen", Proc)
-    waits = []
-    monkeypatch.setattr(compiler.time, "sleep", lambda s: waits.append(("sleep", s)))
-    res = compiler.compile_project("FxMain", poll=0.2, wait=lambda s: waits.append(("wait", s)))
-    assert res.outcome == "completed" and waits == [("wait", 0.2)] * 3
+
+    def never(_s):
+        raise AssertionError("it waited")
+
+    monkeypatch.setattr(compiler.time, "sleep", never)
+    run = compiler.Compile("FxMain")
+    assert [run.step() for _ in range(3)] == [None] * 3
+    assert run.step().outcome == "completed"
+    # cancelled: its own Cancel is clicked once, and one that does not stop is ended
+    run = compiler.Compile("FxMain")
+    run.GRACE = -1.0
+    run.cancel()
+    run.cancel()
+    assert clicks == [8] and run.step() is None
+    assert run.step().outcome == "cancelled"
 
 
-def test_the_compile_window_runs_the_event_loop_and_the_result_names_the_time(
+def test_the_compile_runs_from_a_timer_and_the_result_names_the_time(
     win, fake_progress, monkeypatch, fx_install
 ):
     from ctgedit.backend import compiler
-    from ctgedit.ui.prefs import job_options
     from ctgedit.ui import notify
 
-    seen = {}
-
-    def fake_compile(root, on_tick=None, wait=None, poll=None, **k):
-        seen["poll"] = poll
-        assert on_tick() is True
-        wait(0.01)
-        return compiler.CompileResult(project=root, outcome="completed", exit_code=0, seconds=42.0)
-
-    monkeypatch.setattr(compiler, "compile_project", fake_compile)
+    done = compiler.CompileResult(project="FxMain", outcome="completed", exit_code=0, seconds=42.0)
+    fake_compiler(monkeypatch, done, looks=3)
     monkeypatch.setattr(compiler, "root_project_for", lambda d: "FxMain")
     monkeypatch.setattr(compiler, "in_active_install", lambda d: True)
     monkeypatch.setattr(win, "_compile_target", lambda: (fx_install.project("FxMain"), ""))
-    monkeypatch.setattr(win, "_show_compile_results", lambda r, p="": None)
     c = notify.centre(win)
     c.clear()
-    assert win.compile_project(show="errors") is not None
-    assert "completed in 42 s" in c.entries[-1].text
+    got = []
+    assert win.compile_project(show="errors", then=got.append) is True
     p = fake_progress.made[-1]
-    assert p.title == "Compile" and p.pulses >= 2 and p.closed
-    assert seen["poll"] == pytest.approx(job_options.poll_ms() / 1000.0)
+    assert p.title == "Compile" and not p.closed and got == []  # (the call came back at once)
+    compile_ended()
+    assert got == [done] and p.closed
+    assert "completed in 42 s" in c.entries[-1].text
 
 
 # -- 6: the display check ------------------------------------------------------------------
@@ -458,16 +470,15 @@ def test_update_pages_tells_the_journal_recovery_after_the_result(win, monkeypat
     monkeypatch.setattr(win, "_update_pages_in_worker", lambda job, parts=None: rep)
     monkeypatch.setattr(
         type(win),
-        "_show_run_results",
-        lambda self, title, lines, **k: (
-            events.append(("box", k.get("compile_offer"), bool(k.get("backup")))) or True
+        "_tell_run_results",
+        lambda self, title, lines, **k: events.append(
+            ("result", k.get("compile_offer"), bool(k.get("backup")))
         ),
     )
-    monkeypatch.setattr(type(win), "report_journal_recovery", lambda self, notes: events.append("journal"))
-    monkeypatch.setattr(win, "compile_project_command", lambda: events.append("compile"))
+    monkeypatch.setattr(type(win), "tell_journal_recovery", lambda self, notes: events.append("journal"))
     win._update_pages()
     _pump()
-    assert events == [("box", True, True), "journal", "compile"]
+    assert events == [("result", True, True), "journal"]
 
 
 # -- 9: the background chain ---------------------------------------------------------------
@@ -694,11 +705,15 @@ def test_runs_wait_can_be_left_and_the_end_is_told(win, fake_progress, monkeypat
         return ["started"]
 
     monkeypatch.setattr(runtime, "start", start)
-    fake_progress.cancel_at = 0  # (Stop Waiting at once)
     win._run_project()
     p = fake_progress.made[-1]
-    assert p.title == "Run" and p.cancel_text == "Stop Waiting" and p.closed
-    assert "still being stopped and started." in win.statusBar().currentMessage()
+    assert p.title == "Run" and p.cancel_text == "Stop Waiting" and not p.closed
+    p.cancel()  # (Stop Waiting at once)
+    for _ in range(20):
+        if p.closed:
+            break
+        QtTest.QTest.qWait(5)
+    assert p.closed and "still being stopped and started." in win.statusBar().currentMessage()
     for _ in range(100):
         QtTest.QTest.qWait(20)
         if win.statusBar().currentMessage().startswith("Runtime starting"):

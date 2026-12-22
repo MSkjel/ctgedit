@@ -340,7 +340,7 @@ class WorkspaceTools:
         return None
 
     def save_as(self) -> bool:
-        if self.doc is None:
+        if self.doc is None or self._compile_reads():
             return False
         if self._flush_text_edit():
             self._refresh()
@@ -541,35 +541,22 @@ class WorkspaceTools:
 
         self.compile_project(show=compile_results())
 
-    #: a compile is running (one at a time: the editor stays usable meanwhile)
-    _compile_running = False
-
-    def compile_project(self, show: str = "always"):
-        """Compile the project and list its messages."""
+    def compile_project(self, show: str = "always", then=None) -> bool:
+        """Compile the project in the background and list its messages (``show``: when their
+        window opens); ``then(result)`` runs when it has ended. False: it did not start."""
         target = self._compile_target()
         if target is None:
-            return None
+            return False
         from ..jobs.update_run import UpdatePagesRun
         from ..notify import notify
 
-        busy = "A compile is already running." if type(self)._compile_running else ""
-        busy = busy or UpdatePagesRun.busy_text("Compile")
+        busy = UpdatePagesRun.busy_text("Compile")
         if busy:
             notify(self, busy, "warning", key="compile")
-            return None
-        type(self)._compile_running = True
-        try:
-            return self._compile_project(target, show)
-        finally:
-            type(self)._compile_running = False
-
-    def _compile_project(self, target, show: str):
-        """:meth:`compile_project` once nothing else runs."""
+            return False
         pdir, page_path = target
-        from ..notify import notify
-
         if self._outside_install(pdir, "compiled"):
-            return None
+            return False
         if self.doc is not None and self.doc.dirty and not self.save():
             # the compiler reads the project on disk: compiling now would
             # build (and Run would start) the OLD version of this page
@@ -580,57 +567,53 @@ class WorkspaceTools:
                 "warning",
                 key="compile",
             )
-            return None
+            return False
         from ...backend import compiler
 
         if self.doc is not None and not self._settle_other_unsaved(compiler):
-            return None
-        from ..jobs import tasks, taskbar
-        from ..prefs.job_options import poll_ms
-        from ..jobs.job_progress import JobProgress
+            return False
+        # (a save above can start the chain that updates what uses a saved genie)
+        busy = UpdatePagesRun.busy_text("Compile")
+        if busy:
+            notify(self, busy, "warning", key="compile")
+            return False
+        from ..jobs.compile_run import CompileRun
 
-        token = None
+        run = CompileRun(self, compiler.root_project_for(pdir))
+        page = os.path.splitext(os.path.basename(page_path))[0] if page_path else ""
+
+        def ended(result):
+            # (Go To in the results finds the messages' projects beside it)
+            result.project_dir = pdir
+            self._compile_ended(result, page, show)
+            if then is not None:
+                then(result)
+
+        run.finished.connect(ended)
+        run.failed.connect(lambda why: notify(self, "The compile stopped: %s" % why, "error", key="compile"))
         try:
-            root = compiler.root_project_for(pdir)
-            # (the window says the time so far; between two looks at the compiler the
-            # event loop runs, so the window moves and Cancel is read at once, instead of
-            # the GUI thread sleeping)
-            # (not modal: the editor stays usable while the compiler runs)
-            prog = JobProgress(self, "Compile", "Compiling project %s…" % root, modal=False)
-            token = tasks.begin("compile", "Compiling %s…" % root, cancel=prog.cancel, window=self)
-            bar = taskbar.ProgressReporter(prog.prog, self)
-
-            def tick():
-                return prog.pulse()
-
-            def wait(seconds):
-                prog.wait(int(max(poll_ms(), seconds * 1000)))
-
-            try:
-                result = compiler.compile_project(root, on_tick=tick, wait=wait, poll=poll_ms() / 1000.0)
-            finally:
-                bar.finish()
-                prog.close()
+            run.start()
         except compiler.CompileError as e:
-            tasks.end(token, ok=False, summary="Compile of %s did not run." % os.path.basename(pdir))
             from ..messages import error_box
 
+            run.deleteLater()
             error_box(
                 self,
                 "Compile",
                 str(e),
                 next_steps=("Check that Plant SCADA is installed on this computer, then compile again.",),
             )
-            return None
-        except Exception:
-            tasks.end(token, ok=False)
-            raise
-        page = os.path.splitext(os.path.basename(page_path))[0] if page_path else ""
+            return False
+        return True
+
+    def _compile_ended(self, result, page: str, show: str) -> None:
+        """Say how a compile ended; its results window opens as ``show`` says, behind what
+        the user does now."""
+        from ..jobs.run_stats import duration_text
         from ..names import plural
+        from ..notify import notify
 
         ok = result.outcome == "completed" and not result.errors
-        from ..jobs.run_stats import duration_text
-
         text = "Compile of %s %s in %s: %s, %s." % (
             result.project,
             result.outcome,
@@ -638,28 +621,23 @@ class WorkspaceTools:
             plural(len(result.errors), "error"),
             plural(len(result.warnings), "warning"),
         )
-        tasks.end(token, ok=ok, tell=False)  # (the message below says it)
         opens = bool(
             show == "always"
             or (show == "problems" and result.warnings)
             or result.errors
             or result.outcome != "completed"
         )
-        acts = () if opens else [("Show Results", lambda r=result, p=page: self._show_compile_results(r, p))]
         notify(
             self,
             text,
             "success" if ok and not result.warnings else ("warning" if ok else "error"),
-            actions=acts,
+            actions=[("Show Results", lambda r=result, p=page: self._show_compile_results(r, p))],
             key="compile",
         )
-        # (Go To in the results finds the messages' projects beside it)
-        result.project_dir = pdir
         if opens:
             self._show_compile_results(result, page)
         else:
             self.findings.sources["compile"].show_result(result, page)
-        return result
 
     def _outside_install(self, pdir: str, verb: str) -> bool:
         """True, and said, when ``pdir`` is not a project of the active install: Compile and

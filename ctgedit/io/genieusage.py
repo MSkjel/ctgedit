@@ -903,12 +903,11 @@ def element_version(doc) -> tuple:
     it has none; the library files its nested copies are composed from,
     ElementDocument.nested_genie_sources, None when they could not be read): what the
     chain's helper reports of each element it saves (UpdateUsersReport.element_versions)."""
-    import hashlib
 
     sess = getattr(doc, "session", None)
     if sess is None:
         return "", None
-    sha = hashlib.sha1(bytes(sess.pe.block.data)).hexdigest()
+    sha = sess.pe.content_sha1()
     try:
         sources = frozenset(doc.nested_genie_sources())
     except Exception:  # noqa: BLE001 -- not known: the editor composes the tab again

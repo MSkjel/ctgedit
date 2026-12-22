@@ -196,7 +196,7 @@ def key_text(ref, win=None) -> str:
 def menu_path(ref, win=None) -> str:
     """Where a command is in the menus now ('Edit > Lock'), for a message that sends the user
     there; ``ref`` = an action, or a command id with ``win``. Its own name when it is in no
-    menu; without the '…' of a command that opens a window ('Tools > Update Pages')."""
+    menu; without the '…' of a command that opens a window ('Project > Update Pages')."""
     a = _action_of(win, ref)
     if a is None:
         return ""

@@ -670,7 +670,7 @@ def _check_genie_levels(doc, rep: Report, label: Callable[[int], str]) -> None:
     by_object: Dict[int, list] = {}
     for k, key, stored, loaded, composed in hits:
         by_object.setdefault(k, []).append((key, stored, loaded, composed))
-    fix = " To repair it, run Tools > Update Pages with Genies and super genies and Update every page ticked."
+    fix = " To repair it, run Update Pages with Genies and super genies and Update every page ticked."
     for k, rows in by_object.items():
         key, stored, loaded, composed = rows[0]
         more = (

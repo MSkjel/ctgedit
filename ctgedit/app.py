@@ -599,7 +599,7 @@ def pending_rows_notes() -> list:
         {
             "text": "%s %s saved but not registered in %s project yet (ctgedit stopped "
             "during a save, or the project database was in use). Save %s again, or "
-            "run Tools > Update Pages on %s: %s"
+            "run Update Pages on %s: %s"
             % (
                 plural(len(pages), "page"),
                 "was" if one else "were",

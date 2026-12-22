@@ -98,6 +98,19 @@ class CrashRecovery:
             )
         return n
 
+    def tell_journal_recovery(self, notes) -> None:
+        """:meth:`report_journal_recovery` after a run in the background: a message whose
+        Show Details opens the box."""
+        from ..notify import notify
+
+        notify(
+            self,
+            "Database updates that had stopped halfway were undone.",
+            "warning",
+            actions=[("Show Details", lambda: self.report_journal_recovery(notes))],
+            toast=True,
+        )
+
     def report_journal_recovery(self, notes) -> None:
         """Start-up: database writes of the last run that did not finish were
         rolled back (format/journal) -- say so (non-blocking)."""

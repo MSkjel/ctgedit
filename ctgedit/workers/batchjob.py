@@ -7,6 +7,7 @@ from ..infra.paths import path_key
 
 import json
 import os
+import struct
 import sys
 from typing import Callable, List, Optional, Tuple
 
@@ -96,14 +97,30 @@ def helper_main(argv, option: str, fmt: str, dispatch: Callable, memo: bool = Fa
     return 0
 
 
-def project_pages(projects) -> List[str]:
-    """The registered pages of ``projects`` (folders), in project then name order."""
+def project_pages(projects, failed: List[str]) -> List[str]:
+    """The registered pages of ``projects`` (folders), in project then name order. A project
+    whose pages.DBF cannot be read is named in ``failed`` and the others go on."""
+    from ..format.projects import pages_table
     from ..io.updatepages import project_pages as _registered
 
     out = []
     for d in projects:
-        out.extend(_registered(d))
+        try:
+            out.extend(_registered(d))
+        except TABLE_ERRORS as e:
+            failed.append(table_problem(pages_table(d) or os.path.join(d, "pages.DBF"), e))
     return out
+
+
+#: what reading or changing a project table raises when it is in use or damaged
+TABLE_ERRORS = (OSError, ValueError, struct.error)
+
+
+def table_problem(path: str, e: Exception) -> str:
+    """'<project>\\<table>: <why>' of a table that could not be read or changed."""
+    folder, name = os.path.split(os.path.abspath(path))
+    why = getattr(e, "strerror", None) or str(e).removeprefix("%s: " % path)
+    return "%s\\%s: %s" % (os.path.basename(folder), name, why)
 
 
 def page_name(path: str) -> str:

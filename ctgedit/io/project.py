@@ -7,6 +7,7 @@ from ..infra.paths import path_key
 from ..format.fileio import file_stamp, find_ci
 
 import bisect
+import functools
 import heapq
 import os
 import re
@@ -218,6 +219,19 @@ class Project:
                 return r
         return None
 
+    def read_page_record(self, page_name: str) -> dict | None:
+        """The page's row as the register and a Save As take it (the last live one of the
+        name), None when it has none. Raises when the table cannot be read
+        (:meth:`page_record` finds nothing then)."""
+        from ..format.dbf import Dbf
+
+        p = self._pages_path()
+        if not p:
+            return None
+        with Dbf(p, writable=False) as d:
+            live = [r for _i, r in d.find("NAME", page_name) if r[:1] != b"*"]
+            return d.decode(live[-1]) if live else None
+
     def update_page_record(self, page_name: str, updates: dict) -> bool:
         """Patch fields of one pages.DBF row in place (the last live row of the name, as the
         register and a Save As take it); its other bytes stay as they are."""
@@ -260,16 +274,13 @@ class Project:
         import struct as _struct
         from ..format.dbf import Dbf
 
-        src_p = Project(src_dir)._pages_path()
         dst_p = self._pages_path()
-        if not src_p or not dst_p:
+        if not dst_p:
             return False
         try:
-            with Dbf(src_p, writable=False) as src:
-                live = [r for _i, r in src.find("NAME", src_name) if r[:1] != b"*"]
-                if not live:
-                    return False
-                row = src.decode(live[-1])  # the row register_page reads
+            row = Project(src_dir).read_page_record(src_name)
+            if row is None:
+                return False
             dst = Dbf(dst_p)
         except ValueError, KeyError, _struct.error:  # not a usable pages table
             return False
@@ -404,10 +415,12 @@ class Project:
         return pgregister.set_page_keyboard_rows(self.path, new_name, rows)
 
 
-def delete_page(project_dir: str, page_name: str, *, files: bool = True) -> dict:
-    """Delete a page, as the Graphics Builder's Open dialog does."""
+def delete_page(project_dir: str, page_name: str, *, files: bool = True, moved_to: str = "") -> dict:
+    """Delete a page, as the Graphics Builder's Open dialog does. ``moved_to``: the page file
+    it is now (Move Page): its earlier versions go there."""
     from . import pgregister
     from ..format import journal, projectlock
+    from ..infra import history
 
     name = (
         os.path.splitext(os.path.basename(page_name))[0] if page_name.lower().endswith(".ctg") else page_name
@@ -415,11 +428,14 @@ def delete_page(project_dir: str, page_name: str, *, files: bool = True) -> dict
     rep: dict = {"page": name, "records": [], "tables": {}, "files": [], "errors": [], "compstate": None}
     proj = Project(project_dir)
     with projectlock.page(os.path.join(project_dir, name + ".ctg")), projectlock.project(project_dir):
-        with journal.transaction("delete page %s" % name):
+        with journal.transaction("delete page %s" % name) as txn:
             rep["records"] = proj.delete_page_record(name)
             rep["tables"] = pgregister.delete_page_rows(project_dir, name)
             if rep["records"] or rep["tables"]:
                 rep["compstate"] = pgregister.mark_uncompiled(project_dir)
+            if moved_to:
+                page = os.path.join(project_dir, name + ".ctg")
+                history.follow(functools.partial(txn.move, own=True), [((page, ""), (moved_to, ""))])
         # the page has no rows any more, and no Update Pages run visits it again: a rows
         # pending marker an earlier save left goes too (io/pendingrows)
         from . import pendingrows
@@ -508,6 +524,7 @@ def rename_pages(
 
     from . import pgregister, pendingrows
     from ..format import journal, projectlock
+    from ..infra import history
 
     rep: dict = {"renamed": [], "records": {}, "tables": {}, "links": [], "names": [], "errors": []}
     rep["compstate"] = None
@@ -548,63 +565,56 @@ def rename_pages(
             ):
                 raise FileExistsError("project %s already has a page %s" % (project, n))
         # every file goes to a spare name first, then to its own: a swap needs no third page
+        spare_name = "~ctgedit-rename-%d-%d" % (os.getpid(), time.time_ns()) + "-%d%s"
         moves = []
         for k, (o, n) in enumerate(spelt):
             for ext in (".ctg", ".ctF"):
                 src = find_ci(project_dir, o + ext)
                 if src is not None:
-                    spare = os.path.join(project_dir, "~ctgedit-rename-%d%s" % (k, os.path.splitext(src)[1]))
+                    spare = os.path.join(project_dir, spare_name % (k, os.path.splitext(src)[1]))
                     moves.append((src, spare, os.path.join(project_dir, n + os.path.splitext(src)[1])))
-        done = []
-        try:
+        paths = [tuple(os.path.join(project_dir, x + ".ctg") for x in on) for on in spelt]
+        # (a pending-rows marker moves with its page: the new one first)
+        pending = {o: n for o, n in paths if pendingrows.marked(o) is not None}
+        with journal.transaction("rename pages of %s" % project) as txn:
             step(0)
             for src, spare, _dst in moves:
-                if os.path.exists(spare):
-                    raise FileExistsError(spare)
-                os.rename(src, spare)
-                done.append((src, spare))
+                txn.move(src, spare)
             for _src, spare, dst in moves:
-                os.rename(spare, dst)
-                done.append((spare, dst))
-            with journal.transaction("rename pages of %s" % project):
-                step(1)
-                rep["records"] = proj.rename_page_records(renames)
-                step(2)
-                rep["tables"] = pgregister.rename_page_rows(project_dir, renames)
-                for k, d in enumerate([project_dir] + others):
-                    step(3 + k)
-                    other = d is not project_dir
-                    with projectlock.project(d) if other else contextlib.nullcontext():
-                        p = Project(d) if other else proj
-                        got = p.rename_page_links(renames) if links else []
-                        named = p.rename_page_names(renames) if names else []
-                    tag = os.path.basename(os.path.normpath(d)) + "\\" if other else ""
-                    rep["links"] += [(tag + n, c) for n, c in got]
-                    rep["names"] += [(tag + t, c) for t, c in named]
+                txn.move(spare, dst)
+            history.follow(functools.partial(txn.move, own=True), [((o, ""), (n, "")) for o, n in paths])
+            step(1)
+            rep["records"] = proj.rename_page_records(renames)
+            step(2)
+            rep["tables"] = pgregister.rename_page_rows(project_dir, renames)
+            for k, d in enumerate([project_dir] + others):
+                step(3 + k)
+                other = d is not project_dir
+                with projectlock.project(d) if other else contextlib.nullcontext():
+                    p = Project(d) if other else proj
+                    got = p.rename_page_links(renames) if links else []
+                    named = p.rename_page_names(renames) if names else []
                     if other and (got or named):
                         pgregister.mark_uncompiled(d)
-                if rep["records"] and rep["tables"]:
-                    pgregister.log_changes(
-                        project_dir,
-                        [
-                            {"NAME": "pages", "KEY": n, "RECORD_NO": str(recs[-1])}
-                            for n, recs in rep["records"].items()
-                        ],
-                    )
-                if rep["records"] or rep["tables"] or rep["links"] or rep["names"]:
-                    rep["compstate"] = pgregister.mark_uncompiled(project_dir)
-        except BaseException:
-            for a, b in reversed(done):
-                with contextlib.suppress(OSError):  # swallow-ok: put back as far as it goes
-                    os.rename(b, a)
-            raise
+                tag = os.path.basename(os.path.normpath(d)) + "\\" if other else ""
+                rep["links"] += [(tag + n, c) for n, c in got]
+                rep["names"] += [(tag + t, c) for t, c in named]
+            if rep["records"] and rep["tables"]:
+                pgregister.log_changes(
+                    project_dir,
+                    [
+                        {"NAME": "pages", "KEY": n, "RECORD_NO": str(recs[-1])}
+                        for n, recs in rep["records"].items()
+                    ],
+                )
+            if rep["records"] or rep["tables"] or rep["links"] or rep["names"]:
+                rep["compstate"] = pgregister.mark_uncompiled(project_dir)
+            for n in pending.values():
+                pendingrows.mark(n)
         rep["renamed"] = spelt
-        for o, n in spelt:
-            old_ctg, new_ctg = os.path.join(project_dir, o + ".ctg"), os.path.join(project_dir, n + ".ctg")
-            # a pending-rows marker moves with the page
-            if pendingrows.marked(old_ctg) is not None:
-                pendingrows.clear(old_ctg)
-                pendingrows.mark(new_ctg)
+        for o in set(pending) - set(pending.values()):
+            pendingrows.clear(o)
+        for o, _n in spelt:
             rdb = find_ci(project_dir, o + ".rdb")
             if rdb is not None:
                 try:

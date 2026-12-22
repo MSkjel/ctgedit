@@ -20,7 +20,6 @@ from ..main_window_base import (
     option,
     os,
 )
-from ..messages import warn
 from ..notify import hint, say
 
 
@@ -121,6 +120,8 @@ class Commands:
     # ------------------------------------------- save all / run / defaults
     def save_all(self) -> None:
         """File > Save All."""
+        if self._compile_reads():
+            return
         from ..jobs.job_progress import JobProgress
 
         n = n_failed = 0
@@ -281,82 +282,39 @@ class Commands:
         compile_now = self._ask_compile_before_run()
         if compile_now is None:
             return
-        project = self._run_compile_step(target[0], compile_now)
-        if project is None:
-            return
-        from ...backend import runtime
-
-        running = runtime.is_running()
-        if not self._runtime_ready_for(target, project, compile_now, running):
-            return
-        self._start_runtime_waiting(target[0], running)
-
-    def _run_compile_step(self, pdir: str, compile_now: bool):
-        """File > Run's compile of the project of ``pdir`` (``compile_now``), else its root
-        project's name: the project's name, None when the compile did not complete."""
         if compile_now:
-            result = self.compile_project(show="errors")
-            if result is None or result.errors or result.outcome != "completed":
-                return None
-            return getattr(result, "project", "") or os.path.basename(pdir)
+
+            def compiled(result):
+                if not result.errors and result.outcome == "completed":
+                    self._run_compiled(target, result.project or os.path.basename(target[0]), True)
+
+            self.compile_project(show="errors", then=compiled)
+            return
         from ...backend.compiler import root_project_for
 
         try:
-            return root_project_for(pdir)
+            project = root_project_for(target[0])
         except Exception:  # noqa: BLE001
             _note_exc("commands._run_project")
-            return os.path.basename(pdir)
+            project = os.path.basename(target[0])
+        self._run_compiled(target, project, False)
 
-    def _runtime_ready_for(self, target, project: str, compile_now: bool, running: bool) -> bool:
-        """File > Run with a runtime ``running``: one that runs this project shows the page
-        again (said); another one stops only when the user says so. True when the runtime is
-        to be started."""
+    def _run_compiled(self, target, project: str, compiled: bool) -> None:
+        """File > Run once ``project`` is compiled (``compiled`` False: as it is): a runtime
+        that runs it shows the page again; another one stops only when the user says so."""
         from ...backend import ctapi, runtime
 
         pdir = target[0]
         page = os.path.splitext(os.path.basename(target[1]))[0] if target[1] else project
-        done = "Compiled" if compile_now else "Not compiled"
-        stop_note = (
-            "Plant SCADA is shut down first: displays, alarms, trends, logging and device "
-            "communication stop until it has started again."
+        done = "Compiled" if compiled else "Not compiled"
+        later = "%s. The runtime shows the changes when it next displays %s." % (
+            done,
+            page if target[1] else "a page",
         )
-        if running and not target[1] and runtime.runs_project(pdir):
-            say(
-                self,
-                "%s. The runtime shows the changes when it next displays a page." % done,
-                "success",
-            )
-            return False
-        # the runtime already running THIS project re-reads a re-displayed page
-        # (drawing + the recompiled .rdb; live-verified) -- no restart needed
-        if running and runtime.runs_project(pdir):
-            try:
-                if ctapi.redisplay(page):
-                    say(self, "%s. The runtime shows the updated %s." % (done, page), "success")
-                    return False
-                say(
-                    self,
-                    "%s. The runtime shows the changes when it next displays %s." % (done, page),
-                    "success",
-                )
-                return False
-            except Exception as e:  # noqa: BLE001 -- no CtAPI: a restart shows it
-                _note_exc("commands._run_project")
-                why = str(e) or type(e).__name__
-            if not self._confirm(
-                "Restart the Runtime",
-                "The runtime is running %s, but ctgedit could not ask it to show "
-                "the updated %s (%s)." % (project, page, why),
-                "Restart Runtime",
-                "Restart the runtime to see the change? " + stop_note,
-            ):
-                say(
-                    self,
-                    "%s. The runtime shows the changes when it next displays %s." % (done, page),
-                    "success",
-                )
-                return False
-        elif running:
+        if not runtime.is_running():
+            self._start_runtime(pdir, False)
+            return
+        if not runtime.runs_project(pdir):
             other = runtime.running_project()
             if other:
                 text = "The Plant SCADA runtime on this computer is running project %s." % other
@@ -365,29 +323,76 @@ class Commands:
                     "A Plant SCADA runtime is running on this computer, and ctgedit "
                     "cannot tell which project it runs."
                 )
-            if not self._confirm(
+            self._ask_to_stop_runtime(
                 "Stop the Running Runtime",
                 text,
                 "Stop and Run %s" % project,
-                "Stop it and run %s instead? %s" % (project, stop_note),
-            ):
-                say(self, "%s %s. The running runtime was left as it is." % (done, project), "success")
-                return False
-        return True
+                "Stop it and run %s instead?" % project,
+                "%s %s. The running runtime was left as it is." % (done, project),
+                pdir,
+                compiled,
+            )
+            return
+        # the runtime already running THIS project re-reads a re-displayed page
+        # (drawing + the recompiled .rdb; live-verified) -- no restart needed
+        if not target[1]:
+            say(self, later, "success")
+            return
+        try:
+            shown = ctapi.redisplay(page)
+        except Exception as e:  # noqa: BLE001 -- no CtAPI: a restart shows it
+            _note_exc("commands._run_project")
+            self._ask_to_stop_runtime(
+                "Restart the Runtime",
+                "The runtime is running %s, but ctgedit could not ask it to show "
+                "the updated %s (%s)." % (project, page, str(e) or type(e).__name__),
+                "Restart Runtime",
+                "Restart the runtime to see the change?",
+                later,
+                pdir,
+                compiled,
+            )
+            return
+        say(self, "%s. The runtime shows the updated %s." % (done, page) if shown else later, "success")
 
-    def _start_runtime_waiting(self, pdir: str, running: bool) -> None:
+    def _ask_to_stop_runtime(
+        self, title: str, text: str, action: str, question: str, left: str, pdir: str, background: bool
+    ) -> None:
+        """Ask before the running runtime is stopped for the project of ``pdir``; ``left`` is
+        said when it stays. ``background``: a compile ended while the user works on, so a
+        message offers the question."""
+
+        def ask():
+            if self._confirm(
+                title,
+                text,
+                action,
+                question + " Plant SCADA is shut down first: displays, alarms, trends, logging and "
+                "device communication stop until it has started again.",
+            ):
+                self._start_runtime(pdir, True)
+            else:
+                say(self, left, "success")
+
+        if not background:
+            ask()
+            return
+        from ..notify import notify
+
+        notify(self, "Compiled. " + text, "warning", actions=[(action + "…", ask)], key="run")
+
+    def _start_runtime(self, pdir: str, running: bool) -> None:
         """Start the runtime with the project of ``pdir`` (a ``running`` one is stopped
         first) on a worker thread: stopping a runtime takes up to a minute. The window says
-        the time so far and its Cancel leaves the wait: the runtime goes on being stopped
-        and started on the thread, and the status bar says how it ended."""
+        the time so far and its Stop Waiting closes it: the runtime goes on being stopped
+        and started on the thread, and a message says how it ended."""
+        import threading
+
         from ...backend import runtime
         from ..prefs.job_options import poll_ms
         from ..jobs.job_progress import JobProgress
+        from ..notify import notify
 
-        text = (
-            "Stopping the running runtime (this can take a minute)…" if running else "Starting the runtime…"
-        )
-        prog = JobProgress(self, "Run", text, cancel="Stop Waiting")
         out: dict = {}
 
         def work():
@@ -400,49 +405,43 @@ class Commands:
                 _note_exc("commands._run_project")
                 out["error"] = e
 
-        import threading
-
         th = threading.Thread(target=work, name="ctgedit-run", daemon=True)
-        th.start()
-        waiting = True
-        try:
-            while th.is_alive() and waiting:
-                waiting = prog.wait(poll_ms())
-        finally:
-            prog.close()
-
-        def finish():
-            if "error" in out:
-                warn(
-                    self,
-                    "Run",
-                    "The runtime could not be started: %s\n\nStart it from Plant SCADA Studio."
-                    % out["error"],
-                )
-                return
-            say(self, "Runtime starting: " + "; ".join(out.get("notes") or []) + ".")
-
-        if not th.is_alive():
-            finish()
-            return
-        # (the wait was left: the thread goes on, and says how it ended when it has)
-        say(
+        prog = JobProgress(
             self,
-            "The runtime is still being %s." % ("stopped and started" if running else "started"),
+            "Run",
+            "Stopping the running runtime (this can take a minute)…" if running else "Starting the runtime…",
+            cancel="Stop Waiting",
+            modal=False,
+            activate=False,
         )
         timer = QtCore.QTimer(self)
         timer.setInterval(poll_ms())
+        waiting = [True]
 
         def look():
-            if th.is_alive():
-                return
-            timer.stop()
-            timer.deleteLater()
-            with contextlib.suppress(RuntimeError):  # (the window closed meanwhile)
-                finish()
+            if not th.is_alive():
+                timer.stop()
+                timer.deleteLater()
+                if waiting[0]:
+                    prog.close()
+                if "error" in out:
+                    text = "The runtime could not be started: %s. Start it from Plant SCADA Studio."
+                    notify(self, text % str(out["error"]).rstrip("."), "error", key="run")
+                else:
+                    say(self, "Runtime starting: " + "; ".join(out.get("notes") or []) + ".")
+            elif waiting[0] and prog.cancelled:
+                waiting[0] = False
+                prog.close()
+                say(
+                    self,
+                    "The runtime is still being %s." % ("stopped and started" if running else "started"),
+                )
+            elif waiting[0]:
+                prog.set(prog.head)
 
         timer.timeout.connect(look)
         timer.start()
+        th.start()
 
     # ------------------------------------------------------- guidelines
     def _guidelines_dialog(self) -> None:

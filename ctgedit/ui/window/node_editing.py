@@ -211,7 +211,7 @@ class NodeEditing:
                     self._refresh()
                     placed = idx is not None
                     if idx is not None and option("props_on_new"):
-                        QtCore.QTimer.singleShot(0, self, lambda i=idx: self._props_after_new(i))
+                        self._props_after_new(idx)
                     return
                 kw["symbol"] = self._pending_symbol
             colour = None if tool in ("button", "symbol") else self._draw_colour
@@ -220,7 +220,7 @@ class NodeEditing:
             self._refresh()
             placed = True
             if option("props_on_new"):
-                QtCore.QTimer.singleShot(0, self, lambda i=idx: self._props_after_new(i))
+                self._props_after_new(idx)
         except Exception as e:  # noqa: BLE001
             warn(self, "Draw", str(e))
         finally:
@@ -665,8 +665,7 @@ class NodeEditing:
         self._refresh()
         more = self._props_after_copy(self._sel)
         if new:
-            n = len({doc.root_of(i) for i in new if 0 <= i < len(doc.page.objects)})
-            say(self, "Duplicated %s%s.%s" % (plural(n, "object"), note, more), "success", undo=True)
+            say(self, "Duplicated %s%s.%s" % (plural(len(new), "object"), note, more), "success", undo=True)
 
     def _unit_boxes(self, roots) -> list:
         objs = self.doc.page.objects
@@ -710,9 +709,7 @@ class NodeEditing:
         roots = [pos.get(id(r)) for r in memo["records"]]
         if None in roots:
             return None
-        n = len(objs)
-        chosen = sorted({doc.root_of(i) for i in sel if 0 <= i < n})
-        if chosen != sorted(roots):
+        if doc.edit_units(sel) != sorted(roots):
             return None
         d = None
         for (x0, y0, w0, h0), (x1, y1, w1, h1) in zip(memo["boxes"], self._unit_boxes(roots)):
@@ -771,25 +768,20 @@ class NodeEditing:
 
         objs = self.doc.page.objects
         roots = []
-        for i in sorted({self.doc.root_of(i) for i in indices if 0 <= i < len(objs)}):
+        for i in self.doc.edit_units(indices):
             if objs[i].raw.get("_type_code") not in inputs.INPUT_TCS:
                 roots.append(i)
         most = getattr(self, "_copy_sheets_max", self.COPY_SHEETS_MAX)
         shown = roots[:most] if most > 0 else roots
+        doc = self.doc
+        held = [(r, doc.parsed.page.objects[r]) for r in shown]
 
-        def open_all(doc=self.doc):
-            if self.doc is not doc:
-                return
-            for k, r in enumerate(shown):
-                if 0 <= r < len(self.doc.page.objects):
-                    obj = self.doc.page.objects[r]
-                    if obj.is_genie:
-                        self._edit_genie(r, obj)
-                    else:
-                        # (all but the last pinned: each copy keeps its sheet)
-                        self.object_properties(r, pin=k < len(shown) - 1)
+        def open_all():
+            if self.doc is doc:
+                now = [self._index_now(po, r) for r, po in held]
+                self._open_sheets([i for i in now if i is not None], genie_forms=True)
 
-        QtCore.QTimer.singleShot(0, open_all)
+        QtCore.QTimer.singleShot(0, self, open_all)
         if len(roots) > len(shown):
             return " Opened the properties of the first %d of the %d objects copied." % (
                 len(shown),
@@ -810,12 +802,12 @@ class NodeEditing:
         if not indices:
             return
         if option("confirm_delete"):
-            n = len({self.doc.root_of(i) for i in indices})
+            n = len(self.doc.edit_units(indices))
             from ..messages import confirm
 
             if not confirm(self, "Delete", "Delete %s?" % (plural(n, "object")), "Delete"):
                 return
-        units = len({self.doc.root_of(i) for i in indices})
+        units = len(self.doc.edit_units(indices))
         self.doc.delete_objects(indices)
         self._sel = []
         self._refresh()
@@ -839,4 +831,4 @@ class NodeEditing:
         mime.setImageData(self._units_image(self._sel, page_colour=True)[0])
         QtWidgets.QApplication.clipboard().setMimeData(mime)
         if not quiet:
-            say(self, "Copied %s." % plural(len({self.doc.root_of(i) for i in self._sel}), "object"))
+            say(self, "Copied %s." % plural(len(self.doc.edit_units(self._sel)), "object"))

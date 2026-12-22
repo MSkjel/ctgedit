@@ -238,9 +238,10 @@ def test_dialog_fills_the_mapping_and_refuses_the_same_genie(fx_install):
     doc = _open(fx_install)
     i = doc.place_library_element("fxgenie", "fx_pump", "ctm", (300, 200), params={"Tag": "P1", "Label": "L"})
     dlg = ReplaceGenieDialog(doc, [i])
-    # (Enter is Cancel: Replace rewrites the genies)
+    # (Enter does nothing: Replace rewrites the genies, Cancel loses what was typed)
+    dlg.show()
     cancel = dlg.buttons.button(QtWidgets.QDialogButtonBox.Cancel)
-    assert cancel.isDefault() and not dlg.ok.isDefault() and dlg.ok.text() == "Replace"
+    assert not cancel.isDefault() and not dlg.ok.isDefault() and dlg.ok.text() == "Replace"
     assert dlg.old_genies() == [("fxgenie", "fx_pump")]
     assert dlg.rb_selected.isChecked() and dlg.targets() == [i]
     assert dlg.rb_hotspot.isChecked() and dlg.keep() == "origin"  # the cross, at first
@@ -394,8 +395,6 @@ class _Bar:
 class _Win:
     """What ProjectReplaceRun reads of a window."""
 
-    _replace_genie_quiet = True
-
     def __init__(self, doc=None):
         from PySide6 import QtCore
 
@@ -415,7 +414,8 @@ class _Win:
 
 
 def _run_in_process(run):
-    """The helper's two steps in this process (the worker's own functions)."""
+    """The helper's two steps in this process (the worker's own functions), its end not told
+    (no editor window here)."""
     from ctgedit.workers import genieswap_worker as GW
 
     def _run(req, label, done):
@@ -423,6 +423,7 @@ def _run_in_process(run):
         return True
 
     run._run = _run
+    run._tell = lambda *a, **k: None
 
 
 def test_project_run_changes_the_open_page_in_its_tab_and_saves_the_others(fx_install, monkeypatch):

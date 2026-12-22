@@ -709,7 +709,7 @@ def test_genie_member_sheet_is_read_only(tmp_path):
     assert clears and not any(b.isEnabled() for b in clears)
     n = len(doc._undo)
     vis.set_value("X = 1")  # even a programmatic change
-    assert dlg.apply() is False and len(doc._undo) == n
+    assert dlg.apply() is None and len(doc._undo) == n
     assert bytes(doc.parsed.page.objects[member].body_raw) == body
     # a template record is read-only too -- unless the caller says otherwise
     # (the page in its project: the template resolves through the include

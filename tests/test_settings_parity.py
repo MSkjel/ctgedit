@@ -554,7 +554,7 @@ def test_compile_enquiry_message(win, monkeypatch):
     from ctgedit.backend import runtime
 
     calls = []
-    monkeypatch.setattr(win, "compile_project", lambda show="always": calls.append(show))
+    monkeypatch.setattr(win, "compile_project", lambda show="always", **_k: calls.append(show))
     monkeypatch.setattr(runtime, "is_running", lambda: False)
     monkeypatch.setattr(runtime, "start", lambda pdir: calls.append("start") or ["started"])
     win.doc.create_object("rectangle", rect=(5, 5, 50, 40), colour=0x336699)  # dirty

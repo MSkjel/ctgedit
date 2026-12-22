@@ -37,8 +37,12 @@ class HelperJob(QtCore.QObject):
         task: bool = True,
         stream: bool = False,
         tell: bool = True,
+        writes: str = "",
     ):
+        """``writes``: the name of a job that writes pages, libraries or tables (the other
+        runs wait for it: UpdatePagesRun.writers)."""
         super().__init__(parent)
+        self.writes = writes
         self._command, self._request, self._folder = command, dict(request), folder
         self._skip = skip_paths or (lambda: [])
         self.label = label
@@ -90,10 +94,20 @@ class HelperJob(QtCore.QObject):
         self._timer.start()
         if self._show_task:
             self.task = begin_task(self, self.label)
+        if self.writes:
+            from .update_run import UpdatePagesRun
+
+            UpdatePagesRun.writers.append(self)
         return True
 
     def busy(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
+
+    def writing(self) -> bool:
+        """It runs, or its answer is not read yet (never, once its window is gone)."""
+        from shiboken6 import isValid
+
+        return self.busy() or (self._proc is not None and isValid(self))
 
     def new_records(self) -> List[dict]:
         """The records the helper appended since the last look (``stream``; [] without),

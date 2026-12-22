@@ -13,7 +13,7 @@ from . import batchjob
 
 #: the request / answer format (both sides check it)
 FORMAT = "ctgedit-replace-genie/3"
-#: the backup's kind (infra/backups; Tools > Restore Backup lists it)
+#: the backup's kind (infra/backups; Project > Restore Backup lists it)
 BACKUP_KIND = "replace-genie"
 #: the library files whose elements can place a genie
 LIB_EXTS = (".ctm", ".ctt")
@@ -114,7 +114,7 @@ def find(req: dict, progress=None) -> dict:
         return roots
 
     projects = list(req.get("projects") or ())
-    pages = batchjob.project_pages(projects)
+    pages = batchjob.project_pages(projects, out["failed"])
     libs = _project_libraries(projects)
     n_all = len(pages) + len(libs)
     for n, path in enumerate(pages):

@@ -104,3 +104,73 @@ def test_a_pinned_sheet_stays_and_its_object_is_marked(win):
     sa.reject()
     _pump()
     assert not _sheets(win)
+
+
+def test_the_following_sheet_keeps_its_page_and_scroll(win):
+    a, b = _rects(win)
+    win._set_selection([a])
+    win.object_properties(a)
+    sheet = _sheets(win)[0]
+    first = sheet.current_page_id()
+    page = "fill_level" if "fill_level" in sheet.page_ids() else sheet.page_ids()[-1]
+    assert page != first
+    sheet.show_page(page)
+    _pump()
+    sheet.resize(sheet.width(), 260)
+    _pump()
+    outer = sheet._tabs.currentWidget()
+    bar = outer.currentWidget().verticalScrollBar()
+    bar.setValue(bar.maximum())
+    at = bar.value()
+    assert at > 0
+    win._set_selection([b])
+    _pump()
+    now = _sheets(win)
+    assert now == [sheet] and sheet.isVisible()  # the same window
+    assert sheet._ctg_index == b and sheet.current_page_id() == page
+    assert sheet._tabs.currentWidget().currentWidget().verticalScrollBar().value() == at
+    assert win._dialogs.get(("objprops", b)) is sheet and win._dialogs.get(("objprops", a)) is None
+
+
+def test_the_reused_sheet_edits_the_object_it_shows(win):
+    a, b = _rects(win)
+    win.doc.ensure_property(a, "COMMENT", "first")
+    win._refresh()
+    win._set_selection([a])
+    win.object_properties(a)
+    sheet = _sheets(win)[0]
+    assert sheet._editors["COMMENT"].text() == "first"
+    win._set_selection([b])
+    assert sheet._editors["COMMENT"].text() == "" and not sheet.has_pending_edits()
+    sheet._editors["COMMENT"].setText("second")
+    assert sheet.apply()
+    assert win.doc.object_properties(a).get("COMMENT") == "first"
+    assert win.doc.object_properties(b).get("COMMENT") == "second"
+    win._set_selection([a])
+    assert sheet._editors["COMMENT"].text() == "first" and not sheet.has_pending_edits()
+
+
+def test_an_object_of_another_kind_keeps_the_page_when_it_has_it(win):
+    a, b = _rects(win)
+    t = win.doc.create_object("text", (20, 120, 80, 140), None, colour=0x336699, text="abc")
+    win._refresh()
+    win._set_selection([a])
+    win.object_properties(a)
+    sheet = _sheets(win)[0]
+    common = "visibility"
+    assert common in sheet.page_ids()
+    sheet.show_page(common)
+    win._set_selection([t])
+    _pump()
+    place = sheet.geometry()
+    (sheet,) = _sheets(win)
+    assert sheet._ctg_index == t and sheet.current_page_id() == common
+    assert sheet.geometry() == place
+    # a page only a text has, then a rectangle, then the text again: the page comes back
+    sheet.show_page("display_value")
+    win._set_selection([b])
+    (sheet,) = _sheets(win)
+    assert sheet._ctg_index == b and sheet.current_page_id() == sheet.page_ids()[0]
+    win._set_selection([t])
+    (sheet,) = _sheets(win)
+    assert sheet.current_page_id() == "display_value"

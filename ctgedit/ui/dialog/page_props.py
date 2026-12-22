@@ -2062,8 +2062,9 @@ class PagePropertiesDialog(QtWidgets.QDialog):
                 idx = self._cb_quality.count() - 1
             self._cb_quality.setCurrentIndex(idx)
 
-    def apply(self) -> bool:
-        """Write the dialog: everything it changes is ONE undo step."""
+    def apply(self) -> Optional[bool]:
+        """Write the dialog: everything it changes is ONE undo step. True: changed; None:
+        nothing to change; False: not applied (:attr:`apply_error`)."""
         doc = self._doc
         self.apply_error = ""
         self._check_timer.stop()
@@ -2186,7 +2187,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         self._revalidate()
         if changed:
             self.applied.emit()
-        return changed
+        return True if changed else None
 
     def _apply_key_records(self) -> bool:
         """V3/V4 page-wide keyboard RECORDS listed on the Keyboard Commands

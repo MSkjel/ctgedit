@@ -74,11 +74,11 @@ def _disk_notices(doc) -> list:
 def test_the_helpers_answer_says_what_it_read_and_stored(fx_install, win, tmp_path):
     from ctgedit.workers import genie_worker as GW
     from ctgedit.editing import ElementDocument
-    from ctgedit.format.element import LibraryFile
+    from ctgedit.format.element import LibraryFile, stored_content
 
     tab = _tab(win, fx_install, "n2")
     lib = LibraryFile.open(_lib(fx_install))
-    before = hashlib.sha1(bytes(lib.block_data(lib.find("n2")))).hexdigest()
+    before = hashlib.sha1(stored_content(lib, lib.find("n2"))).hexdigest()
     _set_n0(fx_install, "FIRST")
     res, prog = _helper_run(fx_install, tmp_path, [tab])
     rows = {(os.path.basename(r[0]).lower(), r[1].lower()): r for r in res.get("element_versions") or ()}
@@ -362,11 +362,11 @@ def test_a_template_copy_in_a_template_tab_is_named_as_a_template(fx_install, wi
 
 def test_the_block_digests_of_an_element_document(fx_install):
     from ctgedit.editing import ElementDocument
-    from ctgedit.format.element import LibraryFile
+    from ctgedit.format.element import LibraryFile, stored_content
 
     d = ElementDocument.open_element(_lib(fx_install), "n2")
     lib = LibraryFile.open(_lib(fx_install))
-    want = hashlib.sha1(bytes(lib.block_data(lib.find("n2")))).hexdigest()
+    want = hashlib.sha1(stored_content(lib, lib.find("n2"))).hexdigest()
     assert d.baseline_block_sha1() == want == d.stored_block_sha1()
     assert json.loads(json.dumps([want]))[0] == want
 

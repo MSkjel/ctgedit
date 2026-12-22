@@ -318,11 +318,11 @@ def _run(
 
     # (the busy projects' question: 'Update the Others')
     monkeypatch.setattr(messages, "choose", lambda *a, **k: a[3][0])
-    # (the result window of the run: its lines, as the box showed them)
+    # (the result of the run: its lines)
     monkeypatch.setattr(
         MainWindow,
-        "_show_run_results",
-        lambda self, title, lines, **k: shown.append("\n".join(lines)) or False,
+        "_tell_run_results",
+        lambda self, title, lines, **k: shown.append("\n".join(lines)),
     )
     w = held["w"] = MainWindow()
     w._update_pages_in_worker = lambda job, parts=None: calls.append(("pages", job)) or _fake_report()

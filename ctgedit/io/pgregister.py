@@ -7,6 +7,7 @@ from ..format import cfb, dbfschema
 from ..format.fileio import find_ci
 
 import datetime as _dt
+import io
 import os
 import re
 import struct
@@ -496,19 +497,38 @@ def open_ndx(folder: str, table: str, writable: bool = True, case: bool = False)
 def page_records(dbf, ndx, field: str, value: str) -> List[Tuple[int, bytes]]:
     """(record index, bytes) of every record whose ``field`` equals ``value``
     case-insensitively: through the index when it is keyed on that field, else
-    a scan of the field column."""
-    if ndx is not None and ndx.expr.upper() == field.upper():
-        want = value.lower()
-        out = []
+    a scan of the field column. An index that names other records than the page's (or
+    holds nothing while the table has rows) is wrong: the table is scanned, and an index
+    open for writing is built again, so an update never writes a row twice."""
+    if ndx is None or ndx.expr.upper() != field.upper():
+        return dbf.find(field, value)
+    want = value.lower()
+    try:
         found = [rec - 1 for rec in ndx.find(value)]
-        got = _read_records(dbf, [i for i in found if 0 <= i < dbf.nrec])
-        for i in found:
-            if 0 <= i < dbf.nrec:
-                b = got[i]
-                if dbf.field(b, field).lower() == want:
-                    out.append((i, b))
-        return out
+        good = len(set(found)) == len(found) and all(0 <= i < dbf.nrec for i in found)
+    except struct.error, RecursionError:  # swallow-ok: its pages point nowhere: built again
+        good = False
+    if good and found:
+        got = _read_records(dbf, found)
+        good = all(dbf.field(got[i], field).lower() == want for i in found)
+        if good:
+            return [(i, got[i]) for i in found]
+    elif good and not (dbf.nrec and ndx.empty()):
+        return []
+    _rebuild_wrong_index(dbf, ndx)
     return dbf.find(field, value)
+
+
+def _rebuild_wrong_index(dbf, ndx) -> None:
+    from ..format import journal
+    from ..format.dbf import rebuild_ndx
+    from ..infra import logsetup
+
+    if not ndx.writable or journal.active() is None:
+        return  # (a lookup)
+    rebuild_ndx(dbf, ndx.path, case=ndx.case)
+    ndx.reload()
+    logsetup.get("register").warning("%s did not match its table and was built again", ndx.path)
 
 
 def _read_records(dbf, indices) -> Dict[int, bytes]:
@@ -984,49 +1004,118 @@ def page_tables(project_dir: str) -> List[Tuple[str, str]]:
     return out
 
 
-@_journaled("delete page rows")
+def _table_index(ndx: Optional[str]) -> Tuple[List[str], bool]:
+    """(the table's usable index as a list, its keys compare with case) of the index file
+    ``ndx`` (None: there is none)."""
+    if ndx is None or os.path.getsize(ndx) < 1024:
+        return [], False
+    with open(ndx, "rb") as fh:
+        key = fh.read(244)[24:244].split(b"\0")[0].strip().upper()
+    return [ndx], key == b"NATIVE" and lang_case_sensitive()
+
+
+def restore_table(path: str, data: bytes) -> None:
+    """Put the project table ``path`` back to ``data`` (a backup), its index with it. A
+    pages.DBF keeps the pages of today: one added since has its row still, one whose row and
+    file are both gone gets none."""
+    from ..format import projectlock
+    from ..format.dbf import replace_table
+
+    folder = os.path.dirname(os.path.abspath(path))
+    with projectlock.project(folder):
+        if os.path.basename(path).lower() == "pages.dbf" and os.path.exists(path):
+            try:
+                data = _pages_of_today(path, data)
+            except ValueError, struct.error:  # swallow-ok: the table now is damaged: the backup
+                pass
+        idx, case = _table_index(find_ci(folder, os.path.splitext(os.path.basename(path))[0] + ".NDX"))
+        replace_table(path, data, idx, case)
+
+
+def _pages_of_today(path: str, data: bytes) -> bytes:
+    """The backup ``data`` of the pages.DBF ``path`` with the rows of the pages registered
+    since, and without those of pages that are gone."""
+    from ..format.dbf import EOF_MARK, Dbf
+
+    folder = os.path.dirname(os.path.abspath(path))
+
+    def name(rec: bytes, d) -> str:
+        return d.field(rec, "NAME").strip().lower()
+
+    with Dbf(path, writable=False) as now, Dbf(path, writable=False, fh=io.BytesIO(data)) as back:
+        if "NAME" not in now.fmap or "NAME" not in back.fmap:
+            return data
+        rows = {name(r, now): r for r in map(now.read, range(now.nrec)) if r[:1] != b"*"}
+        recs = [back.read(i) for i in range(back.nrec)]
+        had = set()
+        for i, r in enumerate(recs):
+            if r[:1] == b"*":
+                continue
+            page = name(r, back)
+            had.add(page)
+            if page not in rows and find_ci(folder, page + ".ctg") is None:
+                recs[i] = b"*" + r[1:]
+        recs += [back.encode(now.decode(r)) for page, r in rows.items() if page not in had]
+        head = bytearray(data[: back.hlen])
+    struct.pack_into("<I", head, 4, len(recs))
+    return bytes(head) + b"".join(recs) + EOF_MARK
+
+
+def _logged_tables(path: str) -> set:
+    """The tables (lower case) the change log at ``path`` names."""
+    from ..format.dbf import Dbf
+
+    with Dbf(path, writable=False) as d:
+        if "NAME" not in d.fmap:
+            return set()
+        return {raw.strip().lower().decode(CODEC) for flag, raw in d.column("NAME") if flag != b"*"}
+
+
 def pack_project_tables(project_dir: str, progress=None) -> dict:
     """Remove the deleted rows of every table of the project and build their indexes again,
-    as Studio's Pack does. A table the change log (changes.DBF) names keeps its record
-    numbers until the next compile. ``progress(i, n, table)`` returning False stops between
-    tables. Returns {"packed": {table: rows removed}, "saved": bytes, "kept": [tables],
+    as Studio's Pack does; an index that does not match its table is built again too. A
+    table the change log (changes.DBF) names keeps its record numbers until the next
+    compile. A table that fails stays as it was with its index, and the others go on.
+    ``progress(i, n, table)`` returning False stops between tables. Returns {"packed":
+    {table: rows removed}, "reindexed": [tables], "saved": bytes, "kept": [tables],
     "failed": [(table, why)]}."""
     from ..format import projectlock
     from ..format.dbf import pack_table
-    from ..format.projects import read_dbf_rows
 
-    rep: dict = {"packed": {}, "saved": 0, "kept": [], "failed": []}
+    rep: dict = {"packed": {}, "reindexed": [], "saved": 0, "kept": [], "failed": []}
     try:
         names = sorted(f for f in os.listdir(project_dir) if f.lower().endswith(".dbf"))
     except OSError as e:
         rep["failed"].append(("", e.strerror or str(e)))
         return rep
-    ch = find_ci(project_dir, "changes.DBF")
-    logged = {str(r.get("NAME") or "").strip().lower() for r in (read_dbf_rows(ch) if ch else ())}
     with projectlock.project(project_dir):
+        ch = find_ci(project_dir, "changes.DBF")
+        try:
+            logged = _logged_tables(ch) if ch else set()
+        except (OSError, ValueError, struct.error) as e:
+            # (which tables must keep their record numbers is not known)
+            rep["failed"].append(("changes", getattr(e, "strerror", None) or str(e)))
+            return rep
         for i, fn in enumerate(names):
             table = os.path.splitext(fn)[0]
             if progress is not None and progress(i, len(names), table) is False:
                 break
-            if table.lower() in logged:
+            keep = table.lower() in logged
+            if keep:
                 rep["kept"].append(table)
-                continue
             path = os.path.join(project_dir, fn)
             ndx = find_ci(project_dir, table + ".NDX")
-            idx = [ndx] if ndx is not None and os.path.getsize(ndx) >= 1024 else []
-            case = False
-            if idx:
-                with open(idx[0], "rb") as fh:
-                    key = fh.read(244)[24:244].split(b"\0")[0].strip().upper()
-                case = key == b"NATIVE" and lang_case_sensitive()
-            before = os.path.getsize(path) + sum(os.path.getsize(x) for x in idx)
             try:
-                n = pack_table(path, idx, case=case)
-            except (OSError, ValueError) as e:
+                idx, case = _table_index(ndx)
+                before = os.path.getsize(path) + sum(os.path.getsize(x) for x in idx)
+                got = pack_table(path, idx, case=case, keep_records=keep)
+            except (OSError, ValueError, struct.error) as e:
                 rep["failed"].append((table, getattr(e, "strerror", None) or str(e)))
                 continue
-            if n:
-                rep["packed"][table] = n
+            if got.reindexed:
+                rep["reindexed"].append(table)
+            if got.removed:
+                rep["packed"][table] = got.removed
                 rep["saved"] += before - os.path.getsize(path) - sum(os.path.getsize(x) for x in idx)
     return rep
 
@@ -1067,6 +1156,7 @@ def rename_page_rows(project_dir: str, renames: Dict[str, str], *, when: Optiona
     return rep
 
 
+@_journaled("delete page rows")
 def delete_page_rows(
     project_dir: str, page_name: str, *, when: Optional[_dt.date] = None
 ) -> Dict[str, List[int]]:

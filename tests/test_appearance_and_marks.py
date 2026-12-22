@@ -81,8 +81,9 @@ def test_named_styles_are_kept_in_the_settings(win, monkeypatch):
     # the menu (after Copy and Paste Appearance) lists it between Save and Manage
     win._rebuild_styles_menu()
     texts = [x.text() for x in win.styles_menu.actions() if not x.isSeparator()]
-    assert texts[2] == "Save Appearance as Style…" and texts[-1] == "Manage Styles…"
-    assert "Thick" in texts and "Update Style from Selection" in texts
+    save = texts.index("Save Appearance as Style…")
+    assert texts.index("Paste Appearance") < save < texts.index("Thick") and texts[-1] == "Manage Styles…"
+    assert "Update Style from Selection" in texts
     win._put_styles([])
     assert win._styles() == []
 

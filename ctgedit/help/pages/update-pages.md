@@ -29,7 +29,8 @@ To see the scope first, click **Find Out-of-Date Pages** under **Out of date**. 
 page the run would update, and why. It changes nothing. Untick a page to leave it out of the run.
 
 A progress window shows how far it has got (see [Progress figures](#progress-figures)). You can
-keep working meanwhile: a page you open is left by the run and updated in its tab at the end.
+keep working meanwhile: a page you open is left by the run and updated in its tab at the end,
+once you have finished typing or dragging on the canvas.
 **Stop After This Page** stops the run; the pages already done stay updated.
 
 Only pages that use a changed element are rewritten. Compile the project afterwards to see the
@@ -43,9 +44,9 @@ changes in the runtime.
 
 ## The summary
 
-When the run ends, the summary opens in its own window. Its table lists each page the run
-touched: updated, left as it was, skipped or failed, and what changed. Double-click a page to
-open it.
+When the run ends, a message says how it went. **Show Results** in it opens the summary (the
+bell keeps the message). Its table lists each page the run touched: updated, left as it was,
+skipped or failed, and what changed. Double-click a page to open it.
 
 - **Copy** puts the text and the table on the clipboard.
 - **Open Log** opens the activity log, which says what happened to each page.

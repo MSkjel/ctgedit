@@ -874,7 +874,7 @@ def test_ignore_quality_offers_the_four_indications_and_round_trips(tmp_path):
     # writes nothing
     dlg2 = PagePropertiesDialog(doc, proj)
     assert dlg2._cb_quality.currentText() == "Background Indication"
-    assert dlg2.apply() is False
+    assert dlg2.apply() is None
     dlg2._cb_quality.setCurrentIndex(dlg2._cb_quality.findText("#COM Indication"))
     assert dlg2.apply() is True
     doc.save()
@@ -918,7 +918,7 @@ def test_association_edit_writes_list2_and_survives_save(tmp_path):
         ("__EquipmentRef", "'FxPlant.Tank1'\nno equipment\n"),
         stored[1],
     ]  # untouched: as stored
-    assert dlg.apply() is False  # nothing left to write
+    assert dlg.apply() is None  # nothing left to write
 
     out = str(tmp_path / "saved.ctg")
     doc.save(out)
@@ -1282,7 +1282,7 @@ def test_summary_keyboard_tab_shows_the_page_rows():
     assert not k.area.isEnabled()
     assert k.no_priv.isChecked() and k.priv.currentText() == "<None>"
     assert k.cmd_group.title() == "'LBUTTON_UP' command"
-    assert dlg.apply() is False and not doc.can_undo() and not doc.dirty
+    assert dlg.apply() is None and not doc.can_undo() and not doc.dirty
     # a page without an area: '<All areas>'
     assert doc.set_page_record({"AREA": ""}) is True
     k = PagePropertiesDialog(doc, Project(_project()))._keys
@@ -1818,7 +1818,7 @@ def test_appearance_picks_another_template_and_apply_changes_it(tmp_path, monkey
     size = (doc.page.appearance.width, doc.page.appearance.height)
     assert size != (1920, 1080)
     assert (dlg._sp_w.value(), dlg._sp_h.value()) == size
-    assert dlg.apply() is False and len(doc._undo) == n + 1
+    assert dlg.apply() is None and len(doc._undo) == n + 1
     assert (doc.page.appearance.width, doc.page.appearance.height) == size
     doc.undo()
     assert doc.template_reference()[1].element == "normal@-HD1080"

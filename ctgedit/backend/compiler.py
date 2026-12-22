@@ -9,7 +9,7 @@ import re
 import subprocess
 import time
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional
+from typing import List, Optional
 
 from . import winui
 
@@ -185,96 +185,99 @@ def parse_errs(path: str) -> List[CompileMessage]:
     return out
 
 
-def compile_project(
-    project: str,
-    *,
-    timeout: float = 1800.0,
-    poll: float = 0.4,
-    on_tick: Optional[Callable[[], bool]] = None,
-    wait: Optional[Callable[[float], None]] = None,
-) -> CompileResult:
-    """Compile ``project`` and parse the error log. ``on_tick()`` returning False cancels."""
-    exe, ini = exe_path(), active_ini()
-    if winui.pids_of(IMAGE):
-        raise CompileError("%s is already running. Wait for it to finish." % IMAGE)
-    errs = errs_path(ini)
-    before = os.path.getmtime(errs) if os.path.exists(errs) else None
-    cmd = '"%s" /I"%s" "%s"' % (exe, ini, project)
-    t0 = time.time()
-    proc = subprocess.Popen(cmd)
-    outcome = None
-    note = ""
-    while True:
-        if proc.poll() is not None:
-            outcome = "completed"
-            break
-        for h in winui.windows_of(proc.pid):
+class Compile:
+    """One run of the compiler on ``project``: :meth:`step` looks at it, and gives its result
+    once it has ended. Never waits."""
+
+    #: seconds a compiler asked to stop has before it is ended
+    GRACE = 20.0
+
+    def __init__(self, project: str, timeout: float = 1800.0):
+        exe, ini = exe_path(), active_ini()
+        if winui.pids_of(IMAGE):
+            raise CompileError("%s is already running. Wait for it to finish." % IMAGE)
+        self.project = project
+        self._timeout = timeout
+        self._errs = errs_path(ini)
+        self._before = os.path.getmtime(self._errs) if os.path.exists(self._errs) else None
+        self._note = ""
+        self._outcome = ""  # (why it was asked to stop)
+        self._kill_at = 0.0
+        self._t0 = time.time()
+        self._proc = subprocess.Popen('"%s" /I"%s" "%s"' % (exe, ini, project))
+
+    def cancel(self) -> None:
+        self._stop("cancelled")
+
+    def _stop(self, outcome: str) -> None:
+        """Click the compiler's own Cancel."""
+        if self._outcome:
+            return
+        self._outcome = outcome
+        self._kill_at = time.time() + self.GRACE
+        for h in winui.windows_of(self._proc.pid):
+            btn = winui.find_button(winui.children(h), "Cancel")
+            if btn:
+                winui.click(btn)
+
+    def step(self) -> Optional[CompileResult]:
+        """The result once the compiler has ended, else None (its message boxes are closed)."""
+        if self._proc.poll() is not None:
+            return self._result(self._outcome or "completed")
+        if self._outcome:
+            if time.time() > self._kill_at:
+                self._proc.kill()
+            return None
+        for h in winui.windows_of(self._proc.pid):
             kids = winui.children(h)
             if winui.is_message_box(kids):
-                note = winui.message_text(kids)
+                self._note = winui.message_text(kids)
                 winui.dismiss_message_box(h, kids)
-        if on_tick is not None and on_tick() is False:
-            for h in winui.windows_of(proc.pid):
-                btn = winui.find_button(winui.children(h), "Cancel")
-                if btn:
-                    winui.click(btn)
-            try:
-                proc.wait(20)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-            outcome = "cancelled"
-            break
-        if time.time() - t0 > timeout:
-            for h in winui.windows_of(proc.pid):
-                btn = winui.find_button(winui.children(h), "Cancel")
-                if btn:
-                    winui.click(btn)
-            try:
-                proc.wait(20)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-            outcome = "timeout"
-            break
-        (wait or time.sleep)(poll)
-    after = os.path.getmtime(errs) if os.path.exists(errs) else None
-    rewritten = bool(after and after != before)
-    # the compiler leaves Logs\errs untouched when it has nothing to report;
-    # <project>\compilersummary.xml (the RDBs written) proves it ran
-    summary_new = False
-    try:
-        from ..format.projects import master_projects
-        from ..io.citect_config import live_user_dir
+        if time.time() - self._t0 > self._timeout:
+            self._stop("timeout")
+        return None
 
-        pdir = master_projects(live_user_dir() or "").get(project.lower())
-        cs = os.path.join(pdir or "", "compilersummary.xml")
-        summary_new = os.path.exists(cs) and os.path.getmtime(cs) >= t0 - 1
-    except Exception:  # noqa: BLE001 -- swallow-ok: no master project: no summary
-        pass
-    if outcome == "completed" and not rewritten:
-        note = (note + " " if note else "") + (
-            "clean compile, no messages"
-            if summary_new
-            else "the compiler wrote neither Logs\\errs nor compilersummary.xml"
+    def _result(self, outcome: str) -> CompileResult:
+        errs, note = self._errs, self._note
+        after = os.path.getmtime(errs) if os.path.exists(errs) else None
+        rewritten = bool(after and after != self._before)
+        # the compiler leaves Logs\errs untouched when it has nothing to report;
+        # <project>\compilersummary.xml (the RDBs written) proves it ran
+        summary_new = False
+        try:
+            from ..format.projects import master_projects
+            from ..io.citect_config import live_user_dir
+
+            pdir = master_projects(live_user_dir() or "").get(self.project.lower())
+            cs = os.path.join(pdir or "", "compilersummary.xml")
+            summary_new = os.path.exists(cs) and os.path.getmtime(cs) >= self._t0 - 1
+        except Exception:  # noqa: BLE001 -- swallow-ok: no master project: no summary
+            pass
+        if outcome == "completed" and not rewritten:
+            note = (note + " " if note else "") + (
+                "clean compile, no messages"
+                if summary_new
+                else "the compiler wrote neither Logs\\errs nor compilersummary.xml"
+            )
+        result = CompileResult(
+            project=self.project,
+            outcome=outcome,
+            exit_code=self._proc.returncode,
+            seconds=round(time.time() - self._t0, 1),
+            messages=parse_errs(errs) if rewritten else [],
+            errs_rewritten=rewritten,
+            note=note,
         )
-    result = CompileResult(
-        project=project,
-        outcome=outcome,
-        exit_code=proc.returncode,
-        seconds=round(time.time() - t0, 1),
-        messages=parse_errs(errs) if rewritten else [],
-        errs_rewritten=rewritten,
-        note=note,
-    )
-    from ..infra import logsetup
+        from ..infra import logsetup
 
-    logsetup.get("compile").info(
-        "compiled %s: %s in %.1f s, exit code %s, %d error(s), %d warning(s)%s",
-        project,
-        outcome,
-        result.seconds,
-        proc.returncode,
-        len(result.errors),
-        len(result.warnings),
-        "; %s" % note if note else "",
-    )
-    return result
+        logsetup.get("compile").info(
+            "compiled %s: %s in %.1f s, exit code %s, %d error(s), %d warning(s)%s",
+            self.project,
+            outcome,
+            result.seconds,
+            result.exit_code,
+            len(result.errors),
+            len(result.warnings),
+            "; %s" % note if note else "",
+        )
+        return result

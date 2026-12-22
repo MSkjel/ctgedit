@@ -58,9 +58,11 @@ class JobProgress:
         lets_tabs_update: bool = False,
         status_bar=None,
         modal: bool = True,
+        activate: bool = True,
     ):
         """``modal`` False: the editor stays usable while the job runs (its window cannot
-        close until the job ends: :class:`CloseGuard`)."""
+        close until the job ends: :class:`CloseGuard`). ``activate`` False: the window shows
+        without taking the keyboard."""
         self.stats = stats if stats is not None else RunStats.from_settings()
         self.phase = phase
         self.head = head
@@ -70,6 +72,7 @@ class JobProgress:
         prog.setAttribute(QtCore.Qt.WA_DeleteOnClose)  # (gone once closed)
         prog.setWindowTitle(title)
         prog.setWindowModality(QtCore.Qt.WindowModal if modal else QtCore.Qt.NonModal)
+        prog.setAttribute(QtCore.Qt.WA_ShowWithoutActivating, not activate)
         self.modal = bool(modal)
         self._guard = None
         if not modal and parent is not None:

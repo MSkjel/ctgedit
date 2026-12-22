@@ -612,7 +612,9 @@ def test_guidelines_follow_the_page_shown(win, fx_install):
 
 def test_compile_results_are_replaced_by_the_next_compile(win, fx_install, monkeypatch):
     from types import SimpleNamespace
+
     from ctgedit.backend import compiler
+    from qtkit import compile_ended, fake_compiler
 
     win.open_document(_copy(fx_install, MIXER))
     win.doc.dirty = False
@@ -629,17 +631,20 @@ def test_compile_results_are_replaced_by_the_next_compile(win, fx_install, monke
         project="FxMain", outcome="completed", errors=[msg], warnings=[], seconds=1.0, note="", messages=[msg]
     )
     monkeypatch.setattr(compiler, "root_project_for", lambda _d: "FxMain")
-    monkeypatch.setattr(compiler, "compile_project", lambda *_a, **_k: res)
+    fake_compiler(monkeypatch, res)
     win.compile_project()
+    compile_ended()
     rows = win.findings.shown_rows
     assert not win.dock_findings.isHidden() and [r.message for r in rows()] == ["E1: Something"]
     msg.message = "Something else"
     win.compile_project()
+    compile_ended()
     assert [r.message for r in rows()] == ["E1: Something else"]
     # one that opens nothing (warnings only) is there to look at too
     win.dock_findings.hide()
     msg.severity, res.errors, res.warnings = "warning", [], [msg]
     win.compile_project(show="errors")
+    compile_ended()
     assert win.dock_findings.isHidden() and [r.level for r in rows()] == ["warning"]
 
 

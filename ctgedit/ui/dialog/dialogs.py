@@ -1491,7 +1491,7 @@ class _NoPagesDelegate(QtWidgets.QStyledItemDelegate):
 
 
 class UpdatePagesDialog(QtWidgets.QDialog):
-    """Tools > Update Pages."""
+    """Project > Update Pages."""
 
     #: the tree's roles: the project folder and its registered pages
     DIR_ROLE = QtCore.Qt.UserRole
@@ -1841,7 +1841,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
 
         backup.setToolTip(
             "A copy of each page and its project database rows goes to %s. %s puts them back"
-            % (backups.backups_root(), command(self.parent(), "act_restore_backup", "Tools > Restore Backup"))
+            % (backups.backups_root(), command(self.parent(), "act_restore_backup", "Restore Backup"))
         )
         return backup
 

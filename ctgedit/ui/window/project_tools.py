@@ -87,7 +87,7 @@ class ProjectTools:
         dlg.deleteLater()
 
     def _rename_pages_dialog(self, path: str = "") -> None:
-        """Tools > Rename Pages, for the project of ``path`` (or the page shown), that page ticked."""
+        """Project > Rename Pages, for the project of ``path`` (or the page shown), that page ticked."""
         from ..dialog.rename_pages import RenamePagesDialog
 
         if not path and self.doc is not None and str(getattr(self.doc, "path", "")).lower().endswith(".ctg"):

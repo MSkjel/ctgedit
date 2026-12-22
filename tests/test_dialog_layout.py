@@ -74,3 +74,22 @@ def test_the_check_sees_a_wrapped_label_that_is_cut_off():
     assert not any("text cut off" in p for p in G.layout_problems(dlg))
     dlg.close()
     dlg.deleteLater()
+
+
+@pytest.mark.parametrize("name", ["Settings", "Replace Genie"])
+def test_enter_in_a_field_leaves_the_window_open(ctx, name):
+    """What was typed is not lost, and the window stays for the next field."""
+    from PySide6 import QtCore, QtTest, QtWidgets
+
+    dlg = G.BUILDERS[name](ctx)
+    try:
+        G.show(dlg)
+        fields = [e for e in dlg.findChildren(QtWidgets.QLineEdit) if e.isVisible() and e.isEnabled()]
+        assert fields
+        for e in fields[:6]:
+            e.setFocus()
+            QtTest.QTest.keyClick(e, QtCore.Qt.Key_Return)
+            QtWidgets.QApplication.processEvents()
+            assert dlg.isVisible()
+    finally:
+        G.close(dlg)

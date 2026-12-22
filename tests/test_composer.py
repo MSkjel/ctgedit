@@ -650,8 +650,6 @@ def test_window_pack_asks_then_deletes_only_unused_instances(win, monkeypatch):
     from ctgedit.format import element as E
 
     monkeypatch.setattr(gb, "ctdraw_pids", lambda: [])
-    # (the pack's result window: not shown here)
-    monkeypatch.setattr(type(win), "_show_run_results", lambda self, title, lines, **k: False)
     doc = win.doc
     idx = doc.paste_composite_genie(DRIVE, (100, 700), {"Equipment": "FxPlant.Area.K01"})
     h_keep = doc.composite_link(idx)[1]

@@ -69,7 +69,7 @@ def test_directory_growth_moves_blocks_at_close_like_ctdraw(tmp_path):
     close moves the block the 13-slot directory overlaps to the end, with
     its extent + 0x200 holding the bytes that followed it."""
     from ctgedit.format import element as E
-    from ctgedit.format.projects import _element_content
+    from ctgedit.format.element import stored_content
 
     src = E.LibraryFile(
         _shipped("utilities.ctl", "18f980acdc82088e71451240913d8a11060e62e715ad83046842349963d8e2f6")
@@ -86,10 +86,10 @@ def test_directory_growth_moves_blocks_at_close_like_ctdraw(tmp_path):
     ]
     eight = E.LibraryFile.new(src.version, src.word2, 1)
     for n in names:
-        eight.write_element(n, _element_content(src, src.find(n)))
+        eight.write_element(n, stored_content(src, src.find(n)))
     lib = str(tmp_path / "eight.ctl")
     open(lib, "wb").write(eight.to_bytes())
-    E.store_element(lib, "calc_01_sml", _element_content(src, src.find("calc_01_sml")))
+    E.store_element(lib, "calc_01_sml", stored_content(src, src.find("calc_01_sml")))
     data = open(lib, "rb").read()
     # CtDraw's own result on the same file:
     assert (len(data), _masked_sha(data)) == (

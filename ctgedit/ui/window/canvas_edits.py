@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ...infra.logsetup import note_exception as _note_exc
 
+from ...format.geometry import successor_index
 from ..names import plural
 
 from ..main_window_base import (
@@ -104,7 +105,7 @@ class CanvasEdits:
             return
         self._refresh()
         if target.get("kind") == "place" and option("props_on_new"):
-            QtCore.QTimer.singleShot(0, self, lambda i=idx: self._props_after_new(i))
+            self._props_after_new(idx)
 
     def _apply_text_edit(self, target: dict, text: str):
         """Store an in-place edit WITHOUT refreshing: the edited / created
@@ -190,26 +191,43 @@ class CanvasEdits:
         """Open the property sheets for the objects that make up this genie."""
         from ...model.document import ObjectKind
 
+        doc = self.doc
         members = list(reversed(self._drawable_members(index)))
         if not members:
             self.object_properties(index)
             return
+        shown = []
         while members:
             member = members.pop()
-            if self.doc.page.objects[member].kind == ObjectKind.GROUP:
+            if doc.page.objects[member].kind == ObjectKind.GROUP:
                 children = self._drawable_members(member)
                 if children:
                     members.extend(reversed(children))
                     continue
-            # (one sheet per member: all but the last are pinned, so they stay)
-            self.object_properties(member, activate=not members, pin=bool(members))
+            shown.append(member)
+        self._open_sheets(shown)
+
+    def _open_sheets(self, indices, genie_forms: bool = False) -> None:
+        """One sheet per object of ``indices``: all but the last are pinned, so they stay.
+        ``genie_forms``: a genie shows its parameters."""
+        doc = self.doc
+        held = [(i, doc.parsed.page.objects[i]) for i in indices]
+        for k, (i, po) in enumerate(held):
+            i = self._index_now(po, i)
+            if i is None:
+                continue
+            obj = doc.page.objects[i]
+            if genie_forms and obj.is_genie:
+                self._edit_genie(i, obj)
+            else:
+                last = k == len(held) - 1
+                self.object_properties(i, activate=last, pin=not last)
 
     def edit_input(self, index: int) -> None:
         """The Properties dialog of the object, on its Input tab."""
         if self.doc is None or not 0 <= index < len(self.doc.page.objects):
             return
-        self.object_properties(index)
-        dlg = self._modeless_for("objprops", index)
+        dlg = self.object_properties(index)
         inp = getattr(dlg, "_input", None)
         if dlg is not None and inp is not None:
             dlg._tabs.setCurrentWidget(inp)
@@ -219,8 +237,7 @@ class CanvasEdits:
         objprops registry id: 'move_rot', 'scale_h', ...)."""
         if self.doc is None or not 0 <= index < len(self.doc.page.objects):
             return
-        self.object_properties(index)
-        dlg = self._modeless_for("objprops", index)
+        dlg = self.object_properties(index)
         show = getattr(dlg, "show_page", None)
         if show is not None:
             show(page_id)
@@ -228,7 +245,28 @@ class CanvasEdits:
     def _props_after_new(self, index: int) -> None:
         """Settings > Display properties on new: the sheet that follows the selection shows
         the new object (the canvas keeps the keyboard)."""
-        self.object_properties(index, activate=False)
+        self._sheet_later(index, activate=False)
+
+    def _sheet_later(self, index: int, activate: bool = True) -> None:
+        """Open the object's sheet once the event at hand is over."""
+        doc = self.doc
+        po = doc.parsed.page.objects[index]
+
+        def show():
+            i = self._index_now(po, index) if self.doc is doc else None
+            if i is not None:
+                self.object_properties(i, activate=activate)
+
+        QtCore.QTimer.singleShot(0, self, show)
+
+    def _index_now(self, po, index: int):
+        """Where record ``po``, at ``index`` when it was read, is on the page now (None: it
+        is gone)."""
+        objs = self.doc.parsed.page.objects
+        if 0 <= index < len(objs) and objs[index] is po:
+            return index
+        i = next((k for k, o in enumerate(objs) if o is po), None)
+        return successor_index(objs, po, index) if i is None else i
 
     # -- the sheet that follows the selection ------------------------------------------------
     def _following_sheet(self):
@@ -246,13 +284,18 @@ class CanvasEdits:
                 out = dlg
         return out
 
-    def _let_sheet_go(self, dlg) -> bool:
-        """Close the following sheet ``dlg`` for another object: its typed values are
-        applied first. False when they could not be (it is pinned then, and stays)."""
+    def _apply_sheet(self, dlg) -> bool:
+        """Apply what was typed in the following sheet ``dlg``, which leaves its object.
+        False when it could not be (it is pinned then, and stays)."""
         from ..modeless import has_pending
 
         if has_pending(dlg):
-            if not self._apply_pending_windows([(dlg, "")]):
+            was, self._following_now = self.__dict__.get("_following_now", False), True
+            try:  # (the refresh of the apply opens no sheet of its own)
+                applied = self._apply_pending_windows([(dlg, "")])
+            finally:
+                self._following_now = was
+            if not applied:
                 dlg.set_pinned(True)
                 say(
                     self,
@@ -261,7 +304,6 @@ class CanvasEdits:
                 )
                 return False
             say(self, "Applied the values typed in %s." % dlg.windowTitle(), "success", undo=True)
-        self._drop_modeless(dlg)
         return True
 
     def _follow_selection_sheet(self) -> None:
@@ -306,7 +348,8 @@ class CanvasEdits:
                     continue
                 fn = getattr(other, "is_pinned", None)
                 if fn is not None and not fn() and not getattr(other, "_ctg_dropped", False):
-                    self._let_sheet_go(other)
+                    if self._apply_sheet(other):
+                        self._drop_modeless(other)
         self._update_sheet_marks()
 
     def _update_sheet_marks(self) -> None:
@@ -332,15 +375,15 @@ class CanvasEdits:
 
     def object_properties(
         self, index: int | None = None, generic: bool = False, activate: bool = True, pin: bool = False
-    ) -> None:
+    ):
         """Open the property sheet for the selection. One sheet follows the selection: it
         shows this object instead of the one before (whose typed values are applied);
-        ``pin``: a sheet that stays on this object."""
+        ``pin``: a sheet that stays on this object. Returns the sheet (None: none opened)."""
         if self.doc is None:
-            return
+            return None
         if index is None:
             if not self._sel:
-                return
+                return None
             index = self._sel[0]
         from ..objprops import ObjectPropertiesDialog
 
@@ -353,29 +396,42 @@ class CanvasEdits:
             and (self.doc.is_symbol_set(index) or self.doc.is_animated_symbol(index))
         ):
             self.symbol_set_properties(index)
-            return
-        if self._raise_modeless(self._modeless_for("objprops", index)):
-            return  # one window per object
-        geom = None
+            return None
+        existing = self._modeless_for("objprops", index)
+        if self._raise_modeless(existing):
+            return existing  # one window per object
         follower = None if pin else self._following_sheet()
         if follower is not None:
-            shown = follower.isVisible()
-            g = follower.geometry()
-            if self._let_sheet_go(follower):
-                geom = g if shown else None
+            po = self.doc.parsed.page.objects[index]
+            if not self._apply_sheet(follower):
+                follower = None
+            # (the values it applied can add or remove records)
+            index = self._index_now(po, index)
+            if index is None:
+                return None
         defn = self._owner_definition(index) if reason else None
-        dlg = ObjectPropertiesDialog(self.doc, index, self, read_only=reason, definition=defn)
-        if geom is not None:
-            dlg.setGeometry(geom)  # (where the sheet it replaces was)
+        if follower is not None:
+            if follower.show_object(index, reason, defn):
+                self._retarget_modeless(follower, index)
+                self._update_sheet_marks()
+                if activate:
+                    self._raise_modeless(follower)
+                elif not follower.isVisible():
+                    follower.show()
+                return follower
+        page = follower.chosen_page() if follower is not None else ""
+        dlg = ObjectPropertiesDialog(self.doc, index, self, read_only=reason, definition=defn, page=page)
+        if follower is not None and follower.isVisible():
+            dlg.setGeometry(follower.geometry())  # (where the sheet it replaces is)
         dlg.set_pinned(pin)
         dlg.pinToggled.connect(lambda on, d=dlg: d._ctg_host._pin_changed(d, on))
-        if defn is not None:
 
-            def edit_definition(d=defn, sheet=dlg):
-                sheet.reject()
-                self._open_element(*d)
+        def edit_definition(sheet=dlg):
+            where = sheet.definition()
+            sheet.reject()
+            self._open_element(*where)
 
-            dlg.editDefinitionRequested.connect(edit_definition)
+        dlg.editDefinitionRequested.connect(edit_definition)
         # every Apply / OK / Convert that changed the page refreshes the canvas
         # at once (the ``applied`` signal: _show_modeless); OK needs no second
         # refresh below
@@ -394,7 +450,15 @@ class CanvasEdits:
 
         if self._show_modeless(dlg, ("objprops", index), apply, scope="object", activate=activate) is dlg:
             dlg.rejected.connect(cancelled)
-            self._update_sheet_marks()
+        if follower is not None:
+            if follower.isVisible():
+                dlg.setGeometry(follower.geometry())  # (the first show gave it its own size)
+            if dlg.current_page_id() == follower.current_page_id():
+                at = follower.scroll_position()
+                QtCore.QTimer.singleShot(0, dlg, lambda: dlg.scroll_to(at))
+            self._drop_modeless(follower)  # (after its successor shows: no gap on the screen)
+        self._update_sheet_marks()
+        return dlg
 
     def _raise_modeless(self, dlg) -> bool:
         """Bring an open modeless window to the front (shown again when its
@@ -1063,7 +1127,7 @@ class CanvasEdits:
         sel = self._filter_template(self._sel, "group") if self.doc else []
         if self.doc is None or len(sel) < 2:
             return
-        n = len({self.doc.root_of(i) for i in sel})
+        n = len(self.doc.group_members(sel)[0])
         idx = self.doc.group_objects(sel)
         if idx is not None:
             self._sel = [idx]

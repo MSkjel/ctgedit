@@ -55,11 +55,11 @@ def test_update_pages_runs_in_the_worker_and_reports(tmp_path, monkeypatch, fx_p
         "warning",
         lambda *a, **k: shown.append("WARN " + a[2]) or QtWidgets.QMessageBox.Ok,
     )
-    # (the result window of the run: its lines, as the box showed them)
+    # (the result of the run: its lines)
     monkeypatch.setattr(
         MainWindow,
-        "_show_run_results",
-        lambda self, title, lines, **k: shown.append("\n".join(lines)) or False,
+        "_tell_run_results",
+        lambda self, title, lines, **k: shown.append("\n".join(lines)),
     )
     w = MainWindow()
     try:
@@ -440,8 +440,8 @@ def test_update_pages_shows_the_update_in_every_window(open_tab, monkeypatch):
     )
     monkeypatch.setattr(
         MainWindow,
-        "_show_run_results",
-        lambda self, title, lines, **k: shown.append("\n".join(lines)) or False,
+        "_tell_run_results",
+        lambda self, title, lines, **k: shown.append("\n".join(lines)),
     )
     w2 = MainWindow()
     try:
