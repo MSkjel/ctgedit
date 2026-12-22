@@ -117,10 +117,14 @@ Duplicate ([[Ctrl+D]]) copies next to the original.
 When the clipboard holds more than one kind, such as a table's text and its picture, Edit >
 Paste Special… asks which to paste.
 
-## Copy an appearance, and styles
+## Copy an appearance or an animation, and styles
 
 Edit > Styles > Copy Appearance ([[Ctrl+Alt+C]]) copies an object's look; Paste Appearance
 ([[Ctrl+Alt+V]]) applies it to the selection.
+
+Edit > Styles > Copy Animation ([[Ctrl+Alt+Shift+C]]) copies what moves, fills, shows, disables or commands
+an object. Paste Animation ([[Ctrl+Alt+Shift+V]]) gives it to the selection. It replaces their
+animations of the same kinds, keeps the others, and leaves out what an object can't have.
 
 Edit > Styles keeps named looks: see [Named styles](colours.md#named-styles).
 
@@ -229,6 +233,17 @@ Rows that can't be replaced are grey, with the reason in the tool tip.
 After a Replace All, **Undo Replace All** takes it all back, closed pages from their backup. A
 page you changed again since is left as it is. **Stop** during a Replace All keeps the pages
 saved so far; Undo Replace All puts them back.
+
+## Retarget a page
+
+Project > Retarget Page… changes the tags, genie inputs, labels and object names of a page in one
+table, to reuse a page for other equipment.
+
+1. To change only some objects, select them first.
+2. Type what to **Find** and **Replace with**, then **Fill**. P101 to P102 also turns `P-101` into
+   `P-102`. Or type in the **New** column.
+3. Look at the new texts. A tag the project doesn't have is marked **Unknown tag**.
+4. **Retarget** changes them all as one undo step, and the table shows what changed.
 
 ## Rename pages
 

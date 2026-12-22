@@ -66,6 +66,7 @@ def test_project_holds_the_project_jobs_and_tools_the_checks(win):
     project = _entries(_menu(win, "Project"))
     assert project == [
         win.act_check_project,
+        win.act_retarget_page,
         win.act_update_pages,
         win.act_rename_pages,
         win.act_pack_libs,

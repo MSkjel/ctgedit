@@ -199,6 +199,7 @@ CUSTOM_REASONS = {
     "act_attach_super": "Select one genie first.",
     "act_genie_form": "Select one genie first.",
     "act_paste_appearance": "Copy an appearance first (Edit > Styles > Copy Appearance).",
+    "act_paste_animation": "Copy an animation first (Edit > Styles > Copy Animation).",
     "act_ungroup": "Select a group or a genie first.",
     "act_cut_link": "Select one object, or open a page with a template.",
     "act_cut_template_link": "The page has no template.",

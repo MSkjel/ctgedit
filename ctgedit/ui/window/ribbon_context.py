@@ -203,6 +203,10 @@ class RibbonContext:
         if self.doc is None or index >= len(self.doc.page.objects):
             return
         top = self.doc.root_of(index)
+        copies = self._selected_copies()
+        if top in copies:
+            self._inputs_table(copies)
+            return
         obj = self.doc.page.objects[top]
         self._on_dock_selection([top])
         if obj.is_genie:

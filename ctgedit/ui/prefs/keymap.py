@@ -96,6 +96,7 @@ REPEAT_IDS = (
     "act_flip_h",
     "act_flip_v",
     "act_paste_appearance",
+    "act_paste_animation",
     "act_same_size",
     "act_front",
     "act_back",

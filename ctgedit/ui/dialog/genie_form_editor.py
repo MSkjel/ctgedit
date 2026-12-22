@@ -14,6 +14,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from ...format import genieform as GF
 from ...format.genieform import DraftItem, FormField
 from ..messages import warn
+from ..names import ElidedLabel
 from ..number_field import NumberField
 from ..style import theme
 
@@ -21,8 +22,6 @@ from ..style import theme
 MIN_FIELD = 3
 #: the grid shown (columns, lines): it grows with the form
 GRID_COLUMNS, GRID_LINES = 100, 16
-#: a zero-width space (lets a long path break at its folders)
-ZWSP = "\u200b"
 
 
 def _width(it: DraftItem) -> int:
@@ -324,18 +323,23 @@ class GenieFormEditor(QtWidgets.QDialog):
         Q = QtWidgets
         lay = Q.QVBoxLayout(self)
         head = Q.QFormLayout()
+        head.setFieldGrowthPolicy(Q.QFormLayout.AllNonFixedFieldsGrow)
         self.title = Q.QLineEdit()
         self.title.setPlaceholderText("%s.%s" % (self.library, self.element))
         self.title.setToolTip("The dialog's caption. Empty: the genie's name")
         self.title.textEdited.connect(lambda _t: self._changed(push=False))
         self.title.editingFinished.connect(self._commit_edit)
         head.addRow("Title:", self.title)
-        self.file_note = Q.QLabel()
-        self.file_note.setWordWrap(True)
-        # (a form row's field grows only when it asks to: the path takes the window's width)
-        self.file_note.setSizePolicy(Q.QSizePolicy.Expanding, Q.QSizePolicy.Preferred)
-        self.file_note.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        # (one line each, cut in the middle: a deep folder never makes the window taller)
+        self.file_note = ElidedLabel()
         head.addRow("Saved in:", self.file_note)
+        #: the form this project uses in place of this one, when another is found first
+        self.used_note = ElidedLabel()
+        head.addRow("Used instead:", self.used_note)
+        self.load_note = Q.QLabel()
+        self.load_note.setWordWrap(True)
+        head.addRow(self.load_note)
+        self._head = head
         lay.addLayout(head)
 
         bar = Q.QToolBar()
@@ -380,7 +384,14 @@ class GenieFormEditor(QtWidgets.QDialog):
         self.btn_add_param.setAutoDefault(False)
         self.btn_add_param.clicked.connect(self._add_chosen_parameter)
         pl.addWidget(self.btn_add_param)
-        split.addWidget(side)
+        # (at a large text size on a small screen the settings scroll: the window still fits)
+        scroll = Q.QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(Q.QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        scroll.setWidget(side)
+        scroll.setMinimumWidth(side.minimumSizeHint().width() + scroll.verticalScrollBar().sizeHint().width())
+        split.addWidget(scroll)
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 1)
 
@@ -573,18 +584,18 @@ class GenieFormEditor(QtWidgets.QDialog):
         self.load()
 
     def _show_file_note(self) -> None:
-        # (a path breaks at its folders: a zero-width space after each backslash)
-        s = self.path.replace("\\", "\\" + ZWSP)
-        self.file_note.setToolTip(self.path)
+        self.file_note.setText(self.path)
         try:
             used = GF.find_form(self.project_dir, self.library, self.element)
         except Exception:  # noqa: BLE001  # swallow-ok: the note only
             used = None
-        if used is not None and used.source and path_key(used.source) != path_key(self.path):
-            s += "\nThis project uses the form in %s instead." % used.source
-        if self._load_note:
-            s += "\n" + self._load_note
-        self.file_note.setText(s)
+        other = used.source if used is not None and used.source else ""
+        if other and path_key(other) == path_key(self.path):
+            other = ""
+        self.used_note.setText(other)
+        self._head.setRowVisible(self.used_note, bool(other))
+        self.load_note.setText(self._load_note)
+        self._head.setRowVisible(self.load_note, bool(self._load_note))
 
     def form(self) -> GF.GenieForm:
         """The form as it would be saved."""

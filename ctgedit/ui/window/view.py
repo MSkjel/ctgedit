@@ -353,6 +353,7 @@ class ViewState:
             "act_close_doc",
             "act_paste",
             "act_export_page",
+            "act_retarget_page",
             "act_show_all_roots",
             "act_mark_changes",
             "act_page_props",
@@ -415,6 +416,7 @@ class ViewState:
             "act_obj_props",
             "act_isolate",
             "act_copy_appearance",
+            "act_copy_animation",
             "act_save_style",
             "act_style_default",
             "act_rename",
@@ -459,6 +461,7 @@ class ViewState:
         "act_redo",
         "act_paste_composite",
         "act_paste_appearance",
+        "act_paste_animation",
         "act_ungroup",
         "act_cut_link",
         "act_cut_template_link",
@@ -715,6 +718,7 @@ class ViewState:
         self._enable_view_history_actions()
         self._sync_saved_views_menu()
         self.act_paste_appearance.setEnabled(bool(has_sel and getattr(self, "_appearance", None)))
+        self.act_paste_animation.setEnabled(bool(has_sel and self._animation))
         # View > Underlay (ui/editor/underlay.py): the page's underlay comes back the first time it
         # shows; the version command needs earlier versions, the others an underlay (Move
         # with the Mouse one that shows: _enable_underlay_actions)

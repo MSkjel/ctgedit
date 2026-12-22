@@ -79,6 +79,8 @@ DIALOG_TOPICS = {
     "CompileResultsDialog": "compile-and-run#compile-results",
     "GotoObjectDialog": "selecting-and-arranging#go-to-an-object",
     "RenameObjectsDialog": "selecting-and-arranging#rename-objects",
+    "RetargetPageDialog": "selecting-and-arranging#retarget-a-page",
+    "InputsTableDialog": "genies#genie-parameters",
     "RenamePagesDialog": "selecting-and-arranging#rename-pages",
     "CheckProjectDialog": "troubleshooting#check-project",
     "FindReplaceDialog": "selecting-and-arranging#find-and-replace",

@@ -566,6 +566,16 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._ed_find.setFocus()
         self._ed_find.selectAll()
 
+    def find_tag(self, tag: str) -> None:
+        """Find the whole name ``tag`` in every field of the project's pages."""
+        self._find_regex.action.setChecked(False)
+        self._ed_find.setText(tag)
+        self._rb_match[FR.MATCH_WORD].setChecked(True)
+        self._rb_project.setChecked(True)
+        for cb in self._cb_scope.values():
+            cb.setChecked(True)
+        self.find_all()
+
     def options(self) -> FR.FindOptions:
         match = next((m for m, rb in self._rb_match.items() if rb.isChecked()), FR.MATCH_PART)
         try:

@@ -18,22 +18,6 @@ if TYPE_CHECKING:
     from .properties import PropertyPanel
 
 
-def fill_level_companions(props: dict) -> list:
-    """The keys the object sheet's Fill > Level page stores with a NEW level expression
-    (LevelEditor.apply): FILMINPC 0 and FILMAXPC 100 when absent, and the
-    background FILCOL when absent; in its order."""
-    from ...format import fillcolour as FC
-
-    have = {k.upper() for k in props}
-    out = []
-    for k, v in (("FILMINPC", "0"), ("FILMAXPC", "100")):
-        if k not in have:
-            out.append((k, v))
-    if "FILCOL" not in have:
-        out.append(("FILCOL", FC.fmt_pair(FC.level_background(props))))
-    return out
-
-
 @functools.lru_cache(maxsize=1)
 def sheet_labels() -> dict:
     """KEY -> the label the object sheet gives its field ('VISIBLE' -> 'Hidden when'), from

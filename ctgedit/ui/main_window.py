@@ -513,6 +513,7 @@ class MainWindow(
         self.view.hotspotDialogRequested.connect(self._hotspot_dialog)
         self.props.changed.connect(self._after_edit)
         self.props.editGenie.connect(self._edit_genie_at)
+        self.props.editInputsTable.connect(self._inputs_table)
         self.props.editInput.connect(self.edit_input)
         self.props.editPage.connect(self.edit_object_page)
         # a genie member / locked template record shows read-only there
@@ -860,6 +861,12 @@ class MainWindow(
         )
         self.act_paste_appearance = self._act("Paste Appearance", self.paste_appearance, "Ctrl+Alt+V")
         self.act_paste_appearance.setStatusTip("Give the selected objects the copied appearance")
+        self.act_copy_animation = self._act("Copy Animation", self.copy_animation, "Ctrl+Alt+Shift+C")
+        self.act_copy_animation.setStatusTip(
+            "Keep the selected object's movement, fill, visibility and commands for Paste Animation"
+        )
+        self.act_paste_animation = self._act("Paste Animation", self.paste_animation, "Ctrl+Alt+Shift+V")
+        self.act_paste_animation.setStatusTip("Give the selected objects the copied animation")
         self.act_save_style = self._act("Save Appearance as Style…", lambda: self.save_style())
         self.act_manage_styles = self._act("Manage Styles…", self.manage_styles)
         # (its text names the selected object's kind: 'for New Rectangles')
@@ -871,6 +878,7 @@ class MainWindow(
         for a in (self.act_save_style, self.act_manage_styles, self.act_style_default):
             _style_help.set_help(a, "colours#named-styles")
         self._appearance = None
+        self._animation: dict = {}
         self.act_to_bitmap = self._act("Convert to Bitmap", self._convert_to_bitmap)
         self.act_options = self._act("Settings…", self._options_dialog, "Ctrl+,")
         # (the command palette finds it by these words too)
@@ -1019,6 +1027,8 @@ class MainWindow(
         self.act_check_project = self._act(
             "Check Project…", lambda: self._check_project_dialog(), None, "problems"
         )
+        self.act_retarget_page = self._act("Retarget Page…", self._retarget_page_dialog)
+        self.act_retarget_page.setProperty(_keymap.KEYWORDS_PROP, ["replace tags", "change tags"])
         self.act_rename_pages = self._act(
             "Rename Pages…", lambda: self._rename_pages_dialog(), None, "rename"
         )
@@ -1701,6 +1711,7 @@ class MainWindow(
         """Project: the jobs over a whole project."""
         p = self.menuBar().addMenu("&Project")
         p.addAction(self.act_check_project)
+        p.addAction(self.act_retarget_page)
         p.addSeparator()
         for a in (self.act_update_pages, self.act_rename_pages, self.act_pack_libs, self.act_pack_db):
             p.addAction(a)
@@ -2086,7 +2097,14 @@ class MainWindow(
         # (here, not in Modify: a third column there makes the Select group a pop-up at
         # 1366 px)
         g.add_small_menu(
-            "Appearance", [self.act_copy_appearance, self.act_paste_appearance], icon_name="paste_appearance"
+            "Appearance",
+            [
+                self.act_copy_appearance,
+                self.act_paste_appearance,
+                self.act_copy_animation,
+                self.act_paste_animation,
+            ],
+            icon_name="paste_appearance",
         )
 
     def _build_new_colours_swatch(self, create) -> None:
@@ -2121,6 +2139,7 @@ class MainWindow(
 
         g = self.ribbon.add_group(util, "Project", priority=1)
         g.add_big(self.act_check_project)
+        g.add_small(self.act_retarget_page)
         g.add_small(self.act_update_pages)
         g.add_small(self.act_rename_pages)
         g.add_small(self.act_restore_backup)
@@ -2243,6 +2262,10 @@ class MainWindow(
         """Genie Parameters for the current selection."""
         if self.doc is None or not self._sel:
             say(self, SELECT_ONE_GENIE, "warning")
+            return
+        copies = self._selected_copies()
+        if copies:
+            self._inputs_table(copies)
             return
         # (the genie the selection is or belongs to, also inside a group)
         g = self.doc.page.outermost_genie(self._sel[0])

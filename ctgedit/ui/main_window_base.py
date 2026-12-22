@@ -219,6 +219,8 @@ DESCRIPTIONS = {
     "act_page_props": "Change the page's size, colours, template and events.",
     "act_copy_appearance": "Keep the selected object's look for Paste Appearance.",
     "act_paste_appearance": "Give the selected objects the copied look.",
+    "act_copy_animation": "Keep the selected object's animation for Paste Animation.",
+    "act_paste_animation": "Give the selected objects the copied animation.",
     "act_save_style": "Keep the selected object's look as a named style.",
     "act_manage_styles": "Rename, remove, sort, import and export the named styles.",
     "act_style_default": "Draw new objects of this kind with the selected object's look.",
@@ -236,6 +238,7 @@ DESCRIPTIONS = {
     "act_pack_db": "Make the project's database tables smaller by removing deleted rows.",
     "act_update_pages": "Bring the symbols and genies of the project's pages up to date.",
     "act_check_project": "Check every page of a project for problems.",
+    "act_retarget_page": "Change the page's tags, genie inputs and labels in one table.",
     "act_rename_pages": "Rename one or more of the project's pages.",
     "act_close_builder": "Close the Graphics Builder so that it reads the changed libraries again.",
     "act_attach_super": "Attach super genies to the genie, to open from its buttons.",
@@ -447,6 +450,7 @@ NEEDS_CUSTOM = {
     "act_redo": "There is nothing to redo.",
     "act_revert": "Open a page that is saved on disk.",
     "act_paste_appearance": "Copy an appearance first, then select objects.",
+    "act_paste_animation": "Copy an animation first, then select objects.",
     "act_ungroup": "Select a group or a genie.",
     "act_cut_link": "Select symbols or genies, or open a page with a template.",
     "act_cut_template_link": "Open a page with a template.",
@@ -511,6 +515,7 @@ class WindowState:
     it. Declaration only (nothing is created here); tests/test_window_state.py keeps it in step
     with the code."""
 
+    _animation: Any  # set in main_window.py
     _auto_bar: Any  # set in main_window.py
     _page: Any  # set in window/view.py (the page shown)
     _break_lock: Any  # set in main_window.py, window/commands.py
@@ -584,6 +589,7 @@ class WindowState:
     act_pack_libs: Any  # set in main_window.py
     act_page_props: Any  # set in main_window.py
     act_pane_labels: Any  # set in main_window.py
+    act_paste_animation: Any  # set in main_window.py
     act_paste_appearance: Any  # set in main_window.py
     act_paste_composite: Any  # set in main_window.py
     act_paste_linked: Any  # set in main_window.py

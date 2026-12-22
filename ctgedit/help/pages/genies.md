@@ -12,6 +12,10 @@ its library has one (see [Genie forms](#genie-forms)). The second time, the form
 values you used last, with a tag's trailing number one higher (PUMP1 becomes PUMP2). Hold
 [[Shift]] as you click or drop to place it with those values and no form.
 
+To place several in a row, set **Copies** in the form. **Step** is how much the numbers go up from
+one copy to the next, and **Across** and **Down** are the distances between them. The page shows
+their outlines before you place them, and one Undo takes them all away.
+
 An outline of the genie's true size follows the pointer and shows where it lands. Super genie pages it opens that the project lacks
 are created too (see [Super genies](super-genies.md)). Settings > Editing can skip the form and
 use defaults.
@@ -23,6 +27,12 @@ names the chain.
 
 Double-click a placed genie (or Edit > Genie Parameters…) to change its parameters. OK rebuilds
 the genie with the new values, as one undo step. Every object keeps its AN.
+
+With several copies of one genie selected, Genie Parameters… opens the **Inputs Table**: one row
+per genie and one column per input. Select cells in a column, then **Fill Down** ([[Ctrl+D]])
+copies the top one and **Number Series** counts on from it by **Step**. Cells copy to and paste
+from a spreadsheet. A value that names a tag the project doesn't have is marked. OK changes all
+the genies as one undo step.
 
 A genie inside another genie is set through the outer genie, so double-click opens the outermost
 one. To set an inner genie, [[Ctrl]]+double-click it, or double-click its row in the Objects

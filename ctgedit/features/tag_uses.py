@@ -12,6 +12,7 @@ from typing import Dict, List, Tuple
 
 from .. import cicode_lex as L
 from ..format import codes as _codes
+from . import genie_uses as GU
 from . import page_checks as PC
 
 READS, WRITES, BOTH = "reads", "writes", "reads and writes"
@@ -39,7 +40,7 @@ class TagUse:
     text: str
 
 
-def _names(text: str, command: bool) -> List[Tuple[str, bool]]:
+def names_in(text: str, command: bool) -> List[Tuple[str, bool]]:
     """(name, written) of each tag name ``text`` uses."""
     toks = [t for t in L.tokenize(text) if t.kind != L.COMMENT]
     out: List[Tuple[str, bool]] = []
@@ -68,6 +69,17 @@ def _names(text: str, command: bool) -> List[Tuple[str, bool]]:
     return out
 
 
+def input_tags(use, value: str) -> List[str]:
+    """The tags a genie input's ``value`` names, by what the genie does with it (``use``, a
+    genie_uses.ParamUses): the names in an expression, the names it makes a part of."""
+    if use is None or use.role in (GU.ROLE_TEXT, GU.ROLE_OTHER):
+        return []
+    names = use.names(value)
+    if use.role in (GU.ROLE_COMMAND, GU.ROLE_EXPRESSION):
+        names += [n for n, _w in names_in(value, use.role == GU.ROLE_COMMAND)]
+    return list(dict.fromkeys(names))
+
+
 def _call_of(text: str, toks, k: int) -> str:
     """The function (lower case) whose first argument token ``k`` is, or ''."""
     if k >= 2 and text[toks[k - 1].start : toks[k - 1].end] == "(" and toks[k - 2].kind == L.FUNCTION:
@@ -93,7 +105,7 @@ class PageTagUses:
                 target = objs[f.index].parent
             up = f.key.upper()
             seen = {}
-            for name, written in _names(f.text, f.kind == "command"):
+            for name, written in names_in(f.text, f.kind == "command"):
                 low = name.lower()
                 seen[low] = seen.get(low, False) or written
             for low, written in seen.items():

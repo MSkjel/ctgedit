@@ -67,3 +67,37 @@ def test_paste_genie_prefills_and_shift_skips_the_form(win, monkeypatch):
     c = win._place_library("fxgenie", "fx_value", "ctm", (100, 300))
     assert len(shown) == 2  # no form
     assert _bindings(win, c)["description"] == "PUMP11"
+
+
+def test_paste_genie_places_a_series(win, monkeypatch):
+    from ctgedit.ui.dialog import genie_dialogs as G
+    from ctgedit.ui.window import new_object_colours as N
+
+    seen = []
+
+    def fake_exec(self):
+        assert not self.step_field.isEnabled()  # (one copy: nothing to step)
+        G._set_text(self.params_form.editor("Description"), "PUMP09")
+        self.copies_field.setValue(4)
+        self.step_field.setValue(2)
+        self.across_field.setValue(0)
+        self.down_field.setValue(50)
+        seen.append([(r.left(), r.top()) for r in win.view._place_copies])
+        return QtWidgets.QDialog.Accepted
+
+    monkeypatch.setattr(G.GeniePasteDialog, "exec", fake_exec)
+    monkeypatch.setattr(N, "shift_held", lambda: False)
+    doc = win.doc
+    before, steps = len(doc.page.objects), len(doc._undo)
+    win._place_library("fxgenie", "fx_value", "ctm", (100, 100))
+    top = seen[0][0][1]
+    assert [y - top for _x, y in seen[0]] == [0, 50, 100, 150]  # the outlines, before it is placed
+    assert win.view._place_copies == []
+    assert len(doc._undo) == steps + 1
+    placed = list(win._sel)
+    assert [_bindings(win, i)["description"] for i in placed] == ["PUMP09", "PUMP11", "PUMP13", "PUMP15"]
+    tops = [doc.page.objects[i].geometry.y for i in placed]
+    assert [t - tops[0] for t in tops] == [0, 50, 100, 150]
+    assert N.next_genie_values("fxgenie.fx_value", {})["Description"] == "PUMP16"
+    doc.undo()
+    assert len(doc.page.objects) == before

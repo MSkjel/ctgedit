@@ -18,7 +18,7 @@ The **Design** tab:
 | Styles | [named styles](colours.md#named-styles); point to preview, click to apply |
 | Modify | Duplicate, Rotate, Flip, Adjust Position and Size, Convert to Bitmap, Cut Link, Delete |
 | Arrange | align, Align…, Distribute, Group, Ungroup, Order; its group menu has Make Same Size and Space |
-| Properties | Genie Parameters, Object Properties, Page Properties, Copy / Paste Appearance |
+| Properties | Genie Parameters, Object Properties, Page Properties, Copy / Paste Appearance and Animation |
 
 The **Tools** tab has **Colours**, **Project** (Check Project and the project jobs), **Library**,
 **Pictures** and **External Tools**. **Text**,

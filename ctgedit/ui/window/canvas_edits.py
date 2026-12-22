@@ -311,7 +311,8 @@ class CanvasEdits:
 
     def _update_sheet_marks(self) -> None:
         """The canvas marks the objects of the page's pinned sheets, and of the following
-        sheet while its object is not the one selected."""
+        sheet while its object is not the one selected; a sheet says when its object is one
+        of several selected."""
         view = getattr(self, "view", None)
         doc = getattr(self, "doc", None)
         if view is None:
@@ -324,6 +325,7 @@ class CanvasEdits:
                 i = getattr(dlg, "_ctg_index", None)
                 if fn is None or i is None or getattr(dlg, "_ctg_dropped", False) or dlg.isHidden():
                     continue
+                dlg.set_selected(len(sel) if i in sel else 0)
                 if fn() or i not in sel:
                     marks.append(i)
         view.set_sheet_marks(marks)
@@ -392,6 +394,7 @@ class CanvasEdits:
 
         if self._show_modeless(dlg, ("objprops", index), apply, scope="object", activate=activate) is dlg:
             dlg.rejected.connect(cancelled)
+            self._update_sheet_marks()
 
     def _raise_modeless(self, dlg) -> bool:
         """Bring an open modeless window to the front (shown again when its
@@ -431,6 +434,27 @@ class CanvasEdits:
             return  # one window per genie
         with self._busy("Opening the genie's parameters…"):
             self._edit_genie_open(root, obj)
+
+    def _selected_copies(self) -> list:
+        """The genies selected when they are several copies of one genie, else []."""
+        got = self.doc.same_genies(self._sel) if self.doc is not None else []
+        return got if len(got) > 1 else []
+
+    def _inputs_table(self, genies: list) -> None:
+        """The inputs of several copies of one genie in one table."""
+        from ..dialog.inputs_table import edit_inputs_table
+        from ..names import plural
+        from ..objprops.expression import ExpressionContext
+
+        genies = [i for i in genies if not self._read_only_reason(i)]
+        if not genies:
+            say(self, "The selected genies are read only.", "warning")
+            return
+        self._tag_completion()  # (its tags are read in the background from now)
+        n = edit_inputs_table(self.doc, genies, ExpressionContext.for_document(self.doc), self)
+        if n:
+            self._refresh()
+            say(self, "Changed the inputs of %s." % plural(n, "genie"), "success", undo=True)
 
     def _edit_template_inputs(self, root: int, obj, tpl_ref) -> None:
         """The page template's inputs in the genie parameter form (one undo step on OK)."""

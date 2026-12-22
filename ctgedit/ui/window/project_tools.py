@@ -65,6 +65,27 @@ class ProjectTools:
         dlg.raise_()
         dlg.activateWindow()
 
+    def _retarget_page_dialog(self) -> None:
+        """Project > Retarget Page: the page's tags, genie inputs and labels, old and new."""
+        if self.doc is None:
+            return
+        from ..dialog.retarget_page import RetargetPageDialog
+        from ..names import plural
+
+        picked = self.doc.expand_to_subtrees(list(self._sel)) if self._sel else []
+        dlg = RetargetPageDialog(
+            self.doc,
+            picked,
+            self,
+            break_lock=self._break_lock,
+            template_editable=self._break_lock or not self._template_locked(),
+        )
+        dlg.applied.connect(self._refresh)
+        dlg.exec()
+        if dlg.changed:
+            say(self, "Retargeted %s." % plural(dlg.changed, "field"), "success", undo=True)
+        dlg.deleteLater()
+
     def _rename_pages_dialog(self, path: str = "") -> None:
         """Tools > Rename Pages, for the project of ``path`` (or the page shown), that page ticked."""
         from ..dialog.rename_pages import RenamePagesDialog

@@ -19,6 +19,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 args = sys.argv[1:]
+if "--help" in args or "-h" in args:
+    sys.exit(print(__doc__))
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 log = (
     args[0]

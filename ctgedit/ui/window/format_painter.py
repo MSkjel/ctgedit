@@ -1,4 +1,4 @@
-"""The format painter and the named styles."""
+"""The format painter (appearance and animation) and the named styles."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from ..notify import say
 
 
 class FormatPainter:
-    """Copying an appearance from one object to others, and the named styles."""
+    """Copying an appearance or an animation from one object to others, and the named styles."""
 
     # ------------------------------------------------ page find / print / view
     # -- the format painter and named styles ---------------------------------------------
@@ -53,6 +53,40 @@ class FormatPainter:
             say(self, "Pasted the appearance onto %s." % plural(n, "object"), "success", undo=True)
         else:
             say(self, "Nothing on the selection takes that appearance.")
+
+    def copy_animation(self) -> None:
+        """Edit > Styles > Copy Animation: what moves, shows, fills, disables or commands the selected
+        object, kept for Paste Animation; the first selected object when several are."""
+        if self.doc is None or not self._sel:
+            return
+        from ..names import kind_name
+        from ..panels.animation import copy_animation
+
+        name = kind_name(self.doc.page.objects[self._sel[0]]).lower()
+        got = copy_animation(self.doc, self._sel[0])
+        if not got:
+            say(self, "The %s has no animation to copy." % name)
+            return
+        self._animation = got
+        say(self, "Copied the animation of the %s." % name)
+        self._update_actions()
+
+    def paste_animation(self) -> None:
+        """Edit > Styles > Paste Animation: the copied animation onto every selected object, in place of
+        its own of the same kinds, one undo step."""
+        if self.doc is None or not self._sel or not self._animation:
+            return
+        from ..panels.animation import paste_animation
+
+        idx = [i for i in self._sel if not self._read_only_reason(i)]
+        n, problems = paste_animation(self.doc, idx, self._animation)
+        self._refresh()
+        if problems:
+            say(self, "Not all of the animation was pasted. %s" % problems[0], "warning")
+        elif n:
+            say(self, "Pasted the animation onto %s." % plural(n, "object"), "success", undo=True)
+        else:
+            say(self, "Nothing on the selection takes that animation.")
 
     # (the named styles, Edit > Styles: ui/panels/styles_gallery.StyleCommands)
 

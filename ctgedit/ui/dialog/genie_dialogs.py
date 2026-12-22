@@ -962,12 +962,14 @@ class _GenieDialogBase(QtWidgets.QDialog):
         doc.setHtml(self.uses_label.text())
         return doc.toPlainText()
 
+    def _room(self) -> QtCore.QSize:
+        """The largest size the window can open at on its screen (its frame off)."""
+        screen = self.screen() or QtWidgets.QApplication.primaryScreen()
+        return screen.availableGeometry().size() - QtCore.QSize(16, 48)
+
     def _open_size(self) -> QtCore.QSize:
         want = self.layout().totalSizeHint()
-        screen = self.screen() or QtWidgets.QApplication.primaryScreen()
-        if screen is None:
-            return want
-        room = screen.availableGeometry().size() - QtCore.QSize(16, 48)  # the frame
+        room = self._room()
         if want.height() > room.height():
             # taller than the screen: the form scrolls down, so it needs room for
             # the vertical scroll bar (else a horizontal one appears as well)
@@ -1083,7 +1085,11 @@ class GenieSubstitutionDialog(_GenieDialogBase):
 class GeniePasteDialog(_GenieDialogBase):
     """Paste Genie: the genie's parameters before it is placed (its FORM when
     ``form`` is given, else its declared parameters with their defaults --
-    CtDraw's list = LibraryObjectFirstPropertyEx), with completion."""
+    CtDraw's list = LibraryObjectFirstPropertyEx), with completion. Several copies are
+    placed in a row, their numbers stepped."""
+
+    #: the number of copies, or where they go, changed
+    copiesChanged = QtCore.Signal()
 
     def __init__(
         self,
@@ -1098,8 +1104,11 @@ class GeniePasteDialog(_GenieDialogBase):
         problems=(),
         pickers=None,
         uses=None,
+        decl=None,
+        size=None,
     ):
         super().__init__(parent)
+        self._decl = dict(decl or {})
         self._setup(
             title,
             OrderedDict(params or {}),
@@ -1113,6 +1122,59 @@ class GeniePasteDialog(_GenieDialogBase):
             pickers=pickers,
             uses=uses,
         )
+        self._add_copies(size or (0, 0))
+
+    def _add_copies(self, size) -> None:
+        """Copies, Step and the distances from one copy to the next, over the buttons."""
+        from ..number_field import NumberField
+
+        self.copies_field = NumberField(self, lo=1, hi=200, value=1)
+        self.copies_field.setToolTip("How many to place in a row")
+        self.step_field = NumberField(self, lo=0, hi=1000, value=1)
+        self.step_field.setToolTip("How much the number in the values goes up from one copy to the next")
+        self.across_field = NumberField(self, lo=-32000, hi=32000, suffix=" px", value=int(size[0]) + 10)
+        self.across_field.setToolTip("Distance from one copy to the next, to the right")
+        self.down_field = NumberField(self, lo=-32000, hi=32000, suffix=" px", value=0)
+        self.down_field.setToolTip("Distance from one copy to the next, down")
+        row = QtWidgets.QHBoxLayout()
+        self._series_widgets = []
+        for text, field in (
+            ("Copies", self.copies_field),
+            ("Step", self.step_field),
+            ("Across", self.across_field),
+            ("Down", self.down_field),
+        ):
+            lab = QtWidgets.QLabel(text)
+            lab.setBuddy(field)
+            row.addWidget(lab)
+            row.addWidget(field)
+            field.valueChanged.connect(self._copies_changed)
+            if field is not self.copies_field:
+                self._series_widgets += [lab, field]
+        row.addStretch(1)
+        lay = self.layout()
+        lay.insertLayout(lay.indexOf(self.buttons), row)
+        self._copies_changed()
+        self.resize(self.size().expandedTo(self.layout().totalSizeHint()).boundedTo(self._room()))
+
+    def _copies_changed(self, *_a) -> None:
+        for w in self._series_widgets:
+            w.setEnabled(self.copies_field.value() > 1)
+        self.copiesChanged.emit()
+
+    def corners(self, at) -> list:
+        """The top-left corner of each copy, the first at ``at``."""
+        n = self.copies_field.value()
+        dx, dy = self.across_field.value(), self.down_field.value()
+        return [(at[0] + dx * k, at[1] + dy * k) for k in range(n)]
+
+    def copies(self, at) -> list:
+        """(corner, values) of each copy, the first at ``at``."""
+        from ..window.genie_series import series_values
+
+        corners = self.corners(at)
+        values = series_values(self.ref, self._decl, self.values(), len(corners), self.step_field.value())
+        return list(zip(corners, values))
 
     def values(self) -> "OrderedDict[str, str]":
         """name -> value in declaration order (an empty value clears it)."""

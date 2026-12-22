@@ -552,12 +552,16 @@ def replaced_parts(
     in ``text``) and the ones it puts in (spans in the result), less what the match and its
     replacement have the same at their ends (LOOP_1 to LOOP_2: the 1 and the 2); None when
     there is no match. A regular expression's replacement may name its groups (\1,
-    \g<name>); a group that is not there leaves the replacement as it was typed. ``points``:
+    \g<name>); a group that is not there leaves the replacement as it was typed; or it is a
+    function of the match (features/retarget: a table of names in one pass). ``points``:
     an empty span marks where a replacement only puts in (in ``text``) or only takes out (in
     the result)."""
     if opts.regex:
         pieces = []
         for m in _regex_matches(text, opts.text, opts.match):
+            if callable(replacement):
+                pieces.append((m.span(), replacement(m)))
+                continue
             try:
                 pieces.append((m.span(), m.expand(replacement)))
             except re.error, IndexError:
@@ -1210,7 +1214,7 @@ def find_hits(doc, opts: FindOptions) -> List[Hit]:
             matched_inputs=matched,
         )
         for i, scope, kind, key, value, label, reason, g, params, sub, matched in match_fields(
-            page_fields(doc), opts, lambda: _doc_page_rows(doc)
+            page_fields(doc), opts, lambda: page_rows(doc)
         )
     ]
 
@@ -1244,17 +1248,17 @@ def _object_names(doc, a: int, objs, memo: dict) -> Tuple[str, ...]:
     return got
 
 
-def _doc_page_rows(doc) -> tuple:
+def page_rows(doc) -> tuple:
     """(the pages.DBF row as the next save writes it or None, the page keyboard commands)."""
     try:
         rec = doc.page_record() if doc.page_record_available() else None
     except Exception:  # noqa: BLE001
-        _note_exc("find_replace._doc_page_rows")
+        _note_exc("find_replace.page_rows")
         rec = None
     try:
         keys = doc.page_keyboard_commands() if rec is not None else []
     except Exception:  # noqa: BLE001
-        _note_exc("find_replace._doc_page_rows")
+        _note_exc("find_replace.page_rows")
         keys = []
     return rec, keys
 
@@ -1265,7 +1269,7 @@ _PAGE_ROWS: Dict[str, tuple] = {}
 
 
 def closed_page_rows(path: str) -> tuple:
-    """:func:`_doc_page_rows` of the page at ``path`` as it is on disk (the document a read of
+    """:func:`page_rows` of the page at ``path`` as it is on disk (the document a read of
     it gives has no staged edits), kept while the project's tables are the same."""
     from ..format.fileio import file_stamp, find_ci
     from ..io import pgregister
@@ -1513,7 +1517,7 @@ def replace_hits(
                 checked.append(x)
         hits = checked
     try:
-        guard_text(replacement)
+        guard_text("" if callable(replacement) else replacement)  # (a table's caller did)
     except UnencodableTextError as exc:
         rep.problems.append("%s. Nothing was replaced." % exc)
         return rep

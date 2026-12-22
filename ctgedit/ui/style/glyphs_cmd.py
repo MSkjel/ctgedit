@@ -576,6 +576,24 @@ def g_paste_appearance(p, fg):
     filled(p, accent(), "rrect", 10.6, 12.2, 7.4, 4.8, 1.0)
 
 
+def _moving(p, fg):
+    """A square that moves right."""
+    filled(p, fg, "rect", 2.6, 4.0, 6.0, 6.0)
+    width(p, 1.5)
+    lines(p, [(10.6, 7.0, 15.4, 7.0)])
+    arrow_head(p, (16.4, 7.0), 0.0, 2.8)
+
+
+def g_copy_animation(p, fg):
+    _moving(p, fg)
+    plus(p, 15.6, 15.4, 2.4)
+
+
+def g_paste_animation(p, fg):
+    _moving(p, fg)
+    filled(p, accent(), "rrect", 10.6, 12.2, 7.4, 4.8, 1.0)
+
+
 def g_styles(p, fg):
     width(p, 1.3)
     for k, y in enumerate((3.4, 8.4, 13.4)):
@@ -1267,6 +1285,17 @@ def g_rename(p, fg):
     )
 
 
+def g_retarget(p, fg):
+    """Two columns, old and new, with an arrow between."""
+    width(p, 1.3)
+    for y in (3.4, 8.4, 13.4):
+        p.drawRect(R(2.4, y, 4.6, 3.4))
+        filled(p, fg, "rect", 13.0, y, 4.6, 3.4)
+    p.setPen(QtGui.QPen(accent(), 1.4, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap))
+    lines(p, [(8.4, 10.1, 10.6, 10.1)])
+    arrow_head(p, (11.8, 10.1), 0.0, 2.4)
+
+
 def g_mark_changes(p, fg):
     page_outline(p)
     filled(p, accent(), "ellipse", 7.4, 8.6, 5.2, 5.2)
@@ -1909,6 +1938,8 @@ ACTION_ICONS = {
     "act_paste_special": "paste_special",
     "act_copy_appearance": "copy_appearance",
     "act_paste_appearance": "paste_appearance",
+    "act_copy_animation": "copy_animation",
+    "act_paste_animation": "paste_animation",
     "act_save_style": "save_style",
     "act_manage_styles": "styles",
     "act_to_bitmap": "convert_bitmap",
@@ -1956,6 +1987,7 @@ ACTION_ICONS = {
     "act_genie_form": "genie_form",
     "act_paste_composite": "paste_composite",
     "act_replace_genie": "puzzle",
+    "act_retarget_page": "retarget",
     "act_var_tags": "variable_tags",
     "act_pack_libs": "pack_libraries",
     "act_pack_db": "db_exchange",

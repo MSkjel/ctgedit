@@ -1197,6 +1197,8 @@ class StyleCommands:
             m.clear()
             m.addAction(self.act_copy_appearance)
             m.addAction(self.act_paste_appearance)
+            m.addAction(self.act_copy_animation)
+            m.addAction(self.act_paste_animation)
             m.addSeparator()
             m.addAction(self.act_save_style)
             styles = store().all()

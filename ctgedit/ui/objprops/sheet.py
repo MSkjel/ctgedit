@@ -16,6 +16,7 @@ from .fields import GREY_STYLES, SL_CONTINUOUS, SL_ON, Field, OptionalSpin, Radi
 from .range_field import RangeField
 from .scroll import FitTabWidget, ensure_visible, scroll_page, set_tab_mark, unwrap_page
 from .sections import flatten_page
+from ..banner import Banner
 from ..panels import panel_options as _panels
 from ..style.theme import color, set_note_role
 from ...infra.logsetup import note_exception as _note_exc
@@ -229,6 +230,8 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         #: id(page widget) -> the state of its controls when last loaded
         self._snapshots: dict = {}
         self.context = R.SheetContext.for_object(doc, index)
+        self._selected = 0  # how many objects are selected with this one (set_selected)
+        self._one_box = Banner()  # with several selected: which one this edits
         self._set_title()
         if read_only is None:
             reason = self.context.read_only
@@ -257,6 +260,7 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         lay = QtWidgets.QVBoxLayout(self)
         self._ro_box = self._build_read_only_banner()
         lay.addWidget(self._ro_box)
+        lay.addWidget(self._one_box)
         self._tabs = FitTabWidget(self)
         lay.addWidget(self._tabs, 1)
         self._build_pages()
@@ -377,8 +381,20 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             an = self._doc.page.objects[self._index].an
         except AttributeError, IndexError:
             an = -1
-        title = "%s Properties" % R.sheet_title(self.context, self._kind)
-        self.setWindowTitle("%s (AN %d)" % (title, an) if an is not None and an >= 0 else title)
+        kind = R.sheet_title(self.context, self._kind)
+        notes = ["AN %d" % an] if an is not None and an >= 0 else []
+        one = " ".join([kind] + notes)
+        if self._selected > 1:
+            notes.append("1 of %d selected" % self._selected)
+            self._one_box.set_text("Only %s is changed here, not all %d objects." % (one, self._selected))
+        self._one_box.setVisible(self._selected > 1)
+        self.setWindowTitle("%s Properties%s" % (kind, " (%s)" % ", ".join(notes) if notes else ""))
+
+    def set_selected(self, count: int) -> None:
+        """``count`` objects are selected, this sheet's among them (0: it is not)."""
+        if count != self._selected:
+            self._selected = count
+            self._set_title()
 
     # -- the object's pages (registry) ------------------------------------------------
     def _note_editors(self, first: int, page: QtWidgets.QWidget) -> None:
@@ -1243,8 +1259,6 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
 
     # -- read-only ------------------------------------------------------------------
     def _build_read_only_banner(self) -> QtWidgets.QWidget:
-        from ..banner import Banner
-
         box = Banner(
             self.read_only_reason,
             "readonly",

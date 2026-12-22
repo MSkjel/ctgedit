@@ -64,6 +64,17 @@ def next_genie_values(ref: str, decl: dict):
     return out
 
 
+@contextlib.contextmanager
+def genie_values_kept(ref: str):
+    """The last values of genie ``ref`` are put back after the block."""
+    kept = _LAST_GENIE_VALUES.get(ref.lower())
+    try:
+        yield
+    finally:
+        _LAST_GENIE_VALUES.pop(ref.lower(), None)
+        note_genie_values(ref, kept)
+
+
 def note_genie_values(ref: str, values) -> None:
     """Remember the values genie ``ref`` was placed with."""
     if values is not None:
@@ -408,6 +419,7 @@ class NewObjectColours:
             snap = getattr(self, "act_snap", None)
             x, y = self.view.place_corner(x, y, size, anchor, bool(snap is not None and snap.isChecked()))
             params = None
+            copies: list = []  # Paste Genie's copies: (corner, values) of each
             if ext == "ctm":
                 # (a genie placed into itself, or into a genie it holds a copy of: said
                 # before its parameters are asked for)
@@ -434,6 +446,7 @@ class NewObjectColours:
                     from ..dialog.genie_dialogs import GeniePasteDialog
 
                     problems = [] if form is not None else self.doc.genie_form_problems(library, element)
+                    size = size or self.doc.library_element_size(library, element, ext)
                     dlg = GeniePasteDialog(
                         ref,
                         decl if last is None else last,
@@ -445,37 +458,62 @@ class NewObjectColours:
                         problems=problems,
                         pickers=self._genie_pickers(),
                         uses=self.doc.genie_uses_for(library, element, decl),
+                        decl=decl,
+                        size=size,
                     )
-                    if dlg.exec() != QtWidgets.QDialog.Accepted:
-                        cancelled = True
-                        return None
+                    show = self.view.set_place_copies
+                    dlg.copiesChanged.connect(lambda d=dlg: show(d.corners((x, y)), size))
+                    try:
+                        if dlg.exec() != QtWidgets.QDialog.Accepted:
+                            cancelled = True
+                            return None
+                    finally:
+                        show([], None)
                     params = dlg.values()
+                    copies = dlg.copies((x, y))
             # a symbol is pasted linked or as an unlinked copy (the Linked
             # setting: Library panel / Edit > Library > Paste Symbols Linked)
             linked = ext != "ctl" or paste_linked()
+            copies = copies or [((x, y), params)]
+            placed: list = []
             try:
-                idx = self.doc.place_library_element(
-                    library,
-                    element,
-                    ext,
-                    (x, y),
-                    params,
-                    linked=linked,
-                    page_thumbnail=self._page_thumbnail_for,
-                    dialog=params is not None,
-                )
+                with (
+                    self.doc.batch("place %d genies" % len(copies))
+                    if copies[1:]
+                    else contextlib.nullcontext()
+                ):
+                    for at, params in copies:
+                        idx = self.doc.place_library_element(
+                            library,
+                            element,
+                            ext,
+                            at,
+                            params,
+                            linked=linked,
+                            page_thumbnail=self._page_thumbnail_for,
+                            dialog=params is not None,
+                        )
+                        if idx is not None:
+                            placed.append(idx)
             except Exception as e:  # noqa: BLE001
+                idx = None
                 warn(self, "Place", "%s.%s: %s" % (library, element, e))
                 return None
             if idx is not None and ext == "ctm":
                 note_genie_values("%s.%s" % (library, element), params)
-            self._sel = [idx] if idx is not None else []
+            self._sel = placed
             self._refresh()
             with contextlib.suppress(Exception):
                 self.library_dock.note_placed(library, element, ext)
             say(
                 self,
-                "Placed %s.%s%s." % (library, element, "" if linked else " (an unlinked copy)"),
+                "Placed %s%s.%s%s."
+                % (
+                    "%d of " % len(placed) if copies[1:] else "",
+                    library,
+                    element,
+                    "" if linked else " (an unlinked copy)",
+                ),
                 "success",
                 undo=True,
             )

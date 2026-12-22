@@ -13,6 +13,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from ...format import inputs as IN
 from ...model.document import ObjectKind
 from ..number_field import NumberField, ScrubLabel, evaluate, round_half_away
+from . import animation as A
 from .properties_parts import (
     ADDABLE,
     ADDED_SECTION,
@@ -83,12 +84,12 @@ from .properties_widgets import (
     MixedField,
     PanelSwatch,
     ValueSwatch,
-    fill_level_companions,
     sheet_labels,
     styles_strip_tip,
 )
 from .properties_search import PanelSearch
 from .properties_kept import KeptForms, ObjectControls, ObjectTarget
+from .properties_multi import MultiAnimation, picked_pair
 from .properties_tool import ToolSection
 from .properties_page import PageForm
 
@@ -111,10 +112,11 @@ def _common_value(vals):
 # --------------------------------------------------------------------------- the panel
 
 
-class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QScrollArea):
+class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QScrollArea):
     changed = QtCore.Signal()
     editGenie = QtCore.Signal(int)  # open the genie dialog for object index
     editInput = QtCore.Signal(int)  # open the object sheet on its Input tab
+    editInputsTable = QtCore.Signal(list)  # the inputs of these placed genies in one table
     editPage = QtCore.Signal(int, str)  # open the object sheet on a page (registry id)
     #: 'Edit Definition' on a read-only object (a genie member / template record)
     editDefinition = QtCore.Signal(int)
@@ -2045,58 +2047,54 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         QtCore.QTimer.singleShot(0, self, self.refresh)
 
     def _addable(self, index: int, props: dict) -> list:
-        """The 'Add animation…' entries this object can take: its class has
-        the page (the object sheet's registry), no configured page excludes
-        it (a slider owns its axis), and the property is not set yet."""
+        """The 'Add animation…' entries this object can take and does not have yet."""
+        return [e for e in self._can_have(index, props) if not self._has_animation(index, props, e[1])]
+
+    def _can_have(self, index: int, props: dict) -> list:
+        """The ADDABLE entries the object's class has a page for (the object sheet's
+        registry) that no configured page excludes (a slider owns its axis)."""
         try:
             from ..objprops import registry as R
 
             ctx = R.SheetContext.for_object(self._doc, index)
             disabled = R.disabled_pages(R.configured_pages(ctx, props), ctx.type_code)
         except Exception:  # noqa: BLE001 -- offer everything rather than nothing
-            _note_exc("properties._addable")
+            _note_exc("properties._can_have")
             return [e for e in ADDABLE if e[1] != DISPLAY_VALUE]
         drops = getattr(self._doc, "_genie_root_drops", None)
-        from ...format import dspval as DV
-
-        display_keys = {k for k, _l, _kind in FAMILY_DISPLAY} | {"TXT_STR"}
         out = []
         for label, key, default in ADDABLE:
             pid = ADD_PAGES.get(key)
-            if pid is not None:
-                page = R.PAGE_BY_ID[pid]
-                if not ctx.mask & page.bit or pid in disabled:
-                    continue
-            if key == DISPLAY_VALUE:
-                if any(k in props for k in display_keys) or c_atoi(props.get("TXTMODE")) != DV.ON_OFF:
-                    continue
-            elif key == METADATA:
-                if any(k.upper().startswith("METADATA_") for k in props):
-                    continue
-                if drops is not None and drops(index, "METADATA_0"):
-                    continue
-            elif key == "COL_MAXON":
-                from ...format import fillcolour as FC
-
-                if any(k in props for k in FC.KEYS):
-                    continue
-            elif key == INPUT_TOUCH:
-                try:
-                    if (id(self._doc), index) in self._show_touch or self._doc.input_commands(index)["touch"]:
-                        continue  # (its rows are shown already)
-                except Exception:  # noqa: BLE001  # swallow-ok: not known, offer it
-                    pass
-            elif key != INPUT_KEYBOARD and key in props:
+            if pid is not None and (not ctx.mask & R.PAGE_BY_ID[pid].bit or pid in disabled):
                 continue
-            if key not in (INPUT_TOUCH, INPUT_KEYBOARD, DISPLAY_VALUE, METADATA):
+            if key not in (INPUT_TOUCH, INPUT_KEYBOARD, DISPLAY_VALUE):
                 try:
-                    if drops is not None and drops(index, key):
+                    if drops is not None and drops(index, "METADATA_0" if key == METADATA else key):
                         continue  # a placed genie root drops it on load
                 except Exception:  # noqa: BLE001
-                    _note_exc("properties._addable/drops")
-                    pass
+                    _note_exc("properties._can_have/drops")
             out.append((label, key, default))
         return out
+
+    def _has_animation(self, index: int, props: dict, key: str) -> bool:
+        """The object has animation ``key`` (an ADDABLE key) already."""
+        from ...format import dspval as DV
+        from ...format import fillcolour as FC
+
+        if key == DISPLAY_VALUE:
+            return A.has_display_value(props) or c_atoi(props.get("TXTMODE")) != DV.ON_OFF
+        if key == METADATA:
+            return any(k.upper().startswith("METADATA_") for k in props)
+        if key == "COL_MAXON":
+            return any(k in props for k in FC.KEYS)
+        if key == INPUT_TOUCH:
+            if (id(self._doc), index) in self._show_touch:
+                return True
+            try:
+                return bool(self._doc.input_commands(index)["touch"])
+            except Exception:  # noqa: BLE001  # swallow-ok: not known, offer it
+                return False
+        return key != INPUT_KEYBOARD and key in props
 
     def _add_input(self, lay, index: int, props: dict) -> None:
         """Input: the object's touch command (a button's own keys, else its
@@ -2350,68 +2348,58 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             fam = [k for k in fam if k not in keep]
         else:
             fam = list(fams.get(which, ()))
-        out = []
-        for key in fam:
-            if key.endswith("*"):
-                pre = key[:-1]
-                out.extend(k for k in props if k.startswith(pre) and is_digits(k[len(pre) :]))
-            elif key in props and key not in out:
-                out.append(key)
-        return out
+        return A.stored_keys(props, fam)
+
+    #: what a section's Remove takes away, named in messages and undo steps
+    REMOVE_NAMES = {
+        "visibility": "visibility",
+        "disable": "disable",
+        "fill_color": "fill colour",
+        "fill_level": "fill level",
+        "motion": "movement and scaling",
+        "input": "input commands",
+        "display_value": "display value",
+    }
+
+    def _clear_family(self, index: int, which: str):
+        """Take animation ``which`` off an object (the fill keys through the fill writer, as
+        the sheet's Apply after Clear Property). None when it has nothing stored."""
+        doc = self._doc
+        label = "remove %s" % self.REMOVE_NAMES.get(which, which)
+        if which == "input":
+            self._show_touch.discard((id(doc), index))
+            info = doc.input_commands(index)
+            if not info["touch"] and not info["keys"]:
+                return None
+            touch = {k: "" for k in (info["touch"] or {})}
+            return doc.set_input_commands(index, touch=touch, keys=[], label=label)
+        if which == "display_value":
+            from ...format import dspval as DV
+
+            before = doc.text_display(index)
+            return doc.apply_text_display(index, before, DV.cleared(before))
+        keys = self._family_keys(index, which)
+        if not keys:
+            return None
+        return A.clear_keys(doc, index, keys, which in ("fill_color", "fill_level"), label)
 
     def _remove_family(self, index: int, which: str) -> None:
-        """'Remove' in a section's menu: the animation's keys go in one undo step (the
-        fill keys through the fill writer, as the sheet's Apply after Clear Property)."""
+        """'Remove' in a section's menu: the animation's keys go in one undo step."""
         if self._building or self._doc is None or self._ro_reason:
             return
-        doc = self._doc
-        titles = {
-            "visibility": "visibility",
-            "disable": "disable",
-            "fill_color": "fill colour",
-            "fill_level": "fill level",
-            "motion": "movement and scaling",
-            "input": "input commands",
-            "display_value": "display value",
-        }
-        label = "remove %s" % titles.get(which, which)
         try:
-            if which == "input":
-                info = doc.input_commands(index)
-                if not info["touch"] and not info["keys"]:
-                    # the empty Input section Add animation > Touch command shows: nothing
-                    # is stored yet, so it just goes
-                    self._show_touch.discard((id(doc), index))
-                    QtCore.QTimer.singleShot(0, self, self.refresh)  # (from the section's menu)
-                    return
-                touch = {k: "" for k in (info["touch"] or {})}
-                ok = doc.set_input_commands(index, touch=touch, keys=[], label=label)
-                if ok:
-                    self._show_touch.discard((id(doc), index))
-            elif which == "display_value":
-                from ...format import dspval as DV
-
-                before = doc.text_display(index)
-                ok = doc.apply_text_display(index, before, DV.cleared(before))
-            else:
-                keys = self._family_keys(index, which)
-                if not keys:
-                    return
-                if which in ("fill_color", "fill_level"):
-                    ok = doc.set_fill_keys(index, [(k, None) for k in keys], label=label)
-                else:
-                    ok = True
-                    with doc.batch(label):
-                        for k in keys:
-                            ok = doc.remove_property(index, k) and ok
+            ok = self._clear_family(index, which)
         except Exception as exc:  # noqa: BLE001  # swallow-ok: reported
             self._say(str(exc), "error")
             return
         if ok:
             self.changed.emit()
-            QtCore.QTimer.singleShot(0, self, self._refresh_if_stale)
         elif ok is False:
-            self._say("Could not remove the %s. Nothing was changed." % titles.get(which, which))
+            self._say("Could not remove the %s. Nothing was changed." % self.REMOVE_NAMES.get(which, which))
+            return
+        # (later: from the section's own menu; the empty Input section Add animation shows
+        # stored nothing and just goes)
+        QtCore.QTimer.singleShot(0, self, self._refresh_if_stale)
 
     # -- All properties -----------------------------------------------------------------------
     def _all_properties(self, index: int, props: dict) -> PanelSection:
@@ -2967,7 +2955,6 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             return
         pair = parse_colour_pair(value)
         title = "ON colour" if part == 0 else "Flash to (the second phase of the ON colour)"
-        from .. import colour_picker
 
         cur = (pair[0], pair[1]) if part == 0 else (pair[1], pair[1])
         got = self._choose_colour(
@@ -2980,12 +2967,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         )
         if got is None:
             return
-        if part == 0 and got[0] != got[1]:
-            pair[0], pair[1] = got  # a flashing favourite: both phases
-        elif part == 0 and (pair[0] == pair[1] or colour_picker.T.is_clear(got[0])):
-            pair[0] = pair[1] = got[0]  # a steady colour stays steady
-        else:
-            pair[part] = got[0]
+        pair = picked_pair(pair, part, got)
         try:
             ok = self._doc.set_property(index, "COL_MAXON", "0x%08x,0x%08x" % (pair[0], pair[1]))
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
@@ -3015,20 +2997,7 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             return
         doc = self._doc
         try:
-            if key == DISPLAY_VALUE:
-                ok = self._add_display_value_animation(index)
-            elif key == "FIL":
-                ok = self._add_fill_level(index)
-            else:
-                from ..objprops.motion import companion_defaults
-
-                # a movement / rotation / scaling comes with CtDraw's offsets /
-                # angles / sizes (its page always writes them): one undo step
-                with doc.batch("add %s" % combo.itemText(pos).lower()):
-                    ok = doc.ensure_property(index, key, default)
-                    if ok:
-                        for ck, cv in companion_defaults(key, doc.object_properties(index)):
-                            doc.ensure_property(index, ck, cv)
+            ok = A.add_animation(doc, index, key, default, combo.itemText(pos))
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
             self._say(str(exc), "error")
             return
@@ -3042,31 +3011,6 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         # surface the new family section (the window's refresh after changed built it: then
         # the form stays, and with it the header flash _reveal queued)
         QtCore.QTimer.singleShot(0, self, self._refresh_if_stale)
-
-    def _add_fill_level(self, index: int) -> bool:
-        """Add animation > Fill level: the level expression (empty: typed next) and the keys
-        the sheet's Fill > Level page stores with a new level (LevelEditor.apply:
-        FILMINPC 0, FILMAXPC 100, the background FILCOL), in one undo step."""
-        doc = self._doc
-        with doc.batch("add fill level"):
-            if not doc.ensure_property(index, "FIL", ""):
-                return False
-            edits = fill_level_companions(doc.object_properties(index))
-            if edits and not doc.set_fill_keys(index, edits, label="fill level"):
-                return False
-        return "FIL" in doc.object_properties(index)
-
-    def _add_display_value_animation(self, index: int) -> bool:
-        """Add animation > Display value: the text shows a value (the sheet's Display Value
-        page switched to Numeric, its expression typed next: doc.apply_text_display)."""
-        import dataclasses
-        from ...format import dspval as DV
-
-        doc = self._doc
-        before = doc.text_display(index)
-        after = dataclasses.replace(before, mode=DV.NUMERIC, expression="", fmt="")
-        ok = doc.apply_text_display(index, before, after)
-        return bool(ok)
 
     def _add_input_command(self, index: int, which: str) -> None:
         """'Add animation > Touch / Keyboard command': a touch command shows
@@ -3139,8 +3083,10 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
             self._multi_text_section(lay, objs, texts)
         # the selected objects themselves: a tree selection of members sets
         # THEIR settings, not their groups' (a canvas selection is roots)
+        inputs = self._multi_inputs(lay, idx)
         animated = self._add_multi_animation(lay, idx)
-        if not shapes and not texts and not animated:
+        animated = self._multi_animations(lay, idx) or animated
+        if not shapes and not texts and not animated and not inputs:
             lay.addWidget(self._dim_label("No common editable properties"))
 
     def _multi_appearance_section(
@@ -3653,7 +3599,8 @@ class PropertyPanel(PageForm, ToolSection, KeptForms, PanelSearch, QtWidgets.QSc
         changed = False
         try:
             with self._doc.batch(label):
-                for i in indices:
+                # (from the last: an edit may add or take away records after its object)
+                for i in sorted(indices, reverse=True):
                     changed |= bool(fn(i))
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
             self._say(str(exc), "error")

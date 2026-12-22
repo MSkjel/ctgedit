@@ -282,3 +282,22 @@ def test_a_parameter_on_the_form_reads_and_the_panel_is_clear_of_the_form(tmp_pa
             ed.deleteLater()
     finally:
         theme.apply_theme(_app(), "dark", 1.0)
+
+
+def test_a_deep_folder_does_not_make_the_window_taller(tmp_path):
+    from PySide6 import QtWidgets
+
+    lib = tmp_path / "fxparts.ctm"
+    lib.write_bytes(b"")
+    ed = _editor(str(lib), "fx_new", {"Tag": ""})
+    before = ed.minimumSizeHint().height()
+    deep = "C:\\" + "\\".join("a folder with a long name %d" % i for i in range(8)) + "\\lib.frm"
+    ed.path = deep
+    ed._show_file_note()
+    assert ed.minimumSizeHint().height() == before
+    assert ed.file_note.text() == deep and ed.file_note.toolTip() == deep
+    ed.show()
+    _app().processEvents()
+    shown = QtWidgets.QLabel.text(ed.file_note)  # (what is drawn: cut in the middle)
+    assert shown.startswith("C:\\a folder") and shown.endswith("lib.frm") and len(shown) < len(deep)
+    ed.close()

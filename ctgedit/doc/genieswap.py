@@ -136,6 +136,17 @@ class GenieSwapEdits:
                 picked.append((k, roots[k]))
         return sorted(picked)
 
+    def same_genies(self, indices: Sequence[int]) -> List[int]:
+        """``indices`` when each of them is a placed genie and all are copies of one
+        library genie, else []."""
+        chosen = sorted(set(indices))
+        if not chosen or not all(self.page.objects[i].is_genie for i in chosen):
+            return []
+        got = self.replaceable_genies(chosen)
+        if [i for i, _link in got] != chosen:
+            return []
+        return chosen if len({(lib.lower(), el.lower()) for _i, (lib, el) in got}) == 1 else []
+
     # -- the edit -------------------------------------------------------------------
     def replace_genies(
         self,

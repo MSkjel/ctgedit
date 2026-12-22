@@ -453,6 +453,8 @@ class TagsDock(QtWidgets.QWidget):
     usesChosen = QtCore.Signal(list)
     #: Mark on Page ticked or not
     marksToggled = QtCore.Signal(bool)
+    #: find this tag in the project (True: to replace it)
+    findRequested = QtCore.Signal(str, bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -954,6 +956,13 @@ class TagsDock(QtWidgets.QWidget):
         sel.setToolTip("Select the objects that use the tag on the page")
         sel.setEnabled(bool(self._use_indices))
         sel.triggered.connect(lambda: self.usesChosen.emit(list(self._use_indices)))
+        name = str(idx.siblingAtColumn(0).data() or "")
+        find = m.addAction("Find in Project")
+        find.setToolTip("Find the tag on every page of the project")
+        find.triggered.connect(lambda: self.findRequested.emit(name, False))
+        repl = m.addAction("Replace Tag…")
+        repl.setToolTip("Put another tag in its place on the project's pages")
+        repl.triggered.connect(lambda: self.findRequested.emit(name, True))
         copy = m.addAction("Copy Name")
         copy.setShortcut(QtGui.QKeySequence.Copy)
         copy.triggered.connect(lambda: self._copy(idx))

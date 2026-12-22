@@ -187,6 +187,7 @@ class PageDebugViews:
         t.currentTagChanged.connect(lambda _name: self._tag_marks_refresh())
         t.marksToggled.connect(lambda _on: self._tag_marks_refresh())
         t.usesChosen.connect(self._select_from_panel)
+        t.findRequested.connect(lambda name, replace: self._find_dialog(replace).find_tag(name))
         self.dock_tags.visibilityChanged.connect(lambda _on: self._tag_marks_refresh())
 
     def _tag_uses_index(self):

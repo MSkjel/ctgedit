@@ -497,6 +497,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         #: the Library panel): {"size": (w, h), "anchor": ...}; its outline follows the
         #: pointer at "at" (the scene point where its top-left lands)
         self._ghost: dict | None = None
+        self._place_copies: list = []  # the boxes of Paste Genie's copies while its form is open
         #: (library, element, ext) -> ((w, h), anchor) of an element to place, or None
         self._ghost_source = None
         #: what the units a click can select depend on outside the scene (the window's
@@ -2371,6 +2372,11 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             self._ghost = None
             self.viewport().update()
 
+    def set_place_copies(self, corners, size) -> None:
+        """Outline the copies Paste Genie would place at ``corners`` ([] = none)."""
+        self._place_copies = [QtCore.QRectF(x, y, size[0], size[1]) for x, y in corners] if size else []
+        self.viewport().update()
+
     def place_ghost_rect(self):
         """The scene box the element being placed would take now, or None."""
         g = self._ghost
@@ -2391,7 +2397,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     def _paint_place_ghost(self, painter, rect, z, accent) -> None:
         """The outline of the element being placed, at its true size, lightly washed."""
         r = self.place_ghost_rect()
-        if r is None:
+        boxes = self._place_copies or ([] if r is None else [r])
+        if not boxes:
             return
         pen = QtGui.QPen(accent)
         pen.setCosmetic(True)
@@ -2401,7 +2408,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         c = QtGui.QColor(accent)
         c.setAlpha(40)
         painter.setBrush(c)
-        painter.drawRect(r)
+        painter.drawRects(boxes)
 
     def placement_point(self, x: float, y: float, grid: bool = True) -> tuple[int, int]:
         """Where a placed symbol, genie or picture lands for (x, y)."""

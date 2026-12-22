@@ -30,9 +30,13 @@ With several objects selected:
 
 - an **Arrange** row with the align, distribute and size commands;
 - **Selection**: X, Y, W and H, for the whole **Selection** or for **Each** object;
-- the colours, line, font and animation fields they share.
+- the colours, line and font fields they share;
+- their animations, with how many of them have each ("2 of 3"), and **Add animation…** for the
+  kinds they can all have;
+- **Inputs**, for several copies of one genie, and the [Inputs Table](genies.md#genie-parameters).
 
 A value the objects don't share shows **Mixed**. Typing a value sets it on all of them.
+Object Properties edits one object: its title and the line at the top say which.
 
 With a drawing tool armed and nothing selected, the panel shows the look of the next object (see
 [The look of new objects](drawing.md#the-look-of-new-objects)). With nothing selected it shows

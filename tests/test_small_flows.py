@@ -110,14 +110,7 @@ def test_the_picker_starts_with_the_colour_several_objects_share(win, monkeypatc
 def test_a_cancelled_genie_form_keeps_the_tool(win, monkeypatch):
     from ctgedit.ui.dialog import genie_dialogs
 
-    class Form:
-        def __init__(self, *_a, **_k):
-            pass
-
-        def exec(self):
-            return QtWidgets.QDialog.Rejected
-
-    monkeypatch.setattr(genie_dialogs, "GeniePasteDialog", Form)
+    monkeypatch.setattr(genie_dialogs.GeniePasteDialog, "exec", lambda _dlg: QtWidgets.QDialog.Rejected)
     monkeypatch.setattr(win.doc, "genie_parameters", lambda *_a: {"Tag": ""})
     win._arm_symbol_placement("fx_lib", "fx_lamp", "ctm")
     n = len(win.doc.page.objects)

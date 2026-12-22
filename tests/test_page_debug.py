@@ -214,9 +214,9 @@ def test_view_click_map_marks_the_page(win):
 
 # --------------------------------------------------------------------------- a tag's uses
 def test_the_uses_of_a_tag_say_read_or_write():
-    from ctgedit.features.tag_uses import _names
+    from ctgedit.features.tag_uses import names_in
 
-    got = _names('Pump1.Run = 1; Toggle(Valve_2); TagWrite("Tank_L", 5); IF A = B THEN X = 2; END', True)
+    got = names_in('Pump1.Run = 1; Toggle(Valve_2); TagWrite("Tank_L", 5); IF A = B THEN X = 2; END', True)
     assert got == [
         ("Pump1.Run", True),
         ("Valve_2", True),
@@ -225,7 +225,7 @@ def test_the_uses_of_a_tag_say_read_or_write():
         ("B", False),
         ("X", True),
     ]
-    assert _names('Tank_L > 50 AND TagRead("Pump9")', False) == [("Tank_L", False), ("Pump9", False)]
+    assert names_in('Tank_L > 50 AND TagRead("Pump9")', False) == [("Tank_L", False), ("Pump9", False)]
 
 
 def test_the_tags_panel_lists_and_marks_a_tags_uses(win):

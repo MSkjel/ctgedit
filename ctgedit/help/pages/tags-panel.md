@@ -26,6 +26,7 @@ the search box.
 
 - **Double-click** a tag to select the objects that use it on the page.
 - **Ctrl+C** copies its name.
+- **Right-click** it for **Find in Project** and **Replace Tag…**, on all pages of the project.
 - **Drag** a tag into any text or expression field to type its name there.
 - **Drag** a tag onto a placed genie. A genie with one tag parameter is bound at once; otherwise
   its parameter dialog opens with the tag name on the clipboard.

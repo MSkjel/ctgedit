@@ -228,6 +228,29 @@ def _builders() -> Dict[str, Callable]:
 
         return RenamePagesDialog(c.w, c.project(), ["FxShapes"])
 
+    @add("Retarget Page")
+    def _(c):
+        from ctgedit.ui.dialog.retarget_page import RetargetPageDialog
+
+        return RetargetPageDialog(c.doc, (), c.w)
+
+    @add("Inputs Table")
+    def _(c):
+        from ctgedit.ui.dialog.inputs_table import InputsTableDialog
+
+        for k in range(3):
+            c.doc.place_library_element(
+                "fxgenie", "fx_value", "ctm", (400, 60 * k), {"Description": "P%d" % k}
+            )
+        ids = [i for i, link in c.doc.genie_instances() if link[1].lower() == "fx_value"]
+        return InputsTableDialog(c.doc, ids, None, c.w)
+
+    @add("Paste Genie")
+    def _(c):
+        from ctgedit.ui.dialog.genie_dialogs import GeniePasteDialog
+
+        return GeniePasteDialog("fxgenie.fx_value", {"Description": "P1"}, parent=c.w, size=(80, 40))
+
     @add("Replace Genie")
     def _(c):
         from ctgedit.ui.dialog.replace_genie import ReplaceGenieDialog
