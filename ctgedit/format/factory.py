@@ -864,8 +864,9 @@ def clone_control(donor: PageObject, rect=None, handle: int = 0) -> PageObject:
 
 
 def clone_object(po: PageObject) -> PageObject:
-    """Deep-copy an existing record (used by duplicate / clipboard paste)."""
-    return copy.deepcopy(po)
+    """A record of its own with the values of ``po`` (duplicate). What the two share (the
+    bytes, the bags, the kept parses) is never changed in place: an edit puts new ones."""
+    return copy.copy(po)
 
 
 # the process caches of this module (infra/caches.py: when each is emptied)

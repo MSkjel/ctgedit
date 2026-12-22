@@ -495,13 +495,12 @@ def hands_over(opts: Options) -> bool:
 
 
 def _run_editor(argv: List[str], opts: Options) -> int:
-    from . import __version__, crashlog
+    from . import crashlog
 
     tune_gil()
     app = QtWidgets.QApplication(argv)
     app.setApplicationName("ctgedit")
     app.setOrganizationName("ctgedit")
-    app.setApplicationVersion(__version__)
     # before any worker thread exists: garbage is collected on this (the GUI) thread only
     from .infra import gcguard
 

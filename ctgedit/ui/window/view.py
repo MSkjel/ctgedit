@@ -110,6 +110,7 @@ class ViewState:
         # geometry-only edit (move/resize) leaves it unchanged -- rebuilding the whole
         # tree on every such edit is the bulk of the per-edit cost. Skip it then; the scene
         # rebuild above already re-syncs item positions to the model.
+        self._sel = sel
         # a large page just opened: its Objects tree and Properties form come right after
         # its first paint (the page shows first)
         wait = self._panels_wait()
@@ -129,24 +130,10 @@ class ViewState:
         if wait:
             pass  # (_panels_painted builds them)
         elif rebuild_tree:
-            tree_changes = self._view_changes(self.objects_dock)
-            if tree_changes is None or not self.objects_dock.update_units(
-                self.doc.page,
-                tree_changes,
-                sel,
-                hidden=self._hidden_roots,
-                kept=self._view_moves(self.objects_dock, tree_changes),
-            ):
-                self.objects_dock.set_page(self.doc.page, sel, hidden=self._hidden_roots)
-            self.objects_dock.shown = (
-                self.doc,
-                getattr(self.doc, "derive_serial", 0),
-                getattr(self.doc, "touch_serial", 0),
-            )
+            self.objects_dock.follow(self.doc, self._update_object_rows)
         else:
             self.objects_dock.set_selection(sel)
             self.objects_dock.update_positions()  # (a move: the Position column)
-        self._sel = sel
         self.view.set_selection(sel)
         if wait:
             self.props.show_pending()
@@ -162,6 +149,21 @@ class ViewState:
     #: a page of more records than this shows its Objects tree and Properties form right
     #: after its first paint; a smaller one shows them at once (no empty panels)
     PANELS_AFTER_PAINT = 2000
+
+    def _update_object_rows(self) -> None:
+        """The Objects panel's rows as the page is now: only the units that changed since it
+        last showed this document."""
+        dock, doc = self.objects_dock, self.doc
+        changes = self._view_changes(dock)
+        if changes is None or not dock.update_units(
+            doc.page,
+            changes,
+            self._sel,
+            hidden=self._hidden_roots,
+            kept=self._view_moves(dock, changes),
+        ):
+            dock.set_page(doc.page, self._sel, hidden=self._hidden_roots)
+        dock.shown = (doc, getattr(doc, "derive_serial", 0), getattr(doc, "touch_serial", 0))
 
     def _panels_wait(self) -> bool:
         """Whether this refresh leaves the Objects tree and the Properties form for after the

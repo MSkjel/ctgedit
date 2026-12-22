@@ -248,7 +248,11 @@ _NEW_COLOUR_KEYS = (
 def _helper_tip() -> str:
     from .settings import HELPER_MB
 
-    return "Automatic: half the processors, at most 4. Each takes about %d MB" % HELPER_MB
+    least, most = min(HELPER_MB.values()), max(HELPER_MB.values())
+    return "Automatic: half the processors, at most 4. Each takes %d to %d MB, never more than is free" % (
+        least,
+        most,
+    )
 
 
 HELPER_TIP = _helper_tip()

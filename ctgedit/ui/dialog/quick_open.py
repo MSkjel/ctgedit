@@ -12,6 +12,7 @@ from ..style.theme import sp as _sp
 
 import dataclasses
 import os
+import threading
 from typing import Callable, List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -267,24 +268,52 @@ class Sources:
     def __init__(self):
         self.project_dir = ""
         self.scope = "project"
-        self._pages: list = []
+        self._pages: Optional[list] = None  # (None: not read)
         self._elements: list = []
         self._functions: list = []
         self._read = False
+        self._warming: Optional[threading.Thread] = None
 
     def set_project_dir(self, project_dir: str, scope: Optional[str] = None) -> None:
         self.project_dir = project_dir or ""
         if scope in SCOPES:
             self.scope = scope
         self._read = False
-        self._pages, self._elements, self._functions = [], [], []
+        self._warming = None
+        self._pages, self._elements, self._functions = None, [], []
+
+    def warm(self) -> None:
+        """Read the libraries and the functions into their caches on a thread, so the first
+        search after the popup shows finds them read."""
+        d, scope = self.project_dir, self.scope
+        if self._read or self._warming is not None or not d:
+            return
+
+        def run() -> None:
+            from ...io.catalog import catalog_for
+
+            try:
+                cat = catalog_for()
+                for p in _chain(d, scope):
+                    for kind in ("symbol", "genie", "template"):
+                        cat.libraries(p, kind)
+            except Exception:  # noqa: BLE001  # swallow-ok: the search reads them itself then
+                pass
+            function_hits(d)
+
+        from ...infra import gcguard
+
+        gcguard.before_worker()
+        self._warming = threading.Thread(target=run, name="quick-open-warm", daemon=True)
+        self._warming.start()
 
     def _ensure(self) -> None:
         if self._read or not self.project_dir:
             return
         self._read = True
+        if self._warming is not None:
+            self._warming.join()
         d, s = self.project_dir, self.scope
-        self._pages = page_hits(d, s)
         self._elements = (
             element_hits(d, "symbol", s)
             + element_hits(d, "genie", s)
@@ -295,7 +324,9 @@ class Sources:
 
     @property
     def pages(self) -> list:
-        self._ensure()
+        """The pages alone: the popup shows them before anything is typed."""
+        if self._pages is None:
+            self._pages = page_hits(self.project_dir, self.scope) if self.project_dir else []
         return self._pages
 
     def hits(
@@ -310,7 +341,7 @@ class Sources:
         scored = []
         pool = []
         if "page" in kinds:
-            pool += self._pages
+            pool += self.pages
         pool += [h for h in self._elements if h.kind in kinds]
         if "function" in kinds:
             pool += self._functions
@@ -336,7 +367,7 @@ class Sources:
             limit = _limits()[0]
         pool = []
         if "page" in kinds:
-            pool += self._pages
+            pool += self.pages
         pool += [h for h in self._elements if h.kind in kinds]
         if "function" in kinds:
             pool += self._functions
@@ -969,6 +1000,7 @@ class QuickOpen(QtWidgets.QFrame):
         self.move(global_pos)
         self.show()
         self._fit_screen(place=True)  # (shown: its frame is known)
+        self._sources.warm()
         self._edit.setFocus()
 
     def _screen_area(self) -> QtCore.QRect:

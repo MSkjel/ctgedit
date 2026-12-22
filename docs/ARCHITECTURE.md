@@ -59,15 +59,19 @@ deliberate exceptions are listed in that test.
   (`ui/jobs/helper_budget.py`, Settings > Jobs > Helper processes): the open
   tabs' genie helpers (each window always keeps one) and every tracked job helper count. A page
   job (Update Pages, Find, Check Project, the chain after a save, Update Users' pages step)
-  asks `helper_budget.parts_for(pages)` when it starts and shares its pages between that many
-  helpers: by claims (`io/updatepages.claim`, `workers/genie_worker.pages_in_parts`), by
-  every n-th page (Find) or by runs of pages (Check Project: a helper then runs one simulator
-  at a time, since the pages come project by project).
+  asks `helper_budget.parts_for(pages, kind)` when it starts (as many helpers as fit in free
+  memory: `settings.HELPER_MB`, a figure per kind of job) and shares its pages between that
+  many helpers: by claims (`io/updatepages.claim`, `workers/genie_worker.pages_in_parts`), by
+  every n-th page (Find) or by bytes (Check Project, `check_worker.work_of`: whole projects
+  together where the shares stay even; a helper runs one simulator at a time and asks it each
+  question once).
 - Find in closed pages: the helper keeps the searchable fields of each page it reads on disk,
   with the files and library lookups its read depended on (`features/find_index.py`). The GUI
-  process matches the kept fields of the pages that have not changed (no record is parsed
-  there) and sends only the others to the helper.
-- Threads may only read page summaries and thumbnails or build tag indexes. Garbage
+  process matches the kept fields of the pages that have not changed, a slice of the pages a
+  turn of the event loop (`ui/dialog/find_index_read.py`; no record is parsed there), and
+  sends only the others to the helper.
+- Threads may only read page summaries, thumbnails and library directories (the names Quick
+  Open lists) or build tag indexes. Garbage
   collection runs on the GUI thread (`infra/gcguard.py`); a worker thread calls
   `gcguard.before_worker()` first.
 

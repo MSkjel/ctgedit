@@ -76,3 +76,18 @@ def test_a_former_nested_member_keeps_its_levels(fx_install):
     par = placement.forest_parents(objs)
     assert [_levels(objs[i]) for i in sub] == [w + 1 for w in want]
     assert par[sub[1]] == root
+
+
+def test_only_a_member_with_a_surplus_level_is_read_in_full(fx_install, monkeypatch):
+    doc = _open(fx_install)
+    objs = doc.parsed.page.objects
+    k, root = _host(doc)
+    read = []
+    real = GP.decode
+    monkeypatch.setattr(GP, "decode", lambda po, *a, **kw: read.append(po) or real(po, *a, **kw))
+    assert GP.surplus_level_fields(objs) == [] and not read
+    monkeypatch.undo()
+    _add_level(doc, [root + 1])
+    monkeypatch.setattr(GP, "decode", lambda po, *a, **kw: read.append(po) or real(po, *a, **kw))
+    hits = GP.surplus_level_fields(objs)
+    assert {h[0] for h in hits} == {root + 1} and len(read) == 2  # (it and its genie)

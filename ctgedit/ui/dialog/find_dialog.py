@@ -17,6 +17,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from ..elide import elided
 
 from ...features import find_replace as FR
+from .find_index_read import IndexRead
 from ..jobs.run_stats import RunStats
 from ..prefs.settings import app_settings
 
@@ -754,53 +755,10 @@ class FindReplaceDialog(QtWidgets.QDialog):
             tuple(sorted(os.path.normcase(p) for p in self._open_paths())),
         )
 
-    def _closed_from_index(self, key) -> dict:
-        """The closed pages' search ``key`` (_closed_search_key) as far as Find's index holds
-        the pages as they are now (features/find_index): {'pages': the project's pages in
-        order, 'unread': the projects whose pages could not be listed, 'rows': {path key: a page's rows}, 'stale': the pages a helper has to read,
-        'more': the rows went past find_worker.MAX_ROWS}. Kept for the search that follows
-        (_start_closed)."""
-        from ...features import find_index as FI
-        from ...workers import find_worker as FW
-
-        opts, projects, open_paths = key
-        unread: list = []
-        pages = FW.pages_of(projects, unread)
-        open_keys = {path_key(p) for p in open_paths}
-        kept = FI.KeptSearch(opts)
-        rows: dict = {}
-        stale: list = []
-        n, more = 0, False
-        with wait_cursor():
-            for p in pages:
-                k = path_key(p)
-                if k in open_keys or not FR.page_allowed(opts, p):
-                    continue
-                try:
-                    got = kept.rows(p)
-                except Exception:  # noqa: BLE001
-                    _note_exc("find_dialog._closed_from_index", page=p)
-                    got = None
-                if got is None:
-                    stale.append(p)
-                    continue
-                rows[k] = got
-                n += len(got)
-                if n > FW.MAX_ROWS:
-                    more = True  # (the list is full by this page: the later ones are not read)
-                    break
-        ans = {"pages": pages, "unread": unread, "rows": rows, "stale": stale, "more": more}
-        self._index_answer = (key, ans)
-        return ans
-
     def _start_closed(self) -> bool:
         """Search the project's closed pages: the ones Find's index holds as they are now
-        here, the others in the background (find_worker, which adds them to the index).
-        True when no page had to be read: the rows are listed now (_closed_done)."""
-        from ...workers import find_worker as FW
-        from ...infra.paths import data_dir
-        from ..jobs.helper_job import HelperJob
-
+        here (find_index_read), the others in the background (find_worker, which adds them to
+        the index). True when that was done at once: the rows are listed now (_closed_done)."""
         key = self._closed_search_key()
         if key is None or key == self._closed_key or self._replacing:
             return False
@@ -808,12 +766,34 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._closed_key = key
         self._closed = []
         self._set_closed_note("")
-        memo = self.__dict__.pop("_index_answer", None)
-        ans = memo[1] if memo is not None and memo[0] == key else self._closed_from_index(key)
-        self.__dict__.pop("_index_answer", None)
-        self._index_rows = ans
-        if not ans["stale"]:
-            self._closed_done({"format": FW.FORMAT, "rows": []})
+        read, self._index_read = self._index_read, None
+        if read is None or read.key != key or not read.done:
+            read = IndexRead(self, key)
+            if not read.read():
+                self._index_rows = read.answer
+                self._run_index_read(read, lambda res: self._search_unread(key, res))
+                return False
+        self._index_rows = read.answer
+        return self._search_unread(key, {})
+
+    def _run_index_read(self, read, finished) -> None:
+        self._helper.run(
+            read,
+            finished=finished,
+            failed="The closed pages could not be searched.",
+            progress=lambda i, n, name: "Searching the closed pages: %d of %d (%s)…" % (i + 1, n, name),
+        )
+
+    def _search_unread(self, key, res: dict) -> bool:
+        """Find's index was read (``res``: 'stopped' before its end): the pages it does not hold
+        in the background. True when there are none: the rows are listed now (_closed_done)."""
+        from ...workers import find_worker as FW
+        from ...infra.paths import data_dir
+        from ..jobs.helper_job import HelperJob
+
+        ans = self._index_rows
+        if res.get("stopped") or not ans["stale"]:
+            self._closed_done(res)
             return True
         req = {
             "format": FW.FORMAT,
@@ -829,7 +809,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         from ..jobs import helper_budget
 
         total = len(ans["stale"])
-        parts = helper_budget.parts_for(total)
+        parts = helper_budget.parts_for(total, "find")
         if parts > 1:
             from ..jobs.helper_job import HelperJobs
 
@@ -884,7 +864,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
 
     def _closed_rows(self, res: dict) -> tuple:
         """(the closed pages' rows in page order, the list is full): those of the pages Find's
-        index held (_closed_from_index) with those of the helper's answer ``res``."""
+        index held (_index_rows) with those of the helper's answer ``res``."""
         from ...workers import find_worker as FW
 
         ans = self.__dict__.get("_index_rows") or {"pages": [], "rows": {}, "more": False}
@@ -1044,11 +1024,28 @@ class FindReplaceDialog(QtWidgets.QDialog):
             self._clear_stale()
             return
         key = self._closed_search_key()
-        if key is not None and key != self._closed_key and self._closed_from_index(key)["stale"]:
-            self.__dict__.pop("_index_answer", None)
-            self._clear_stale()
+        if key is None or key == self._closed_key:
+            self._run()
             return
-        self._run()
+        if self._replacing:
+            self._clear_stale()  # (its helper runs)
+            return
+        if self._helper.running():
+            self._helper.close()
+            self._closed_key, self._closed, self._after_search = None, [], None  # (its rows are not complete)
+        read = self._index_read = IndexRead(self, key, kept_only=True)
+        if read.read():
+            self._index_read_again({})
+        else:
+            self._run_index_read(read, self._index_read_again)
+
+    def _index_read_again(self, res: dict) -> None:
+        """Find's index was read for changed options (_refresh_now)."""
+        if res.get("stopped") or self._index_read.answer["stale"]:
+            self._clear_stale()
+        else:
+            self._run()
+            self._index_read = None
 
     def _filter_problem(self) -> str:
         """The first problem with the query or its filters."""
@@ -1066,6 +1063,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         Replace searches again. A search of the closed pages still running stops."""
         self._following = False
         self._refresh.stop()
+        self._index_read = None
         lst = getattr(self, "_list", None)
         if lst is None:
             return
@@ -1074,9 +1072,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             return
         if busy:
             self._helper.close()
-            self._closed_key = None  # (its rows are not complete)
-            self._closed = []
-            self._after_search = None
+            self._closed_key, self._closed, self._after_search = None, [], None  # (its rows are not complete)
         self._hits = []
         self._pos = -1
         self._preview_rows.clear()
@@ -1093,6 +1089,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
     REFRESH_MS = 250
     #: a search ran and its list is shown: changed options search again (_refresh_now)
     _following = False
+    #: Find's index as it is read for changed options, until the search that lists its rows
+    _index_read = None
 
     def _save_options(self, *_a) -> None:
         try:
@@ -1395,7 +1393,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
     def current_hit(self):
         """The selected row's hit; None while the list waits to follow changed options (its
         rows stand for the old ones)."""
-        if self._refresh.isActive():
+        if self._refresh.isActive() or self._index_read is not None:
             return None
         item = self._list.currentItem()
         if item is None:

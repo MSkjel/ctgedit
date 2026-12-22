@@ -14,6 +14,7 @@ Which call tells the user what:
 from __future__ import annotations
 
 import time
+import weakref
 from typing import Callable, Iterable, List, NamedTuple, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -327,14 +328,16 @@ def hint(where, text: str, ms: int = HINT_MS) -> None:
 
 def undo_action(window, doc=None, label: str = "Undo") -> Action:
     """An Undo button for the step just made on ``doc`` (default: the window's page): it runs
-    Edit > Undo only while that step is still the newest of the page shown."""
+    Edit > Undo only while that step is still the newest of the page shown. The messages keep
+    the button, not the page: a closed page goes."""
     doc = doc if doc is not None else getattr(window, "doc", None)
     stack = getattr(doc, "_undo", None) or []
-    step = stack[-1] if stack else None
+    of = weakref.ref(doc) if stack else None
+    step = weakref.ref(stack[-1]) if stack else None
 
     def ok() -> bool:
-        cur = getattr(doc, "_undo", None) or []
-        return step is not None and getattr(window, "doc", None) is doc and bool(cur) and cur[-1] is step
+        cur = getattr(window, "doc", None)
+        return of is not None and of() is cur is not None and bool(cur._undo) and cur._undo[-1] is step()
 
     def run() -> None:
         if ok():

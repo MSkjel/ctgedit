@@ -29,11 +29,12 @@ def log_dir() -> str:
     return d
 
 
-def _identity() -> str:
+def _identity(starting: bool = False) -> str:
+    """This ctgedit in a log; ``starting``: in the start's own line (no git process)."""
     try:
-        from .buildinfo import version_string
+        from .buildinfo import start_string, version_string
 
-        return "ctgedit " + version_string()
+        return "ctgedit " + (start_string() if starting else version_string())
     except Exception:  # noqa: BLE001 -- swallow-ok: a log header must never fail
         return "ctgedit"
 
@@ -116,7 +117,7 @@ def install() -> Optional[str]:
         fh = open(path, "w", encoding="utf-8", errors="replace")
         fh.write(
             "%s: started %s, pid %d, Python %s\n"
-            % (_identity(), _stamp(), os.getpid(), sys.version.split()[0])
+            % (_identity(starting=True), _stamp(), os.getpid(), sys.version.split()[0])
         )
         fh.flush()
         faulthandler.enable(file=fh, all_threads=True)

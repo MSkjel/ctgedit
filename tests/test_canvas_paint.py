@@ -181,3 +181,67 @@ def test_a_marquee_selects_what_testing_every_item_selects(win):
         assert got == band(rect, touch, True)
         picked += bool(got)
     assert picked >= 6
+
+
+def _paints_while_idle(view, ms=300):
+    """How many times the canvas paints in ``ms`` once what was asked for is painted."""
+    from PySide6 import QtCore
+    from PySide6.QtTest import QTest
+
+    seen = []
+
+    class Count(QtCore.QObject):
+        def eventFilter(self, obj, ev):  # noqa: N802 -- Qt override
+            if ev.type() == QtCore.QEvent.Paint:
+                seen.append(ev.region())
+            return False
+
+    QTest.qWait(400)  # (the start's own timers)
+    count = Count()
+    view.viewport().installEventFilter(count)
+    view.viewport().update()
+    QTest.qWait(ms)
+    view.viewport().removeEventFilter(count)
+    return len(seen)
+
+
+def test_the_start_page_paints_only_when_asked(fx_install):
+    _app()
+    from ctgedit.ui.main_window import MainWindow
+
+    w = MainWindow()
+    try:
+        w.resize(1300, 850)
+        w.show()
+        _pump()
+        assert w.doc is None
+        # (the start page cuts the canvas's paint into several boxes: one more paint at most)
+        assert _paints_while_idle(w.view) <= 2
+    finally:
+        if w in MainWindow.instances:
+            MainWindow.instances.remove(w)
+        w.hide()
+
+
+def test_an_open_page_paints_only_when_asked(win):
+    assert _paints_while_idle(win.view) <= 2
+
+
+def test_two_repaints_that_met_are_painted_once_more_as_one_box(win):
+    from PySide6 import QtCore
+
+    view, vp = win.view, win.view.viewport()
+    _paints_while_idle(view, 50)
+    asked = []
+    real = vp.update
+    vp.update = lambda *a: (asked.append(a), real(*a))[1]
+    try:
+        two = QtCore.QRect(10, 10, 20, 20), QtCore.QRect(200, 200, 20, 20)
+        for _ in range(2):  # (each time they meet, not only the first)
+            asked.clear()
+            for r in two:
+                real(r)
+            _pump()
+            assert [a[0] for a in asked if a] == [two[0].united(two[1])]
+    finally:
+        del vp.update

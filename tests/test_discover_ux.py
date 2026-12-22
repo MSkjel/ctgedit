@@ -470,7 +470,7 @@ def test_update_pages_tips_name_the_backup_folder_and_automatic(fx_install):
     # (the helpers' count is a setting: its box says what Automatic gives)
     tip = next(r.tip for r in ROWS if r.key == "opt/helper_processes")
     assert "Automatic: half the processors, at most 4" in tip
-    assert "%d MB" % HELPER_MB in tip
+    assert "%d MB" % max(HELPER_MB.values()) in tip
 
 
 # ---------------------------------------------------- 12: the settings choices carry their figures

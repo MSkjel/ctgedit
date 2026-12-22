@@ -472,7 +472,7 @@ class PageOpenChecks:
             "%s is damaged: %s. ctgedit opened what it could read." % (name, "; ".join(doc.damage)),
             "error",
             detail=doc.path,
-            actions=[("Details", lambda d=doc: self._damage_details(d))],
+            actions=[("Details", lambda p=doc.path, d=tuple(doc.damage): self._damage_details(p, d))],
             key="open:damaged:%s" % doc.path,
         )
         if doc is self.doc:
@@ -481,20 +481,19 @@ class PageOpenChecks:
 
         logsetup.get("open").warning("%s is damaged: %s", doc.path, "; ".join(doc.damage))
 
-    def _damage_details(self, doc) -> None:
+    def _damage_details(self, path: str, damage) -> None:
         """The damaged page's notice > Details: what is wrong and what saving it does."""
         from ..messages import error_box
 
-        name = os.path.basename(doc.path)
         error_box(
             self,
             "Damaged Page",
-            "%s is damaged: %s." % (name, "; ".join(doc.damage)),
+            "%s is damaged: %s." % (os.path.basename(path), "; ".join(damage)),
             next_steps=(
                 "ctgedit opened what it could read.",
                 "Use Save As to keep the original.",
             ),
-            actions=(("Show in Explorer", lambda: self._reveal_in_explorer(doc.path)),),
+            actions=(("Show in Explorer", lambda: self._reveal_in_explorer(path)),),
         )
 
     @staticmethod

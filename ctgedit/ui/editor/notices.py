@@ -263,7 +263,7 @@ class PageNoticeBar(QtWidgets.QWidget):
                     "This page is damaged: %s. Save As keeps the damaged original." % "; ".join(damage),
                     (
                         ("Save As…", _keep(lambda: w.act_save_as.trigger())),
-                        ("Details", _keep(lambda d=doc: w._damage_details(d))),
+                        ("Details", _keep(lambda p=doc.path, d=tuple(doc.damage): w._damage_details(p, d))),
                     ),
                 )
             )

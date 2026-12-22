@@ -4,6 +4,7 @@ import glob
 import hashlib
 import importlib.util
 import json
+import logging
 import os
 import re
 import subprocess
@@ -128,6 +129,80 @@ def test_build_identity_from_git_and_from_the_build_stamp(tmp_path, monkeypatch)
         assert frozen["commit"] == written["commit"] and frozen["built"] == written["built"]
     finally:
         buildinfo.build_info.cache_clear()
+
+
+def test_a_start_asks_git_nothing(tmp_path, monkeypatch):
+    """The logs' first lines name the commit from git's own files; an error's entry in the
+    log asks git, and is written without it too."""
+    from ctgedit import buildinfo, crashlog
+    from ctgedit.infra import logsetup
+
+    asked = []
+
+    def no_git(*a, **k):
+        asked.append(a)
+        raise OSError("git is not installed")
+
+    monkeypatch.setenv("CTG_LOG_DIR", str(tmp_path))
+    monkeypatch.setattr(buildinfo, "BUILD_INFO_FILE", str(tmp_path / "none.json"))
+    monkeypatch.setattr(buildinfo.subprocess, "run", no_git)
+    monkeypatch.setitem(crashlog._session, "fh", None)
+    monkeypatch.setitem(logsetup._state, "handler", None)
+    monkeypatch.setattr(logsetup, "root", logging.getLogger("ctgedit-start-test"))
+    buildinfo.build_info.cache_clear()
+    try:
+        crash = crashlog.install()
+        log = logsetup.install()
+        said = "ctgedit from source (%s)" % (buildinfo.head_commit() or "unknown commit")
+        with open(crash, encoding="utf-8") as fh:
+            assert fh.read().startswith(said + ": started ")
+        with open(log, encoding="utf-8") as fh:
+            assert said + " started" in fh.read()
+        assert not asked
+        errors = crashlog.log_exception(ValueError, ValueError("broken"), None)
+        with open(errors, encoding="utf-8") as fh:
+            assert "ValueError: broken" in fh.read()
+        assert asked
+    finally:
+        logsetup.uninstall()
+        crashlog.uninstall()
+        buildinfo.build_info.cache_clear()
+
+
+def test_no_module_asks_the_version_as_it_loads(tmp_path):
+    code = (
+        "from ctgedit import app, buildinfo; from ctgedit.ui import main_window; "
+        "from ctgedit.ui.dialog import updates; print(buildinfo.build_info.cache_info().currsize)"
+    )
+    r = subprocess.run(
+        [sys.executable, "-c", code], env=_child_env(tmp_path), capture_output=True, text=True, timeout=120
+    )
+    assert r.stdout.split() == ["0"], r.stderr
+
+
+def test_the_commit_is_read_from_gits_files(tmp_path):
+    from ctgedit.buildinfo import head_commit
+
+    a, b = "a" * 40, "b" * 40
+    main, tree = tmp_path / "main", tmp_path / "tree"
+    refs = main / ".git" / "refs" / "heads"
+    refs.mkdir(parents=True)
+    assert head_commit(str(main)) == ""  # (no HEAD)
+    (main / ".git" / "HEAD").write_text("ref: refs/heads/work\n")
+    (main / ".git" / "packed-refs").write_text("# pack-refs\n%s refs/heads/work\n" % b)
+    assert head_commit(str(main)) == "bbbbbbb"
+    (refs / "work").write_text(a + "\n")
+    assert head_commit(str(main)) == "aaaaaaa"
+    own = main / ".git" / "worktrees" / "tree"
+    own.mkdir(parents=True)
+    tree.mkdir()
+    (own / "commondir").write_text("../..\n")
+    (own / "HEAD").write_text("ref: refs/heads/work\n")
+    (tree / ".git").write_text("gitdir: %s\n" % own)
+    assert head_commit(str(tree)) == "aaaaaaa"
+    (own / "HEAD").write_text(b + "\n")  # (no branch)
+    assert head_commit(str(tree)) == "bbbbbbb"
+    assert head_commit(str(tmp_path / "none")) == ""
 
 
 @pytest.mark.parametrize(
@@ -525,13 +600,13 @@ def test_a_crash_leaves_a_report_the_next_start_finds(tmp_path, monkeypatch):
     )
     assert r.returncode != 0
     monkeypatch.setenv("CTG_LOG_DIR", str(tmp_path / "logs"))
-    from ctgedit import __version__, crashlog
+    from ctgedit import buildinfo, crashlog
 
     reports = crashlog.collect_previous_crashes()
     assert len(reports) == 1 and reports[0].endswith(".txt")
     with open(reports[0], encoding="utf-8", errors="replace") as fh:
         text = fh.read()
-    assert text.startswith("ctgedit %s" % __version__)
+    assert text.startswith("ctgedit %s: started " % buildinfo.start_string())
     assert "fatal" in text.lower() and "<string>" in text  # the crashing stack
     assert not glob.glob(str(tmp_path / "logs" / "crash-*.log"))
     assert crashlog.collect_previous_crashes() == []  # reported once

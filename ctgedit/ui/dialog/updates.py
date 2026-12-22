@@ -13,7 +13,7 @@ from typing import Callable, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from ... import __version__
+from ...buildinfo import version
 from ...infra import updates
 from ...infra.logsetup import note_exception
 from ..messages import warn
@@ -176,7 +176,7 @@ class UpdateDialog(QtWidgets.QDialog):
             return
         _checked_now()
         if not updates.is_newer(release.version):
-            self._state("You have the latest version of ctgedit (%s)." % __version__)
+            self._state("You have the latest version of ctgedit (%s)." % version())
             return
         self._show_release(release)
 
@@ -191,7 +191,7 @@ class UpdateDialog(QtWidgets.QDialog):
                 "This ctgedit was not installed with its installer: get the new version there"
             )
         self._state(
-            "ctgedit %s is out. You have %s." % (release.version, __version__),
+            "ctgedit %s is out. You have %s." % (release.version, version()),
             (self._install, self._skip),
             notes=release.notes,
         )

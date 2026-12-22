@@ -116,6 +116,8 @@ class Toast(QtWidgets.QFrame):
         self._timer.stop()
         self._watch(False)
         self.hide()
+        self.doc = None
+        self.actions_ = ()
 
     def place(self) -> None:
         """Centred over the canvas, above the navigation bar."""

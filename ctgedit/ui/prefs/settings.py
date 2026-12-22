@@ -841,11 +841,11 @@ def choice(key: str, choices, default: str) -> str:
 OPEN_ZOOM = (("last", "Where I left it"), ("fit", "Fit the page in the window"), ("100", "100 %"))
 OPEN_ZOOM_DEFAULT = "last"
 
-#: Settings > Jobs > Helper processes: the most at once (0 = Automatic), the
-#: memory one helper is counted with when Automatic chooses (the tool tips say it too), and
-#: the pages a helper of a page job gets at least
+#: Settings > Jobs > Helper processes: the most at once (0 = Automatic), the memory one helper
+#: of each job takes in MB (ui/jobs/helper_budget; the tool tip says it too; Check Project's
+#: with its simulator), and the pages a helper of a page job gets at least
 HELPER_PROCESSES_RANGE = (0, 16)
-HELPER_MB = 400
+HELPER_MB = {"find": 400, "update": 400, "check": 600}
 PAGES_PER_HELPER_RANGE = (1, 1000)
 #: Settings > Jobs > Busy projects: the waits in seconds
 LOCK_WAIT_RANGE = (1, 600)
@@ -865,16 +865,8 @@ def helper_processes() -> int:
 
 def helper_limit() -> int:
     """The most helper processes that run at once: the setting, else (Automatic) half the
-    processors, at most 4, and no more than free memory holds at HELPER_MB each."""
-    v = helper_processes()
-    if v == 0:
-        v = max(1, min(4, (os.cpu_count() or 2) // 2))
-        from ...infra.workers import free_memory_mb
-
-        free = free_memory_mb()
-        if free is not None:
-            v = min(v, max(1, int(free) // HELPER_MB))
-    return max(1, v)
+    processors, at most 4 (free memory may hold fewer: ui/jobs/helper_budget)."""
+    return helper_processes() or max(1, min(4, (os.cpu_count() or 2) // 2))
 
 
 def pages_per_helper() -> int:
@@ -884,7 +876,7 @@ def pages_per_helper() -> int:
 
 def page_job_parts(pages: int) -> int:
     """How many helpers a job over ``pages`` pages wants: one for each pages_per_helper,
-    at most helper_limit() (the budget may give it fewer: ui/jobs/helper_budget.take)."""
+    at most helper_limit() (the budget may give it fewer: ui/jobs/helper_budget.parts_for)."""
     return max(1, min(helper_limit(), int(pages) // pages_per_helper()))
 
 

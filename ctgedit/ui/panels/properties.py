@@ -159,6 +159,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         self.definition_label = None
         self._ro_reason = ""
         self._built_key = None
+        self._due = False  # the form waits for the panel to show (_rebuild)
         # the page forms, one per document: id(doc) -> (weak reference, _page_key, root);
         # a deselect or a tab switch shows the kept one (moving it into a new root
         # re-polishes it)
@@ -493,6 +494,8 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
 
     def showEvent(self, e) -> None:  # noqa: N802 -- Qt API
         super().showEvent(e)
+        if self._due:
+            self._rebuild()
         self._place_search()
         self._fit_width()
         self._apply_label_mode()
@@ -709,6 +712,15 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         return done
 
     def _rebuild(self) -> None:
+        """Build the form; while the window hides the panel, drop it: it is built when the
+        panel shows."""
+        if not self.isVisible() and self.window().isVisible():
+            if not self._due:
+                self.show_pending()
+                self.drop_kept_forms()
+                self._due = True
+            return
+        self._due = False
         if not self._building and self.flush_pending_steps():
             # (the commit's refresh may have built the form already)
             key = self._build_key()

@@ -24,15 +24,30 @@ def test_automatic_takes_the_processors_and_the_memory(monkeypatch):
     S.app_settings().setValue("opt/helper_processes", 0)
     _setup(monkeypatch, cpus=8, free=10000)
     assert S.helper_limit() == 4  # half the processors, at most 4
-    _setup(monkeypatch, cpus=8, free=1000)
-    assert S.helper_limit() == 2  # what the free memory holds
     _setup(monkeypatch, cpus=6, free=None)
     assert S.helper_limit() == 3
     _setup(monkeypatch, cpus=2, free=None)
     assert S.helper_limit() == 1
 
 
-def test_a_count_set_is_not_capped(monkeypatch):
+def test_no_more_helpers_start_than_free_memory_holds(monkeypatch):
+    from ctgedit.ui.prefs import settings as S
+
+    for count in (0, 16):  # (Automatic, and a count set)
+        S.app_settings().setValue("opt/helper_processes", count)
+        for kind, mb in S.HELPER_MB.items():
+            HB = _setup(monkeypatch, cpus=8, free=3 * mb - 1)
+            assert HB.parts_for(1000, kind) == HB.room(kind) == 2, kind
+            HB = _setup(monkeypatch, cpus=8, free=100)
+            assert HB.parts_for(1000, kind) == 1 and HB.room(kind) == 0  # (always one)
+        # the running helpers have their memory: it is not counted twice
+        HB = _setup(monkeypatch, cpus=8, free=2 * S.HELPER_MB["check"], running=2)
+        assert HB.parts_for(1000, "check") == 2
+    # a helper of Check Project has a simulator beside it
+    assert S.HELPER_MB["check"] > S.HELPER_MB["find"]
+
+
+def test_a_count_set_is_the_limit(monkeypatch):
     from ctgedit.ui.prefs import settings as S
 
     S.app_settings().setValue("opt/helper_processes", 16)
@@ -50,11 +65,11 @@ def test_a_page_job_gets_a_helper_for_each_few_pages(monkeypatch):
     st = S.app_settings()
     st.setValue("opt/helper_processes", 16)
     HB = _setup(monkeypatch)
-    assert HB.parts_for(1000) == 16
-    assert HB.parts_for(20) == 2  # (8 pages a helper at least)
-    assert HB.parts_for(7) == 1 and HB.parts_for(0) == 1
+    assert HB.parts_for(1000, "find") == 16
+    assert HB.parts_for(20, "find") == 2  # (8 pages a helper at least)
+    assert HB.parts_for(7, "find") == 1 and HB.parts_for(0, "find") == 1
     st.setValue("opt/pages_per_helper", 2)
-    assert HB.parts_for(20) == 10
+    assert HB.parts_for(20, "find") == 10
 
 
 def test_the_helpers_of_every_job_share_the_budget(monkeypatch):
@@ -62,11 +77,11 @@ def test_the_helpers_of_every_job_share_the_budget(monkeypatch):
 
     S.app_settings().setValue("opt/helper_processes", 4)
     HB = _setup(monkeypatch, running=1, tabs=1)
-    assert HB.in_use() == 2 and HB.room() == 2
-    assert HB.parts_for(1000) == 2  # (two others work already)
+    assert HB.in_use() == 2 and HB.room("find") == 2
+    assert HB.parts_for(1000, "find") == 2  # (two others work already)
     assert HB.tab_may_add()
     HB = _setup(monkeypatch, running=3, tabs=1)
-    assert HB.parts_for(1000) == 1  # (always one: a job never waits for another)
+    assert HB.parts_for(1000, "find") == 1  # (always one: a job never waits for another)
     assert not HB.tab_may_add()  # (a tab has its window's own helper still)
 
 

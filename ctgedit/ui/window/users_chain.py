@@ -1025,7 +1025,7 @@ class _ChainRun:
         from ..prefs.settings import pages_per_helper
 
         win = self.win
-        self.parts = max(1, helper_budget.room())
+        self.parts = max(1, helper_budget.room("update"))
         folder = data_dir("genieupdate")
         try:
             os.makedirs(folder, exist_ok=True)

@@ -480,6 +480,8 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._sel_set: set = set()
         # (the transform and the viewport box of the selection's marks the last paint drew)
         self._sel_marks_seen = None
+        # the box paintEvent asked to paint again, until that paint
+        self._one_box = None
         self.setAcceptDrops(True)  # tag drag-to-bind
 
     def _init_draw_state(self) -> None:
@@ -1595,12 +1597,18 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         # repaints the whole canvas, so the marks on screen are the ones of the last paint)
         self._sel_marks_seen = (self.viewportTransform(), self._selection_marks())
         region = e.region()
-        if region.rectCount() > 1 and not self._crosshair:
+        box = region.boundingRect() if region.rectCount() > 1 and not self._crosshair else None
+        if box is None or box == self._one_box:
+            # (asked for already: a widget over the canvas, the start page, cuts every paint
+            # into several boxes, and asking again would never end)
+            self._one_box = None
+        else:
             # (Qt's raster engine draws antialiased edges under a clip of several boxes
             # unlike under one: two repaints that met, an overlay's and the canvas's, are
             # painted again as one box, as a full repaint draws them; the cross hairs' strips
             # are left as they are)
-            self.viewport().update(region.boundingRect())
+            self._one_box = box
+            self.viewport().update(box)
 
     def _line_span(self, rect: QtCore.QRectF) -> QtCore.QRectF:
         """The scene rect a full-length line overlay (a guideline, a smart guide) runs

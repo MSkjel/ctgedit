@@ -712,13 +712,13 @@ class ObjectsFilter(FilterButton):
 
 def _rows_complete(fn):
     """A method that reads the rows: a large page's rows still being made in batches are
-    all made first (ObjectsDock.set_page), so it never sees a part of them."""
+    all made first (ObjectsDock.set_page), and rows left behind while the panel was hidden
+    follow the page first (ObjectsDock.follow), so it never sees a part of them or old ones."""
     import functools
 
     @functools.wraps(fn)
     def run(self, *a, **k):
-        if self.__dict__.get("_pending_rows") is not None:
-            self._finish_rows()
+        self.catch_up()
         return fn(self, *a, **k)
 
     return run
@@ -757,6 +757,8 @@ class ObjectsDock(QtWidgets.QWidget):
         # the rows sets only what changed (_patch_rows)
         self._looks: dict[int, RowLook] = {}
         self._row_parent: dict[int, int | None] = {}
+        # what brings the rows to the page once the panel shows (follow)
+        self._due = None
         # editor-only hidden rows (the window's set) and every row under one of them
         self._hidden: set[int] = set()
         self._cover: set[int] = set()
@@ -899,6 +901,7 @@ class ObjectsDock(QtWidgets.QWidget):
     def apply_settings(self) -> None:
         """Settings > Appearance > Objects panel changed: the rows again."""
         before = (self.label_mode, self.show_an, tuple(self.columns))
+        self.catch_up()
         self._read_view_settings()
         self._apply_columns()
         page = getattr(self, "_shown_page", None)
@@ -1003,10 +1006,36 @@ class ObjectsDock(QtWidgets.QWidget):
         (Edit Definition). :data:`MENU` has the names and their order."""
         self._actions = dict(actions or {})
 
+    def follow(self, doc, update) -> None:
+        """``update()`` brings the rows to ``doc``'s page and selection: now, or while the
+        window hides the panel, when it shows or when something reads its rows."""
+        self._due = None
+        if self.isVisible() or not self.window().isVisible():
+            update()
+            return
+        if self.shown and self.shown[0] is not doc:
+            self.set_page(None, [])  # (the page left goes)
+        self._due = update
+
+    def catch_up(self) -> None:
+        """Every row of the page shown, as the page is now."""
+        due, self._due = self._due, None
+        if due is not None:
+            due()
+        if self._pending_rows is not None:
+            self._finish_rows()
+
+    def showEvent(self, e) -> None:  # noqa: N802 -- Qt API
+        due, self._due = self._due, None
+        if due is not None:
+            due()
+        super().showEvent(e)
+
     def set_page(self, page: Page | None, selection: list, hidden: set | None = None) -> None:
         # the (document, derive) a caller tracks what the tree shows by
         # (MainWindow._refresh); any other page shown here invalidates it
         self.shown = None
+        self._due = None
         self._shown_page = page
         # (no page: nothing to search; the start page has New and Open)
         self._search.setVisible(page is not None)
@@ -1126,6 +1155,7 @@ class ObjectsDock(QtWidgets.QWidget):
         :meth:`attach_rows` puts them back when that page is shown again. None while a
         large page's rows are still being made: that work stops, and the page's rows are
         made again when it is shown (a part of them is never kept)."""
+        self._due = None  # (``shown`` says how far behind the rows are)
         if self._pending_rows is not None:
             self._pending_rows = None
             self._rows_gen += 1
@@ -1225,7 +1255,7 @@ class ObjectsDock(QtWidgets.QWidget):
         if sum(e - s for s, e in spans) > max(200, int(n * self.PATCH_SHARE)):
             # most of the page: the rows set again in place when they are the same rows;
             # else what set_page makes, with the rows of the units that did not change put back
-            return self._patch_rows(page, spans, selection, hidden) or self._rebuild_keeping(
+            return self._patch_rows(page, spans, selection, hidden, kept) or self._rebuild_keeping(
                 page, spans, selection, hidden, kept
             )
         moves = self._kept_unit_rows(page, spans, kept)
@@ -1370,12 +1400,14 @@ class ObjectsDock(QtWidgets.QWidget):
     @_rows_complete
     def _keep_rows(self, page: Page, root: int, keep: dict) -> None:
         """The rows of kept unit ``root`` (taken out of the tree) under their new indices, as
-        making them again (_add_item, in its order) leaves them: index, look, rank, parent."""
+        making them again (_add_item, in its order) leaves them: index, look, rank, parent.
+        The same objects in the same shape: they look as they did."""
         for i, p in self._unit_rows(page, root):
-            item, old = keep[i]
+            item, look = keep[i]
             obj = page.objects[i]
-            look = self._row_look(page, i, obj)
-            self._show_look(item, look, old)
+            if self.label_mode == "classic":  # (its text holds the row's number)
+                old, look = look, self._row_look(page, i, obj)
+                self._show_look(item, look, old)
             item.setData(0, QtCore.Qt.UserRole, i)
             self._items[i] = item
             self._row_obj[i] = obj
@@ -1384,11 +1416,13 @@ class ObjectsDock(QtWidgets.QWidget):
             self._made += 1
             self._rank[i] = self._made
 
-    @_rows_complete
     def set_selection(self, indices: list) -> None:
         """The selection made elsewhere (the canvas, Goto Object, Find): its rows are
         selected; the tree scrolls to them and opens the rows they are in unless Settings
         > Appearance > Objects panel > Show the objects selected on the page is off."""
+        if self._due is not None:
+            return  # (the update to come selects what is selected then)
+        self.catch_up()
         # (the order of a selection made elsewhere is the window's)
         self._sel_order = [i for i in (indices or []) if i in self._items]
         self._guard = True
@@ -1633,7 +1667,7 @@ class ObjectsDock(QtWidgets.QWidget):
         return out
 
     @_rows_complete
-    def _patch_rows(self, page: Page, spans, selection: list, hidden) -> bool:
+    def _patch_rows(self, page: Page, spans, selection: list, hidden, kept=None) -> bool:
         """Show the model in the rows of ``spans`` (root units as (start, end)) without
         making them again, when the units show the same rows as before (a turn, a move,
         their undo / redo). False when their rows changed: set_page then."""
@@ -1649,6 +1683,12 @@ class ObjectsDock(QtWidgets.QWidget):
             ):
                 return False
             plan.append((s, rows))
+        # (an object that only moved to another row looks as it did there)
+        moved = {}
+        if self.label_mode != "classic":
+            for s, o in self._kept_unit_rows(page, spans, kept).items():
+                for i, _p in self._unit_rows(page, s):
+                    moved[i] = self._looks[o + i - s]
         self._large_limit = None
         self._guard = True
         self._tree.setUpdatesEnabled(False)
@@ -1658,7 +1698,7 @@ class ObjectsDock(QtWidgets.QWidget):
             for _root, rows in plan:
                 for i, _p in rows:
                     obj = page.objects[i]
-                    look = self._row_look(page, i, obj)
+                    look = moved.get(i) or self._row_look(page, i, obj)
                     old = looks.get(i)
                     if look != old:
                         self._show_look(items[i], look, old)
@@ -2137,12 +2177,12 @@ class ObjectsDock(QtWidgets.QWidget):
             item = item.parent()
         return False
 
-    @_rows_complete
     def update_positions(self) -> None:
         """A move left the rows as they were (a drag, a nudge, a move's undo): the Position
         column shows where each object is now. Nothing to do without that column."""
-        if "position" not in self.columns:
+        if "position" not in self.columns or self._due is not None:
             return
+        self.catch_up()
         page = getattr(self, "_shown_page", None)
         if page is None:
             return

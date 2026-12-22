@@ -295,16 +295,26 @@ class ProjectSource(Source):
             # (the kinds and levels the filter hides: not looked for)
             "off": sorted(off),
         }
-        # (several helpers, each on a run of pages, as far as the budget of every job's
+        # (several helpers, each on its share of the work, as far as the budget of every job's
         # helpers goes: Settings > Jobs > Helper processes)
         from ..jobs import helper_budget
         from ..jobs.helper_job import HelperJobs
 
-        total = len(CW.pages_of(req["projects"], []))  # (the helpers say what they could not read)
-        parts = helper_budget.parts_for(total)
+        unread: list = []
+        total = len(CW.pages_of(req["projects"], unread))
+        parts = helper_budget.parts_for(total, "check")
         if parts > 1:
+            work = req["work"] = CW.work_of(req["projects"], parts, [])
+            req["unread"] = unread
             job = HelperJobs(
-                self, CW.command, req, data_dir("check"), parts, total, CW.merge, label="Check Project"
+                self,
+                CW.command,
+                req,
+                data_dir("check"),
+                parts,
+                total,
+                lambda answers: CW.merge(answers, work),
+                label="Check Project",
             )
         else:
             job = HelperJob(self, CW.command, req, data_dir("check"), label="Check Project")
@@ -314,7 +324,7 @@ class ProjectSource(Source):
             failed="The pages could not be checked.",
             progress=lambda i, n, name: (
                 "Checking the project's tables…"
-                if i >= n
+                if name == CW.TABLES
                 else "Checking page %d of %d (%s)…" % (i + 1, n, name)
             ),
         ):

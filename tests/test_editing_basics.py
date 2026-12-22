@@ -332,3 +332,19 @@ def test_a_batch_that_fails_part_way_takes_back_its_steps(doc):
             raise RuntimeError("the second edit failed")
     assert bytes(doc.parsed.page.objects[a].body_raw) == raw and len(doc._undo) == steps
     assert doc.page.objects[a].geometry.x == 100
+
+
+def test_a_duplicate_shares_the_parse_and_edits_alone(doc):
+    objs = doc.parsed.page.objects
+    k = len(objs)
+    twin = factory.clone_object(objs[0])
+    assert twin is not objs[0] and twin.bags is objs[0].bags  # (no pair is copied)
+    before = [(writer.object_payload(o), repr(o.bags), list(o.text_exprs)) for o in objs]
+    new = doc.duplicate_objects(range(k))
+    for i in new:
+        doc.set_property(i, "DESC", "a copy")
+        doc.set_colour(i, 0x123456)
+    doc.move_objects(new, 5, 5)
+    objs = doc.parsed.page.objects
+    assert len(objs) == 2 * k
+    assert [(writer.object_payload(o), repr(o.bags), list(o.text_exprs)) for o in objs[:k]] == before

@@ -335,14 +335,14 @@ class KeptSearch:
         self._code = code_stamp()
 
     def _stat(self, path: str) -> Optional[tuple]:
-        k = path_key(path)
-        if k not in self._stats:
+        # (by the path as it is written: every page names the same few libraries)
+        if path not in self._stats:
             try:
                 st = os.stat(path)
-                self._stats[k] = (st.st_mtime_ns, st.st_size)
+                self._stats[path] = (st.st_mtime_ns, st.st_size)
             except OSError:
-                self._stats[k] = None
-        return self._stats[k]
+                self._stats[path] = None
+        return self._stats[path]
 
     def _current(self, page: str, head: dict) -> bool:
         """The kept ``head`` of ``page`` is as the page and its libraries are now."""

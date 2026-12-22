@@ -1195,7 +1195,7 @@ def _shared_pages_step(pages, **kw):
     from ..prefs.settings import pages_per_helper
 
     pages = list(pages)
-    n = max(1, min(1 + helper_budget.room(), len(pages) // pages_per_helper()))
+    n = max(1, min(1 + helper_budget.room("update"), len(pages) // pages_per_helper()))
     if n == 1:
         return GU.update_user_pages(pages, **kw)
     return GW.pages_in_parts(pages, n, **kw)

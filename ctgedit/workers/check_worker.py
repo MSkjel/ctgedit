@@ -13,6 +13,8 @@ from typing import List
 FORMAT = "ctgedit-check/1"
 #: at most this many rows come back (the answer says when there were more)
 MAX_ROWS = 20000
+#: the progress name of a project's tables and Cicode files (no page has it)
+TABLES = ""
 #: the Cicode of the project tables checked with the pages: {table: columns}
 TABLE_CICODE = {
     "pages.dbf": ("ENTRY_FUNC", "EXIT_FUNC", "BGND_FUNC", "READY_FUNC", "ACT_FUNC", "DEACT_FUNC"),
@@ -186,153 +188,227 @@ def _folder(d: str) -> str:
     return os.path.normcase(os.path.abspath(d))
 
 
+#: how far, in shares, a share's end moves to keep a project whole
+WHOLE_PROJECT = 0.1
+
+
+def work_of(projects, parts: int, unread: List[str]) -> List[list]:
+    """The pages, the tables and the Cicode files of ``projects`` in ``parts`` shares of about
+    as many bytes: each a list of [place, project, page], page '' = the project's tables and
+    Cicode files; ``place`` orders the rows (the pages, then the tables, project by project).
+    The projects one simulator answers for stay together, then each project's pages. A project
+    whose pages cannot be listed is named in ``unread``."""
+    from ..io import tagscope
+
+    pages, by_root = 0, {}
+    for k, d in enumerate(projects):
+        mine = [[pages + i, d, p] for i, p in enumerate(pages_of([d], unread))]
+        pages += len(mine)
+        root = tagscope.scope(d).root or os.path.basename(os.path.normpath(d))
+        by_root.setdefault(root.lower(), []).append((k, d, mine))
+    steps, ends, at = [], [], [0]  # (at: the bytes before each step)
+    for k, d, mine in (w for group in by_root.values() for w in group):
+        for step in mine + [[pages + k, d, ""]]:
+            steps.append(step)
+            at.append(at[-1] + _weight(d, step[2]))
+        ends.append(len(steps))
+    share = at[-1] / parts
+    cuts = [0]
+    for k in range(1, parts):
+        want = k * share
+        cut = min(range(len(at)), key=lambda i: abs(at[i] - want))
+        end = min(ends, key=lambda i: abs(at[i] - want), default=cut)
+        if abs(at[end] - want) <= WHOLE_PROJECT * share:
+            cut = end
+        elif cut < len(steps) and not steps[cut][2]:
+            cut += 1  # (the tables go with the last page: their simulator runs there)
+        cuts.append(max(cut, cuts[-1]))
+    return [steps[x:y] for x, y in zip(cuts, cuts[1:] + [len(steps)])]
+
+
+def _weight(project_dir: str, page: str) -> int:
+    """The bytes a step of :func:`work_of` reads: the page, or the project's Cicode files."""
+    try:
+        if page:
+            return os.path.getsize(page)
+        with os.scandir(project_dir) as it:
+            return sum(e.stat().st_size for e in it if e.name.lower().endswith(".ci"))
+    except OSError:  # swallow-ok: the check of it says why
+        return 0
+
+
+class _Questions:
+    """One project's questions to the simulator of its compiled project, each asked once."""
+
+    def __init__(self, session, project_dir: str, answers: dict):
+        self._session, self._answers = session, answers
+        self._project = os.path.basename(os.path.normpath(project_dir))
+
+    def request(self, name: str, args: dict, timeout=None):
+        args = dict(args, project=self._project)
+        if name != "checkExpression":
+            return self._session.request(name, args, timeout=timeout)
+        key = (self._project, args["text"], args["kind"])
+        if key not in self._answers:
+            self._answers[key] = self._session.request(name, args, timeout=timeout)
+        return self._answers[key]
+
+
 def check(req: dict, progress=None, skip_now=None) -> dict:
     """The findings of every page of ``req['projects']``: Check Page's checks, then the engine's
     check of each expression and command, of the projects' table Cicode and of their Cicode
     files (``req['engine']``: the simulator, '' = bundled). With ``req['part']`` [k, n] it
-    checks the k-th of n runs of pages in a row, and part 0 the tables and functions
-    (:func:`merge` puts the parts together); each row has its page's place in '_i'. The pages
-    come project by project, so a helper runs one simulator at a time: it stops a project's
-    when it moves to the next."""
+    checks the k-th of n shares (``req['work']``: the shares, else :func:`work_of`), and each row
+    has its place in '_i' (:func:`merge` puts the parts together). A helper runs one simulator
+    at a time, for all the projects of one compiled project. A page or table that cannot be
+    read is named in 'failed' (``req['unread']``: those already known) and the rest goes on."""
     from ..editing import EditableDocument
+    from ..features import check_kinds as CK
     from ..features import page_checks as PC
+    from ..io import tagscope
     from ..sim import client as C
     from ..sim.checks import CHECK_TIMEOUT_S, check_field, check_text
 
-    from ..features import check_kinds as CK
-
     # (the kinds and levels the filter turns off: their checks skipped, their rows left out)
     off = CK.normalise(req.get("off"))
-    failed: List[str] = []
-    pages = pages_of(req["projects"], failed)
+    unread: List[str] = list(req.get("unread") or ())
     k, n = req.get("part") or (0, 1)
-    k, n = int(k), max(1, int(n))
-    mine = list(range(len(pages) * k // n, len(pages) * (k + 1) // n))
-    ans: dict = {
-        "format": FORMAT,
-        "rows": [],
-        "pages": len(pages),
-        "checked": 0,
-        "failed": failed,
-        "engine": {},
-    }
-    # (the one engine running: {folder: session}; None = it could not start or failed, said once)
+    work = req.get("work") or work_of(req["projects"], max(1, int(n)), unread)
+    steps = work[int(k)]
+    mine = [p for _i, _d, p in steps if p]
+    ans: dict = {"format": FORMAT, "rows": [], "checked": 0, "failed": unread, "engine": {}}
+    ans["pages"] = sum(1 for share in work for step in share if step[2])
+    # (the one engine running: {compiled project: (session, its answers)})
     sessions: dict = {}
+    runs_as: dict = {}  # {project: its compiled project, or itself when it runs alone}
     dead: set = set()
+    done = 0
 
-    def close_others(d: str) -> None:
-        for other in [o for o in sessions if o != d]:
-            s = sessions.pop(other)
-            if s is not None:
-                try:
-                    s.close()
-                except Exception:  # noqa: BLE001  # swallow-ok: a session that is gone already
-                    pass
+    def close() -> None:
+        while sessions:
+            try:
+                sessions.popitem()[1][0].close()
+            except Exception:  # noqa: BLE001  # swallow-ok: a session that is gone already
+                pass
 
     def session(d: str):
-        """The engine of project folder ``d``, the only one running (None: it could not
-        start or failed; said once)."""
-        key = _folder(d)
-        close_others(key)
-        if key in dead:
+        """Project folder ``d``'s questions to its engine, the only one running (None: it could
+        not start or failed; said once)."""
+        if _folder(d) in dead:
             return None
-        if key in sessions:
-            return sessions[key]
+        root = runs_as.get(_folder(d))
+        if root is None:
+            root = runs_as[_folder(d)] = C.root_key(tagscope.scope(d).root) or _folder(d)
+        if root not in sessions:
+            close()
+            try:
+                # (its own server: one another helper started is stopped when that helper ends)
+                s = C.open_session(d, engine_path=req.get("engine") or None, viewer=False, attach=False)
+            except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it, the other checks go on
+                engine_failed(d, e)
+                return None
+            if C.root_key(s.root) != root:
+                root = runs_as[_folder(d)] = _folder(d)  # (it runs as another: this project's only)
+            sessions[root] = (s, {})
+        return _Questions(sessions[root][0], d, sessions[root][1])
+
+    def engine_failed(d: str, e: Exception) -> None:
+        """Project ``d``'s engine could not start or answer: the next project starts its own."""
+        ans["engine"][os.path.basename(d)] = str(e).strip() or type(e).__name__
+        dead.add(_folder(d))
+        close()
+
+    def stop_asked(name: str) -> bool:
+        return progress is not None and progress(done, len(mine), name) is False
+
+    def check_page(i: int, path: str) -> None:
+        name = os.path.splitext(os.path.basename(path))[0]
         try:
-            # (its own server: one another helper started is stopped when that helper ends)
-            s = C.open_session(d, engine_path=req.get("engine") or None, viewer=False, attach=False)
-        except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it, the other checks go on
-            ans["engine"][os.path.basename(d)] = str(e).strip() or type(e).__name__
-            s = None
-            dead.add(key)
-        sessions[key] = s
-        return s
+            doc = EditableDocument.open(path)
+            rep = PC.check_document(doc, off=off)
+        except Exception as e:  # noqa: BLE001  # swallow-ok: the page is reported, the check goes on
+            ans["failed"].append("%s: %s" % (name, e))
+            return
+        findings = list(rep.findings)
+        d = os.path.dirname(os.path.abspath(path))
+        s = session(d) if rep.fields else None
+        for f in rep.fields if s is not None else ():
+            try:
+                result = check_field(s, f.text, f.kind)
+            except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it
+                engine_failed(d, e)
+                break
+            findings.extend(CK.keep(PC.engine_findings(doc, f, result), off))
+        ans["checked"] += 1
+        ans["rows"].extend(dict(r, _i=i) for r in page_rows(doc, findings))
 
-    stopped = False
+    def check_tables(i: int, d: str) -> bool:
+        """The Cicode of project ``d``'s tables and files; False: Stop was asked for."""
+        s = session(d)
+        if s is None:
+            return True
+        for f in table_fields(d, ans["failed"]):
+            if stop_asked(TABLES):
+                return False
+            try:
+                result = check_text(s, f["text"], "command")
+            except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it
+                engine_failed(d, e)
+                return True
+            keep(i, table_rows(d, f, result))
+        if stop_asked(TABLES):
+            return False
+        try:
+            result = s.request("checkFunctions", {}, timeout=CHECK_TIMEOUT_S)
+        except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it
+            engine_failed(d, e)
+            return True
+        keep(i, function_rows(d, result or {}))
+        return True
 
-    def stop_asked() -> bool:
-        """Stop was asked for while the tables are checked."""
-        return progress is not None and progress(len(mine), len(mine), "tables") is False
+    def keep(i: int, rows) -> None:
+        ans["rows"].extend(dict(r, _i=i) for r in rows if CK.shown(r["code"], r["level"], off))
+
+    def full(left) -> bool:
+        """MAX_ROWS rows come before those of every step ``left``."""
+        if len(ans["rows"]) < MAX_ROWS:
+            return False
+        first = min(step[0] for step in left)
+        return sum(r["_i"] < first for r in ans["rows"]) >= MAX_ROWS
 
     try:
-        for j, i in enumerate(mine):
-            path = pages[i]
-            name = os.path.splitext(os.path.basename(path))[0]
-            if progress is not None and progress(j, len(mine), name) is False:
-                stopped = True
+        for j, (i, d, path) in enumerate(steps):
+            if full(steps[j:]):
+                ans["more"] = True
                 break
-            try:
-                doc = EditableDocument.open(path)
-                rep = PC.check_document(doc, off=off)
-            except Exception as e:  # noqa: BLE001  # swallow-ok: the page is reported, the check goes on
-                ans["failed"].append("%s: %s" % (name, e))
-                continue
-            findings = list(rep.findings)
-            d = os.path.dirname(os.path.abspath(path))
-            s = session(d) if rep.fields else None
-            for f in rep.fields if s is not None else ():
-                try:
-                    result = check_field(s, f.text, f.kind)
-                except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it
-                    ans["engine"][os.path.basename(d)] = str(e).strip() or type(e).__name__
-                    dead.add(_folder(d))
-                    break
-                findings.extend(CK.keep(PC.engine_findings(doc, f, result), off))
-            ans["checked"] += 1
-            for row in page_rows(doc, findings):
-                if len(ans["rows"]) >= MAX_ROWS:
-                    ans["more"] = True
-                    return ans
-                ans["rows"].append(dict(row, _i=i) if req.get("part") else row)
-        # (the project whose engine runs first: it is not started again)
-        tables = sorted(req["projects"], key=lambda d: _folder(d) not in sessions)
-        for d in tables if not stopped and not CK.ENGINE_CODES <= off and k == 0 else ():
-            if stop_asked():
+            if stop_asked(os.path.splitext(os.path.basename(path))[0] if path else TABLES):
                 break
-            s = session(d)
-            if s is None:
-                continue
-            for f in table_fields(d, failed):
-                if stop_asked():
-                    stopped = True
-                    break
-                try:
-                    result = check_text(s, f["text"], "command")
-                except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it
-                    ans["engine"][os.path.basename(d)] = str(e).strip() or type(e).__name__
-                    dead.add(_folder(d))
-                    break
-                ans["rows"].extend(
-                    r for r in table_rows(d, f, result) if CK.shown(r["code"], r["level"], off)
-                )
-                if len(ans["rows"]) >= MAX_ROWS:
-                    ans["more"] = True
-                    return ans
-            if stopped or stop_asked():
+            if path:
+                check_page(i, path)
+                done += 1
+            elif not CK.ENGINE_CODES <= off and not check_tables(i, d):
                 break
-            if _folder(d) in dead:
-                continue
-            try:
-                result = s.request(
-                    "checkFunctions",
-                    {"project": os.path.basename(os.path.normpath(d))},
-                    timeout=CHECK_TIMEOUT_S,
-                )
-            except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it
-                ans["engine"][os.path.basename(d)] = str(e).strip() or type(e).__name__
-                continue
-            ans["rows"].extend(
-                r for r in function_rows(d, result or {}) if CK.shown(r["code"], r["level"], off)
-            )
     finally:
-        close_others("")
-    return ans
+        close()
+    return ans if req.get("part") else merge([ans])
 
 
-def merge(answers: List[dict]) -> dict:
-    """The answer of a check in parts (:func:`check` with ``part``): the pages' rows in page
-    order, then the tables' and functions', up to MAX_ROWS. A part that failed is named in
-    'failed'; the answer is an error when every part failed."""
+def _share_text(share) -> str:
+    """What a share of :func:`work_of` holds, for the user: '12 pages of A, B and the tables of A'."""
+
+    def names(dirs) -> str:
+        return ", ".join(dict.fromkeys(os.path.basename(os.path.normpath(d)) for d in dirs))
+
+    pages = [d for _i, d, p in share if p]
+    tables = [d for _i, d, p in share if not p]
+    out = ["%d page%s of %s" % (len(pages), "" if len(pages) == 1 else "s", names(pages))] if pages else []
+    return " and ".join(out + (["the tables of %s" % names(tables)] if tables else []))
+
+
+def merge(answers: List[dict], work=()) -> dict:
+    """The answer of a check in parts (:func:`check` with ``part``): the rows by place
+    (:func:`work_of`), up to MAX_ROWS. A part that failed is named in 'failed' by its share of
+    ``work``; the answer is an error when every part failed."""
     errors = {}
     for k, a in enumerate(answers):
         if a.get("error") or a.get("format") != FORMAT:
@@ -340,11 +416,10 @@ def merge(answers: List[dict]) -> dict:
     if errors and len(errors) == len(answers):
         return {"format": FORMAT, "error": next(iter(errors.values()))}
     out: dict = {"format": FORMAT, "rows": [], "checked": 0, "failed": [], "engine": {}}
-    out["pages"] = total = max((int(a.get("pages", 0)) for a in answers), default=0)
+    out["pages"] = max((int(a.get("pages", 0)) for a in answers), default=0)
     for k, why in errors.items():
-        first, last = total * k // len(answers) + 1, total * (k + 1) // len(answers)
-        what = "pages %d to %d of %d" % (first, last, total)
-        out["failed"].append("%s%s: %s" % (what, "" if k else " and the project tables", why))
+        what = _share_text(work[k]) if work else "part %d of %d" % (k + 1, len(answers))
+        out["failed"].append("%s: %s" % (what, why))
     rows = []
     for a in (a for k, a in enumerate(answers) if k not in errors):
         rows += a.get("rows") or ()
@@ -354,8 +429,7 @@ def merge(answers: List[dict]) -> dict:
         for flag in ("more", "stopped"):
             if a.get(flag):
                 out[flag] = True
-    # (the pages' rows by page, each page's in its order; the rest after them)
-    rows.sort(key=lambda r: r.get("_i", out["pages"]))
+    rows.sort(key=lambda r: r["_i"])
     if len(rows) > MAX_ROWS:
         rows, out["more"] = rows[:MAX_ROWS], True
     out["failed"] = list(dict.fromkeys(out["failed"]))  # (every part names a project it cannot read)

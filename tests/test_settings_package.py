@@ -225,7 +225,7 @@ def test_the_helper_tips_of_the_settings_window_name_helper_mb(win):
     d = SettingsDialog(win)
     try:
         box = d._row_widgets["opt/helper_processes"]
-        assert ("%d MB" % HELPER_MB) in box.toolTip() and "300 MB" not in box.toolTip()
+        assert ("%d MB" % max(HELPER_MB.values())) in box.toolTip()
     finally:
         d.close()
         d.deleteLater()

@@ -294,9 +294,7 @@ class DocumentTabs:
                 # the symbol step here, as they hold a genie update's answer)
                 self._bring_up_to_date(self.doc, first=True, gate="redo")
         self._auto_bar.show_for(self.doc)
-        toast = self.__dict__.get("_ctg_toast")
-        if toast is not None:
-            toast.sync_actions()  # (the toast of the page left goes)
+        self._sync_toast()
         # (its selection where its objects are now: an automatic update while it was not
         # shown, or at this show, may have moved them; view._followed_selection)
         self._sel = self._followed_selection(entry.get("sel", []), entry.get("sel_note"))
@@ -356,6 +354,12 @@ class DocumentTabs:
             self._opened_message(self.doc, self.doc.path, choice)
             self._opened(self.doc, self.doc.path, choice)
 
+    def _sync_toast(self) -> None:
+        """The toast of a page left or closed goes."""
+        toast = self.__dict__.get("_ctg_toast")
+        if toast is not None:
+            toast.sync_actions()
+
     #: the tabs that keep their scene (the most recently shown): switching back to one
     #: shows its items as they were; the others build theirs again when shown
     TAB_SCENES = 3
@@ -369,9 +373,12 @@ class DocumentTabs:
             sc = entry["scene"] = self.scene if not in_use else PageScene(self)
             if sc is not self.scene and hasattr(self, "apply_canvas_look"):
                 self.apply_canvas_look(sc)  # (Outside the Page, the grid's look)
-        if sc is not self.scene:
+        old = self.scene
+        if sc is not old:
             self.scene = sc
             self.view.setScene(sc)
+            if not any(e.get("scene") is old for e in self._docs):
+                self._delete_scene(old)  # (its tab closed while it was the scene shown)
         order = self.__dict__.setdefault("_scene_order", [])
         if entry in order:
             order.remove(entry)
@@ -390,11 +397,12 @@ class DocumentTabs:
             if sc is not None:
                 entry["scene"] = sc  # (the scene shown stays with its tab)
             return
+        self._delete_scene(sc)
+
+    @staticmethod
+    def _delete_scene(sc) -> None:
         with contextlib.suppress(RuntimeError):
-            if hasattr(sc, "clear_page"):
-                sc.clear_page()  # (nothing of the page until deleteLater runs)
-            else:
-                sc.clear()
+            sc.clear_page()  # (nothing of the page until deleteLater runs)
             sc.deleteLater()
 
     def _materialise(self, entry: dict, failures: list | None = None) -> bool:
@@ -692,6 +700,8 @@ class DocumentTabs:
             self._sel = []
             self.doc_tabs.setVisible(False)
             self._page = None
+            self._auto_bar.show_for(None)  # (its notices go, and the page with them)
+            self._sync_toast()
             self.view.set_guidelines([], [])
             self.scene.set_page(Page(), grid_size=0)
             self.scene.set_element_mode(False)

@@ -1667,12 +1667,22 @@ def surplus_level_fields(records) -> List[Tuple[int, str, str, str, str]]:
                 memo[i] = None
         return memo[i]
 
+    counts: dict = {}
+
+    def count(i):
+        if i not in counts:
+            try:
+                counts[i] = _levels(records[i]) or 0
+            except Exception:  # noqa: BLE001 -- swallow-ok: a record the strict walk cannot read
+                counts[i] = 0
+        return counts[i]
+
     out = []
     for k, r in enumerate(owner):
-        if r is None or roots[k]:
+        if r is None or roots[k] or count(k) <= count(r) or count(r) < 2:
             continue
         own, top = ents(k), ents(r)
-        if not own or not top or len(top) < 2 or len(own) <= len(top):
+        if not own or not top:
             continue
         extra = len(own) - len(top)
         loaded = load_values(own)

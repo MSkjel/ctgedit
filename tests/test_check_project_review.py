@@ -80,7 +80,7 @@ def jobs(monkeypatch):
     _Job.made = []
     monkeypatch.setattr(helper_job, "HelperJob", _Job)
     # (one helper: the test answers for it)
-    monkeypatch.setattr(helper_budget, "parts_for", lambda _pages: 1)
+    monkeypatch.setattr(helper_budget, "parts_for", lambda _pages, _kind: 1)
     monkeypatch.setattr(helper_job, "builder_open_pages", lambda: [])
     return _Job.made
 

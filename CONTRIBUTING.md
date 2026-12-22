@@ -35,7 +35,8 @@ Most have a test that fails when the rule is broken.
 
 - The GUI process parses records and builds pages on the GUI thread only. Batch work on many
   pages goes to a helper process (`ctgedit/workers/`).
-- Other threads may only read page summaries and thumbnails or build tag indexes.
+- Other threads may only read page summaries, thumbnails and library directories or build tag
+  indexes.
 - Garbage collection runs on the GUI thread (`ctgedit/infra/gcguard.py`). Call
   `gcguard.before_worker()` before starting a worker thread.
 

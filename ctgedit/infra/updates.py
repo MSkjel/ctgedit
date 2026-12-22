@@ -12,7 +12,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from .. import __version__
+from ..buildinfo import version as own_version
 
 REPO = "MSkjel/ctgedit"
 LATEST_URL = "https://api.github.com/repos/%s/releases/latest" % REPO
@@ -41,8 +41,9 @@ def version_key(text: str) -> Optional[tuple]:
     return tuple(int(p) for p in m.group(1).split(".")) if m else None
 
 
-def is_newer(candidate: str, current: str = __version__) -> bool:
-    a, b = version_key(candidate), version_key(current)
+def is_newer(candidate: str, current: str = "") -> bool:
+    """``candidate`` is a later version than ``current`` ('': this ctgedit)."""
+    a, b = version_key(candidate), version_key(current or own_version())
     if a is None or b is None:
         return False
     width = max(len(a), len(b))
@@ -81,7 +82,7 @@ def parse_release(data: dict) -> Release:
 
 
 def _open(url: str, timeout: float, accept: str):
-    req = urllib.request.Request(url, headers={"User-Agent": "ctgedit/" + __version__, "Accept": accept})
+    req = urllib.request.Request(url, headers={"User-Agent": "ctgedit/" + own_version(), "Accept": accept})
     return urllib.request.urlopen(req, timeout=timeout)  # noqa: S310 -- https only (callers)
 
 

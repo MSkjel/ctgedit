@@ -58,16 +58,56 @@ def git_identity(cwd: str = REPO_ROOT) -> Dict[str, str]:
     }
 
 
-@functools.lru_cache(maxsize=1)
-def build_info() -> Dict[str, str]:
-    """version / commit / date / built / source ('build', 'git' or 'unknown')."""
-    info = {"version": NO_VERSION, "commit": "", "date": "", "built": "", "source": "unknown"}
+def head_commit(cwd: str = REPO_ROOT) -> str:
+    """The commit checked out at ``cwd``, seven digits, read from git's own files (no process);
+    '' when they do not say."""
+
+    def read(*parts: str) -> str:
+        with open(os.path.join(*parts), encoding="utf-8") as fh:
+            return fh.read().strip()
+
+    try:
+        top = common = os.path.join(cwd, ".git")
+        if os.path.isfile(top):  # (a worktree: the file names its folder)
+            top = os.path.join(cwd, read(top).partition("gitdir:")[2].strip())
+            common = os.path.join(top, read(top, "commondir"))
+        head = read(top, "HEAD")
+        ref = head.partition("ref:")[2].strip()
+        if ref and os.path.isfile(os.path.join(common, ref)):
+            head = read(common, ref)
+        elif ref:
+            packed = read(common, "packed-refs").splitlines()
+            head = next((ln.split()[0] for ln in packed if ln.endswith(" " + ref)), "")
+    except OSError, ValueError:
+        return ""
+    return head[:7]
+
+
+def _stamped() -> Optional[dict]:
+    """What the build wrote (write_build_info); None in a checkout."""
     try:
         with open(BUILD_INFO_FILE, encoding="utf-8") as fh:
             stamped = json.load(fh)
     except OSError, ValueError:
-        stamped = None
-    if isinstance(stamped, dict):
+        return None
+    return stamped if isinstance(stamped, dict) else None
+
+
+def start_string() -> str:
+    """What the logs' first line calls this ctgedit: a build's :func:`version_string`, a
+    checkout's commit alone (git takes too long to ask at each start)."""
+    if _stamped() is not None:
+        return version_string()
+    return "from source (%s)" % (head_commit() or "unknown commit")
+
+
+@functools.lru_cache(maxsize=1)
+def build_info() -> Dict[str, str]:
+    """version / commit / date / built / source ('build', 'git' or 'unknown'). A checkout asks
+    git: for when the version is shown or an error is written, not for the start."""
+    info = {"version": NO_VERSION, "commit": "", "date": "", "built": "", "source": "unknown"}
+    stamped = _stamped()
+    if stamped is not None:
         info.update({k: str(v) for k, v in stamped.items() if k in info})
         info["source"] = "build"
         return info

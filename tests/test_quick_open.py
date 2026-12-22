@@ -120,3 +120,59 @@ def test_quick_open_popup_from_the_window(win, tmp_path, fx_page):
     assert win.tags_dock._filter.text() == "FX_SOME_TAG"
     assert QtWidgets.QApplication.clipboard().text() == "before"
     assert not win.dock_tags.isHidden()
+
+
+def test_a_key_reads_the_words_of_no_name_again(monkeypatch):
+    from ctgedit.ui import search_rows as SR
+    from ctgedit.ui.dialog import quick_open as QO
+
+    src = QO.Sources()
+    src.project_dir, src._read, src._pages = "x", True, []
+    src._elements = [
+        QO.Hit("genie", "fxlib%02d.Pump_Station%05d" % (i % 40, i), "", ()) for i in range(12000)
+    ]
+    read, looked = [], []
+    real_words, real_letters = SR.word_starts, SR._subsequence
+    monkeypatch.setattr(SR, "word_starts", lambda t: read.append(t) or real_words(t))
+    monkeypatch.setattr(SR, "_subsequence", lambda *a: looked.append(a) or real_letters(*a))
+    SR._starts_of.cache_clear()
+    assert len(src.hits("ps1", limit=5)) == 5 and len(read) == 12000
+    read.clear()
+    looked.clear()
+    assert src.hits("ps1zz") == []
+    assert not read and not looked  # (no name holds the letters in order)
+
+
+def test_the_letters_check_loses_no_match():
+    import itertools
+    import random
+
+    from ctgedit.ui import search_rows as SR
+
+    rnd = random.Random(4)
+    texts = ["".join(rnd.choice("abAB_ .12") for _ in range(rnd.randint(1, 9))) for _ in range(300)]
+    queries = ["".join(q) for n in (1, 2, 3) for q in itertools.product("ab1", repeat=n)]
+    for t in texts:
+        starts = SR.word_starts(t)
+        for q in queries:
+            letters = SR._subsequence(q, t, starts, True)
+            assert letters is None or SR.match(q, t, 1, True) is not None, (q, t)
+
+
+def test_quick_open_shows_the_pages_before_the_libraries_are_read(fx_install, monkeypatch):
+    from ctgedit.ui.dialog import quick_open as QO
+
+    on = []
+    real = QO.element_hits
+    monkeypatch.setattr(QO, "element_hits", lambda *a: on.append(a[1]) or real(*a))
+    src = QO.Sources()
+    src.set_project_dir(fx_install.project("FxMain"))
+    names = [h.name for h in src.pages]
+    assert "FxShapes" in names and not on
+    src.warm()
+    assert [h.name for _r, h, _p in src.hits("FxShapes", ("page",))][0] == "FxShapes"
+    assert on == ["symbol", "genie", "template", "supergenie"]
+    plain = QO.Sources()
+    plain.set_project_dir(fx_install.project("FxMain"))
+    for q in ("fx", "pump", "v"):
+        assert [(r, h.name) for r, h, _p in src.hits(q)] == [(r, h.name) for r, h, _p in plain.hits(q)]

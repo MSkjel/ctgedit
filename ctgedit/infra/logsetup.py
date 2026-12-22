@@ -54,9 +54,9 @@ def install(level: int = logging.INFO) -> Optional[str]:
     root.setLevel(level)
     _state["handler"] = h
     try:
-        from ..buildinfo import version_string
+        from ..buildinfo import start_string
 
-        ident = version_string()
+        ident = start_string()
     except Exception:  # noqa: BLE001 -- swallow-ok: a log header must never fail
         ident = "?"
     root.info("ctgedit %s started (pid %d, Python %s)", ident, os.getpid(), sys.version.split()[0])

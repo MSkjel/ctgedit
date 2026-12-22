@@ -48,10 +48,11 @@ def word_starts(text: str) -> List[int]:
     return out
 
 
-@functools.lru_cache(maxsize=8192)
+#: (more than a popup lists: one that lists more reads every text again on each key)
+@functools.lru_cache(maxsize=1 << 16)
 def _starts_of(text: str) -> Tuple[int, ...]:
     """:func:`word_starts` of ``text``, kept (a popup matches the same texts on every key
-    press: the Settings rows, the commands, the help sections)."""
+    press: the Settings rows, the commands, the help sections, the elements of a project)."""
     return tuple(word_starts(text))
 
 
@@ -165,7 +166,11 @@ def match(
         return 30 + i, list(range(i, i + len(q)))
     if not loose:
         return None
-    sub = _subsequence(q.replace(" ", ""), text, starts, within_word)
+    letters = q.replace(" ", "")
+    rest = iter(t)
+    if not all(ch in rest for ch in letters):
+        return None  # (not in order anywhere: no need to look at the words)
+    sub = _subsequence(letters, text, starts, within_word)
     if sub is not None:
         return 100 + sub[0], sub[1]
     return None

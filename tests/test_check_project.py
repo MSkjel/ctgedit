@@ -21,10 +21,14 @@ class _Engine:
         #: ctsim/checkFunctions' warnings
         self.functions = list(functions)
         self.closed = False
+        self.asked = []
+        #: the compiled project it runs as
+        self.root = ""
 
     def request(self, name, args, timeout=None):
         import re
 
+        self.asked.append((name, args.get("project"), args.get("text"), args.get("kind")))
         if name == "checkFunctions":
             return {"warnings": self.functions, "errors": []}
         assert name == "checkExpression"
@@ -380,8 +384,8 @@ def test_the_empty_list_tells_not_checked_from_no_problems(fx_install, monkeypat
 
 
 def test_a_check_in_parts_gives_what_one_helper_gives(fx_install, monkeypatch):
-    """Check Project's pages shared between helpers (helper_budget): each part a run of pages,
-    the first one the tables too; the merged rows are those of one helper, in page order."""
+    """Check Project's work shared between helpers (helper_budget): each part a run of pages, the
+    one with a project's last page its tables too; the merged rows are those of one helper."""
     from ctgedit.sim import client as C
     from ctgedit.workers import check_worker as CW
 
@@ -393,10 +397,10 @@ def test_a_check_in_parts_gives_what_one_helper_gives(fx_install, monkeypatch):
     one = CW.check(dict(req))
     parts = [CW.check(dict(req, part=[k, 3])) for k in range(3)]
     assert sum(p["checked"] for p in parts) == one["checked"] == one["pages"]
-    assert all(r.get("_i") is not None for p in parts for r in p["rows"] if not r.get("table"))
     merged = CW.merge(parts)
     assert merged["rows"] == one["rows"] and merged["checked"] == one["checked"]
-    assert not any(r.get("table") for p in parts[1:] for r in p["rows"])  # (the first part's)
+    assert not any(r.get("table") for p in parts[:-1] for r in p["rows"])  # (the last part's)
+    assert not any("_i" in r for r in merged["rows"] + one["rows"])
 
 
 def test_a_check_helper_runs_one_simulator_at_a_time(fx_install, monkeypatch):
@@ -516,11 +520,12 @@ def test_a_helper_that_fails_leaves_the_findings_of_the_others():
         "failed": ["x: y"],
     }
     bad = {"format": CW.FORMAT, "error": "MemoryError: "}
-    ans = CW.merge([bad, dict(good, stopped=True), bad])
+    work = [[[0, "A", "p"], [1, "A", "q"], [9, "A", ""]], [[2, "B", "r"]], [[3, "B", "s"], [4, "C", "t"]]]
+    ans = CW.merge([bad, dict(good, stopped=True), bad], work)
     assert "error" not in ans and ans["rows"] == [{"name": "P"}] and ans["checked"] == 3 and ans["stopped"]
     assert ans["failed"] == [
-        "pages 1 to 3 of 9 and the project tables: MemoryError: ",
-        "pages 7 to 9 of 9: MemoryError: ",
+        "2 pages of A and the tables of A: MemoryError: ",
+        "2 pages of B, C: MemoryError: ",
         "x: y",
     ]
     assert CW.merge([bad, bad])["error"] == "MemoryError: "
@@ -585,7 +590,7 @@ def test_stop_starts_no_further_simulator(fx_install, monkeypatch):
     n_tables = [0]
 
     def progress(i, n, name):
-        n_tables[0] += i >= n
+        n_tables[0] += name == CW.TABLES
         return n_tables[0] < 2
 
     CW.check(dict(req, off=[]), progress=progress)
@@ -610,3 +615,110 @@ def test_an_engine_that_fails_on_a_table_is_asked_no_more(fx_install, monkeypatc
     monkeypatch.setattr(C, "open_session", lambda d, **_k: Engine())
     ans = CW.check({"projects": [pdir], "engine": ""})
     assert ans["engine"] == {"FxMain": "no answer"} and "checkFunctions" not in asked
+
+
+def _sizes(fx_install, project, sizes):
+    """Registered pages of ``project`` with these sizes (and no others): their paths."""
+    import glob
+
+    from ctgedit.io.project import Project
+
+    pdir = fx_install.project(project)
+    for p in glob.glob(os.path.join(pdir, "*.ci")):
+        os.remove(p)
+    out = []
+    for k, size in enumerate(sizes):
+        name = "FxSize%02d" % k
+        path = os.path.join(pdir, name + ".ctg")
+        with open(path, "wb") as fh:
+            fh.write(b"x" * size)
+        assert Project(pdir).add_page_record(name)
+        out.append(path)
+    return pdir, out
+
+
+def test_the_pages_are_shared_by_their_bytes(fx_install, monkeypatch):
+    from ctgedit.workers import check_worker as CW
+
+    pdir, made = _sizes(fx_install, "FxMain", [90000] * 2 + [1000] * 40 + [90000] * 2)
+    monkeypatch.setattr(CW, "pages_of", lambda ds, _unread: made)
+    shares = CW.work_of([pdir], 4, [])
+    size = [sum(os.path.getsize(p) for _i, _d, p in share if p) for share in shares]
+    assert max(size) <= 1.1 * sum(size) / 4, size
+    assert [p for share in shares for _i, _d, p in share] == made + [""]
+    assert [i for share in shares for i, _d, p in share if p] == list(range(len(made)))
+    assert shares[-1][-1][2] == ""  # (the tables with the last page)
+
+
+def test_a_project_stays_whole_when_the_shares_stay_even(fx_install, monkeypatch):
+    from ctgedit.workers import check_worker as CW
+
+    dirs = [fx_install.project(p) for p in ("FxMain", "FxDemo")]
+    pages = {}
+    for d, n in zip(("FxMain", "FxDemo"), (10, 11)):
+        pdir, pages[pdir] = _sizes(fx_install, d, [50000] * n)
+    monkeypatch.setattr(CW, "pages_of", lambda ds, _unread: [p for d in ds for p in pages[d]])
+    shares = CW.work_of(dirs, 2, [])
+    assert [{d for _i, d, _p in share} for share in shares] == [{dirs[0]}, {dirs[1]}]
+    # a project too large for a share is cut
+    pages[dirs[1]] = pages[dirs[1]][:2]
+    assert len({d for _i, d, _p in CW.work_of(dirs, 2, [])[0]}) == 1
+    assert {d for _i, d, _p in CW.work_of(dirs, 2, [])[1]} == set(dirs)
+    # more helpers than work: every page and table once all the same
+    many = [s for share in CW.work_of(dirs, 40, []) for s in share]
+    assert len(many) == 14 and len({tuple(s) for s in many}) == 14
+
+
+def _together(fx_install, monkeypatch, root="FxOther"):
+    """A check of FxMain and FxLib, both compiled in FxOther: (answer, the engines started)."""
+    from ctgedit.sim import client as C
+    from ctgedit.workers import check_worker as CW
+
+    engines = []
+
+    def open_session(d, **_k):
+        engines.append(_Engine())
+        engines[-1].root = root
+        return engines[-1]
+
+    monkeypatch.setattr(C, "open_session", open_session)
+    projects = [fx_install.project(p) for p in ("FxMain", "FxLib")]
+    return CW.check({"format": CW.FORMAT, "projects": projects, "engine": ""}), engines
+
+
+def test_one_simulator_answers_for_the_projects_compiled_together(fx_install, monkeypatch):
+    ans, engines = _together(fx_install, monkeypatch)
+    assert not ans["engine"] and len(engines) == 1 and engines[0].closed
+    assert {p for _n, p, _t, _k in engines[0].asked} >= {"FxMain", "FxLib"}
+    # one that runs as another compiled project answers for its own project only
+    _ans, engines = _together(fx_install, monkeypatch, root="FxDemo")
+    assert len(engines) == 2
+    assert all(len({p for _n, p, _t, _k in e.asked}) <= 1 for e in engines)
+
+
+def test_the_simulator_is_asked_each_question_once(fx_install, monkeypatch):
+    _plant(fx_install, "FxGenies", 'PageDisplay("FxOld")')
+    _plant(fx_install, "FxGenies", 'PageDisplay("FxOld")')
+    _plant(fx_install, "FxShapes", 'PageDisplay("FxOld")')
+    ans, engines = _together(fx_install, monkeypatch)
+    assert len([r for r in ans["rows"] if r["code"] == "page"]) == 3  # (each place is told)
+    asked = [a for a in engines[0].asked if a[0] == "checkExpression"]
+    assert len(asked) == len(set(asked))
+
+
+def test_the_list_is_cut_at_the_same_row_for_any_number_of_helpers(fx_install, monkeypatch):
+    from ctgedit.sim import client as C
+    from ctgedit.workers import check_worker as CW
+
+    for page in ("FxGenies", "FxShapes", "FxMany"):
+        for _ in range(3):
+            _plant(fx_install, page, 'PageDisplay("FxOld")')
+    monkeypatch.setattr(C, "open_session", lambda d, **_k: _Engine())
+    projects = [fx_install.project(p) for p in ("FxDemo", "FxMain", "FxLib")]
+    req = {"format": CW.FORMAT, "projects": projects, "engine": ""}
+    whole = CW.check(dict(req))
+    assert len(whole["rows"]) > 6 and "more" not in whole
+    monkeypatch.setattr(CW, "MAX_ROWS", 6)
+    for n in (1, 2, 3):
+        cut = CW.merge([CW.check(dict(req, part=[k, n])) for k in range(n)])
+        assert cut["rows"] == whole["rows"][:6] and cut["more"]
