@@ -930,7 +930,7 @@ class CanvasEdits:
         self.props.set_target(self.doc, self._sel)
         self._update_sel_label()
         self._update_actions()
-        self._queue_context_update("tree")
+        self._schedule_hud()
         self._note_selection_history(self._sel)
         # (``reveal`` False: the caller moves the view itself, Goto Object frames the
         # object, and Previous View goes back to the view before it)

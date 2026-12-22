@@ -507,7 +507,7 @@ def test_eye_dropper_samples_the_rendered_page(fx_install, tmp_path):
             MainWindow.instances.remove(w)
 
 
-def test_the_same_picker_opens_from_ribbon_panel_and_sheet(fx_install, tmp_path, monkeypatch):
+def test_the_same_picker_opens_from_tool_row_panel_and_sheet(fx_install, tmp_path, monkeypatch):
     _app()
     from ctgedit.ui import colour_picker as C
     from ctgedit.ui.main_window import MainWindow
@@ -523,7 +523,7 @@ def test_the_same_picker_opens_from_ribbon_panel_and_sheet(fx_install, tmp_path,
         return (0x00FF00, 0x0000FF) if kw.get("flash", True) else (0x00FF00, 0x00FF00)
 
     monkeypatch.setattr(C, "choose_colour", fake)
-    # the ribbon's drawing colour: the picker itself
+    # the tool row's colours: the picker itself
     assert issubclass(NewColourPopover, C.ColourPicker)
     w = MainWindow()
     try:
@@ -786,7 +786,7 @@ def test_where_transparent_is_offered_follows_ctdraws_pages(fx_install, tmp_path
 
 def test_picker_releases_its_eye_dropper():
     """A finished eye dropper (sampled or cancelled) is stopped and let go --
-    the ribbon makes a picker per click."""
+    the tool row makes a picker per click."""
     _app()
     from ctgedit.ui import colour_picker as C
 

@@ -47,7 +47,7 @@ class ToolSection:
     def _build_tool_root(self, root: QtWidgets.QWidget, doc) -> None:
         """'New <Kind>': the look the armed tool gives the next object (ui/editor/draw_styles):
         each field writes the tool's own style (or, with Last used, the kind's last used
-        look); a colour the tool has no own value for is the ribbon's swatch colour."""
+        look); a colour the tool has no own value for is the tool row's colour."""
         from ..editor import draw_styles as DS
 
         tool = self._tool
@@ -116,7 +116,7 @@ class ToolSection:
             form.addRow("XP style", xp)
         reset = self._link("Reset to the factory look", -1, "", slot=lambda t=tool: self._reset_tool(t))
         reset.setToolTip(
-            "Lines 1 px, solid shapes, Arial text and the ribbon's colours"
+            "Lines 1 px, solid shapes, Arial text and the tool row's colours"
             + (
                 ". A click makes a %d x %d px button again" % DS.CLICK_SIZES[tool]
                 if kind == "button" and tool in DS.CLICK_SIZES
@@ -169,11 +169,7 @@ class ToolSection:
                 c = DS.colours(page)["fill"]
             btn = self._swatch_button(c, title=label)
             btn.setProperty("propKey", field)
-            tip = (
-                "This tool's own colour"
-                if field in own
-                else "The ribbon's %s colour (Create > Colours)" % which
-            )
+            tip = "This tool's own colour" if field in own else "The %s colour of the tool row" % which
             getattr(btn, "swatch", btn).setToolTip(
                 "%s: %s. %s" % (label, "#%06X" % (int(c) & 0xFFFFFF) if c is not None else "none", tip)
             )
@@ -277,9 +273,7 @@ class ToolSection:
                 "Text colour: %s. %s"
                 % (
                     "#%06X" % (int(c) & 0xFFFFFF) if c is not None else "none",
-                    "This tool's own colour"
-                    if "text_colour" in own
-                    else "The ribbon's text colour (Create > Colours)",
+                    "This tool's own colour" if "text_colour" in own else "The text colour of the tool row",
                 )
             )
             btn.clicked.connect(
@@ -341,7 +335,7 @@ class ToolSection:
 
     def _pick_new_colour(self, kind: str, tool: str, field: str, which: str, btn, title: str) -> None:
         """A colour row of 'New <Kind>': the tool's own colour when it has one (or a field
-        only the tool keeps), else the ribbon's swatch colour."""
+        only the tool keeps), else the tool row's colour."""
         from ..editor import draw_styles as DS
 
         if self._building:

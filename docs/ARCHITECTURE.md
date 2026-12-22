@@ -77,11 +77,17 @@ deliberate exceptions are listed in that test.
 
 ## The main window
 
-`ui/main_window.py` builds the window (docks, actions, menus, ribbon). Its commands live in
+`ui/main_window.py` builds the window (docks, actions, menus, tool row). Its commands live in
 mixins in `ui/window/` by topic (tabs, files, library, canvas edits, view, workspace ...).
 State the mixins share is declared once on `ui/main_window_base.WindowState`;
 `tests/test_window_state.py` checks that no mixin reads window state that is not declared.
 `ViewState.ENABLE_WHEN` lists when each command is enabled.
+
+The tool row (`ui/window/tool_row.py`) is an `OverflowRow` (`ui/overflow_row.py`, also the
+Simulate window's toolbar): each button says when it loses its name and when it goes into the
+'…' menu, and one of the selection's buttons shows while one of its commands is enabled. A new
+command needs a place in the menus first; a button in the row is extra. With no page open
+`ui/window/start_layout.py` hides the row and the page panels, and puts them back.
 
 ## Caches, settings and logs
 

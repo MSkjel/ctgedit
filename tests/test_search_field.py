@@ -1,4 +1,4 @@
-"""The ribbon header's Search field."""
+"""The Search field at the right of the menu bar."""
 
 import os
 
@@ -34,27 +34,30 @@ def win():
     _pump()
 
 
-def test_the_search_field_sits_in_the_ribbon_header_before_the_utility_buttons(win):
+def test_the_search_field_and_the_run_commands_are_at_the_right_of_the_menus(win):
     hs = win.header_search
-    host = hs.parentWidget()
-    assert host is not None and host.objectName() == "RibbonHeader"
+    corner = win.menuBar().cornerWidget(QtCore.Qt.TopRightCorner)
+    assert hs.parentWidget() is corner
     assert hs.field.placeholderText() == "Search"
     assert hs._chip.text() == "Ctrl+K"
-    # before Compile Project in the header's utility row
-    order = []
-    lay = host.layout()
-    for k in range(lay.count()):
-        sub = lay.itemAt(k).layout()
-        if sub is not None:
-            order = [sub.itemAt(j).widget() for j in range(sub.count())]
+    lay = corner.layout()
+    order = [lay.itemAt(k).widget() for k in range(lay.count())]
     assert order[0] is hs
-    assert order[1].defaultAction() is win.act_compile
-    # it stays in Focus Mode
+    assert [b.defaultAction() for b in order[1:]] == [win.act_compile, win.act_simulate, win.act_run]
+    assert [b.text() for b in order[1:]] == ["Compile", "Simulate", "Run"]
+    # they keep these short names when the command's own changes
+    win.act_run.setText("Open Runtime Manager")
+    assert order[3].text() == "Run" and order[3].accessibleName() == "Open Runtime Manager"
+    # Focus Mode hides the row; the search still opens from its key
     win.act_focus_mode.trigger()
     _pump()
     try:
-        assert hs.isVisible() and hs.field.isVisible()
+        assert win.menuBar().height() == 0
+        win.act_palette.trigger()
+        _pump()
+        assert win.palette_popup.isVisible()
     finally:
+        win.palette_popup.hide()
         win.act_focus_mode.trigger()
 
 
@@ -98,46 +101,58 @@ def test_a_click_on_the_field_opens_the_palette(win):
     assert not p.isVisible()
 
 
-@pytest.mark.parametrize("width,state", [(1600, "wide"), (1280, "narrow"), (1050, "button")])
-def test_the_field_narrows_with_the_window(win, width, state):
+@pytest.mark.parametrize(
+    "width,scale,state",
+    [(1600, 1.0, "wide"), (960, 1.0, "narrow"), (1024, 1.5, "narrow"), (820, 1.5, "button")],
+)
+def test_the_field_narrows_with_the_window(win, width, scale, state):
+    from ctgedit.ui.style import theme
+
+    try:
+        theme.apply_theme(_app(), "dark", scale)
+        win.resize(width, 900)
+        _pump(10)
+        hs = win.header_search
+        assert hs.fit() == state
+        if state == "button":
+            assert hs.button.isVisibleTo(hs) and not hs.field.isVisibleTo(hs)
+            hs.button.click()
+            _pump()
+            assert win.palette_popup.isVisible()
+        else:
+            assert hs.field.width() == theme.px(hs.WIDE if state == "wide" else hs.NARROW)
+        # nothing runs into the menus
+        corner = win.menuBar().cornerWidget(QtCore.Qt.TopRightCorner)
+        assert corner.x() >= hs._menus_width() and corner.geometry().right() <= win.menuBar().width()
+    finally:
+        theme.apply_theme(_app(), "dark", 1.0)
+
+
+def test_the_commands_stand_clear_of_the_menus_after_every_resize(win):
+    corner = win.menuBar().cornerWidget(QtCore.Qt.TopRightCorner)
+    for width in (1600, 1024, 820, 700, 1600, 820):
+        win.resize(width, 900)
+        _pump(3)
+        assert corner.width() == corner.sizeHint().width(), width
+        assert corner.x() >= win.header_search._menus_width(), width
+        assert corner.geometry().right() < win.menuBar().width(), width
+
+
+def test_the_field_narrows_before_the_buttons_lose_their_names(win):
     from ctgedit.ui.style.theme import px
 
-    win.resize(width, 900)
-    _pump(10)
-    hs = win.header_search
-    got = hs.fit()
-    assert got == state
-    if state == "wide":
-        assert hs.field.width() == px(hs.WIDE)
-        assert hs.companions_named()
-    elif state == "narrow":
-        assert hs.field.width() == px(hs.NARROW)
-    else:
-        assert hs.button.isVisibleTo(hs) and not hs.field.isVisibleTo(hs)
-        hs.button.click()
-        _pump()
-        assert win.palette_popup.isVisible()
+    hs, bar = win.header_search, win.menuBar()
+    named = hs._companion_width(QtCore.Qt.ToolButtonTextBesideIcon)
+    icons = hs._companion_width(QtCore.Qt.ToolButtonIconOnly)
 
+    def at(room):
+        bar.resize(hs._menus_width() + px(24) + room, bar.height())
+        return hs.fit(), hs.companions_named()
 
-def test_the_utility_buttons_lose_their_names_before_the_field_narrows(win):
-    hs = win.header_search
-    host = hs.parentWidget()
-    win.resize(1600, 900)
-    _pump(10)
-    assert hs.fit() == "wide" and hs.companions_named()
-    # less room in the header (more contextual tabs): the names go first, the field stays
-    other = hs._other_width()
-    text_w = hs._companion_width(QtCore.Qt.ToolButtonTextBesideIcon)
-    icon_w = hs._companion_width(QtCore.Qt.ToolButtonIconOnly)
-    from ctgedit.ui.style.theme import px
-
-    room = other + px(hs.WIDE) + (text_w + icon_w) // 2
-    host.resize(room, host.height())
-    assert hs.fit() == "wide" and not hs.companions_named()
-    host.resize(other + px(hs.NARROW) + icon_w, host.height())
-    assert hs.fit() == "narrow"
-    win.resize(1601, 900)
-    _pump(10)
+    assert at(px(hs.WIDE) + named) == ("wide", True)
+    assert at(px(hs.NARROW) + named) == ("narrow", True)
+    assert at(px(hs.NARROW) + icons) == ("narrow", False)
+    assert at(px(28) + icons) == ("button", False)
 
 
 def test_the_new_settings_are_declared():
@@ -146,7 +161,7 @@ def test_the_new_settings_are_declared():
     assert ST.SETTINGS_KEYS["ui/palette_pins"] is None
     assert ST.SETTINGS_KEYS["help/zoom"] == 0
     assert "help/splitter" in ST.SETTINGS_KEYS
-    assert ST.key_group("ui/palette_pins") == "Ribbon and Quick Access"
+    assert ST.key_group("ui/palette_pins") == "Toolbars and menus"
     assert ST.key_group("help/splitter") == "Window layout and workspaces"
     assert ST.key_group("help/zoom") == "Options"
 

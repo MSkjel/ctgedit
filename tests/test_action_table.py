@@ -58,7 +58,7 @@ def test_the_table_greys_commands_without_a_page():
 
 def test_without_a_page_the_drawing_tools_and_page_commands_look_unavailable():
     """No page open (the start page shows): every drawing tool but Select, Paste Linked,
-    Break Lock Mode and Refresh are unavailable, in the menu and on the ribbon; Compile and
+    Break Lock Mode and Refresh are unavailable, in the menu and in the tool row; Compile and
     Run too while no recent page names a project."""
     from ctgedit.ui.main_window import MainWindow
 

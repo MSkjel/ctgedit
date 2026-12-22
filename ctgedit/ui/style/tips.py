@@ -14,8 +14,8 @@ SETTING = "ui/rich_tooltips"
 DESCRIPTION_PROP = "ctgDescription"
 NEEDS_PROP = "ctgNeeds"
 
-#: dynamic properties a button sets when its tip differs from its command's (the ribbon's
-#: chevron: 'Expand the Ribbon' while collapsed)
+#: dynamic properties a button sets when its tip differs from its command's (the
+#: Search field's magnifier)
 TIP_NAME_PROP = "ctgTipName"
 TIP_TEXT_PROP = "ctgTipText"
 #: the key a button's tip names when its own action has none (the header Search field's

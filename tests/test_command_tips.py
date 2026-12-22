@@ -1,4 +1,4 @@
-"""The ribbon."""
+"""The command buttons' tool tips, their arrows, F1 over them, and the toolbox."""
 
 import os
 
@@ -29,7 +29,6 @@ def win(fx_install, tmp_path):
     w = MainWindow()
     w.resize(1600, 1000)
     w.show()
-    w.ribbon._tabs.setCurrentIndex(0)
     _pump()
     w._test_fx = fx_install
     w._test_tmp = tmp_path
@@ -46,8 +45,9 @@ def _open(w, monkeypatch):
 
 
 def _button(w, action):
-    """The ribbon button hosting ``action`` (a shown one first)."""
-    found = [b for b in w.ribbon.findChildren(QtWidgets.QToolButton) if b.defaultAction() is action]
+    """The tool row's or the menu bar's button of ``action`` (a shown one first)."""
+    buttons = w.tool_row.findChildren(QtWidgets.QToolButton) + w.header_buttons
+    found = [b for b in buttons if b.defaultAction() is action]
     shown = [b for b in found if b.isVisible()]
     return (shown or found or [None])[0]
 
@@ -90,24 +90,22 @@ def test_the_tip_follows_a_key_bound_since(win):
     assert "Shortcut: Ctrl+Alt+D" in b.accessibleDescription()
 
 
-def test_hovering_a_ribbon_button_shows_the_rich_tip(win):
-    b = _button(win, win.act_open)  # (a Quick Access button: always shown)
+def test_hovering_a_button_shows_the_rich_tip(win):
+    b = _button(win, win.act_compile)
     pos = b.rect().center()
     ev = QtGui.QHelpEvent(QtCore.QEvent.ToolTip, pos, b.mapToGlobal(pos))
     QtWidgets.QApplication.sendEvent(b, ev)
     _pump()
     shown = QtWidgets.QToolTip.text()
     QtWidgets.QToolTip.hideText()
-    assert ">Open<" in shown and ">Ctrl+O<" in shown
-    assert "Open a page or a library element of a project." in shown
+    assert ">Compile Project<" in shown
 
 
-def test_every_ribbon_quick_access_and_utility_button_has_the_rich_tip(win):
+def test_every_command_button_has_the_rich_tip(win):
     from ctgedit.ui.style import tips
 
-    rb = win.ribbon
-    for b in rb.findChildren(QtWidgets.QToolButton):
-        if b.defaultAction() is not None and not isinstance(b.parentWidget(), QtWidgets.QTabBar):
+    for b in win.tool_row.findChildren(QtWidgets.QToolButton) + win.header_buttons:
+        if b.defaultAction() is not None:
             assert b.property("ctgRichTip"), b.defaultAction().text()
     # the sentences pass the UI text rules (no dashes)
     from ctgedit.ui.main_window_base import DESCRIPTIONS, NEEDS_CUSTOM
@@ -123,153 +121,7 @@ def test_the_accessible_description_names_the_key(win):
     assert "Shortcut: R" in b.accessibleDescription()
 
 
-# --------------------------------------------------------------------------- contextual tabs
-def _accent_pixels(img, rect, accent):
-    n = 0
-    for y in range(rect.top(), rect.bottom()):
-        for x in range(rect.left(), rect.right()):
-            c = img.pixelColor(x, y)
-            if (
-                c.saturationF() > 0.35
-                and abs(c.hslHueF() - accent.hslHueF()) < 0.05
-                and c.lightnessF() > 0.35
-            ):
-                n += 1
-    return n
-
-
-def test_a_contextual_tab_is_painted_in_the_accent(win):
-    from ctgedit.ui.style.theme import color
-
-    rb = win.ribbon
-    rb.set_context_tabs(["Text"])
-    _pump()
-    bar = rb._tabs
-    i = next(k for k in range(bar.count()) if bar.tabText(k) == "Text")
-    img = bar.grab().toImage()
-    accent = color("accent")
-    text_area = bar.tabRect(i).adjusted(4, 7, -4, -2)  # below the accent bar
-    assert _accent_pixels(img, text_area, accent) > 15
-    other = bar.tabRect(1).adjusted(4, 7, -4, -2)  # Tools: not tinted
-    assert _accent_pixels(img, other, accent) == 0
-    assert bar.context_indexes() == {i}
-    # two contextual tabs: the 'Selection' caption over the run
-    rb.set_context_tabs(["Text", "Genie"])
-    _pump()
-    assert len(bar.context_indexes()) == 2
-
-
-# --------------------------------------------------------------------------- the flyout
-def test_collapsed_a_tab_click_shows_its_commands_over_the_page(win, monkeypatch):
-    _open(win, monkeypatch)
-    rb = win.ribbon
-    win.act_collapse_ribbon.setChecked(True)
-    _pump()
-    assert rb.collapsed() and rb.height() == rb.collapsed_height()
-    canvas = win.view.geometry()
-    bar = rb._tabs
-    QTest.mouseClick(bar, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, bar.tabRect(0).center())
-    _pump(10)
-    assert rb.flyout_open()
-    assert win.view.geometry() == canvas  # the page does not move
-    assert rb.height() == rb.collapsed_height()
-    rect_btn = next(
-        b
-        for b in rb._flyout.findChildren(QtWidgets.QToolButton)
-        if b.defaultAction() is win.tool_actions["rectangle"] and b.isVisible()
-    )
-    QTest.mouseClick(
-        rect_btn, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, QtCore.QPoint(8, rect_btn.height() // 2)
-    )
-    _pump(10)
-    assert not rb.flyout_open()
-    assert win.tool_actions["rectangle"].isChecked()
-    assert win.view.geometry() == canvas
-    # Esc closes it too
-    QTest.mouseClick(bar, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, bar.tabRect(0).center())
-    _pump(10)
-    assert rb.flyout_open()
-    QTest.keyClick(rb._flyout, QtCore.Qt.Key_Escape)
-    _pump()
-    assert not rb.flyout_open()
-    # a contextual tab that appears while collapsed is tinted, never opened
-    rb.set_context_tabs(["Text"], activate=True)
-    _pump()
-    assert not rb.flyout_open() and bar.tabText(bar.currentIndex()) != "Text"
-    win.act_collapse_ribbon.setChecked(False)
-    _pump()
-    assert not rb.collapsed() and rb.height() == rb.expanded_height()
-
-
-def test_collapse_the_ribbon_is_a_view_command_on_ctrl_f1(win):
-    a = win.act_collapse_ribbon
-    assert a.isCheckable() and a.shortcut().toString() == "Ctrl+F1"
-    from tests.test_ribbon import _menu_actions
-
-    assert a in _menu_actions(win.menuBar())
-    assert win.ribbon._chevron.defaultAction() is a
-    a.trigger()
-    assert win.ribbon.collapsed() and a.isChecked()
-    win.ribbon.toggle_collapsed()  # the double-click path keeps it in step
-    assert not a.isChecked() and not win.ribbon.collapsed()
-
-
-def test_esc_in_a_dialog_a_flyout_command_opened_closes_the_dialog(win):
-    """While the flyout is open, Esc in a modal dialog (one a flyout command opened) is the
-    dialog's: it cancels the dialog, and the flyout stays until the command returns."""
-    rb = win.ribbon
-    win.act_collapse_ribbon.setChecked(True)
-    _pump()
-    rb.open_flyout()
-    _pump(10)
-    assert rb.flyout_open()
-    dlg = QtWidgets.QDialog(win)
-    dlg.setWindowTitle("Test")
-    seen = {}
-
-    def poke():
-        QTest.keyClick(dlg, QtCore.Qt.Key_Escape)
-        seen["dialog"] = dlg.isVisible()
-        seen["flyout"] = rb.flyout_open()
-        if dlg.isVisible():
-            dlg.reject()
-
-    QtCore.QTimer.singleShot(100, poke)
-    result = dlg.exec()
-    assert seen == {"dialog": False, "flyout": True}
-    assert result == QtWidgets.QDialog.Rejected
-    QTest.keyClick(rb._flyout, QtCore.Qt.Key_Escape)  # back in the window: Esc is the flyout's
-    _pump()
-    assert not rb.flyout_open()
-    dlg.deleteLater()
-    win.act_collapse_ribbon.setChecked(False)
-    _pump()
-
-
-def test_the_chevron_tip_says_what_a_click_does_now(win):
-    from ctgedit.ui.style import tips
-    from ctgedit.ui.prefs.settings import app_settings
-
-    chev = win.ribbon._chevron
-    assert chev.property("ctgRichTip")
-    text = tips.tip_for(chev)
-    assert ">Collapse the Ribbon<" in text and "Show only the ribbon" in text
-    win.act_collapse_ribbon.setChecked(True)
-    _pump()
-    try:
-        text = tips.tip_for(chev)
-        assert ">Expand the Ribbon<" in text and ">Ctrl+F1<" in text
-        assert "Show the ribbon commands again." in text
-        assert "Collapse" not in text and "Show only" not in text
-        app_settings().setValue(tips.SETTING, False)
-        assert tips.tip_for(chev) == "Expand the Ribbon (Ctrl+F1)"
-    finally:
-        app_settings().setValue(tips.SETTING, True)
-        win.act_collapse_ribbon.setChecked(False)
-        _pump()
-    assert ">Collapse the Ribbon<" in tips.tip_for(chev)
-
-
+# --------------------------------------------------------------------------- the sentences
 def test_the_outline_sentences_name_no_key(win):
     """The tip's key cap follows a rebound key; the sentence must not name a fixed one."""
     from ctgedit.ui.style import tips
@@ -309,14 +161,15 @@ def test_menu_arrows_never_sit_on_their_icon_or_text(win, monkeypatch):
 
     theme.apply_theme(_app(), "dark", 1.0)  # (the flat look the editor runs with)
     _open(win, monkeypatch)
-    rb = win.ribbon
     arrow_png = QtGui.QImage(16, 8, QtGui.QImage.Format_ARGB32)
     arrow_png.fill(QtGui.QColor(255, 0, 255))
     magenta = str(win._test_tmp / "magenta.png").replace("\\", "/")
     arrow_png.save(magenta)
     checked = with_arrow = 0
-    for b in rb.findChildren(QtWidgets.QToolButton):
-        if b.menu() is None or not b.isVisible() or b.objectName() == "RibbonCaption":
+    win._set_selection(win.doc.page.roots()[-3:])
+    _pump()
+    for b in win.tool_row.findChildren(QtWidgets.QToolButton):
+        if b.menu() is None or not b.isVisible() or b.property("bareMenu"):
             continue
         if b.popupMode() == QtWidgets.QToolButton.MenuButtonPopup:
             opt = QtWidgets.QStyleOptionToolButton()
@@ -363,76 +216,16 @@ def test_menu_arrows_never_sit_on_their_icon_or_text(win, monkeypatch):
     assert checked >= 6 and with_arrow >= checked // 2, (checked, with_arrow)
 
 
-def test_quick_access_save_has_its_own_arrow(win):
-    rb = win.ribbon
-    save = _button(win, win.act_save)
-    arrow = next(b for b in rb.findChildren(QtWidgets.QToolButton) if b.objectName() == "QatArrow")
-    assert save.menu() is None and save.popupMode() != QtWidgets.QToolButton.MenuButtonPopup
-    acts = arrow.menu().actions()
-    assert win.act_save_as in acts and win.act_save_all in acts
-    assert arrow.popupMode() == QtWidgets.QToolButton.InstantPopup
-    assert arrow.geometry().left() >= save.geometry().right()
-    assert "QWidget#RibbonQat QToolButton:hover" in rb.styleSheet()
-
-
 # --------------------------------------------------------------------------- greyed, no page
 def test_greyed_commands_look_greyed(win):
-    assert "QToolButton:disabled" in win.ribbon.styleSheet()
     from ctgedit.ui.style import theme
 
+    theme.apply_theme(_app(), "dark", 1.0)
+    assert "QToolButton:disabled" in _app().styleSheet()
     assert theme.DISABLED_ICON_OPACITY <= 0.4
 
 
-def test_with_no_page_the_design_tab_offers_new_and_open(win, monkeypatch):
-    rb = win.ribbon
-    design = rb.page_of("Design")
-    assert rb.empty_shown(design)
-    empty = design.findChild(QtWidgets.QWidget, "RibbonEmpty")
-    assert empty.isVisible()
-    # (no instruction text: the start page already says how to begin)
-    assert empty.findChild(QtWidgets.QLabel) is None
-    hosted = [b.defaultAction() for b in empty.findChildren(QtWidgets.QToolButton)]
-    assert hosted == [win.act_new, win.act_open]
-    assert not any(g.isVisible() for g in rb.groups_of("Design"))
-    _open(win, monkeypatch)
-    assert not rb.empty_shown(design) and not empty.isVisible()
-    assert all(g.isVisible() for g in rb.groups_of("Design") if not g.hidden_by_user)
-
-
 # --------------------------------------------------------------------------- text size
-def test_a_text_size_change_resizes_the_ribbon_at_once(win, monkeypatch):
-    from ctgedit.ui.style import theme
-
-    app = _app()
-    # (as the editor runs: its theme applied at start, then the text size changed)
-    theme.apply_theme(app, "dark", 1.0)
-    _open(win, monkeypatch)
-    try:
-        _pump()
-        theme.apply_theme(app, "dark", 1.5)
-        _pump(10)
-        rb = win.ribbon
-        assert rb.height() == theme.px(104)
-        for g in rb.groups_of("Design"):
-            for b in g.findChildren(QtWidgets.QToolButton):
-                if not b.isVisible() or b.objectName() == "RibbonCaption":
-                    continue
-                # nothing cut: each button is as big as its contents ask
-                hint = b.sizeHint()
-                assert b.height() >= hint.height() - 1, (g.caption, b.text(), b.height(), hint)
-                assert b.width() >= b.minimumSizeHint().width() - 1, (g.caption, b.text())
-        big = _button(win, win.act_dup)
-        assert big.height() == theme.px(64) and big.iconSize().width() == theme.px(28)
-        # the ribbon's buttons fit inside the ribbon
-        for b in rb.findChildren(QtWidgets.QToolButton):
-            if b.isVisible() and rb.isAncestorOf(b):
-                bottom = b.mapTo(rb, QtCore.QPoint(0, b.height())).y()
-                assert bottom <= rb.height() + 1, b.text()
-    finally:
-        theme.apply_theme(app, "dark", 1.0)
-        _pump()
-
-
 def test_the_restart_note_names_only_the_selection_toolbar():
     import inspect
     from ctgedit.ui.prefs import settings_dialog
@@ -519,7 +312,7 @@ def test_f1_while_pointing_at_a_command_button_opens_its_topic(win, monkeypatch,
     win.tool_actions["select"].trigger()
     assert _f1_over(win, _button(win, win.tool_actions["rectangle"]), monkeypatch) == ["drawing#rectangles"]
     assert _f1_over(win, _button(win, win.tool_actions["text"]), monkeypatch) == ["drawing#text"]
-    assert _f1_over(win, _button(win, win.act_save), monkeypatch) == ["the-window#the-ribbon"]
+    assert _f1_over(win, _button(win, win.act_paste_genie), monkeypatch) == ["the-window#the-tool-row"]
     # the toolbox's buttons too, while the editor window is the active one
     win.act_show_tools.setChecked(True)
     win._toggle_toolbox()
@@ -574,7 +367,7 @@ def test_f1_in_another_window_puts_the_button_under_the_mouse_before_the_focus(w
     QtGui.QCursor.setPos(win.view.mapToGlobal(win.view.rect().center()))
     _pump()
     assert f1.resolve() == "objects-panel"
-    # a dialog over the editor: a ribbon button behind it is not what F1 is about
+    # a dialog over the editor: a button behind it is not what F1 is about
     from ctgedit.ui import help as UH
 
     dlg = QtWidgets.QDialog(win)
@@ -599,121 +392,8 @@ def test_f1_in_another_window_puts_the_button_under_the_mouse_before_the_focus(w
 
 
 # --------------------------------------------------------------------------- widths
-def test_a_hosted_command_whose_name_grows_measures_its_group_again(win):
-    from ctgedit.ui.prefs.settings import app_settings
-
-    app_settings().setValue("ui/ribbon_custom", ["act_undo", "act_redo"])
-    try:
-        win.apply_ribbon_layout()
-        _pump()
-        rb, g = win.ribbon, win._custom_group
-        before = g.widths()["full"]
-        gen = rb._generation
-        win.act_undo.setText("Undo a change with a much longer name")
-        _pump()
-        assert rb._generation > gen  # the row is planned again
-        assert g.widths()["full"] > before
-        gen = rb._generation
-        win.act_undo.setEnabled(not win.act_undo.isEnabled())  # (no new name: no new plan)
-        _pump()
-        assert rb._generation == gen
-    finally:
-        app_settings().setValue("ui/ribbon_custom", [])
-        win.apply_ribbon_layout()
-        _pump()
-
-
 # --------------------------------------------------------------------------- the legend
-def test_the_selection_legend_keeps_the_selected_tabs_tint(win):
-    """Two contextual tabs: the 'Selection' caption cuts their bar, but over the selected
-    tab its box keeps that tab's tinted colour."""
-    from ctgedit.ui.style.theme import color, px
-
-    rb = win.ribbon
-    rb.set_context_tabs(["Text", "Shape"])
-    _pump()
-    bar = rb._tabs
-    idx = sorted(bar.context_indexes())
-    assert len(idx) == 2
-    f = QtGui.QFont(bar.font())
-    f.setPixelSize(max(7, px(9)))
-    fm = QtGui.QFontMetrics(f)
-    w = fm.horizontalAdvance(bar.CAPTION) + 8
-    try:
-        for sel in idx:
-            bar.setCurrentIndex(sel)
-            _pump()
-            img = bar.grab().toImage()
-            ratio = img.width() / bar.width()
-            body = bar.tabRect(sel).adjusted(1, 3, -1, 0)
-            run = bar.tabRect(idx[0]).united(bar.tabRect(idx[-1]))
-            box = QtCore.QRect(run.center().x() - w // 2, 0, w, fm.height())
-            part = box.intersected(body)
-            assert not part.isEmpty()
-            # the legend's padding (no glyphs) over the tab, below the bar
-            x = box.left() + 2 if sel == idx[0] else box.right() - 2
-            y = min(part.bottom(), body.top() + 4)
-            assert part.contains(x, y)
-            under = img.pixelColor(int(x * ratio), int(y * ratio))
-            # (the tab's colour at its far end, away from the legend)
-            far = body.left() + 3 if sel == idx[0] else body.right() - 3
-            assert not box.contains(far, y)
-            tab = img.pixelColor(int(far * ratio), int(y * ratio))
-            assert under.name() != color("bg").name()
-            assert (
-                abs(under.red() - tab.red()) <= 3
-                and abs(under.green() - tab.green()) <= 3
-                and abs(under.blue() - tab.blue()) <= 3
-            ), (bar.tabText(sel), under.name(), tab.name())
-    finally:
-        rb.set_context_tabs([])
-        _pump()
-
-
 # --------------------------------------------------------------------------- the flyout hooks
-def test_a_fold_menu_command_of_a_tab_first_shown_in_the_flyout_closes_it(fx_install, monkeypatch):
-    """Collapsed, Tools the last tab, 900 px: Design is first laid out inside the open
-    flyout, so its fold buttons are made after the flyout hooked its buttons."""
-    from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.prefs.settings import app_settings
-
-    _app()
-    app_settings().setValue("ui/ribbon_tab", 1)
-    app_settings().setValue("ui/ribbon_collapsed", True)
-    w = MainWindow()
-    w.resize(900, 900)
-    w.show()
-    w._test_fx = fx_install
-    try:
-        _open(w, monkeypatch)
-        rb = w.ribbon
-        assert rb.collapsed() and rb._tabs.currentIndex() == 1
-        design = rb._groups[rb._tab_map[0]]
-        assert not any(g._fold_btn for g in design)  # (never laid out yet)
-        rb.open_flyout()
-        _pump(10)
-        assert rb.flyout_open()
-        rb._tabs.setCurrentIndex(0)  # Design, laid out inside the flyout
-        _pump(10)
-        folds = [g._fold_btn for g in design if g.state == "collapsed"]
-        assert folds, rb.layout_states()
-        hooked = {id(o) for kind, o in rb._flyout_hooks if kind == "button"}
-        assert all(id(b) in hooked for b in folds)
-        # a command picked from a fold menu (the button's triggered signal) closes it
-        folds[0].triggered.emit(w.act_break_lock)
-        _pump(10)
-        assert not rb.flyout_open()
-    finally:
-        w.ribbon.close_flyout()
-        w.act_collapse_ribbon.setChecked(False)
-        _pump()
-        if w in MainWindow.instances:
-            MainWindow.instances.remove(w)
-        w.hide()
-        w.deleteLater()
-        _pump()
-
-
 # --------------------------------------------------------------------------- insert and V3/V4
 def test_insert_activex_and_the_old_kinds_say_what_they_do_and_need(win):
     from ctgedit.ui.style import tips

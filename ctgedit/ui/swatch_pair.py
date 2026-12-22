@@ -1,4 +1,4 @@
-"""The ribbon's fill and line swatches."""
+"""The colours of new objects: the fill and line swatches of the tool row."""
 
 from __future__ import annotations
 from .style.theme import sp as _sp
@@ -64,37 +64,25 @@ class SwatchPair(QtWidgets.QToolButton):
         out.update(st)
         return out
 
-    def ribbon_size(self):
-        """Its size in the ribbon's Create group (RibbonGroup.add_swatch): narrow, as tall
-        as the big buttons."""
-        from .ribbon import big_height
-        from .style.theme import px
-
-        return px(44), big_height()
-
-    def sizeHint(self) -> QtCore.QSize:  # noqa: D102 -- Qt API
-        return QtCore.QSize(44, 64)
-
-    def minimumSizeHint(self) -> QtCore.QSize:  # noqa: D102 -- Qt API
-        return QtCore.QSize(32, 40)
+    def set_metrics(self, height: int, _icon: int) -> None:
+        """Its size in the tool row: as high as the row's buttons."""
+        self.setFixedSize(round(height * 1.45), height)
 
     # -- geometry ------------------------------------------------------------------------
     def _layout(self) -> Dict[str, QtCore.QRectF]:
-        """The pair on top (the fill square over the line frame, the swap arrow at the top
-        right, No fill at the bottom left), the text colour row under it ('A' and a bar)."""
-        r = QtCore.QRectF(self.rect())
-        area = r.adjusted(3, 3, -3, -3)
-        row_h = max(9.0, min(14.0, area.height() * 0.22))
-        side = max(16.0, min(area.width(), area.height() - row_h - 3))
-        x0 = area.left() + (area.width() - side) / 2.0
-        y0 = area.top() + max(0.0, (area.height() - side - row_h - 3) / 2.0)
+        """The pair at the left (the fill square over the line frame, the swap arrow at the
+        top right, No fill at the bottom left), the text colour beside it ('A' over a bar)."""
+        area = QtCore.QRectF(self.rect()).adjusted(4, 4, -4, -4)
+        side = area.height()
+        x0, y0 = area.left(), area.top()
         big = side * 0.64
+        text_x = x0 + side + max(4.0, side * 0.2)
         return {
             "fill": QtCore.QRectF(x0, y0, big, big),
             "line": QtCore.QRectF(x0 + side - big, y0 + side - big, big, big),
             "swap": QtCore.QRectF(x0 + big + 1, y0, side - big - 1, side - big - 1),
             "no_fill": QtCore.QRectF(x0, y0 + big + 1, side - big - 1, side - big - 1),
-            "text": QtCore.QRectF(x0, y0 + side + 3, side, row_h),
+            "text": QtCore.QRectF(text_x, y0, area.right() - text_x, side),
         }
 
     def part_at(self, pos) -> str:
@@ -176,18 +164,16 @@ class SwatchPair(QtWidgets.QToolButton):
         p.drawRect(nr)
         p.setPen(QtGui.QPen(color("danger"), 1.4))
         p.drawLine(nr.bottomLeft(), nr.topRight())
-        # the text colour: an 'A' and a bar in the colour
+        # the text colour: an 'A' over a bar in the colour
         tr = reg["text"]
         text_c = QtGui.QColor((st["text"] >> 16) & 0xFF, (st["text"] >> 8) & 0xFF, st["text"] & 0xFF)
+        bar_h = max(4.0, tr.height() * 0.22)
         f = font("body_strong")
-        f.setPixelSize(max(8, int(tr.height())))
+        f.setPixelSize(max(8, int(tr.height() - bar_h - 3)))
         p.setFont(f)
         p.setPen(QtGui.QPen(color("accent") if hover == "text" else fg))
-        aw = tr.height() * 0.9
-        p.drawText(QtCore.QRectF(tr.left(), tr.top(), aw, tr.height()), QtCore.Qt.AlignCenter, "A")
-        bar = QtCore.QRectF(
-            tr.left() + aw + 2, tr.top() + tr.height() * 0.2, tr.width() - aw - 2, tr.height() * 0.6
-        )
+        p.drawText(tr.adjusted(-2, -2, 2, -bar_h - 1), QtCore.Qt.AlignCenter, "A")
+        bar = QtCore.QRectF(tr.left(), tr.bottom() - bar_h, tr.width(), bar_h)
         p.setBrush(text_c)
         p.setPen(QtGui.QPen(edge, 1))
         p.drawRect(bar)

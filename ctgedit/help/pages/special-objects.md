@@ -1,6 +1,6 @@
 # Trends, Cicode objects, web content and ActiveX
 
-These are placed with the tools under **More** in the ribbon's Create group, or the Objects menu.
+These are placed with the tools under **More tools** (the dots in the tool row), or the Objects menu.
 Their properties open once placed.
 
 ## Trends

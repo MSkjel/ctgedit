@@ -32,6 +32,8 @@ from .panels import InputsPanel, OutputsPanel
 from ...editing import ui_state
 from ...infra import logsetup
 from ..banner import Banner
+from ..command_buttons import CommandButton, MenuButton
+from ..overflow_row import OverflowRow, RowBar
 from .strip import STEP_TIPS, Shown, StatusStrip, set_tip as _set_tip
 from ..messages import DISCARD, ask_save, choose, confirm, warn
 
@@ -1008,17 +1010,13 @@ class SimDock(QtWidgets.QDockWidget):
         super().closeEvent(ev)
 
 
-class PageBar(QtWidgets.QToolBar):
+class PageBar(RowBar):
     """The page's commands: another page, its Cicode again, scenarios, its picture and view,
-    the panels and the settings."""
+    the panels and the settings. In a narrow window the buttons lose their names, then go
+    into the '…' menu, the ones with a key first."""
 
     def __init__(self, parent=None):
-        super().__init__("Page", parent)
-        self.setObjectName("SimulatePageBar")
-        self.setMovable(False)
-        self.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-        # (the editor window's buttons: 16 px icons beside their text)
-        self.setIconSize(QtCore.QSize(theme.px(16), theme.px(16)))
+        super().__init__("Page", "SimulatePageBar", OverflowRow("Page"), self._row_metrics, parent)
         # the debugging options live in Simulate Settings (kept as actions: the window reads them)
         self.act_errors = QtGui.QAction("Show errors on the page", self)
         self.act_errors.setCheckable(True)
@@ -1028,10 +1026,26 @@ class PageBar(QtWidgets.QToolBar):
         self._build_scenario_menu()
         self._build_view_commands()
         self._build_panels_button()
+        self._theme_changed()
+
+    @staticmethod
+    def _row_metrics() -> tuple:
+        return theme.px(theme.density("field_h")) + 2, theme.px(16), 3
+
+    def _command(self, glyph: str, text: str, label: str, leave: int, unname: int) -> QtGui.QAction:
+        """A command of the bar with its button (``leave`` and ``unname``: overflow_row.Slot)."""
+        a = QtGui.QAction(theme.icon(glyph), text, self)
+        self.row.addAction(a)  # (its key works while its button is in the menu)
+        self.row.add(CommandButton(a, label), leave=leave, unname=unname)
+        return a
+
+    def _menu_button(self, menu, glyph: str, tip: str, leave: int, unname: int) -> MenuButton:
+        b = MenuButton(menu.title(), theme.icon(glyph), tip, menu.actions)
+        return self.row.add(b, leave=leave, unname=unname)
 
     def _build_simulation_commands(self) -> None:
         """Another page in the simulation, and the project's code again."""
-        self.act_open_page = self.addAction(theme.icon("open"), "Open Page…")
+        self.act_open_page = self._command("open", "Open Page…", "Open Page", 3, 2)
         self.act_open_page.setShortcut(QtGui.QKeySequence("Ctrl+O"))
         _set_tip(
             self.act_open_page,
@@ -1039,7 +1053,7 @@ class PageBar(QtWidgets.QToolBar):
         )
         self.act_open_page.setShortcutContext(QtCore.Qt.WindowShortcut)
         _help.set_help(self.act_open_page, "simulate#opening-other-pages")
-        self.act_reload_cicode = self.addAction(theme.icon("sync"), "Reload Cicode")
+        self.act_reload_cicode = self._command("sync", "Reload Cicode", "Reload Cicode", 4, 3)
         self.act_reload_cicode.setToolTip("Compile the changed .ci files; the page keeps running")
         _help.set_help(self.act_reload_cicode, "simulate#editing-while-simulating")
 
@@ -1061,26 +1075,21 @@ class PageBar(QtWidgets.QToolBar):
         self.act_load_snapshot.setToolTip(
             "Put a saved snapshot back: its tag values, property overrides and page variables"
         )
-        self.scenario_button = QtWidgets.QToolButton(self)
-        self.scenario_button.setText("Scenario")
-        self.scenario_button.setIcon(theme.icon("page_history"))
-        self.scenario_button.setAccessibleName("Scenario")
-        self.scenario_button.setToolTip(
-            "Record, play, stop a scenario; save and load a snapshot of the simulation"
+        self.scenario_button = self._menu_button(
+            self.scenario_menu,
+            "page_history",
+            "Record, play, stop a scenario; save and load a snapshot of the simulation",
+            leave=2,
+            unname=1,
         )
-        self.scenario_button.setMenu(self.scenario_menu)
-        self.scenario_button.setPopupMode(QtWidgets.QToolButton.InstantPopup)
-        self.scenario_button.setProperty("ctgMenu", True)  # (room for its arrow)
-        self.scenario_button.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-        self.addWidget(self.scenario_button)
         _help.set_help(self.scenario_button, "simulate#scenarios-and-snapshots")
-        self.addSeparator()
+        self.row.add_group()
 
     def _build_view_commands(self) -> None:
         """The page's view commands: Copy Image, the zoom commands, Page Keys and the
         Inspector."""
         # the page: a picture of it, its keys, what it is made of
-        self.act_copy = self.addAction(theme.icon("copy"), "Copy Image")
+        self.act_copy = self._command("copy", "Copy Image", "Copy Image", 7, 4)
         self.act_copy.setShortcut(QtGui.QKeySequence("Ctrl+Shift+C"))
         _set_tip(
             self.act_copy,
@@ -1090,30 +1099,30 @@ class PageBar(QtWidgets.QToolBar):
         _help.set_help(self.act_copy, "simulate#copying-a-picture-of-the-page")
         # the editor's zoom commands on the editor's keys (the way back to the fitted page or
         # to 100 % after a wheel zoom or a pan)
-        self.act_zoom_fit = self.addAction(theme.icon("zoom_fit"), "Fit Page")
+        self.act_zoom_fit = self._command("zoom_fit", "Fit Page", "Fit Page", 6, 5)
         self.act_zoom_fit.setShortcut(QtGui.QKeySequence("Ctrl+0"))
         _set_tip(self.act_zoom_fit, "Show the whole page, as View > Fit Page does")
-        self.act_zoom_100 = self.addAction(theme.icon("zoom_100"), "Zoom 100%")
+        self.act_zoom_100 = self._command("zoom_100", "Zoom 100%", "Zoom 100%", 9, 5)
         self.act_zoom_100.setShortcut(QtGui.QKeySequence("Ctrl+1"))
         _set_tip(self.act_zoom_100, "Show the page at its own size, as the runtime does")
-        self.act_zoom_in = self.addAction(theme.icon("zoom_in"), "Zoom In")
+        self.act_zoom_in = self._command("zoom_in", "Zoom In", "Zoom In", 8, 5)
         self.act_zoom_in.setShortcuts([QtGui.QKeySequence("Ctrl+="), QtGui.QKeySequence("Ctrl++")])
         _set_tip(self.act_zoom_in, "Zoom in one level")
-        self.act_zoom_out = self.addAction(theme.icon("zoom_out"), "Zoom Out")
+        self.act_zoom_out = self._command("zoom_out", "Zoom Out", "Zoom Out", 8, 5)
         self.act_zoom_out.setShortcut(QtGui.QKeySequence("Ctrl+-"))
         _set_tip(self.act_zoom_out, "Zoom out one level")
         self.zoom_actions = (self.act_zoom_fit, self.act_zoom_100, self.act_zoom_in, self.act_zoom_out)
         for a in self.zoom_actions:
             a.setShortcutContext(QtCore.Qt.WindowShortcut)
             _help.set_help(a, "simulate#the-page")
-        self.addSeparator()
-        self.act_page_keys = self.addAction(theme.icon("keyboard_page"), "Page Keys")
+        self.row.add_group()
+        self.act_page_keys = self._command("keyboard_page", "Page Keys", "Page Keys", 5, 2)
         self.act_page_keys.setCheckable(True)
         self.act_page_keys.setToolTip(
             ("On: keys go to the page's keyboard commands. Off: to ctgedit's shortcuts")
         )
         _help.set_help(self.act_page_keys, "simulate#the-page")
-        self.act_inspect = self.addAction(theme.icon("properties"), "Inspector")
+        self.act_inspect = self._command("properties", "Inspector", "Inspector", 1, 1)
         self.act_inspect.setShortcut(QtGui.QKeySequence("Ctrl+I"))
         _set_tip(
             self.act_inspect,
@@ -1121,23 +1130,16 @@ class PageBar(QtWidgets.QToolBar):
         )
         self.act_inspect.setShortcutContext(QtCore.Qt.WindowShortcut)
         _help.set_help(self.act_inspect, "simulate#the-inspector")
-        self.addSeparator()
+        self.row.add_group()
 
     def _build_panels_button(self) -> None:
         """The Panels button (the Inputs and Outputs panels come back from it) and Settings."""
         # the Inputs / Outputs panels (closed with their X, they come back from here)
         self.panels_menu = QtWidgets.QMenu("Panels", self)
-        self.panels_button = QtWidgets.QToolButton(self)
-        self.panels_button.setText("Panels")
-        self.panels_button.setIcon(theme.icon("toolbox"))
-        self.panels_button.setAccessibleName("Panels")
-        self.panels_button.setToolTip("Show or hide the Inputs and Outputs panels")
-        self.panels_button.setMenu(self.panels_menu)
-        self.panels_button.setPopupMode(QtWidgets.QToolButton.InstantPopup)
-        self.panels_button.setProperty("ctgMenu", True)  # (room for its arrow)
-        self.panels_button.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-        self.addWidget(self.panels_button)
-        self.act_settings = self.addAction(theme.icon("settings"), "Settings…")
+        self.panels_button = self._menu_button(
+            self.panels_menu, "toolbox", "Show or hide the Inputs and Outputs panels", leave=0, unname=1
+        )
+        self.act_settings = self._command("settings", "Settings…", "Settings", 10, 3)
         self.act_settings.setToolTip("The Simulate settings")
 
 
@@ -1215,14 +1217,22 @@ def _fit_to_screen(win: QtWidgets.QWidget) -> None:
         win.move(x, y)
 
 
-def _scrolling(widget: QtWidgets.QWidget) -> QtWidgets.QScrollArea:
-    """``widget`` in a frameless scroll area: a panel too tall for the window (a large text
-    size on a 768 px screen) scrolls instead of pushing the window's bottom off the screen."""
-    area = QtWidgets.QScrollArea()
-    area.setFrameShape(QtWidgets.QFrame.NoFrame)
-    area.setWidgetResizable(True)
-    area.setWidget(widget)
-    return area
+class _TabsArea(QtWidgets.QScrollArea):
+    """``tabs`` in a frameless scroll area: a panel too tall for the window (a large text
+    size on a 768 px screen) scrolls instead of pushing the window's bottom off the screen.
+    It is never narrower than its row of tabs, so no tab is cut off."""
+
+    def __init__(self, tabs: QtWidgets.QTabWidget):
+        super().__init__()
+        self._tabs = tabs
+        self.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.setWidgetResizable(True)
+        self.setWidget(tabs)
+
+    def minimumSizeHint(self) -> QtCore.QSize:  # noqa: N802 -- Qt naming
+        bar = self._tabs.tabBar().sizeHint().width() + self.verticalScrollBar().sizeHint().width()
+        hint = super().minimumSizeHint()
+        return QtCore.QSize(max(bar, hint.width()), hint.height())
 
 
 class SimulateWindow(QtWidgets.QMainWindow):
@@ -1411,7 +1421,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
         self.input_tabs.currentChanged.connect(lambda _k: self._refresh_alarm_panels(True))
         self.dock_inputs = QtWidgets.QDockWidget("Inputs", self)
         self.dock_inputs.setObjectName("SimulateInputs")
-        self.dock_inputs.setWidget(_scrolling(self.input_tabs))
+        self.dock_inputs.setWidget(_TabsArea(self.input_tabs))
         self.addDockWidget(QtCore.Qt.LeftDockWidgetArea, self.dock_inputs)
         _help.set_help(self.dock_inputs, "simulate#inputs")
         self.outputs = OutputsPanel(self)

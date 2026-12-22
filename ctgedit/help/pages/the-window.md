@@ -1,48 +1,52 @@
 # The editor window
 
-Every command is in the menus; the ribbon, panels and context menus are shortcuts to them.
+Every command is in the menus; the tool row, panels and context menus are shortcuts to them.
 
-## The ribbon
+## The menu bar
 
-**Quick Access** (top left) has New, Open, Save, Undo and Redo. On the right are
-[Search](#search) ([[Ctrl+K]]), Compile Project, Run, Simulate Page and Settings ([[Ctrl+,]]).
-A greyed command's tool tip says what it needs.
+[Search](#search) ([[Ctrl+K]]), **Compile**, **Simulate** and **Run** are at the right of the menus. In a
+narrow window the search field shrinks to its icon, and the buttons lose their names.
 
-The **Design** tab:
+## The tool row
 
-| Group | What it has |
+Under the menus, from the left:
+
+- **Undo** and **Redo**.
+- The [drawing tools](drawing.md#drawing-tools). The arrow of **Line** and **Shape** lists the tools of
+  that kind; the button keeps the one used last.
+- **Genie** places a genie. **Library** places a symbol; its arrow has Symbol Set, Import and the
+  other paste commands.
+- The [colours of new objects](drawing.md#the-look-of-new-objects).
+- **More tools** (the dots): trends, Cicode objects, web content and other controls.
+
+At the right are the commands for what is selected:
+
+| Selected | Commands |
 |---|---|
-| Select | the Select tool, Goto Object, Find, locking, the **Filter** menu (what a click or a box selects) |
-| Place | Symbol, Paste Genie, Symbol Set, Import; its group menu has the other paste commands |
-| Create | the drawing tools and [Colours](drawing.md#the-look-of-new-objects) for new objects |
-| Styles | [named styles](colours.md#named-styles); point to preview, click to apply |
-| Modify | Duplicate, Rotate, Flip, Adjust Position and Size, Convert to Bitmap, Cut Link, Delete |
-| Arrange | align, Align…, Distribute, Group, Ungroup, Order; its group menu has Make Same Size and Space |
-| Properties | Genie Parameters, Object Properties, Page Properties, Copy / Paste Appearance and Animation |
+| Anything | Order, Rotate, Duplicate, Delete |
+| Two or more objects | Align, Distribute, Group |
+| A group or genie | Ungroup |
+| A genie | Parameters |
+| Text, numbers and buttons | Edit Text, Font, Bold, Italic, Underline, Justify |
 
-The **Tools** tab has **Colours**, **Project** (Check Project and the project jobs), **Library**,
-**Pictures** and **External Tools**. **Text**,
-**Shape** and **Genie** tabs appear when the selection has text, shapes or genies.
-
-### Group menus
-
-Click a group's name for a menu of all its commands.
+With no page open there is no tool row, and the panels about a page are hidden. They come back
+when a page opens.
 
 ### When the window is narrow
 
-Buttons lose their labels first: Styles, Modify and Create, then Arrange, then the rest. Then
-groups fold into one button: Properties and Styles first, then Arrange and Modify, then Create.
-Place keeps its Symbol tool and shows its other commands as icons.
+The buttons lose their names first. What still has no room goes into the menu at the end of its
+side (the dots), so every command stays in reach.
 
-### Collapse the ribbon
+### Use it with the keyboard
 
-View > Layout > Collapse the Ribbon ([[Ctrl+F1]]), or double-click a tab, leaves only the tab row. Click
-a tab to show its commands.
+[[Tab]] reaches the row. [[Left]] and [[Right]] go from button to button, [[Down]] opens a button's
+menu, and [[Esc]] goes back to the page.
 
 ### Tool tips
 
-Press [[F1]] while pointing at a command for its help. Settings > Ribbon turns the longer tips
-off, hides groups and adds your own (see [Settings](settings.md#ribbon)).
+Point at a button for its name, its key and what it does. A greyed command's tool tip says what
+it needs. Press [[F1]] while pointing at a command for its help. Settings > Appearance turns the
+longer tips off.
 
 ## The canvas
 
@@ -291,15 +295,15 @@ it was in the saved file, or in the version you compare with, as one undo step.
 
 ## More room for drawing
 
-View > Layout > More Room for Drawing ([[Ctrl+Shift+F1]]) hides the Objects, Library and Tags panels,
-collapses the ribbon and fits the page. [[Alt+1]] to [[Alt+3]] still show those panels. Turn it
+View > Layout > More Room for Drawing ([[Ctrl+Shift+F1]]) hides the Objects, Library and Tags panels
+and fits the page. [[Alt+1]] to [[Alt+3]] still show those panels. Turn it
 off to get the layout back.
 
 ## Focus Mode and resetting the layout
 
 View > Layout > Focus Mode hides the menu bar ([[Alt]] shows it). View > Layout > Reset UI Layout
-restores the default panels and ribbon. View > Refresh rereads the page's libraries and redraws.
+restores the default panels. View > Refresh rereads the page's libraries and redraws.
 
-> **Coming from the Graphics Builder:** the toolbox is the ribbon's Design tab (the floating one
+> **Coming from the Graphics Builder:** the toolbox is the tool row (the floating one
 > is on [[F3]]); Tools > Options is Tools > Settings. For its look, set Outside the Page to Page
 > colour, turn on Grid outside the page, and turn off Page shadow.

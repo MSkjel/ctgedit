@@ -72,8 +72,8 @@ class NewObjectColours:
     def _draw_colour(self) -> int:
         """The one colour the armed tool gives a new object (draw_styles.creation_colour:
         the text colour for Text and Number, the line colour for lines and outlines, the
-        fill colour for shapes), on the page shown. Read only: the colours are the ribbon
-        swatches' (draw_styles.set_colour)."""
+        fill colour for shapes), on the page shown. Read only: the colours are the tool
+        row's (draw_styles.set_colour)."""
         from ..editor import draw_styles as DS
 
         view = getattr(self, "view", None)
@@ -124,7 +124,7 @@ class NewObjectColours:
         return getattr(doc, "page", None) if doc is not None else None
 
     def new_object_colours(self) -> dict:
-        """What the ribbon's swatch pair shows: the fill, line and text colours on the page
+        """What the tool row's swatches shows: the fill, line and text colours on the page
         shown, No fill and whether they follow the page."""
         from ..editor import draw_styles as DS
 
@@ -137,7 +137,7 @@ class NewObjectColours:
         """The swatch pair and the colour commands show the colours as they are now."""
         from ..editor import draw_styles as DS
 
-        pair = getattr(self, "ribbon_colours", None)
+        pair = getattr(self, "new_colours", None)
         if pair is not None:
             with contextlib.suppress(RuntimeError):
                 pair.update()
@@ -193,13 +193,13 @@ class NewObjectColours:
         # a new picker per click (the palette may have changed): let each go
         # once it is closed -- picked, eye-dropped or dismissed
         pop.finished.connect(pop.deleteLater)
-        anchor = getattr(self, "ribbon_colours", None)
+        anchor = getattr(self, "new_colours", None)
         if anchor is not None and not anchor.isVisible():
             anchor = None
         pop.open_under(anchor)
 
     def _on_swatch_part(self, part: str) -> None:
-        """A click on a part of the ribbon's swatch pair."""
+        """A click on a part of the tool row's swatches."""
         if part == "swap":
             self._swap_new_colours()
         elif part == "no_fill":

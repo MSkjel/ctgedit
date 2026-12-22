@@ -1,5 +1,5 @@
 """The editor window's unified pieces: the questions (save over, a notice, a destructive
-choice), the shared texts, the command icons and names, the ribbon's group names, the canvas
+choice), the shared texts, the command icons and names, the menus' names, the canvas
 chip and washes."""
 
 import os
@@ -143,7 +143,6 @@ def test_every_command_icon_is_painted_and_the_view_commands_have_one(win):
         "act_move_to_window",
         "act_next_page",
         "act_prev_page",
-        "act_collapse_ribbon",
     ):
         assert not getattr(win, attr).icon().isNull(), attr
 
@@ -181,9 +180,7 @@ def test_view_toggles_read_show_x_and_a_dialog_command_ends_in_an_ellipsis(win):
     assert win.act_bitmap_editor.text() == "Bitmap Editor…"
 
 
-def test_the_ribbon_groups_take_the_menu_names(win):
-    titles = win.ribbon.tab_titles()
-    assert "Tools" in titles and "Utilities" not in titles
+def test_the_menus_have_the_submenus_the_help_names(win):
     menus = [a.text().replace("&", "") for a in win.menuBar().actions()]
     assert "Tools" in menus
     tools = next(

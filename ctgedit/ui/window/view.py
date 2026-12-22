@@ -1,4 +1,4 @@
-"""Refresh, status, selection, focus mode and contextual ribbon tabs."""
+"""Refresh, status, selection and focus mode."""
 
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ from ..notify import say
 
 
 class ViewState:
-    """MainWindow's refresh, status, selection, focus mode, the Objects tree eyes, selection modes,
-    contextual ribbon tabs and the selection toolbar."""
+    """MainWindow's refresh, status, selection, focus mode, the Objects tree eyes, selection modes
+    and the selection toolbar."""
 
     # ------------------------------------------------------------- rendering
     def _view_changes(self, widget, units=()):
@@ -321,12 +321,7 @@ class ViewState:
             return
         # (a restored session's tab whose page opens on the next turn: no start page)
         # (Settings 'On start: Open nothing': no start page until a page has been open)
-        want = (
-            self.doc is None
-            and self._page is None
-            and not self._docs
-            and not getattr(self, "_start_page_off", False)
-        )
+        want = self.nothing_open() and not getattr(self, "_start_page_off", False)
         # isHidden, not isVisible: a page opened before the window is first
         # shown must still hide the start page
         if want and sp.isHidden():
@@ -340,6 +335,7 @@ class ViewState:
             nb.setVisible(not want)
         if hasattr(self, "_sync_rulers"):
             self._sync_rulers()
+        self._sync_start_layout()
 
     #: when each command with a plain rule is enabled. 'doc' = a page or element is open,
     #: 'sel' = something is selected, 'multi' = two or more units (a genie + its members =
@@ -357,6 +353,7 @@ class ViewState:
             "act_export_page",
             "act_retarget_page",
             "act_show_all_roots",
+            "act_drawing_room",
             "act_mark_changes",
             "act_page_props",
             "act_print",
@@ -522,12 +519,10 @@ class ViewState:
         "act_help",
         "act_reset_ui",
         "act_focus_mode",
-        "act_drawing_room",
         "act_status_bar",
         "act_show_tools",
         "act_selection_hud",
         "act_crosshair",
-        "act_collapse_ribbon",
         "act_grid",
         "act_pixel_grid",
         "act_grid_setup",
@@ -650,6 +645,7 @@ class ViewState:
         from ..panels import status_items
 
         status_items.refresh(self)  # (the status bar's fields)
+        self._sync_tool_row()
 
     def _enable_by_rule(self, has_doc: bool, has_sel: bool, n_units: int, is_page: bool, docs) -> None:
         """The commands of ENABLE_WHEN, by their rule."""
@@ -839,6 +835,7 @@ class ViewState:
         text_ok = "TEXT" in traits
         for a in [self.act_font_dialog] + self.text_flag_actions + self.justify_actions + self.effect_actions:
             a.setEnabled(text_ok)
+        self._show_text_flags()
         self.act_edit_text.setEnabled(bool(text_ok and one))
 
     # ------------------------------------------------------------- selection
@@ -927,7 +924,7 @@ class ViewState:
         self.props.set_target(self.doc, self._sel)
         self._update_sel_label()
         self._update_actions()
-        self._queue_context_update("canvas")
+        self._schedule_hud()
 
     # ------------------------------------------------ focus mode / reset UI
     def _toggle_focus_mode(self) -> None:
@@ -969,11 +966,10 @@ class ViewState:
 
     def _reset_ui_layout(self) -> None:
         """View > Layout > Reset UI Layout: back to the default surfaces."""
+        self._leave_start_layout()
         self._drop_drawing_room()  # (More Room for Drawing ends; its old layout is not put back)
         self.act_focus_mode.setChecked(False)
         self._toggle_focus_mode()
-        if getattr(self.ribbon, "_collapsed", False):
-            self.ribbon.toggle_collapsed()
         for dock in (self.dock_objects, self.dock_library, self.dock_tags, self.dock_props):
             dock.show()
         self.dock_findings.hide()  # a check or a compile opens it
@@ -984,6 +980,7 @@ class ViewState:
         if self.act_show_tools.isChecked():
             self.act_show_tools.setChecked(False)
             self._toggle_toolbox()
+        self._sync_start_layout()
         say(self, "Reset the window layout.", "success")
 
     # -------------------------------------- what changed since the save

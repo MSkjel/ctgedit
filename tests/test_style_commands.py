@@ -74,14 +74,12 @@ def test_the_swatch_pair_replaces_the_drawing_colour(win):
     from ctgedit.ui.editor import draw_styles as DS
     from ctgedit.ui.swatch_pair import SwatchPair
 
-    pair = win.ribbon_colours
-    assert isinstance(pair, SwatchPair) and not hasattr(win, "ribbon_colour_btn")
-    create = next(g for g in win.ribbon.groups_of("Design") if g.caption == "Create")
-    assert pair in create.findChildren(SwatchPair)
+    pair = win.new_colours
+    assert isinstance(pair, SwatchPair)
+    assert pair in win.tool_row.findChildren(SwatchPair)
     st = pair.state()
     assert (st["fill"], st["line"], st["text"]) == (0xC0C0C0, 0x202020, 0x202020)
     assert st["auto"] and not st["no_fill"]
-    pair.resize(66, 64)
     reg = pair._layout()
     assert pair.part_at(reg["swap"].center()) == "swap"
     assert pair.part_at(reg["no_fill"].center()) == "no_fill"
@@ -184,20 +182,19 @@ def test_settings_show_the_new_rows_once(win):
 
 # ------------------------------------------------------------------ the styles
 def test_a_tile_previews_on_hover_and_applies_on_click(win):
+    from ctgedit.ui.panels.styles_gallery import StylesGallery
+
     a = _rect(win, 0x808080)
     b = _rect(win, 0x404040, (420, 100, 500, 160))
     win.doc.set_line_width(a, 4)
     _select(win, [a])
     win.save_style("Thick")
-    gallery = win.ribbon_styles
+    _select(win, [b])
+    gallery = win.props.findChild(StylesGallery)
     assert [t.style_.name for t in gallery.tiles] == ["Thick"]
-    group = win._styles_group
-    groups = [g.caption for g in win.ribbon.groups_of("Design")]
-    assert groups.index("Styles") == groups.index("Create") + 1
     tile = gallery.tiles[0]
     assert tile.toolTip().startswith("Thick") and not tile.icon().isNull()
     assert tile.defaultAction() is win.style_actions()["Thick"]
-    _select(win, [b])
     n = len(win.doc._undo)
     before = bytes(win.doc.parsed.page.objects[b].body_raw)
     tile.hoverChanged.emit("Thick")
@@ -210,7 +207,6 @@ def test_a_tile_previews_on_hover_and_applies_on_click(win):
     tile.click()
     assert len(win.doc._undo) == n + 1 and win.doc._undo[-1].label == "style Thick"
     assert win.doc.appearance_of(b)["line_width"] == 4
-    assert win.act_save_style in group.extras
 
 
 def test_edit_styles_update_rename_select_and_defaults(win):
@@ -246,7 +242,7 @@ def test_edit_styles_update_rename_select_and_defaults(win):
     # Rename
     assert win.rename_style("Grey 3", "Green")
     assert store().find("Green") is not None and store().find("Grey 3") is None
-    assert [t.style_.name for t in win.ribbon_styles.tiles] == ["Green"]
+    assert list(win.style_actions()) == ["Green"]
     # Set as Default for New Objects / Use Selection as Default
     win.set_style_as_default("Green", ["rectangle"])
     assert DS.tool_style("rectangle")["fill_colour"] == 0x00FF00

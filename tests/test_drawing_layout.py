@@ -1,5 +1,5 @@
-"""View > Layout > More Room for Drawing: the panels and the ribbon give the page the room, and come
-back as they were in one step (ui/window/drawing_room.py)."""
+"""View > Layout > More Room for Drawing: the panels at the left give the page the room, and
+come back as they were in one step (ui/window/drawing_room.py)."""
 
 import os
 
@@ -84,8 +84,6 @@ def test_at_1280_by_720_the_canvas_gets_half_the_window_and_everything_comes_bac
     shown = {d.objectName(): d.isHidden() for d in win.findChildren(type(win.dock_props))}
     widths = _widths(win)
     assert {"dock_objects", "dock_props"} <= set(widths)
-    ribbon_h = win.ribbon.height()
-    assert not win.act_collapse_ribbon.isChecked()
 
     _toggle(win, True)
     on = _share(win)
@@ -94,7 +92,6 @@ def test_at_1280_by_720_the_canvas_gets_half_the_window_and_everything_comes_bac
     assert on > before
     assert all(d.isHidden() for d in _left(win))
     assert win.dock_props.isVisible()
-    assert win.act_collapse_ribbon.isChecked() and win.ribbon.height() < ribbon_h
     assert win.drawing_room_on()
 
     # a panel opened in the mode shows without leaving it
@@ -108,19 +105,15 @@ def test_at_1280_by_720_the_canvas_gets_half_the_window_and_everything_comes_bac
     assert not win.drawing_room_on()
     assert {d.objectName(): d.isHidden() for d in win.findChildren(type(win.dock_props))} == shown
     assert _widths(win) == pytest.approx(widths, abs=2)
-    assert not win.act_collapse_ribbon.isChecked() and win.ribbon.height() == ribbon_h
     assert abs(_share(win) - before) < 0.02
 
 
-def test_the_ribbon_and_floating_state_from_before_come_back(win):
-    win.act_collapse_ribbon.setChecked(True)
+def test_the_floating_state_from_before_comes_back(win):
     win.dock_library.setFloating(True)
     _pump()
     _toggle(win, True)
     assert win.dock_library.isHidden()
-    win.act_collapse_ribbon.setChecked(False)  # (the user's own change in the mode)
     _toggle(win, False)
-    assert win.act_collapse_ribbon.isChecked()
     assert win.dock_library.isFloating() and not win.dock_library.isHidden()
 
 
@@ -156,7 +149,6 @@ def test_the_mode_and_the_layout_before_it_survive_a_restart(win, fx_page):
         w2._toggle_drawing_room()
         _pump()
         assert all(not d.isHidden() for d in _left(w2))
-        assert not w2.act_collapse_ribbon.isChecked()
         assert not app_settings().value("win/drawing_room", False, type=bool)
     finally:
         if w2 in MainWindow.instances:

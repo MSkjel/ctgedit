@@ -487,6 +487,7 @@ class DocumentTabs:
         if view is not None:
             entry["session_view"] = view
         self._docs.append(entry)
+        self._sync_start_layout()  # (the panels come back before the page is fitted)
         self._watch(path)  # as an opened tab (a recovery copy may take the tab over)
         main_window_class()._session_seen.add(path_key(path))
         self._switching = True
@@ -520,6 +521,7 @@ class DocumentTabs:
             pinned = sum(1 for e in self._docs if e.get("pinned"))
             at = min(len(self._docs), max(cur + 1, pinned))
         self._docs.insert(at, entry)
+        self._sync_start_layout()  # (the panels come back before the page is fitted)
         self._watch(doc.path)
         # (an element tab is listed as its library file: closing it must take
         # that entry out of the session too)

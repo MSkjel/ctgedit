@@ -21,7 +21,7 @@ File > Open's **Browse…** opens a page from any project folder, and Settings >
 | To | Read |
 |---|---|
 | Open a page, make a first change, save it | [Getting started](getting-started.md) |
-| Learn the ribbon, panels and canvas | [The editor window](the-window.md) |
+| Learn the tool row, panels and canvas | [The editor window](the-window.md) |
 | Create pages and library elements | [Opening, creating and saving pages](opening-and-saving.md) |
 | Set a page's title, template, events and keys | [Page properties](page-properties.md) |
 | Draw and change objects | [Drawing objects](drawing.md), [Selecting, moving and arranging](selecting-and-arranging.md) |

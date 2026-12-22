@@ -174,7 +174,6 @@ SETTINGS_TABS = (
     "Pages",
     "Libraries",
     "Jobs",
-    "Ribbon",
     "Simulate",
     "Advanced",
 )

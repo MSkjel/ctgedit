@@ -389,7 +389,7 @@ def test_without_a_page_the_drawing_tools_and_page_commands_are_unavailable(win)
         "act_simulate",
     ):
         assert not getattr(win, name).isEnabled(), name
-    # the ribbon's Rectangle button is the same command
+    # the tool row's Rectangle button is the same command
     from PySide6.QtWidgets import QToolButton
 
     rect = [b for b in win.findChildren(QToolButton) if b.defaultAction() is win.tool_actions["rectangle"]]

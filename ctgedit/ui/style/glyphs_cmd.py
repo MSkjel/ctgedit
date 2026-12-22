@@ -1,4 +1,4 @@
-"""Icons for the ribbon and menu commands."""
+"""Icons for the commands."""
 
 from __future__ import annotations
 
@@ -1401,7 +1401,7 @@ def g_focus_mode(p, fg):
 
 
 def g_drawing_room(p, fg):
-    # (the window with its ribbon folded to a line and the page taking the rest)
+    # (the window with its tool row a line and the page taking the rest)
     width(p, 1.3)
     p.drawRect(R(2.4, 3.4, 15.2, 13.2))
     lines(p, [(2.4, 6.2, 17.6, 6.2)])
@@ -1910,7 +1910,7 @@ GLYPHS: Dict[str, Callable[[QtGui.QPainter, QtGui.QColor], None]] = {
 }
 
 #: the icon of each editor command (MainWindow attribute -> glyph) that gets none where it is
-#: made; MainWindow._build_actions sets them, so the menus, the command palette, the ribbon
+#: made; MainWindow._build_actions sets them, so the menus, the command palette, the tool row
 #: and the selection toolbar all show the same icon
 ACTION_ICONS = {
     "act_save_as": "save_as",
@@ -1977,7 +1977,6 @@ ACTION_ICONS = {
     "act_move_to_window": "new_window",
     "act_next_page": "nav_forward",
     "act_prev_page": "nav_back",
-    "act_collapse_ribbon": "swap_vertical",
     "act_show_tools": "toolbox",
     "act_cascade": "cascade",
     "act_tile_h": "tile_h",

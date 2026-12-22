@@ -51,7 +51,7 @@ def test_prefs_round_trip(fx_page):
             w.act_thumb.setChecked(True)
             from ctgedit.ui.editor import draw_styles as DS
 
-            DS.set_colour("fill", 0x00ABCDEF)  # (the ribbon's fill swatch)
+            DS.set_colour("fill", 0x00ABCDEF)  # (the tool row's fill swatch)
             w.sel_filter.setCurrentIndex(2)
             w.sel_marquee.setCurrentIndex(2)
             before_dir = st.value("dir/open")

@@ -180,7 +180,7 @@ def test_the_header_chip_follows_the_palettes_key(win):
 def test_the_header_field_takes_the_width_of_the_text_size_again(win):
     from ctgedit.ui.style.theme import px
 
-    win.resize(1280, 900)
+    win.resize(820, 900)
     _pump(10)
     hs = win.header_search
     assert hs.fit() == "narrow"

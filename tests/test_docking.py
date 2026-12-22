@@ -6,7 +6,7 @@ import pytest
 
 
 @pytest.fixture()
-def editor():
+def editor(fx_page):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
     from PySide6 import QtWidgets
@@ -17,9 +17,10 @@ def editor():
     w = MainWindow()
     w.resize(1200, 800)
     w.show()
+    w.open_document(fx_page("FxShapes"))  # (with no page open there are no panels)
     app.processEvents()
     yield w
-    w.doc = None
+    w._docs[0]["doc"].dirty = False
     if w in MainWindow.instances:
         MainWindow.instances.remove(w)
     w.close()

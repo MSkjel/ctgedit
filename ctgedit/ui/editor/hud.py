@@ -26,7 +26,7 @@ class SelectionHUD(QtWidgets.QFrame):
         view.viewport().installEventFilter(self)
 
     def set_actions(self, actions) -> None:
-        """The bar's commands, in order (Settings > Ribbon > Selection toolbar)."""
+        """The bar's commands, in order (Settings > Appearance > Selection toolbar)."""
         lay = self.layout()
         for b in self._buttons:
             lay.removeWidget(b)
@@ -108,7 +108,7 @@ class SelectionHUD(QtWidgets.QFrame):
         the objects under the selection); ``skip`` = the selection's page indices."""
         vp = self._view.viewport()
         if not self._buttons:
-            self.hide()  # (Settings > Ribbon: no commands, no bar)
+            self.hide()  # (Settings > Appearance: no commands, no bar)
             return
         self.adjustSize()
         w, h, gap = self.width(), self.height(), 8

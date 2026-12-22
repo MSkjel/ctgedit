@@ -1,4 +1,4 @@
-"""The page's template: update, edit, cut its link; Page Defaults."""
+"""Page Properties, Page Defaults and the page's template: update, edit, cut its link."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from ..names import plural
 from ..main_window_base import (
     ElementDocument,
     QtWidgets,
+    doc_key,
     os,
 )
 from ..messages import warn
@@ -16,7 +17,7 @@ from ..notify import say
 
 
 class PageTemplateCommands:
-    """The commands about the page's template and the project's page defaults."""
+    """The commands about the page's properties and template and the project's page defaults."""
 
     # ----------------------------------------------------------- page templates and defaults
 
@@ -155,3 +156,29 @@ class PageTemplateCommands:
                 ),
                 "success",
             )
+
+    def page_properties(self) -> None:
+        """CtDraw's Page Properties dialog (General/Appearance/Keyboard
+        Commands/Events/Environment/Associations)."""
+        self._show_target_tab()  # (from a tab's menu: that page)
+        if self.doc is None:
+            return
+        from ...io.project import Project
+        from ..dialog.page_props import PagePropertiesDialog
+
+        # one window per document (tabs)
+        if self._raise_modeless(self._modeless_for("pageprops")):
+            return
+        # a library element has no pages.DBF row (its properties / size /
+        # colour live in the element itself)
+        project = (
+            None
+            if isinstance(self.doc, ElementDocument)
+            else Project(os.path.dirname(os.path.abspath(self.doc.path)))
+        )
+        dlg = PagePropertiesDialog(self.doc, project, self)
+        # every Apply that changed the page refreshes the window at once (the
+        # unsaved mark, Undo: its ``applied`` signal, _show_modeless); the
+        # pages.DBF / keyboard edits are staged in the document and written
+        # by the next Save
+        self._show_modeless(dlg, ("pageprops", doc_key(self.doc)), scope="page", title="Page Properties")

@@ -54,7 +54,7 @@ class WindowPrefs:
         open file, view toggles)."""
         st = self._settings()
         st.setValue("win/geometry", self.saveGeometry())
-        st.setValue("win/state", self.saveState())
+        st.setValue("win/state", self.layout_state())
         if self.doc is not None:
             st.setValue("session/last_file", os.path.abspath(self.doc.path))
         st.setValue("session/open_files", self.merged_session_files(st, self))
@@ -217,6 +217,7 @@ class WindowPrefs:
         geo = st.value("win/geometry")
         if geo is not None:
             self.restoreGeometry(geo)
+        self._leave_start_layout()  # (the panels hide again below, until a page opens)
         state = st.value("win/state")
         if state is not None:
             # (a stored layout names the Simulate dock too: it stays as the simulation
@@ -230,6 +231,7 @@ class WindowPrefs:
                     dock.setVisible(shown)
         # (View > Layout > More Room for Drawing stays on, with the layout from before it to go back to)
         self._resume_drawing_room()
+        self._sync_start_layout()  # (a stored layout names the panels and the tool row)
         # (the grid, snap, guideline and smart guide toggles: every window reads them when it
         # is made too)
         self.apply_view_toggles()

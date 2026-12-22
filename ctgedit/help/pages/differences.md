@@ -27,8 +27,8 @@ maps its commands, lists what works differently, and what isn't supported yet.
 | View > Guidelines Setup, Snap to Guidelines ([[F7]]) | View > Guidelines |
 | View > Show Tool Bar, Show Scroll Bars | always there (View > Layout > Focus Mode hides the menu bar) |
 | View > Cursor Keys Slow Speed | Tools > Advanced > Cursor Keys Slow Speed |
-| Objects menu (the drawing tools) | the same, the ribbon's Create group, the toolbox ([[F3]]) |
-| Objects > Trend, Cicode Object, Web Content, Scheduler | Objects and Objects > Insert (and More on the ribbon) |
+| Objects menu (the drawing tools) | the same, the tool row, the toolbox ([[F3]]) |
+| Objects > Trend, Cicode Object, Web Content, Scheduler | Objects and Objects > Insert (and More tools in the tool row) |
 | Text menu | the same |
 | Arrange > Adjust Position and Size, Align | the same, with the same keys |
 | Arrange > Rotate… ([[Ctrl+Shift+R]]), Mirror… ([[Ctrl+Shift+M]]) | Rotate 90° Clockwise / Anticlockwise, Flip Horizontal / Vertical (no dialog) |

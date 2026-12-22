@@ -716,7 +716,7 @@ class ArrangeCommands:
     def _set_selection(self, indices: list, reveal: bool = False) -> None:
         """THE way the window selects (every caller but the canvas's own clicks): the
         canvas, the Objects panel, the Properties panel, the selection label, the commands
-        and the contextual ribbon follow; ``reveal`` scrolls the selection into view
+        and the tool row follow; ``reveal`` scrolls the selection into view
         (Settings 'Scroll to objects selected in a panel')."""
         self._end_nudge_run(indices)
         self._sel = list(indices)
@@ -725,7 +725,7 @@ class ArrangeCommands:
         self.props.set_target(self.doc, self._sel)
         self._update_sel_label()
         self._update_actions()
-        self._queue_context_update("window")
+        self._schedule_hud()
         self._note_selection_history(self._sel)
         if reveal and self._sel:
             self._reveal_selection()

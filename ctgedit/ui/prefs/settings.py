@@ -327,18 +327,13 @@ SETTINGS_KEYS = {
     "ui/accent": "blue",
     "ui/density": "comfortable",
     "ui/focus_ring": "keyboard",
-    # Settings > Ribbon: the groups hidden ('Tab/Group') and the user's own group's commands
-    "ui/ribbon_custom": [],
-    "ui/ribbon_hidden_groups": [],
     "ui/search_regex": [],
     # Check Page and Check Project: the kinds of finding and the levels their filter hides
     # (features/check_kinds: codes and 'level:<level>'; ui/panels/check_filter)
     "checks/off": [],
-    "ui/ribbon_collapsed": False,
     # the navigation bar's buttons ([] = all) and the canvas overlays' opacity (percent)
     "ui/navbar_buttons": [],
     "ui/overlay_opacity": 100,
-    "ui/ribbon_tab": 0,
     # the rich tool tips of the command buttons (ui/style/tips.py); off = "Name (key)"
     "ui/rich_tooltips": True,
     # View > Show Tools: right-click > Show Labels (one column of icon and name)
@@ -396,11 +391,10 @@ SETTINGS_KEYS = {
     "view/zoom_window_factor": 4,
     "win/geometry": None,
     "win/state": None,
-    # View > Layout > More Room for Drawing (ui/window/drawing_room): on, the layout and the ribbon's
-    # collapsed state from before it
+    # View > Layout > More Room for Drawing (ui/window/drawing_room): on, the layout from
+    # before it
     "win/drawing_room": False,
     "win/drawing_room_state": None,
-    "win/drawing_room_ribbon": False,
     # Settings > Keyboard: the keymap preset ('ctgedit' | 'builder' | 'design')
     "ui/prefs/keymap": "ctgedit",
     # the first run's status hint naming Ctrl+K and Ctrl+/ was shown
@@ -458,7 +452,7 @@ SETTINGS_KEYS = {
     "canvas/ctrl_shift_drag": "zoom",
     # the look of new objects (ui/editor/draw_styles): a style per tool (JSON {tool: {field:
     # value}}, '{}' = the factory look), the last used look per kind, which of the two new
-    # objects take ('tool' | 'last'), the ribbon's fill / line / text colours (packed
+    # objects take ('tool' | 'last'), the fill / line / text colours (packed
     # 0x00RRGGBB; 'auto' contrasts with the page until a colour is picked: 'fixed'), new
     # shapes hollow
     "draw/style": "{}",
@@ -533,8 +527,7 @@ SETTINGS_KEYS = {
     # ui/prefs/window_options.py: where a new tab goes ('end' / 'next'),
     # the tab shown after a close ('next' / 'last' = the page used before), the question
     # before a pinned tab closes, the tabs' width ('narrow' / 'normal' / 'wide'), the
-    # contextual ribbon tabs open on a canvas selection, the commands (ids) of the Quick
-    # Access row, the right-click menu's quick row ([] = none) and the selection toolbar,
+    # commands (ids) of the right-click menu's quick row ([] = none) and the selection toolbar,
     # the command palette's last search, Quick Open's first scope ('project' / 'install' /
     # 'last': the one used last, ui/quick_open_last), the name of new pages, when File >
     # Compile shows its results ('always' / 'problems' / 'errors'), the animation points a
@@ -543,8 +536,6 @@ SETTINGS_KEYS = {
     "ui/after_close": "next",
     "ui/ask_unpin": True,
     "ui/tab_width": "normal",
-    "ui/context_tabs_open": False,
-    "ui/qat": ["act_new", "act_open", "act_save", "act_undo", "act_redo"],
     "ui/menu_quick_row": ["align.left", "align.hcentre", "align.right", "act_group", "act_front", "act_back"],
     "ui/hud_buttons": ["act_obj_props", "act_group", "act_front", "act_back", "act_del"],
     "ui/palette_keep_search": False,
@@ -683,7 +674,7 @@ SETTINGS_KEYS = {
 GROUP_NAMES = (
     "Options",
     "Keyboard shortcuts",
-    "Ribbon and Quick Access",
+    "Toolbars and menus",
     "Window layout and workspaces",
     "Styles",
     "Favourite colours",
@@ -721,19 +712,14 @@ KEY_GROUPS = (
     ("updates/", "Options"),
     ("keys/", "Keyboard shortcuts"),
     ("ui/prefs/keymap", "Keyboard shortcuts"),
-    ("ui/ribbon_custom", "Ribbon and Quick Access"),
-    ("ui/ribbon_hidden_groups", "Ribbon and Quick Access"),
-    ("ui/qat", "Ribbon and Quick Access"),
-    ("ui/palette_", "Ribbon and Quick Access"),
+    ("ui/palette_", "Toolbars and menus"),
     ("win/", "Window layout and workspaces"),
     ("geometry/", "Window layout and workspaces"),
     ("columns/", "Window layout and workspaces"),
     ("simulate/", "Window layout and workspaces"),
     ("sim/docked", "Window layout and workspaces"),
     ("view/toolbox", "Window layout and workspaces"),
-    ("ui/ribbon_collapsed", "Window layout and workspaces"),
     ("ui/statusbar_items", "Window layout and workspaces"),
-    ("ui/ribbon_tab", "Window layout and workspaces"),
     ("help/splitter", "Window layout and workspaces"),
     ("ui/autohide/", "Window layout and workspaces"),
     ("workspaces/", "Window layout and workspaces"),
@@ -753,9 +739,9 @@ KEY_GROUPS = (
     ("views/", "Guidelines and grid"),
     ("view/last/", "Guidelines and grid"),
     ("underlay/", "Guidelines and grid"),
-    # the command lists, as the Quick Access row's
-    ("ui/menu_quick_row", "Ribbon and Quick Access"),
-    ("ui/hud_buttons", "Ribbon and Quick Access"),
+    # the command lists
+    ("ui/menu_quick_row", "Toolbars and menus"),
+    ("ui/hud_buttons", "Toolbars and menus"),
     ("objprops/", "Options"),
     # Project > Update Pages: the root project and the ticks per root
     ("updatepages/", "Options"),
@@ -1459,7 +1445,7 @@ CTDRAW_OPTIONS = (
         0,
         "opt/show_legacy_tools",
         "Show the old creation tools (String, Bar Graph, Slider, Animated Symbol and "
-        "others) in the Tools menu and on the ribbon.",
+        "others) in the Objects menu.",
     ),
     CtDrawOption(
         "XP style buttons by default",

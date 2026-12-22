@@ -237,7 +237,7 @@ class NewColoursRow(QtWidgets.QWidget):
         lay.addStretch(1)
 
     def _picked(self) -> None:
-        # (a colour picked here is a colour of the user's own, as on the ribbon)
+        # (a colour picked here is a colour of the user's own, as in the tool row)
         k = self.mode.findData("fixed")
         if self.mode.currentIndex() != k:
             self.mode.setCurrentIndex(k)
@@ -555,46 +555,6 @@ def stale_fast_display(dialog) -> list:
     except Exception:  # noqa: BLE001 -- the offer is an aid only
         logsetup.note_exception("setting_fields.stale_ctf_files")
         return []
-
-
-# --------------------------------------------------------------------------- Ribbon
-class RibbonGroupsField(QtWidgets.QWidget):
-    """Settings > Ribbon > Groups shown: a check box per group of the window's ribbon. Its
-    value is the list of the hidden groups ('Tab/Group')."""
-
-    changed = QtCore.Signal()
-
-    def __init__(self, window=None, parent=None):
-        super().__init__(parent)
-        lay = _row_layout(self, vertical=True)
-        rb = getattr(window, "ribbon", None)
-        names = rb.group_names() if rb is not None else []
-        custom = getattr(window, "CUSTOM_GROUP", "My Commands")
-        self.boxes: Dict[str, QtWidgets.QCheckBox] = {}
-        self._other: List[str] = []
-        for title, caption in names:
-            if caption == custom:
-                continue
-            key = "%s/%s" % (title, caption)
-            cb = QtWidgets.QCheckBox("%s: %s" % (title, caption))
-            cb.setChecked(True)
-            cb.setToolTip("Show the %s group of the %s tab" % (caption, title))
-            self.boxes[key] = cb
-            lay.addWidget(cb)
-        if not names:
-            lay.addWidget(theme.note_label("The groups are listed while an editor window is open."))
-
-    def value(self) -> list:
-        return sorted(self._other + [k for k, cb in self.boxes.items() if not cb.isChecked()])
-
-    def set_value(self, v) -> None:
-        hidden = {str(x) for x in (v or [])}
-        self._other = sorted(h for h in hidden if h not in self.boxes)
-        for key, cb in self.boxes.items():
-            cb.setChecked(key not in hidden)
-
-    def value_text(self, v) -> str:
-        return "Every group" if not v else "%d hidden" % len(v)
 
 
 # --------------------------------------------------------------------------- Simulate

@@ -92,6 +92,7 @@ class Commands:
     def _toggle_font_flag(self, key: str) -> None:
         targets = self._text_targets()
         if not targets:
+            self._show_text_flags()  # (the click checked the command)
             return
         cur = bool(getattr(self.doc.page.objects[targets[0]].style, key))
         changed = False
@@ -100,6 +101,16 @@ class Commands:
                 changed |= bool(self.doc.set_font(i, **{key: not cur}))
         if changed:
             self._refresh()
+        self._show_text_flags()
+
+    def _show_text_flags(self) -> None:
+        """Bold, Italic, Underline and Strikeout are checked as the first selected text has
+        them."""
+        texts = (t for i in self._sel for t in self._text_targets([i], quiet=True))
+        first = next(texts, None) if self.act_font_dialog.isEnabled() else None
+        style = self.doc.page.objects[first].style if first is not None else None
+        for key, a in zip(("bold", "italic", "underline", "strikeout"), self.text_flag_actions):
+            a.setChecked(bool(getattr(style, key, False)))
 
     def _set_justify(self, mode: str) -> None:
         changed = False

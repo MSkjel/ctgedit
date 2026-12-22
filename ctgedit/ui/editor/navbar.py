@@ -8,7 +8,7 @@ import re
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from ..ribbon import announce
+from ..command_buttons import announce
 from ..style.theme import px, set_note_role
 
 #: (id, the window's action attribute or ('tool', tool id), label, overflow rank: the
@@ -304,7 +304,7 @@ class ZoomField(QtWidgets.QLineEdit):
 
 
 class NavButton(QtWidgets.QToolButton):
-    """A NavBar button: the ribbon's tool tip (style/tips: the name, the key, what it does
+    """A NavBar button: the commands' rich tool tip (style/tips: the name, the key, what it does
     and needs), and the grid's says when it is too fine to show."""
 
     def __init__(self, action, parent, extra=None):

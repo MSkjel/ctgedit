@@ -2,7 +2,7 @@
 
 ## Drawing tools
 
-Pick a tool from the ribbon's Design tab, the Objects menu, the floating toolbox ([[F3]]), or press
+Pick a tool from the tool row, the Objects menu, the floating toolbox ([[F3]]), or press
 its key over the canvas:
 
 | Tool | Key | Draws |
@@ -25,8 +25,8 @@ its key over the canvas:
 
 The tool stays chosen, so you can draw several in a row; [[Esc]] goes back to selecting.
 Settings > Editing can return to Select after each object, and can open the properties of each
-new object. Trends, Cicode objects, Web Content and ActiveX controls are under **More** on
-the ribbon (see [Trends, Cicode objects, web content and ActiveX](special-objects.md)).
+new object. Trends, Cicode objects, Web Content and ActiveX controls are under **More tools**
+(the dots in the tool row; see [Trends, Cicode objects, web content and ActiveX](special-objects.md)).
 
 Modifier keys while drawing:
 
@@ -39,8 +39,8 @@ Modifier keys while drawing:
 
 ## The look of new objects
 
-**Colours.** The **Colours** button in the Create group sets the fill, line and text colours for
-new objects. [[Shift+X]] swaps fill and line. Until you pick colours, new objects contrast with
+**Colours.** The colour squares in the tool row set the fill, line and text colours for new
+objects. [[Shift+X]] swaps fill and line. Until you pick colours, new objects contrast with
 the page.
 
 **Style per tool.** With a drawing tool armed and nothing selected, the Properties panel shows

@@ -34,7 +34,7 @@ class CanvasSelection:
 
     def _select_pool(self) -> list:
         """The page's top-level units a click could select now: not locked, not the page
-        template, not hidden in the editor, as the ribbon's Filter allows."""
+        template, not hidden in the editor, as Select Only allows."""
         if self.doc is None:
             return []
         page = self.doc.page
@@ -58,7 +58,7 @@ class CanvasSelection:
         return out
 
     def _filter_note(self) -> str:
-        """' (Filter)' while the ribbon's Filter limits what can be selected."""
+        """' (Filter)' while Select Only limits what can be selected."""
         sf = getattr(self, "sel_filter", None)
         return " (Filter)" if sf is not None and sf.currentIndex() > 0 else ""
 

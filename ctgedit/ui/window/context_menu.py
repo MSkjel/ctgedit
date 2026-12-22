@@ -139,7 +139,7 @@ def _guide(win, menu, ctx) -> None:
 
 def _quick(win, menu, ctx) -> None:
     """The quick row: a mini toolbar atop the menu, of the commands of
-    Settings > Ribbon > Right-click menu (Align Left, Centres and Right, Group, Bring to
+    Settings > Appearance > Right-click menu (Align Left, Centres and Right, Group, Bring to
     Front, Send to Back; none: no row)."""
     if not ctx["indices"]:
         return

@@ -1,7 +1,6 @@
 # Settings
 
-Tools > Settings… ([[Ctrl+,]], the gear at the right of the ribbon, or
-[open it from here](action:options)) shows every page in one scrolling list. Click a page on the
+Tools > Settings… ([[Ctrl+,]], or [open it from here](action:options)) shows every page in one scrolling list. Click a page on the
 left to jump to it.
 
 Changes apply as you edit; typed paths and numbers apply when you leave the box. **Revert to
@@ -35,6 +34,8 @@ The preview at the top shows your choices before they apply.
   [The Objects panel](objects-panel.md).
 - **Table columns**: how columns fit their content. See [Panels](the-window.md#panels).
 - **Tags panel columns**: starting column widths for the [Tags panel](tags-panel.md#the-columns).
+- **Right-click menu** and **Selection toolbar**: which commands they hold.
+- **Tool tips**: show the key and a description in tool tips.
 
 ## Canvas
 
@@ -185,17 +186,6 @@ matter. Restart to use them.
   [When a page cannot be updated](update-pages.md#when-a-page-cannot-be-updated).
 - **Long jobs**: timings for background tasks and large saves.
 
-## Ribbon
-
-- **Groups shown**: hide ribbon groups you don't use. Their commands stay in the menus and the
-  palette.
-- **My Commands**: your own group at the end of the Design tab.
-- **Quick Access**, **Right-click menu** and **Selection toolbar**: which commands they hold.
-- **Contextual tabs**: selecting a text, shape or genie opens its tab. Off by default.
-- **Tool tips**: show the key and a description in tool tips.
-
-**Reset All Settings…** shows every group again and empties My Commands.
-
 ## Simulate
 
 See [Simulate settings](simulate.md#simulate-settings). Page code may only use DLLs and SQL
@@ -214,7 +204,7 @@ They are in the **Manage Settings** menu at the bottom left.
 
 - **Reset All Settings…** asks first, then resets every setting except fast display files.
   **Undo Reset** puts the values back.
-- **Export…** saves the groups you tick (options, keys, ribbon, layout, styles, colours, recent
+- **Export…** saves the groups you tick (options, keys, toolbars, layout, styles, colours, recent
   pages, guidelines) to a file.
 - **Import…** loads them. **Merge** (default) only sets what's in the file; **Replace** also
   resets the rest of those groups.

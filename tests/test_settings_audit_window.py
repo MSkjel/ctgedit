@@ -20,8 +20,6 @@ KEYS = (
     "ui/after_close",
     "ui/ask_unpin",
     "ui/tab_width",
-    "ui/context_tabs_open",
-    "ui/qat",
     "ui/menu_quick_row",
     "ui/hud_buttons",
     "ui/palette_keep_search",
@@ -165,8 +163,6 @@ def test_every_new_setting_is_declared_with_todays_default_and_has_one_row(win):
     assert SETTINGS_KEYS["ui/after_close"] == "next"
     assert SETTINGS_KEYS["ui/ask_unpin"] is True
     assert SETTINGS_KEYS["ui/tab_width"] == "normal"
-    assert SETTINGS_KEYS["ui/context_tabs_open"] is False
-    assert SETTINGS_KEYS["ui/qat"] == ["act_new", "act_open", "act_save", "act_undo", "act_redo"]
     assert SETTINGS_KEYS["ui/menu_quick_row"] == [
         "align.left",
         "align.hcentre",
@@ -190,9 +186,8 @@ def test_every_new_setting_is_declared_with_todays_default_and_has_one_row(win):
     assert OPTION_DEFAULTS["explorer_session"] is False
     # the module values at their defaults: the tab bar's 12 characters and 240 px
     assert (doc_tabs.MIN_CHARS, doc_tabs.MAX_TAB_WIDTH) == (12, 240)
-    assert WO.CONTEXT_TABS_OPEN is False
-    for k in ("ui/qat", "ui/menu_quick_row", "ui/hud_buttons"):
-        assert key_group(k) == "Ribbon and Quick Access"
+    for k in ("ui/menu_quick_row", "ui/hud_buttons"):
+        assert key_group(k) == "Toolbars and menus"
     # the rows offer the choices the code reads (one table each)
     from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
@@ -217,13 +212,13 @@ def test_every_new_setting_is_declared_with_todays_default_and_has_one_row(win):
                         assert not r.modified, r.key
         assert set(where) == set(KEYS)
         assert where["ui/tab_width"] == ("Appearance", "Document tabs")
-        assert where["ui/qat"] == ("Ribbon", "Quick Access")
+        assert where["ui/hud_buttons"] == ("Appearance", "Selection toolbar")
         assert where["opt/compile_results"] == ("Jobs", "Compile and run")
         assert where["opt/single_instance"] == ("Pages", "Starting and switching pages")
         # (one Document tabs section)
         titles = [s.title for s in dlg._tabs.widget(dlg._tabs.indexOf("Appearance")).sections]
         assert titles.count("Document tabs") == 1
-        assert "Default: New…, Open…, Save, Undo, Redo" in _row(dlg, "ui/qat").field.toolTip()
+        assert "Default: Object Properties…" in _row(dlg, "ui/hud_buttons").field.toolTip()
     finally:
         dlg.close_live()
 
@@ -334,39 +329,7 @@ def test_tab_width_narrow_normal_wide(win, fx_install):
     assert (doc_tabs.MIN_CHARS, doc_tabs.MAX_TAB_WIDTH) == (16, 360)
 
 
-# ------------------------------------------------------------------- Ribbon
-def test_a_canvas_selection_opens_its_contextual_tab_or_only_tints_it(win, fx_install):
-    from ctgedit.model.document import ObjectKind
-
-    m = _large(fx_install)
-    _open(win, [m])
-    win.show()
-    rb = win.ribbon
-    text_i = next(i for i, o in enumerate(win.doc.page.objects) if o.kind is ObjectKind.TEXT)
-
-    def select(indices):
-        rb._tabs.setCurrentIndex(0)  # the Design tab shown
-        win.view.selectionChanged.emit(indices)  # (what a click on the canvas sends)
-        _pump()
-        return [rb._tabs.tabText(i) for i in range(rb._tabs.count())], rb._tabs.tabText(
-            rb._tabs.currentIndex()
-        )
-
-    titles, cur = select([text_i])
-    assert "Text" in titles and cur == "Design"  # default: only tinted, Design's tools stay
-    select([])
-    dlg = _dialog(win)
-    _set(
-        dlg,
-        "ui/context_tabs_open",
-        True,
-        cond=lambda: __import__("ctgedit.ui.prefs.window_options", fromlist=["x"]).CONTEXT_TABS_OPEN,
-    )
-    dlg.close_live()
-    titles, cur = select([text_i])
-    assert "Text" in titles and cur == "Text"  # opened
-
-
+# ------------------------------------------------------------------- the command lists
 def _list_field(dlg, key):
     from ctgedit.ui.prefs.command_list import CommandListField
 
@@ -386,50 +349,6 @@ def _remove(f, cid):
     row = f.value().index(cid)
     f.list.setCurrentRow(row)
     f.remove_button.click()
-
-
-def test_quick_access_commands(win, monkeypatch):
-    rb = win.ribbon
-    assert rb.qat_actions() == [win.act_new, win.act_open, win.act_save, win.act_undo, win.act_redo]
-    names = [b.objectName() for b in rb._qat_buttons]
-    assert names[3] == "QatArrow"  # Save keeps its arrow
-    dlg = _dialog(win)
-    f = _list_field(dlg, "ui/qat")
-    assert f.value() == ["act_new", "act_open", "act_save", "act_undo", "act_redo"]
-    _remove(f, "act_open")
-    _add_by_name(f, "act_copy", monkeypatch)
-    f.list.setCurrentRow(f.value().index("act_copy"))
-    f.up_button.click()  # Copy before Redo
-    from ctgedit.ui.prefs.settings import app_settings
-
-    _wait_live(lambda: rb.qat_actions()[-2:] == [win.act_copy, win.act_redo])
-    assert rb.qat_actions() == [win.act_new, win.act_save, win.act_undo, win.act_copy, win.act_redo]
-    assert app_settings().value("ui/qat", type=list) == [
-        "act_new",
-        "act_save",
-        "act_undo",
-        "act_copy",
-        "act_redo",
-    ]
-    assert [b.objectName() for b in rb._qat_buttons][2] == "QatArrow"
-    # the button runs its command
-    ran = []
-    win.act_copy.setEnabled(True)
-    win.act_copy.triggered.connect(lambda *_a: ran.append(1))
-    btn = next(b for b in rb._qat_buttons if b.defaultAction() is win.act_copy)
-    btn.click()
-    assert ran == [1]
-    # Undo Changes puts the five back
-    dlg.undo_changes()
-    _pump()
-    assert rb.qat_actions() == [win.act_new, win.act_open, win.act_save, win.act_undo, win.act_redo]
-    dlg.close_live()
-    # a new window builds its row from the setting too
-    app_settings().setValue("ui/qat", ["act_redo"])
-    from ctgedit.ui.main_window import MainWindow
-
-    w2 = MainWindow()
-    assert w2.ribbon.qat_actions() == [w2.act_redo]
 
 
 def test_quick_row_of_the_right_click_menu(win, fx_install, monkeypatch):
@@ -681,58 +600,21 @@ def test_a_page_opened_from_explorer_also_reopens_the_last_pages(win, fx_install
 
 
 # ------------------------------------------------------------------- Appearance
-def test_a_longer_quick_access_row_fits_the_header_again(win):
-    """A Quick Access row changed in Settings fits the header's Search field and utility
-    buttons again at once."""
-    from ctgedit.ui.prefs import keymap, settings_pages
-    from ctgedit.ui.prefs.settings import SETTINGS_KEYS, app_settings
-
-    win.resize(1150, 860)
-    win.show()
-    _pump()
-    hs = win.header_search
-    hs.fit()
-    _pump()
-    named = hs.companions_named()
-    many = list(SETTINGS_KEYS["ui/qat"])
-    for c in keymap.commands(win):
-        if len(many) >= 18:
-            break
-        if c.id.startswith("act_") and c.id not in many and not c.action.icon().isNull():
-            many.append(c.id)
-    app_settings().setValue("ui/qat", many)
-    settings_pages.run_apply_hooks(["ui/qat"])
-    _wait_live(lambda: len(win.ribbon.qat_actions()) == len(many))
-    _pump()
-    live = (hs.state, hs.companions_named())
-    hs.fit()
-    assert (hs.state, hs.companions_named()) == live
-    assert named and not live[1]  # the buttons dropped their names
-    # and back: the five again give the names back
-    app_settings().remove("ui/qat")
-    settings_pages.run_apply_hooks(["ui/qat"])
-    _wait_live(lambda: len(win.ribbon.qat_actions()) == 5)
-    _pump()
-    assert hs.companions_named()
-
-
 def test_the_grid_sizes_stay_in_the_command_lists_after_a_restart(win):
-    """The grid sizes (View > Grid) are named before the Quick Access row and the selection
-    toolbar look their ids up, so a new window keeps them; Add… says what they are."""
+    """The grid sizes (View > Grid) are named before the selection toolbar looks
+    its ids up, so a new window keeps them; Add… says what they are."""
     from ctgedit.ui.main_window import MainWindow
     from ctgedit.ui.prefs.settings import app_settings
 
     st = app_settings()
-    st.setValue("ui/qat", ["act_new", "grid.size.8"])
     st.setValue("ui/hud_buttons", ["grid.size.8", "act_del"])
     w2 = MainWindow()
-    assert w2.ribbon.qat_actions() == [w2.act_new, w2._grid_actions[8]]
     assert w2.hud.actions_shown() == [w2._grid_actions[8], w2.act_del]
     dlg = _dialog(w2)
     try:
-        f = _list_field(dlg, "ui/qat")
-        assert f.value() == ["act_new", "grid.size.8"]
-        assert f.list.item(1).text() == "8 px (View > Grid)"
+        f = _list_field(dlg, "ui/hud_buttons")
+        assert f.value() == ["grid.size.8", "act_del"]
+        assert f.list.item(0).text() == "8 px (View > Grid)"
         labels = {i: lab for lab, i in _list_field(dlg, "ui/menu_quick_row").choices()}
         assert labels["grid.size.10"] == "10 px (View > Grid)"
         assert labels["grid.size.1"] == "1 px (View > Grid)"
@@ -746,16 +628,8 @@ def test_a_garbled_command_list_reads_as_its_default(win):
     from ctgedit.ui.prefs.settings import SETTINGS_KEYS, app_settings
 
     st = app_settings()
-    st.setValue("ui/qat", "garbage")
     st.setValue("ui/hud_buttons", "12345")
     st.setValue("ui/menu_quick_row", ["nothing", "at all"])
-    assert WO.quick_access_actions(win) == [
-        win.act_new,
-        win.act_open,
-        win.act_save,
-        win.act_undo,
-        win.act_redo,
-    ]
     assert WO.hud_actions(win) == [win.act_obj_props, win.act_group, win.act_front, win.act_back, win.act_del]
     assert WO.menu_quick_actions(win) == list(win.align_actions[:3]) + [
         win.act_group,
@@ -773,8 +647,8 @@ def test_a_garbled_command_list_reads_as_its_default(win):
     # an empty list is still no row; one command among junk is kept
     st.setValue("ui/menu_quick_row", [])
     assert WO.menu_quick_actions(win) == []
-    st.setValue("ui/qat", ["garbage", "act_redo"])
-    assert WO.quick_access_actions(win) == [win.act_redo]
+    st.setValue("ui/menu_quick_row", ["garbage", "act_redo"])
+    assert WO.menu_quick_actions(win) == [win.act_redo]
 
 
 def test_a_garbled_on_off_setting_reads_as_its_default(win, monkeypatch):
@@ -789,8 +663,6 @@ def test_a_garbled_on_off_setting_reads_as_its_default(win, monkeypatch):
             st.setValue(k, junk)
         assert WO.ask_unpin() is True and WO.palette_keep_search() is False, junk
         assert WO.single_instance() is True and WO.explorer_session() is False, junk
-        WO.load()
-        assert WO.CONTEXT_TABS_OPEN is False, junk
         assert A.hands_over(A.parse_args(["ctgedit", "x.ctg"])), junk
     for raw, want in (
         ("true", True),
@@ -823,15 +695,15 @@ def test_undo_last_change_puts_back_only_the_latest_setting(win):
     dlg = _dialog(win)
     try:
         assert not dlg._btn_undo_last.isEnabled()
-        _set(dlg, "ui/context_tabs_open", True)
+        _set(dlg, "ui/palette_keep_search", True)
         _set(dlg, "opt/explorer_session", True)
         assert dlg._btn_undo_last.isEnabled()
         dlg._btn_undo_last.click()
         st = app_settings()
         assert not st.value("opt/explorer_session", False, type=bool)  # (the latest: back)
-        assert st.value("ui/context_tabs_open", False, type=bool)  # (the one before: kept)
+        assert st.value("ui/palette_keep_search", False, type=bool)  # (the one before: kept)
         dlg._btn_undo_last.click()
-        assert not st.value("ui/context_tabs_open", False, type=bool)
+        assert not st.value("ui/palette_keep_search", False, type=bool)
         assert not dlg._btn_undo_last.isEnabled()
     finally:
         dlg.close_live()

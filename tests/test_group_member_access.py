@@ -195,7 +195,7 @@ def test_ctrl_double_click_genie_member_is_read_only(win):
     sp, hit = _spot(win, lambda i: _genie_member(win, i))
     assert hit is not None
     _dblclick(win.view, sp, CTRL)
-    QtWidgets.QApplication.processEvents()  # the ribbon's selection sync
+    QtWidgets.QApplication.processEvents()  # the tool row's selection sync
     dlg = win._dialogs.get(("objprops", hit))
     assert dlg is not None
     assert dlg.is_read_only() and "part of the genie" in dlg.read_only_reason

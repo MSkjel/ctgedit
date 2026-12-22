@@ -417,7 +417,7 @@ def test_a_rebuild_or_a_save_keeps_the_typed_text(win):
     i = _new(win, "text", (60, 60, 200, 82), text="A")
     assert win.edit_text_in_place()
     _type(win.view, "Typed")
-    win._refresh()  # e.g. a ribbon command
+    win._refresh()  # e.g. a tool row command
     assert not win.view.text_editing()
     assert _caption(doc.parsed.page.objects[i]) == "Typed"
     assert win.edit_text_in_place()
@@ -647,7 +647,7 @@ def test_page_keys_scroll_when_nothing_is_selected(win):
 
 
 def test_undo_while_typing_takes_back_the_typing(win):
-    """The ribbon / menu Undo does not take the focus from the editor: the
+    """The tool row's and the menu's Undo does not take the focus from the editor: the
     typing is stored first, so Undo reverts it and Redo brings it back
     (stored after the undo it would land on the undone page and wipe the
     redo history)."""

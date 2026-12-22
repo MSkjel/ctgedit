@@ -1,15 +1,16 @@
 """The aids to see what a page does without running it: View > Preview States (the page
 drawn for values set by hand), View > Click Map (what takes a click where) and a tag's uses
-marked on the page (the Tags panel)."""
+marked on the page (the Tags panel); Tools > Simulate Page."""
 
 from __future__ import annotations
 
-from ..main_window_base import QtCore, QtWidgets
-from ..notify import say
+from ..main_window_base import ElementDocument, QtCore, QtWidgets
+from ..messages import warn
+from ..notify import hint, say
 
 
 class PageDebugViews:
-    """Preview States, Click Map and the tag marks of the window's page."""
+    """Preview States, Click Map, the tag marks and the simulation of the window's page."""
 
     # -- construction ----------------------------------------------------------------
     def _build_preview_dock(self) -> None:
@@ -244,3 +245,35 @@ class PageDebugViews:
                 continue
             marks.append((box, us))
         TM.set_marks(self.view, tag, marks)
+
+    # -- Simulate Page ---------------------------------------------------------------
+    def _simulate_page(self) -> None:
+        """Tools > Simulate Page: the page as it is now (unsaved edits too) in the Simulate
+        window, read-only and live."""
+        if self.doc is None or isinstance(self.doc, ElementDocument):
+            return
+        from ..simulate.window import open_simulation
+
+        path = self.doc.path or getattr(self.doc.page, "source_path", "") or ""
+        # (said at once: a large page takes a second to draw before the window shows)
+        note = "Opening the page in the Simulate window…"
+        hint(self, note, 0)
+        self.statusBar().repaint()
+        from ..busy import wait_cursor
+
+        try:
+            with wait_cursor():
+                # the records as they are now, derived again in the runtime's label mode (the
+                # editor's literal labels '@(...)' / '="..."' are Graphics Builder text)
+                open_simulation(
+                    path,
+                    page=self.doc.page,
+                    parsed=getattr(self.doc, "parsed", None) if path else None,
+                    doc=self.doc if path else None,
+                    host=self,
+                )
+        except Exception as exc:  # noqa: BLE001 -- say why, keep the editor going
+            warn(self, "Simulate Page", "The page could not be simulated. %s" % exc)
+        finally:
+            if self.statusBar().currentMessage() == note:
+                self.statusBar().clearMessage()

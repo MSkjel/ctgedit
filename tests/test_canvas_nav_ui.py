@@ -139,7 +139,7 @@ def test_the_bar_has_the_view_buttons_with_their_keys(win):
     b = next(b for b in nav.findChildren(NavButton) if b.defaultAction() is win.act_zoom_in)
     from ctgedit.ui.style import tips
 
-    assert b.tip() == tips.tip_for(b) and "Zoom In" in b.tip() and "Ctrl+=" in b.tip()  # (the ribbon's)
+    assert b.tip() == tips.tip_for(b) and "Zoom In" in b.tip() and "Ctrl+=" in b.tip()
     grid = next(b for b in nav.findChildren(NavButton) if b.defaultAction() is win.act_grid)
     # (the major lines of the 8 px grid still show at 25 %: the adaptive grid; at 5 %
     # they are 3 px apart too)

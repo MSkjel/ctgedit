@@ -204,7 +204,7 @@ TYPE = {
 SPACE = (2, 4, 8, 12, 16, 24)
 
 #: Settings > Appearance > Density: the paddings and heights of each (px at 100 %).
-#: The application stylesheet takes them as tokens; the ribbon, the navigation bar, the
+#: The application stylesheet takes them as tokens; the tool row, the navigation bar, the
 #: selection HUD and the panel title bars read density(key) in their _theme_changed hooks.
 DENSITY = {
     "compact": {
@@ -214,12 +214,9 @@ DENSITY = {
         "tab_pad": (3, 10),
         "button_pad": (2, 10),
         "field_h": 22,
-        "ribbon_h": 92,
-        "big_h": 52,
-        "small_h": 18,
-        "qat_icon": 14,
+        "tool_row_h": 38,
+        "tool_icon": 18,
         "dock_title_pad": 1,
-        "captions": False,
     },
     "comfortable": {
         "row_pad": 2,
@@ -228,12 +225,9 @@ DENSITY = {
         "tab_pad": (5, 12),
         "button_pad": (4, 12),
         "field_h": 24,
-        "ribbon_h": 104,
-        "big_h": 64,
-        "small_h": 20,
-        "qat_icon": 16,
+        "tool_row_h": 46,
+        "tool_icon": 20,
         "dock_title_pad": 2,
-        "captions": True,
     },
     "touch": {
         "row_pad": 6,
@@ -242,12 +236,9 @@ DENSITY = {
         "tab_pad": (8, 16),
         "button_pad": (8, 16),
         "field_h": 34,
-        "ribbon_h": 128,
-        "big_h": 76,
-        "small_h": 28,
-        "qat_icon": 20,
+        "tool_row_h": 60,
+        "tool_icon": 24,
         "dock_title_pad": 6,
-        "captions": True,
     },
 }
 DENSITIES = (("compact", "Compact"), ("comfortable", "Comfortable"), ("touch", "Touch"))
@@ -689,7 +680,7 @@ def current_density() -> str:
 def density(key: str, name: Optional[str] = None):
     """A value of the density table (:data:`DENSITY`) for the active density (or
     ``name``): row_pad, menu_pad, menubar_pad, tab_pad, button_pad, field_h (the height of a
-    line edit, a combo or a spin box), ribbon_h, big_h, small_h, qat_icon, dock_title_pad, captions."""
+    line edit, a combo or a spin box), tool_row_h, tool_icon, dock_title_pad."""
     table = DENSITY.get(name or current_density()) or DENSITY["comfortable"]
     return table[key]
 
@@ -967,6 +958,11 @@ QToolButton:pressed { background: %(selection)s; }
 QToolButton:checked { background: %(checked)s; border-color: %(accent)s; }
 QToolButton:disabled { color: %(disabled)s; }
 QToolButton[kbdFocus="true"] { border: 2px solid %(accent)s; padding: 1px; }
+QToolBar[rowBar="true"] { background: %(panel)s; border-bottom: 1px solid %(border)s; padding: 0px; spacing: 0px; }
+QToolButton[rowButton="true"] { padding: 2px 5px; }
+QToolButton[rowButton="true"][kbdFocus="true"] { padding: 1px 4px; }
+QToolButton[rowButton="true"][ctgMenu="true"], QToolButton[rowButton="true"][popupMode="1"] {
+    padding-right: 15px; }
 
 QDockWidget { color: %(text)s; }
 QDockWidget::title { background: %(panel)s; padding: %(dock_pad)dpx 8px;
@@ -1641,12 +1637,6 @@ def arrow_qss(c: Optional[Dict[str, str]] = None) -> str:
             '{ image: url("%s"); }' % (sub, sub, files[key + "_dim"])
         )
     return "\n" + "\n".join(rules) + "\n"
-
-
-def arrow_image(role: str = "text", w: int = 8, h: int = 4, up: bool = False) -> Optional[str]:
-    """A triangle PNG in the active scheme's ``role`` colour for a stylesheet ``image: url()``
-    (the ribbon's menu arrows); None when it cannot be written."""
-    return _arrow_file(COLORS.get(role) or DARK.get(role, DARK["text"]), w, h, up)
 
 
 # --------------------------------------------------------------------------- shared looks
@@ -2962,7 +2952,7 @@ _GLYPHS: dict[str, Callable[[QtGui.QPainter, QtGui.QColor], None]] = {
 for _name in _ALIGN_SPEC:
     _GLYPHS[_name] = lambda p, fg, _n=_name: _g_align(p, fg, _n)
 del _name
-# the command glyphs (an icon for every ribbon and menu command): ui/style/glyphs_cmd.py
+# the command glyphs (an icon for every command): ui/style/glyphs_cmd.py
 from .glyphs_cmd import GLYPHS as _CMD_GLYPHS  # noqa: E402
 
 _GLYPHS.update({_k: _v for _k, _v in _CMD_GLYPHS.items() if _k not in _GLYPHS})

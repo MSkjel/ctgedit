@@ -15,11 +15,9 @@ ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 _CSS = re.compile(r"font-size\s*:\s*\d|font\s*:[^;'\"]*?\d+(?:\.\d+)?\s*(?:px|pt)")
 _CALLS = ("setPixelSize", "setPointSize", "setPointSizeF")
 
-#: today's literal font sizes per file (the canvas, the ribbon, the start page and the
-#: dialogs of other packages): may only shrink
+#: today's literal font sizes per file (the dialogs of other packages): may only shrink
 OFFENDERS = {
     "dialog/help_window.py": 5,
-    "ribbon.py": 1,
 }
 
 

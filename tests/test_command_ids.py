@@ -85,24 +85,6 @@ def test_the_palette_history_stores_ids(win):
     win.palette_popup.hide()
 
 
-def test_my_commands_are_stored_by_id(win):
-    from ctgedit.ui.prefs.settings import app_settings
-
-    st = app_settings()
-    # 'Export Picture…' sits in File and in Tools > Pictures: one command, one id
-    st.setValue("ui/ribbon_custom", ["act_export_picture", "act_undo", "act_check_page"])
-    win.apply_ribbon_layout()
-    g = win._custom_group
-    assert g is not None
-    hosted = {b.defaultAction() for b in g.findChildren(QtWidgets.QToolButton)}
-    assert {win.act_export_picture, win.act_undo, win.act_check_page} <= hosted
-    # an Undo with a named step stays in the group
-    win.act_undo.setText("Undo Colour")
-    win.apply_ribbon_layout()
-    hosted = {b.defaultAction() for b in win._custom_group.findChildren(QtWidgets.QToolButton)}
-    assert win.act_undo in hosted
-
-
 def test_settings_is_found_by_its_other_names(win):
     win.palette_popup.open_at()
     for word in ("configure", "preferences", "options"):

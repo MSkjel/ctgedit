@@ -69,7 +69,8 @@ from .window.auto_changes import AutoChanges
 from .window.findings_commands import FindingsCommands
 from .window.workspace import WorkspaceTools
 from .window.view import ViewState
-from .window.ribbon_context import RibbonContext
+from .window.selection_context import SelectionContext
+from .window.object_activation import ObjectActivation
 from .window.objects_panel_sync import ObjectsPanelSync
 from .window.hidden_objects import HiddenObjects
 from .window.canvas_edits import CanvasEdits
@@ -93,7 +94,7 @@ from .window.update_runs import UpdateRuns
 from .window.focus_keys import FocusRules
 from .window.shell import WindowShell
 from .window.window_prefs import WindowPrefs
-from .window.ribbon_settings import RibbonSettings
+from .window.definitions import Definitions
 from .window.new_object_colours import NewObjectColours
 from .window.help_commands import HelpCommands
 from .panels.history_dock import HistoryCommands
@@ -103,6 +104,8 @@ from .editor.underlay import UnderlayCommands
 from .window.libwatch import LibraryWatch
 from .window.page_debug import PageDebugViews
 from .window.drawing_room import DrawingRoom
+from .window.start_layout import StartLayout
+from .window.tool_row import ToolRow
 from .notify import hint, say
 from .prefs.keymap import menu_path
 from .window.texts import SELECT_ONE_GENIE
@@ -126,7 +129,8 @@ class MainWindow(
     FindingsCommands,
     WorkspaceTools,
     ViewState,
-    RibbonContext,
+    SelectionContext,
+    ObjectActivation,
     ObjectsPanelSync,
     HiddenObjects,
     CanvasEdits,
@@ -150,7 +154,7 @@ class MainWindow(
     FocusRules,
     WindowShell,
     WindowPrefs,
-    RibbonSettings,
+    Definitions,
     NewObjectColours,
     HelpCommands,
     ModelessMixin,
@@ -162,6 +166,8 @@ class MainWindow(
     LibraryWatch,
     PageDebugViews,
     DrawingRoom,
+    StartLayout,
+    ToolRow,
     WindowState,
     QtWidgets.QMainWindow,
 ):
@@ -245,7 +251,7 @@ class MainWindow(
         self._grid_y: int | None = None  # vertical pitch; None = the horizontal one
         self._grid_origin = (0, 0)  # Grid Setup's origin (base point)
         self._nudge_step = 1  # arrow-key move step (px), see Settings
-        # (the colours of new objects: ui/editor/draw_styles, the ribbon's swatch pair)
+        # (the colours of new objects: ui/editor/draw_styles, the tool row's swatches)
         self._pending_symbol: tuple[str, str, str] | None = None
         # the composite template (guid) Paste Composite Genie armed the
         # symbol tool with: the next click places a copy of it
@@ -309,7 +315,7 @@ class MainWindow(
 
     def _build_window_parts(self, central_layout) -> None:
         """The panels, the commands, the tab strip (over the canvas, in ``central_layout``),
-        the menus, the ribbon, the status bar and the canvas's keys."""
+        the menus, the tool row, the status bar and the canvas's keys."""
         # their Settings choices, before the panels are made
         from .panels import panel_options
         from .prefs import timing_options
@@ -322,7 +328,7 @@ class MainWindow(
 
         central_layout.insertWidget(0, build_tab_strip(self, self.doc_tabs))
         self._build_menus()
-        self._build_ribbon()
+        self._build_command_rows()
         self._wire_objects_dock()
         self._install_styles()
         self._install_new_colours()
@@ -643,9 +649,9 @@ class MainWindow(
         self._build_object_actions()
 
     def _build_selection_choices(self) -> None:
-        """Edit > Select > Select Only and Selection Box (the ribbon's Filter menu too): what
-        a click or a box can select."""
-        from .ribbon import ChoiceMenu
+        """Edit > Select > Select Only and Selection Box: what a click or a box can
+        select."""
+        from .choice_menu import ChoiceMenu
 
         self.sel_filter = ChoiceMenu(
             "Select Only",
@@ -720,7 +726,7 @@ class MainWindow(
         self.act_page_history = self._act("Page History…", self.page_history, None, "page_history")
         self.act_focus_mode = self._act("Focus Mode", self._toggle_focus_mode, checkable=True)
         self.act_reset_ui = self._act("Reset UI Layout", self._reset_ui_layout)
-        # View > Layout > More Room for Drawing (window/drawing_room): beside Collapse the Ribbon's Ctrl+F1
+        # View > Layout > More Room for Drawing (window/drawing_room)
         self.act_drawing_room = self._act(
             "More Room for Drawing", self._toggle_drawing_room, "Ctrl+Shift+F1", checkable=True
         )
@@ -925,7 +931,7 @@ class MainWindow(
         self.act_adjust_colors = self._act("Adjust Colours…", self._adjust_colors)
         self.act_fav_colors = self._act("Edit Favourite Colours…", self._favorite_colors)
         self.act_transparent_paste = self._act("Transparent Paste Colour…", self._transparent_paste_dialog)
-        # Tools > Colours > Colours of New Objects (the ribbon's swatch pair: ui/editor/draw_styles)
+        # Tools > Colours > Colours of New Objects (the tool row's swatches: ui/editor/draw_styles)
         self.act_new_fill_colour = self._act(
             "Fill Colour…", lambda: self._colour_popover("fill"), None, "fill_colour"
         )
@@ -1045,7 +1051,7 @@ class MainWindow(
         self.act_aliased_text.setChecked(app_settings().value("view/aliased_text", False, type=bool))
         self.view.set_aliased_text(self.act_aliased_text.isChecked())
 
-        # shared actions (one QAction reused by menus and the ribbon)
+        # shared actions (one QAction reused by the menus and the tool row)
         self.act_page_props = self._act("Page Properties…", self.page_properties)
         # Trend + Cicode Object are in CtDraw 8.5's normal toolbox -- drawing
         # TOOLS (drag a trend, click a Cicode object; the sheet opens after);
@@ -1131,7 +1137,7 @@ class MainWindow(
         self.act_font_dialog = self._act("Font…", self._font_dialog)
         self.act_edit_text = self._act("Edit Text in Place", lambda: self.edit_text_in_place(), "F2")
         self.text_flag_actions = [
-            self._act(label, lambda _=False, k=key: self._toggle_font_flag(k), sc)
+            self._act(label, lambda _=False, k=key: self._toggle_font_flag(k), sc, checkable=True)
             for label, key, sc in (
                 ("Bold", "bold", "Ctrl+B"),
                 ("Italic", "italic", "Ctrl+I"),
@@ -1172,8 +1178,6 @@ class MainWindow(
             self.tool_group.addAction(a)
             self.tool_actions[tool] = a
         self.tool_actions["select"].setChecked(True)
-        # View > Layout > Collapse the Ribbon (Ctrl+F1): the ribbon's chevron hosts it (_build_ribbon)
-        self.act_collapse_ribbon = self._act("Collapse the Ribbon", lambda: None, "Ctrl+F1", checkable=True)
         # View > Underlay (ui/editor/underlay.py)
         self._build_underlay_actions()
         self._apply_command_icons()
@@ -1190,7 +1194,7 @@ class MainWindow(
             ]
         )
         # every command's stable id (its object name: the keyboard map, the palette's
-        # recent commands, My Commands, help links)
+        # recent commands, help links)
         _keymap.assign_command_ids(self)
 
     def _build_window_commands(self) -> None:
@@ -1270,7 +1274,7 @@ class MainWindow(
 
     def _apply_command_icons(self) -> None:
         """An icon for every command (glyphs_cmd.ACTION_ICONS / LIST_ICONS), set on the
-        QAction itself: the menus, the palette, the ribbon and the selection toolbar show
+        QAction itself: the menus, the palette, the tool row and the selection toolbar show
         the same one."""
         from .style.glyphs_cmd import ACTION_ICONS, LIST_ICONS
         from .style.glyphs_nav import icon as nav_icon
@@ -1582,7 +1586,6 @@ class MainWindow(
         for a in (
             self.act_drawing_room,
             self.act_focus_mode,
-            self.act_collapse_ribbon,
             self.act_status_bar,
             self.act_reset_ui,
         ):
@@ -1866,356 +1869,22 @@ class MainWindow(
             self.act_thumb.setChecked(False)
             self._toggle_thumb()
 
-    def _build_ribbon(self) -> None:
-        """The ribbon: DESIGN tab, Quick Access, utility
-        slot, collapse + priority overflow. Every button hosts an existing
-        QAction (reachable from the menus too)."""
-        from .ribbon import RibbonBar
-
-        self.ribbon = RibbonBar(self)
-        host = self.addToolBar("Ribbon")
-        host.setObjectName("tb_ribbon")
-        host.setMovable(False)
-        host.setFloatable(False)
-        host.toggleViewAction().setVisible(False)
-        host.addWidget(self.ribbon)
-        self._ribbon_host = host
-        self._build_ribbon_utility()
-        design = self.ribbon.add_tab("Design")
-        self._build_select_group(design)
-        self._build_place_group(design)
-        create = self._build_create_group(design)
-        self._build_styles_group(design)
-        self._build_edit_groups(design)
-        self._build_new_colours_swatch(create)
-        self._build_tools_tab()
-        self._build_context_tabs()
-        self._finish_ribbon(design)
-
-    def _build_ribbon_utility(self) -> None:
-        """Quick Access and the utility slot."""
-        # Quick Access: Settings > Ribbon > Quick Access (New, Open, Save, Undo, Redo; Save
-        # has an arrow of its own: Save As / Save All / MRU); the window's other settings
-        # too (ui/prefs/window_options). (The commands the menus made are named first,
-        # the grid sizes among them: a stored id must find its command here and in the
-        # selection toolbar below, before apply_keymap names them at the end.)
+    def _build_command_rows(self) -> None:
+        """The commands beside the menus and the tool row under them (window/tool_row); then
+        the canvas's navigation bar, the selection toolbar, the navigation and the command
+        palette with the keymap."""
+        from .prefs import job_options, window_options
         from .prefs import keymap as _keymap
 
+        # (the commands the menus made are named first, the grid sizes among them: a stored
+        # id must find its command in the selection toolbar below, before apply_keymap names
+        # them at the end)
         _keymap.assign_command_ids(self)
-        from .prefs import job_options, window_options
-
         window_options.load()
         job_options.load()
-        window_options.build_quick_access(self)
-        # utility slot: the Search field (Ctrl+K: the command palette under it), then
-        # compile / run / simulate / settings
-        from .dialog.palette import HeaderSearch
-
-        self.header_search = HeaderSearch(self)
-        self.ribbon.add_utility(self.header_search)
-        utility = []
-        for a in (self.act_compile, self.act_run, self.act_simulate, self.act_options):
-            b = QtWidgets.QToolButton(self)
-            b.setDefaultAction(a)
-            b.setAutoRaise(True)
-            b.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-            b.setIconSize(QtCore.QSize(16, 16))
-            self.ribbon.add_utility(b)
-            utility.append(b)
-        # (the buttons drop their names before the field narrows)
-        self.header_search.set_companions(utility)
-
-    def _build_select_group(self, design) -> None:
-        """Design > Select: the Select tool, Go To, Find, Lock and the Filter menu (what a
-        click or a box selects: set rarely, so a menu and not two labelled fields)."""
-        # (keeps its labels with Place and Properties; folds after Styles and Properties)
-        g = self.ribbon.add_group(design, "Select", priority=1, fold_priority=2)
-        # (collapsed, it sits beside the pinned Select tool: not a second 'Select')
-        g.fold_caption = "Selection Options"
-        g.add_big(self.tool_actions["select"], pinned=True)  # (never behind a pop-up)
-        g.add_small(self.act_goto)
-        g.add_small(self.act_find)
-        g.add_small_menu(
-            "Lock",
-            [self.act_lock_toggle, self.act_lock, self.act_unlock, self.act_unlock_all, self.act_break_lock],
-            icon_name="lock",
-        )
-        b = g.add_small_menu(
-            "Filter",
-            [self.sel_filter.menu.menuAction(), self.sel_marquee.menu.menuAction()],
-            icon_name="filter",
-        )
-        # (the button's own menu: both choices in sections, one click each)
-        menu = QtWidgets.QMenu(b)
-        b.setMenu(menu)
-        for title, choice in (("Select only", self.sel_filter), ("Selection box", self.sel_marquee)):
-            menu.addSection(title)
-            for a in choice.actions:
-                menu.addAction(a)
-        self._sel_filter_btn = b
-
-        def show_filter(_k=0, measure: bool = True) -> None:
-            on = self.sel_filter.currentIndex() > 0
-            b.setText("Filter: %s" % self.sel_filter.currentText() if on else "Filter")
-            b.setToolTip("Select only: %s" % self.sel_filter.currentText().lower())
-            if measure:  # (the new name's width; not while the ribbon is being built)
-                g.contents_changed()
-
-        self.sel_filter.currentIndexChanged.connect(show_filter)
-        show_filter(measure=False)
-
-    def _build_place_group(self, design) -> None:
-        g = self.ribbon.add_group(
-            design,
-            "Place",
-            priority=1,
-            extras=[
-                self.act_paste_symbol,
-                self.act_paste_flash,
-                self.act_paste_super,
-                self.act_paste_special,
-                self.act_paste_composite,
-                self.act_paste_linked,
-            ],
-        )
-        # (one column: the group keeps its labels down to 1366 px)
-        g.add_big(self.tool_actions["symbol"], pinned=True)
-        g.add_small(self.act_paste_genie)
-        g.add_small(self.tool_actions["symbol_set"])
-        g.add_small(self.act_import)
-
-    def _build_create_group(self, design):
-        """Design > Create: the drawing tools (the colours of new objects come later). The
-        group."""
-        from .ribbon import VariantButton
-
-        # (its tools' icons say what they draw: it drops its labels early but folds last)
-        create = self.ribbon.add_group(design, "Create", priority=3, fold_priority=1)
-        create.add_big(self.tool_actions["text"])
-        create.add_big_widget(
-            VariantButton([self.tool_actions[k] for k in ("line", "freehand", "pipe")], "line")
-        )
-        create.add_big_widget(
-            VariantButton([self.tool_actions[k] for k in ("rectangle", "rectangle_outline")], "rect")
-        )
-        create.add_big_widget(
-            VariantButton([self.tool_actions[k] for k in ("ellipse", "ellipse_outline")], "ellipse")
-        )
-        create.add_small(self.tool_actions["polygon"])
-        create.add_small(self.tool_actions["number"])
-        create.add_small(self.tool_actions["button"])
-        # Trend + Cicode Object are CtDraw 8.5 toolbox tools; the rest of the
-        # V3/V4 kinds appear here only with the setting (invisible actions)
-        create.add_small_menu(
-            "More", self.modern_v34_actions + self.insert_actions + self.legacy_actions, icon_name="activex"
-        )
-        return create
-
-    def _build_styles_group(self, design) -> None:
-        """Design > Styles: the named styles, a tile each (a click applies it, pointing
-        previews it on the canvas), Save and Manage (ui/panels/styles_gallery)."""
-        from .panels.styles_gallery import StylesGallery
-
-        # (priority 3: it compacts and folds before Create, Modify and Arrange)
-        self._styles_group = self.ribbon.add_group(
-            design, "Styles", priority=3, extras=[self.act_save_style, self.act_manage_styles]
-        )
-        self.ribbon_styles = StylesGallery(
-            "ribbon",
-            self,
-            columns=4,
-            actions_fn=self.style_actions,
-            preview_fn=self.preview_style,
-            menu_fn=self.style_menu_for,
-            empty_action=self.act_save_style,
-            page_colour_fn=self._page_colour,
-        )
-        self._styles_group.add_gallery(self.ribbon_styles)
-        self._styles_group.add_small(self.act_save_style)
-        self._styles_group.add_small(self.act_manage_styles)
-        self._styles_group.extras.append(self.act_style_default)
-
-    def _build_edit_groups(self, design) -> None:
-        """Design > Modify, Arrange and Properties."""
-        from .ribbon import VariantButton
-
-        g = self.ribbon.add_group(
-            design,
-            "Modify",
-            priority=3,
-            fold_priority=2,
-            extras=[self.act_rot_ccw, self.act_flip_v, self.act_ungroup],
-        )
-        g.add_big(self.act_dup)
-        # (both directions: the face is the one used last)
-        g.add_small_widget(VariantButton([self.act_rot_cw, self.act_rot_ccw], "rotate"))
-        g.add_small_widget(VariantButton([self.act_flip_h, self.act_flip_v], "flip"))
-        g.add_small(self.act_adjust)
-        g.add_small(self.act_to_bitmap)
-        g.add_small(self.act_cut_link)
-        g.add_small(self.act_del)
-
-        g = self.ribbon.add_group(
-            design,
-            "Arrange",
-            priority=2,
-            # (the rarer ones in the group's menu: two columns keep their names longer)
-            extras=list(self.align_actions)
-            + [self.act_fwd, self.act_bwd, self.act_same_size, self.act_space_equally, self.act_arrange_grid],
-        )
-        g.add_big_widget(VariantButton(self.align_actions, "align"))
-        g.add_small(self.act_align_dialog)
-        g.add_small(self.act_dist_h)
-        g.add_small(self.act_dist_v)
-        g.add_small(self.act_group)
-        g.add_small(self.act_ungroup)
-        g.add_small_menu(
-            "Order", [self.act_front, self.act_fwd, self.act_bwd, self.act_back], icon_name="front"
-        )
-
-        # (priority 1 with Select and Place: the commands a Graphics Builder user looks for
-        # first keep their names longest)
-        g = self.ribbon.add_group(design, "Properties", priority=1, fold_priority=3)
-        g.add_big(self.act_genie_params)
-        g.add_small(self.act_obj_props)
-        g.add_small(self.act_page_props)
-        # (here, not in Modify: a third column there makes the Select group a pop-up at
-        # 1366 px)
-        g.add_small_menu(
-            "Appearance",
-            [
-                self.act_copy_appearance,
-                self.act_paste_appearance,
-                self.act_copy_animation,
-                self.act_paste_animation,
-            ],
-            icon_name="paste_appearance",
-        )
-
-    def _build_new_colours_swatch(self, create) -> None:
-        """The colours of new objects live in Create: the fill swatch over the line swatch,
-        the swap arrow, No fill and the text colour (ui/swatch_pair, ui/editor/draw_styles)."""
-        from .swatch_pair import SwatchPair
-
-        self.ribbon_colours = SwatchPair(self.new_object_colours, self)
-        self.ribbon_colours.partClicked.connect(self._on_swatch_part)
-        # (a collapsed Create lists the colour commands in its menu)
-        self.ribbon_colours._actions = [
-            self.act_new_fill_colour,
-            self.act_new_line_colour,
-            self.act_new_text_colour,
-            self.act_new_colours_swap,
-            self.act_new_no_fill,
-            self.act_new_colours_auto,
-        ]
-        create.add_swatch(self.ribbon_colours)
-        from . import help as _style_help
-
-        _style_help.set_help(self.ribbon_colours, "drawing#the-look-of-new-objects")
-        _style_help.set_help(self.ribbon_styles, "colours#named-styles")
-        self._update_colour_button()
-
-    def _build_tools_tab(self) -> None:
-        util = self.ribbon.add_tab("Tools")
-        g = self.ribbon.add_group(util, "Colours", priority=2)
-        g.add_big(self.act_swap_colors)
-        g.add_small(self.act_adjust_colors)
-        g.add_small(self.act_fav_colors)
-
-        g = self.ribbon.add_group(util, "Project", priority=1)
-        g.add_big(self.act_check_project)
-        g.add_small(self.act_retarget_page)
-        g.add_small(self.act_update_pages)
-        g.add_small(self.act_rename_pages)
-        g.add_small(self.act_restore_backup)
-        g.add_small(self.act_pack_libs)
-        g.add_small(self.act_pack_db)
-
-        g = self.ribbon.add_group(util, "Library", priority=1)
-        g.add_big(self.act_copy_to_lib)
-        g.add_small(self.act_attach_super)
-        g.add_small(self.act_genie_form)
-        g.add_small(self.act_used_by)
-        g.add_small(self.act_update_users)
-        g.add_small(self.act_hotspot)
-
-        g = self.ribbon.add_group(util, "Pictures", priority=2)
-        g.add_big(self.act_bitmap_editor)
-        g.add_small(self.act_import_flash)
-        g.add_small(self.act_replace_picture)
-        g.add_small(self.act_export_picture)
-        g.add_small(self.act_resample_picture)
-        g.add_small(self.act_dup_pictures)
-
-        g = self.ribbon.add_group(util, "External Tools", priority=3)
-        for a in self.external_actions:
-            g.add_small(a)
-        g.add_small(self.act_close_builder)
-
-    def _build_context_tabs(self) -> None:
-        """The contextual tabs (Text, Shape, Genie): in the tab bar only on demand."""
-        self._syncing = False
-        textp = self.ribbon.add_context_tab("Text")
-        g = self.ribbon.add_group(textp, "Font", priority=1)
-        g.add_big(self.act_font_dialog)
-        self.font_combo = QtWidgets.QFontComboBox(self)
-        self.font_combo.setMinimumWidth(130)
-        self.font_combo.currentFontChanged.connect(self._apply_font_face)
-        g.add_field("Font", self.font_combo)
-        from .number_field import NumberField
-
-        self.font_size = NumberField(self, lo=4, hi=96, suffix=" pt")
-        self.font_size.valueChanged.connect(self._apply_font_size)
-        g.add_field("Size", self.font_size)
-        # Bold / Italic / Underline / Strikeout and the justifications: two rows of icons
-        g.add_small(self.act_edit_text)
-        g.add_toggle_row(self.text_flag_actions)
-        g.add_toggle_row(self.justify_actions)
-        g = self.ribbon.add_group(textp, "Effects", priority=3)
-        g.add_small_menu("Effect", self.effect_actions, icon_name="effect_shadowed")
-
-        shapep = self.ribbon.add_context_tab("Shape")
-        g = self.ribbon.add_group(shapep, "Stroke", priority=1)
-        self.shape_width = NumberField(self, lo=1, hi=32)
-        self.shape_width.setMinimumWidth(70)
-        self.shape_width.setToolTip("Line or pipe width")
-        self.shape_width.setSuffix(" px")
-        self.shape_width.valueChanged.connect(self._apply_shape_width)
-        g.add_field("Width", self.shape_width)
-        self.shape_style = QtWidgets.QComboBox(self)
-        self.shape_style.addItems(["Solid", "Dash", "Dot", "Dash Dot", "Dash Dot Dot"])
-        self.shape_style.setMinimumWidth(90)
-        self.shape_style.currentIndexChanged.connect(self._apply_shape_style)
-        g.add_field("Style", self.shape_style)
-        self.shape_filled = QtWidgets.QCheckBox(self)
-        self.shape_filled.toggled.connect(self._apply_shape_filled)
-        g.add_field("Filled", self.shape_filled)
-
-        geniep = self.ribbon.add_context_tab("Genie")
-        g = self.ribbon.add_group(geniep, "Parameters", priority=1)
-        g.add_big(self.act_genie_params)
-        g = self.ribbon.add_group(geniep, "Link", priority=2)
-        g.add_small(self.act_cut_link)
-        g.add_small(self.act_copy_to_lib)
-
-    def _finish_ribbon(self, design) -> None:
-        """The ribbon's empty state, collapse, help and layout; then the canvas's navigation
-        bar, the selection HUD, the navigation and the command palette with the keymap."""
-        # no page open: the Design tab shows New and Open instead of dead commands (the
-        # start page already says how to begin: no third prompt here)
-        self.ribbon.set_empty_state(design, "", [self.act_new, self.act_open])
-        self.act_save.changed.connect(
-            lambda: self.ribbon.show_empty(design, getattr(self, "doc", None) is None)
-        )
-        self.ribbon.show_empty(design, self.doc is None)
-        self.ribbon.set_collapse_action(self.act_collapse_ribbon)
+        self._build_header()
+        self._build_tool_row()
         self._describe_actions()
-        from . import help as _help
-
-        _help.set_help(self.ribbon, "the-window#the-ribbon")
-        self.ribbon.restore_tab()
-        self._custom_group = None
-        self.apply_ribbon_layout()
         # the bottom-centre canvas navigation bar
         from .editor.navbar import NavBar
 
@@ -2231,7 +1900,6 @@ class MainWindow(
         # every command its keys: 'ctgedit' puts the Symbol tool on A and S opens the palette,
         # 'Graphics Builder' keeps S for Symbol. Applied again, live, by Settings.
         from .dialog.palette import CommandPalette
-        from .prefs import keymap as _keymap
 
         self.palette_popup = CommandPalette(self)
         _keymap.apply_keymap(self)

@@ -199,7 +199,7 @@ class WindowShell:
         panel = getattr(self, "props", None)
         if panel is not None and hasattr(panel, "set_tool"):
             panel.set_tool(tool)
-        pair = getattr(self, "ribbon_colours", None)
+        pair = getattr(self, "new_colours", None)
         if pair is not None:
             pair.update()
 

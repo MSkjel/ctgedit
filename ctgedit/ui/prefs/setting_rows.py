@@ -220,10 +220,6 @@ def _shared_styles(_dialog, _row):
     return _fields().PathField("file", "Shared Styles File", filter=FILE_FILTER)
 
 
-def _ribbon_groups(dialog, _row):
-    return _fields().RibbonGroupsField(dialog.editor)
-
-
 def _engine(_dialog, _row):
     return _fields().EngineField()
 
@@ -611,6 +607,40 @@ ROWS: List[SettingRow] = [
         span=(24, 400),
         suffix=" px",
         tip="In a narrow panel",
+    ),
+    SettingRow(
+        "Appearance",
+        "Right-click menu",
+        "ui/menu_quick_row",
+        "Quick row of the right-click menu:",
+        kind="list",
+        tip="The icons at the top of the menu on a selection. Empty: no row",
+    ),
+    SettingRow(
+        "Appearance",
+        "Selection toolbar",
+        "ui/hud_buttons",
+        "Selection toolbar commands:",
+        kind="list",
+        tip="The bar next to the selection",
+    ),
+    SettingRow(
+        "Appearance",
+        "Selection toolbar",
+        "ui/hud_delay_ms",
+        "Show it again after the view settles for:",
+        kind="int",
+        span=(0, 2000),
+        suffix=" ms",
+        tip="After a scroll, a zoom or an edit. 0 ms: at once",
+        step=50,
+    ),
+    SettingRow(
+        "Appearance",
+        "Tool tips",
+        "ui/rich_tooltips",
+        "Show the key and a description in tool tips",
+        tip="Off: tool tips show the name and the key only",
     ),
     # -------------------- Canvas
     SettingRow(
@@ -2591,75 +2621,6 @@ ROWS: List[SettingRow] = [
         tip="How long the result stays in the status bar. 0: until you close it",
         apply="window:apply_job_options",
         step=10,
-    ),
-    # -------------------- Ribbon
-    SettingRow(
-        "Ribbon",
-        "Groups shown",
-        "ui/ribbon_hidden_groups",
-        "",
-        kind="widget",
-        widget=_ribbon_groups,
-        tip="A hidden group's commands stay in the menus and the command palette",
-        apply="window:apply_ribbon_layout",
-    ),
-    SettingRow(
-        "Ribbon",
-        "My Commands",
-        "ui/ribbon_custom",
-        "My Commands:",
-        kind="list",
-        tip="Your own group at the end of the Design tab. Empty: no group",
-        apply="window:apply_ribbon_layout",
-    ),
-    SettingRow(
-        "Ribbon",
-        "Quick Access",
-        "ui/qat",
-        "Quick Access commands:",
-        kind="list",
-        tip="The small buttons left of the ribbon's tabs",
-    ),
-    SettingRow(
-        "Ribbon",
-        "Right-click menu",
-        "ui/menu_quick_row",
-        "Quick row of the right-click menu:",
-        kind="list",
-        tip="The icons at the top of the menu on a selection. Empty: no row",
-    ),
-    SettingRow(
-        "Ribbon",
-        "Selection toolbar",
-        "ui/hud_buttons",
-        "Selection toolbar commands:",
-        kind="list",
-        tip="The bar next to the selection",
-    ),
-    SettingRow(
-        "Ribbon",
-        "Selection toolbar",
-        "ui/hud_delay_ms",
-        "Show it again after the view settles for:",
-        kind="int",
-        span=(0, 2000),
-        suffix=" ms",
-        tip="After a scroll, a zoom or an edit. 0 ms: at once",
-        step=50,
-    ),
-    SettingRow(
-        "Ribbon",
-        "Contextual tabs",
-        "ui/context_tabs_open",
-        "Selecting a text, shape or genie opens its tab",
-        tip="Off: its tab is only tinted and the drawing tools stay",
-    ),
-    SettingRow(
-        "Ribbon",
-        "Tool tips",
-        "ui/rich_tooltips",
-        "Show the key and a description in tool tips",
-        tip="Off: tool tips show the name and the key only",
     ),
     # -------------------- Simulate
     SettingRow(

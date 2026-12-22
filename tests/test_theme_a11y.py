@@ -124,7 +124,7 @@ def test_widgets_styled_before_the_first_theme_are_adopted(theme):
     assert lbl.styleSheet() == "color: %s;" % theme.LIGHT["text"]
 
 
-def test_text_size_scales_fonts_and_the_ribbon(theme):
+def test_text_size_scales_fonts_and_sizes(theme):
     app = _app()
     lbl = QtWidgets.QLabel("x")
     lbl.setStyleSheet("QLabel { font-size: 10px; } QLabel#t { font: 600 20px 'Segoe UI'; }")
@@ -132,9 +132,6 @@ def test_text_size_scales_fonts_and_the_ribbon(theme):
     assert "font-size: 15px" in lbl.styleSheet() and "600 30px" in lbl.styleSheet()
     assert app.font().pixelSize() == 18 and "font-size: 18px" in app.styleSheet()
     assert theme.px(64) == 96
-    from ctgedit.ui.ribbon import RibbonBar
-
-    assert RibbonBar.expanded_height() == 156 and RibbonBar.collapsed_height() == 45
 
 
 def test_resolve_follows_windows_high_contrast_app_mode_and_text_size(theme, monkeypatch):
@@ -221,7 +218,6 @@ def test_settings_appearance_tab_applies_the_theme(theme, win):
     dlg._row_widgets["ui/follow_text_size"].setChecked(False)
     dlg._apply(accept=False)
     assert theme.current_scheme() == "light" and theme.appearance()["ui/style/theme"] == "light"
-    assert win.ribbon.height() == win.ribbon.expanded_height()
     # Restore Defaults puts the Appearance choices back too
     dlg.restore_defaults()
     assert dlg._row_value("ui/style/theme") == "dark" and dlg._row_widgets["ui/follow_text_size"].isChecked()
@@ -374,32 +370,22 @@ def test_spoken_names():
     assert not meaningful("▴") and not meaningful("") and meaningful("Undo")
 
 
-def test_ribbon_and_navbar_buttons_are_announced(win):
+def test_the_command_buttons_are_announced(win):
     from ctgedit.ui.style.accessibility import accessible_name, meaningful
 
-    buttons = win.ribbon.findChildren(QtWidgets.QToolButton)
-    assert len(buttons) > 40
+    buttons = win.tool_row.findChildren(QtWidgets.QToolButton) + win.header_buttons
+    assert len(buttons) > 25
     for b in buttons:
-        if isinstance(b.parentWidget(), QtWidgets.QTabBar):
-            continue  # Qt's own tab scroll arrows ('Scroll Left')
         assert meaningful(accessible_name(b)), (b.text(), b.toolTip())
     undo = next(b for b in buttons if b.defaultAction() is win.act_undo)
     assert accessible_name(undo) == "Undo"
     # a split button names its current variant
-    from ctgedit.ui.ribbon import VariantButton
+    from ctgedit.ui.command_buttons import VariantButton
 
     vb = next(b for b in buttons if isinstance(b, VariantButton))
     other = vb._actions[-1]
     vb._remember(other)
     assert accessible_name(vb).startswith(other.text().replace("&", "").rstrip("…"))
-    # the collapse chevron says what it does, both ways
-    chev = win.ribbon._chevron
-    assert accessible_name(chev) == "Collapse the ribbon"
-    win.ribbon.toggle_collapsed()
-    try:
-        assert accessible_name(chev) == "Expand the ribbon"
-    finally:
-        win.ribbon.toggle_collapsed()
     assert accessible_name(win.view) == "Page canvas"
     # the keyboard route to the canvas's objects: the Objects panel's tree
     tree = win.dock_objects.findChild(QtWidgets.QTreeWidget)
@@ -504,9 +490,9 @@ def test_names_are_set_once_and_explicit_names_win():
         app.processEvents()
 
 
-def test_ribbon_names_follow_action_changes_without_resets(win):
+def test_button_names_follow_action_changes_without_resets(win):
     from ctgedit.ui.style.accessibility import accessible_name
-    from ctgedit.ui.ribbon import announce
+    from ctgedit.ui.command_buttons import announce
 
     act = QtGui.QAction("Snap to grid", win)
     act.setCheckable(True)

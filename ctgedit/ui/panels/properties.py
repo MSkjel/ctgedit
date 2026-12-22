@@ -397,8 +397,6 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         if not store().all():
             return None
         g = StylesGallery(
-            "strip",
-            None,
             actions_fn=win.style_actions,
             preview_fn=win.preview_style,
             menu_fn=win.style_menu_for,
@@ -1186,8 +1184,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         self._form_parent._controls = controls
 
     def _appearance_section(self, obj, target):
-        """The Appearance section: the colours, Filled, line width and style, through the
-        setters the ribbon's Shape tab uses; None for a group, which has none of its own."""
+        """The Appearance section: the colours, Filled, line width and style; None for a group, which has none of its own."""
         index = target.index
         st = obj.style
         is_shape = obj.kind in (
@@ -1276,7 +1273,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         """The Text section (caption, font, size, style); None for an object without text."""
         index = target.index
         st = obj.style
-        # Text: caption + editable font / size / style (matches the ribbon TEXT tab)
+        # Text: caption + editable font / size / style
         is_text = obj.kind in (ObjectKind.TEXT, ObjectKind.NUMBER)
         if is_text or obj.style.text:
             tbox = self._section("Text", target, "general")

@@ -226,7 +226,7 @@ def test_shift_click_runs_the_command(win):
             win.act_smart_guides.trigger()
 
 
-def test_the_ribbon_button_lights_up(win):
+def test_the_commands_button_lights_up(win):
     from ctgedit.ui import help as UH
 
     assert UH.FLASH_MS == 1500

@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import List
 
-from PySide6 import QtCore, QtWidgets
-
 from .settings import OPTION_DEFAULTS, SETTINGS_KEYS, app_settings, choice
 
 #: Appearance > Document tabs
@@ -18,7 +16,7 @@ TAB_WIDTHS = (
 )
 #: a tab's least characters of its name and its most width (px) for each tab width
 TAB_WIDTH_SIZES = {"narrow": (8, 160), "normal": (12, 240), "wide": (16, 360)}
-#: Ribbon > Search: the scope Quick Open starts with
+#: Keyboard: the scope Quick Open starts with
 QUICK_OPEN_SCOPES = (("project", "This project"), ("install", "All projects"), ("last", "The one used last"))
 #: Jobs > Compile and run: when File > Compile shows the Findings panel ('errors': also a
 #: compile that did not finish)
@@ -28,21 +26,16 @@ COMPILE_RESULTS = (
     ("errors", "With errors only"),
 )
 
-#: the module values (see the module docstring)
-CONTEXT_TABS_OPEN = False
-
-
 #: the on / off settings of this module (read strictly: :func:`flag`); the Settings window
 #: shows them as the code reads them
 FLAG_KEYS = (
     "ui/ask_unpin",
-    "ui/context_tabs_open",
     "ui/palette_keep_search",
     "opt/single_instance",
     "opt/explorer_session",
 )
 #: the command list settings (:func:`command_ids`)
-LIST_KEYS = ("ui/qat", "ui/menu_quick_row", "ui/hud_buttons")
+LIST_KEYS = ("ui/menu_quick_row", "ui/hud_buttons")
 
 
 def _default(key: str) -> bool:
@@ -156,11 +149,9 @@ def explorer_session() -> bool:
 def load() -> None:
     """The module values from the settings: a window's start and every change in
     Settings."""
-    global CONTEXT_TABS_OPEN
     from ..panels import doc_tabs
 
     doc_tabs.MIN_CHARS, doc_tabs.MAX_TAB_WIDTH = TAB_WIDTH_SIZES[tab_width()]
-    CONTEXT_TABS_OPEN = flag("ui/context_tabs_open")
 
 
 # --------------------------------------------------------------------------- the commands
@@ -189,10 +180,6 @@ def command_ids(win, key: str) -> List[str]:
     return ids
 
 
-def quick_access_actions(win) -> list:
-    return actions_of(win, command_ids(win, "ui/qat"))
-
-
 def menu_quick_actions(win) -> list:
     return actions_of(win, command_ids(win, "ui/menu_quick_row"))
 
@@ -201,46 +188,12 @@ def hud_actions(win) -> list:
     return actions_of(win, command_ids(win, "ui/hud_buttons"))
 
 
-def _save_menu(win) -> QtWidgets.QMenu:
-    """The arrow of Save in Quick Access: Save As, Save All, the recent pages."""
-    sm = QtWidgets.QMenu(win)
-    sm.addAction(win.act_save_as)
-    sm.addAction(win.act_save_all)
-    mru = sm.addMenu("Recent Pages")
-    mru.aboutToShow.connect(lambda m=mru: win._fill_mru_into(m))
-    return sm
-
-
-def build_quick_access(win) -> None:
-    """The Quick Access row of ``win``'s ribbon from Settings > Ribbon > Quick Access (Save
-    keeps its arrow of Save As, Save All and the recent pages)."""
-    rb = getattr(win, "ribbon", None)
-    if rb is None:
-        return
-    rb.clear_qat()
-    save = getattr(win, "act_save", None)
-    for a in quick_access_actions(win):
-        if a is save:
-            rb.add_qat_split(a, _save_menu(win))
-        else:
-            rb.add_qat(a)
-    # (the header's Search field and utility buttons fit the row's new width: they are
-    # fitted only when the header is resized; at the start the field is not made yet)
-    hs = getattr(win, "header_search", None)
-    if hs is not None:
-        QtCore.QTimer.singleShot(0, hs, hs.fit)
-
-
 # --------------------------------------------------------------------------- live apply
 def _apply_tabs(win) -> None:
     load()
     bar = getattr(win, "doc_tabs", None)
     if bar is not None:
         bar.relayout()
-
-
-def _apply_values(_win) -> None:
-    load()
 
 
 def _apply_hud(win) -> None:
@@ -263,8 +216,6 @@ def _register() -> None:
 
     for key, fn in (
         ("ui/tab_width", _apply_tabs),
-        ("ui/context_tabs_open", _apply_values),
-        ("ui/qat", build_quick_access),
         ("ui/hud_buttons", _apply_hud),
         ("ui/quick_open_scope", _apply_quick_open),
     ):

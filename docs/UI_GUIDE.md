@@ -12,8 +12,8 @@
   now and then (Save, Run, Compile Project) does not.
 - A command that shows or hides a part of the window reads "Show X" (Show Rulers, Show
   Navigator); a mode keeps its own name (Snap to Grid, Focus Mode).
-- A ribbon group takes the name of the menu its commands sit in, where there is one (Tools,
-  Library, Pictures). Command icons come from style/glyphs_cmd.ACTION_ICONS, one glyph per
+- Every command is in the menus; the tool row holds only what is used often. A row of buttons
+  is an `OverflowRow`, so nothing is cut off in a narrow window. Command icons come from style/glyphs_cmd.ACTION_ICONS, one glyph per
   meaning.
 - Tooltips say what a control acts on and its scope (this page, the open pages, the project).
 - Say only what the user needs to act: one short sentence for a tooltip or a setting's tip

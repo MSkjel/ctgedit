@@ -1,4 +1,4 @@
-"""The Properties panel matches the ribbon."""
+"""The Properties panel."""
 
 import os
 

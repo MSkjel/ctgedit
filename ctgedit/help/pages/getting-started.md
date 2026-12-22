@@ -28,7 +28,7 @@ See [The page browser](opening-and-saving.md#the-page-browser).
 
 1. Click an object to select it. Drag it to move it; drag a handle to resize it.
 2. Double-click it for its properties (a genie opens its parameters).
-3. To draw, pick a tool on the ribbon's Design tab, or press its key over the canvas ([[R]]
+3. To draw, pick a tool in the tool row, or press its key over the canvas ([[R]]
    rectangle, [[T]] text, [[L]] line), and drag on the page.
 
 [[Ctrl+Z]] undoes, [[Ctrl+Y]] redoes.

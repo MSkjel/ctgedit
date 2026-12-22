@@ -22,7 +22,7 @@ from .settings import OPTION_DEFAULTS, SETTINGS_KEYS, VIEW_DEFAULTS, SettingsFil
 from ..messages import warn
 
 #: the pages with a help topic of their own
-HELP_TOPICS = {"Ribbon": "settings#ribbon", "Simulate": "simulate#simulate-settings"}
+HELP_TOPICS = {"Simulate": "simulate#simulate-settings"}
 
 
 def live_delay_ms() -> int:
@@ -135,7 +135,7 @@ def editor_windows(also=None) -> list:
 
 # --------------------------------------------------------------------------- the preview
 class AppearancePreview(QtWidgets.QWidget):
-    """The look the Appearance choices give: a ribbon row, a selected tree row, a field, a
+    """The look the Appearance choices give: a tool row, a selected tree row, a field, a
     check box and a page corner with a selected rectangle. Drawn at 360 x 90 and scaled with
     the text size."""
 
@@ -197,7 +197,7 @@ class AppearancePreview(QtWidgets.QWidget):
         p.setPen(QtGui.QPen(QtGui.QColor(c["border"]), 1))
         p.setBrush(QtGui.QColor(c["bg"]))
         p.drawRoundedRect(QtCore.QRectF(0.5, 0.5, W - 1, H - 1), rs, rs)
-        # the ribbon row
+        # the tool row
         p.fillRect(QtCore.QRectF(1, 1, 190, 26), QtGui.QColor(c["panel"]))
         for k in range(4):
             r = QtCore.QRectF(8 + k * 30, 5, 24, 18)
@@ -294,7 +294,7 @@ class SettingsDialog(QtWidgets.QDialog):
         super().__init__(window)
         self.host = window
         wins = self._windows()
-        #: the editor window the rows read (its View menu toggles, its ribbon, its page's
+        #: the editor window the rows read (its View menu toggles, its page's
         #: languages): the host when it is one, else the first open one (None: none open)
         self.editor = window if any(w is window for w in wins) else (wins[0] if wins else None)
         self._building = True
@@ -1005,13 +1005,6 @@ class SettingsDialog(QtWidgets.QDialog):
         if app is None:
             return
         scheme, _scale = theme.apply_theme(app)
-        for win in editor_windows(self.editor):
-            ribbon = getattr(win, "ribbon", None)
-            if ribbon is not None and hasattr(ribbon, "_apply_height"):
-                try:
-                    ribbon._apply_height()
-                except RuntimeError:  # swallow-ok: a window being closed
-                    continue
         self._redraw_canvases()
         names = {"dark": "dark", "light": "light", "contrast": "Windows high-contrast"}
         self._status("Now using the %s colours" % names.get(scheme, scheme))

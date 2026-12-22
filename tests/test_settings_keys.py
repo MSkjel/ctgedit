@@ -75,7 +75,7 @@ def test_every_settings_key_has_an_export_group():
     assert not bad, bad
     assert ST.key_group("keys/act_undo") == "Keyboard shortcuts"
     assert ST.key_group("ui/prefs/keymap") == "Keyboard shortcuts"
-    assert ST.key_group("ui/ribbon_custom") == "Ribbon and Quick Access"
+    assert ST.key_group("ui/hud_buttons") == "Toolbars and menus"
     assert ST.key_group("view/grid_size") == "Guidelines and grid"
     assert ST.key_group("win/state") == "Window layout and workspaces"
 

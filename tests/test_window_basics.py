@@ -450,23 +450,3 @@ def test_an_element_without_its_own_colour_shows_no_page_colour(fx_project, tmp_
     assert btns
     if bg is None or (int(bg) >> 24) & 0xFF == 0xFF:
         assert btns[0].pair() is None
-
-
-def test_a_collapsed_ribbon_group_is_greyed_when_none_of_its_commands_can_run():
-    from ctgedit.ui.ribbon import RibbonGroup
-
-    _app()
-    host = QtWidgets.QWidget()
-    QtWidgets.QHBoxLayout(host)
-    a1, a2 = QtGui.QAction("One", host), QtGui.QAction("Two", host)
-    g = RibbonGroup("Colours", 2, host)
-    host.layout().addWidget(g)
-    g.add_big(a1)
-    g.add_small(a2)
-    a1.setEnabled(False)
-    a2.setEnabled(False)
-    g.set_collapsed(True)
-    assert not g._collapsed_btn.isEnabled()
-    a2.setEnabled(True)
-    assert g._collapsed_btn.isEnabled()
-    g.set_collapsed(False)

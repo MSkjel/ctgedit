@@ -9,7 +9,7 @@ AVEVA's own tools.
 ## Features
 
 - Pages, templates, symbols, genies, super genies and composite genies
-- Tabbed documents, a ribbon, dockable panels and a light or dark theme
+- Tabbed documents, a tool row that follows the selection, dockable panels and a light or dark theme
 - Command palette and search (Ctrl+K)
 - Undo for every edit, and earlier versions of each page
 - Find and replace across a whole project

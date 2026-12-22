@@ -3802,7 +3802,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
     def _begin_marquee(self, sp: QtCore.QPointF, mods, touch: bool = False) -> None:
         """A selection box from ``sp``: Shift adds what it takes, Ctrl toggles it, else it
         replaces the selection (cleared at once; Esc gives it back). ``touch``: a Touch box
-        whatever the ribbon's Box list says (Ctrl+Shift + drag by Settings)."""
+        whatever Edit > Select > Selection Box says (Ctrl+Shift + drag by Settings)."""
         self._marquee_before = [list(u) for u in self._units]
         self._marquee_mods = mods & (QtCore.Qt.ShiftModifier | QtCore.Qt.ControlModifier)
         if not self._marquee_mods and self._units:

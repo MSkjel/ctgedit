@@ -646,7 +646,7 @@ def topic_for(widget: Optional[QtWidgets.QWidget]) -> str:
             t = dialog_topic(w)
             if t:
                 return t
-        # a ribbon / toolbar button shares its QAction with the menus
+        # a toolbar button shares its QAction with the menus
         if isinstance(w, QtWidgets.QToolButton) and w.defaultAction() is not None:
             t = help_of(w.defaultAction())
             if t:
@@ -766,11 +766,10 @@ SETTINGS_PAGES = (
     "Pages",
     "Libraries",
     "Jobs",
-    "Ribbon",
     "Simulate",
     "Advanced",
 )
-#: how long a ribbon button lights up for a 'show:' link (ms)
+#: how long a button lights up for a 'show:' link (ms)
 FLASH_MS = 1500
 _TAG = re.compile(r"(<[^>]+>)")
 _STOP = re.compile(r"[.,;:()\"\[\]!?]")
@@ -991,7 +990,7 @@ def open_menu_at(main, action) -> bool:
 
 
 def flash_action(main, action, ms: int = FLASH_MS) -> bool:
-    """Light up every visible ribbon / toolbar button of ``action`` in ``main`` for ``ms``."""
+    """Light up every visible toolbar button of ``action`` in ``main`` for ``ms``."""
     done = False
     for b in main.findChildren(QtWidgets.QToolButton):
         try:
@@ -1004,7 +1003,7 @@ def flash_action(main, action, ms: int = FLASH_MS) -> bool:
 
 
 class _Flash(QtWidgets.QWidget):
-    """An accent ring over a widget for a moment (a 'show:' link's ribbon button)."""
+    """An accent ring over a widget for a moment (a 'show:' link's button)."""
 
     def __init__(self, target: QtWidgets.QWidget, ms: int):
         host = target.window()

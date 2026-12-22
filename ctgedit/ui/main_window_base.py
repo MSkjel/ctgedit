@@ -263,7 +263,6 @@ DESCRIPTIONS = {
     "act_grid": "Show the grid dots on the page.",
     "act_snap": "Make objects you draw and move keep to the grid.",
     "act_show_tools": "Show the floating drawing toolbox.",
-    "act_collapse_ribbon": "Show only the ribbon's tabs.",
     "act_print": "Print the page.",
     "tool.select": "Select, move and resize objects.",
     "tool.line": "Drag on the page to draw a straight line.",
@@ -336,8 +335,8 @@ DESCRIPTIONS = {
     "act_grid_setup": "Set the grid's pitch and origin, and turn its display and snap on or off.",
     "act_page_defaults": "Choose the style, size and template new pages start with.",
     "act_focus_mode": "Hide the menu bar to give the page the room. Alt shows it.",
-    "act_drawing_room": "Hide the panels and collapse the ribbon. Turn it off to bring them back.",
-    "act_reset_ui": "Put the panels, the ribbon and the toolbars back where they started.",
+    "act_drawing_room": "Hide the panels at the left. Turn it off to bring them back.",
+    "act_reset_ui": "Put the panels and the toolbars back where they started.",
     "act_transparent_paste": "Choose the colour that is see-through in pasted pictures.",
     "act_print_setup": "Choose the printer, the paper and its orientation.",
     "act_slow_keys": "Arrow keys move the selection 1 px at a time.",
@@ -408,7 +407,7 @@ SUBMENU_DESCRIPTIONS = {
     "Underlay": "A page, picture or earlier version drawn faded, to place objects by.",
     "Labels": "How the page's @( ) language labels are shown.",
     "Panels": "Show or hide the panels, and move the keyboard to one.",
-    "Layout": "What surrounds the canvas: more room, Focus Mode, the ribbon and the status bar.",
+    "Layout": "What surrounds the canvas: more room, Focus Mode and the status bar.",
     "Colours": "Swap, adjust and choose colours, and the colours of new objects.",
     "Colours of New Objects": "The fill, line and text colours new objects get.",
     "Pictures": "Replace, export and resample the selected picture; find duplicates.",
@@ -539,6 +538,7 @@ class WindowState:
     _window_menu: Any  # set in main_window.py
     act_aliased_text: Any  # set in main_window.py
     act_align_dialog: Any  # set in main_window.py
+    act_arrange_grid: Any  # set in main_window.py
     act_attach_super: Any  # set in main_window.py
     act_back: Any  # set in main_window.py
     act_bitmap_editor: Any  # set in main_window.py
@@ -554,21 +554,26 @@ class WindowState:
     act_close_others: Any  # set in main_window.py
     act_close_right: Any  # set in main_window.py
     act_close_saved: Any  # set in main_window.py
-    act_collapse_ribbon: Any  # set in main_window.py
+    act_compile: Any  # set in main_window.py
     act_compose_nested: Any  # set in main_window.py
     act_copy: Any  # set in main_window.py
     act_copy_page_name: Any  # set in main_window.py
     act_copy_page_path: Any  # set in main_window.py
+    act_copy_to_lib: Any  # set in main_window.py
     act_crosshair: Any  # set in main_window.py
     act_cut: Any  # set in main_window.py
     act_cut_link: Any  # set in main_window.py
     act_cut_template_link: Any  # set in main_window.py
     act_del: Any  # set in main_window.py
+    act_dist_h: Any  # set in main_window.py
+    act_dist_v: Any  # set in main_window.py
     act_drawing_room: Any  # set in main_window.py
     act_dup: Any  # set in main_window.py
     act_edit_template: Any  # set in main_window.py
     act_edit_text: Any  # set in main_window.py
     act_export_picture: Any  # set in main_window.py
+    act_flip_h: Any  # set in main_window.py
+    act_flip_v: Any  # set in main_window.py
     act_focus_mode: Any  # set in main_window.py
     act_font_dialog: Any  # set in main_window.py
     act_front: Any  # set in main_window.py
@@ -578,13 +583,20 @@ class WindowState:
     act_grid: Any  # set in main_window.py
     act_group: Any  # set in main_window.py
     act_hotspot: Any  # set in main_window.py
+    act_import: Any  # set in main_window.py
     act_isolate: Any  # set in main_window.py
     act_lock: Any  # set in main_window.py
     act_manage_views: Any  # set in main_window.py
     act_move_to_window: Any  # set in main_window.py
     act_navigator: Any  # set in main_window.py
     act_new: Any  # set in main_window.py
+    act_new_colours_auto: Any  # set in main_window.py
+    act_new_colours_swap: Any  # set in main_window.py
+    act_new_fill_colour: Any  # set in main_window.py
     act_new_from_last: Any  # set in main_window.py
+    act_new_line_colour: Any  # set in main_window.py
+    act_new_no_fill: Any  # set in main_window.py
+    act_new_text_colour: Any  # set in main_window.py
     act_new_window: Any  # set in main_window.py
     act_next_page: Any  # set in main_window.py
     act_next_view: Any  # set in main_window.py
@@ -595,7 +607,11 @@ class WindowState:
     act_paste_animation: Any  # set in main_window.py
     act_paste_appearance: Any  # set in main_window.py
     act_paste_composite: Any  # set in main_window.py
+    act_paste_flash: Any  # set in main_window.py
+    act_paste_genie: Any  # set in main_window.py
     act_paste_linked: Any  # set in main_window.py
+    act_paste_super: Any  # set in main_window.py
+    act_paste_symbol: Any  # set in main_window.py
     act_pin_tab: Any  # set in main_window.py
     act_prev_page: Any  # set in main_window.py
     act_prev_view: Any  # set in main_window.py
@@ -609,7 +625,11 @@ class WindowState:
     act_resample_picture: Any  # set in main_window.py
     act_reveal_page: Any  # set in main_window.py
     act_revert: Any  # set in main_window.py
+    act_rot_ccw: Any  # set in main_window.py
+    act_rot_cw: Any  # set in main_window.py
     act_rulers: Any  # set in main_window.py
+    act_run: Any  # set in main_window.py
+    act_same_size: Any  # set in main_window.py
     act_save_view: Any  # set in main_window.py
     act_selection_hud: Any  # set in main_window.py
     act_show_all_roots: Any  # set in main_window.py
@@ -622,6 +642,7 @@ class WindowState:
     act_smart_guides: Any  # set in main_window.py
     act_snap: Any  # set in main_window.py
     act_snap_guides: Any  # set in main_window.py
+    act_space_equally: Any  # set in main_window.py
     act_status_bar: Any  # set in main_window.py
     act_thumb: Any  # set in main_window.py
     act_to_bitmap: Any  # set in main_window.py
@@ -647,24 +668,19 @@ class WindowState:
     dock_tags: Any  # set in main_window.py
     effect_actions: list  # set in main_window.py
     findings: Any  # FindingsPanel, set in window/findings_commands.py
-    font_combo: Any  # QFontComboBox, set in main_window.py
-    font_size: Any  # QSpinBox, set in main_window.py
     goto_tab_actions: list  # set in main_window.py
     hud: Any  # SelectionHUD, set in main_window.py
     insert_actions: list  # set in main_window.py
     justify_actions: list  # set in main_window.py
+    legacy_actions: list  # set in main_window.py
     library_dock: Any  # LibraryPanel, set in main_window.py
     modern_v34_actions: list  # set in main_window.py
     objects_dock: Any  # ObjectsDock, set in main_window.py
     preview_states: Any  # PreviewStatesPanel, set in window/page_debug.py
     props: Any  # PropertyPanel, set in main_window.py
-    ribbon: Any  # RibbonBar, set in main_window.py
     scene: Any  # set in main_window.py, window/tabs.py
     sel_filter: Any  # QComboBox, set in main_window.py
     sel_marquee: Any  # QComboBox, set in main_window.py
-    shape_filled: Any  # QCheckBox, set in main_window.py
-    shape_style: Any  # QComboBox, set in main_window.py
-    shape_width: Any  # QSpinBox, set in main_window.py
     surround_actions: dict  # set in main_window.py
     tags_dock: Any  # TagsDock, set in main_window.py
     text_flag_actions: list  # set in main_window.py

@@ -743,7 +743,7 @@ class ModeChip(QtWidgets.QToolButton):
 
 
 class SelectFilterChip(ModeChip):
-    """'Select: shapes  [all]' while the ribbon's Select Filter is not Everything."""
+    """'Select: shapes  [all]' while Edit > Select > Select Only is not Everything."""
 
     def __init__(self, window):
         super().__init__(window, "select_filter")

@@ -79,7 +79,7 @@ OBJECT_ICON = {
 #: the library extension of each element kind
 ELEMENT_EXT = {"symbol": "ctl", "genie": "ctm", "supergenie": "ctm", "template": "ctt"}
 #: the rows shown, the tags and the objects a search looks at: the defaults of Settings >
-#: Ribbon > Search > Quick Open shows at most (ui/prefs/timing_options.quick_open_limits: the tags
+#: Keyboard > Quick Open shows at most (ui/prefs/timing_options.quick_open_limits: the tags
 #: and objects follow the rows)
 MAX_ROWS = 40
 #: the two scopes Tab switches between
@@ -801,7 +801,7 @@ class QuickOpen(QtWidgets.QFrame):
         self._list.selectionModel().currentChanged.connect(self._current_changed)
         self._thumbs = None
         self._apply_qss()
-        # (Settings > Ribbon > Search 'Quick Open searches first:'; Tab changes it while
+        # (Settings > Keyboard 'Quick Open searches first:'; Tab changes it while
         # the window lives)
         from ..prefs.window_options import quick_open_scope
 
@@ -883,7 +883,7 @@ class QuickOpen(QtWidgets.QFrame):
 
     def toggle_scope(self) -> None:
         """Tab: this project and its includes, or every project of the install (kept for
-        Settings > Ribbon > Search 'Quick Open searches first: The one used last')."""
+        Settings > Keyboard 'Quick Open searches first: The one used last')."""
         new = "install" if self._sources.scope == "project" else "project"
         self._sources.set_project_dir(self._project_dir, new)
         from ..prefs.window_options import remember_quick_open_scope

@@ -689,6 +689,8 @@ def _clean_styles():
 
 
 def test_pointing_at_a_style_previews_it_unless_settings_say_no(win, fx_page):
+    from ctgedit.ui.panels.styles_gallery import StylesGallery
+
     _clean_styles()
     try:
         _page(win, fx_page)
@@ -698,8 +700,9 @@ def test_pointing_at_a_style_previews_it_unless_settings_say_no(win, fx_page):
         _select(win, [a])
         win.save_style("Thick")
         _pump(2)
-        tile = win.ribbon_styles.tiles[0]
         _select(win, [b])
+        _pump(2)
+        tile = win.props.findChild(StylesGallery).tiles[0]
 
         def point(on):
             ev = (

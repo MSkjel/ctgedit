@@ -239,8 +239,8 @@ PREFIX_HINTS = (
     ("f:", "functions"),
     ("set:", "settings"),
 )
-#: the commands the palette lists at most for a query: the default of Settings > Ribbon >
-#: Search > The command palette lists at most (ui/prefs/timing_options.PALETTE_ROWS)
+#: the commands the palette lists at most for a query: the default of Settings > Keyboard >
+#: The command palette lists at most (ui/prefs/timing_options.PALETTE_ROWS)
 MAX_COMMANDS = 40
 #: the settings, help sections and Quick Open rows of each kind a query without a prefix adds
 MIXED_SETTINGS = 3
@@ -995,7 +995,7 @@ class CommandPalette(QtWidgets.QFrame):
         if self._toolbox_mode:
             self.toolbox.set_actions(self._pinned_actions())
         self.toolbox.setVisible(self._toolbox_mode)
-        # Settings > Ribbon > Search: Ctrl+K opens with the last search, selected (typing
+        # Settings > Keyboard: Ctrl+K opens with the last search, selected (typing
         # replaces it); the tool box and a prefilled text never take it
         last = ""
         if not prefill and not self._toolbox_mode:
@@ -1021,7 +1021,7 @@ class CommandPalette(QtWidgets.QFrame):
             self._edit.end(False)
 
     def hideEvent(self, e) -> None:  # noqa: N802 -- Qt naming
-        # (the search a later Ctrl+K opens with: Settings > Ribbon > Search)
+        # (the search a later Ctrl+K opens with: Settings > Keyboard)
         if not self._toolbox_mode:
             self._last_search = self._edit.text()
         super().hideEvent(e)
@@ -1294,19 +1294,14 @@ class CommandPalette(QtWidgets.QFrame):
         return next((c for c in self._commands if c.action is a), None)
 
     def _selection_actions(self) -> list:
-        """The commands of the contextual ribbon tabs the selection shows (Text, Shape,
-        Genie), then the selection's context-menu commands."""
+        """The commands of what is selected (window.selection_commands), then the selection's
+        context-menu commands."""
         w = self._window
         out = []
         try:
             if getattr(w, "doc", None) is None or not getattr(w, "_sel", None):
                 return []
-            traits = w._classify_selection()
-            ribbon = getattr(w, "ribbon", None)
-            for t in ("TEXT", "SHAPE", "GENIE"):
-                if t in traits and ribbon is not None:
-                    for g in ribbon.groups_of(t.title()):
-                        out += [a for a in g.menu_actions() if a is not None]
+            out += w.selection_commands()
         except Exception:  # noqa: BLE001 -- the other sections still show
             logsetup.note_exception("palette.selection_actions")
         out += [a for a, crumb, _l in self._actions if crumb == "Selection"]
@@ -1656,16 +1651,19 @@ class CommandPalette(QtWidgets.QFrame):
 
 # --------------------------------------------------------------------------- the header field
 class HeaderSearch(QtWidgets.QWidget):
-    """The ribbon header's Search field."""
+    """The Search field at the right of the menu bar."""
 
     WIDE, NARROW = 220, 160
-    NARROW_BELOW, BUTTON_BELOW = 1366, 1100
+    #: the field ('button': its magnifier alone) and the commands' names, the best first
+    STEPS = (("wide", True), ("narrow", True), ("narrow", False), ("button", True), ("button", False))
 
     def __init__(self, window, parent=None):
         super().__init__(parent)
         self.setObjectName("HeaderSearch")
         self._window = window
         self._companions: list = []
+        self._placing = False  # the menu bar places its corner again
+        self._bar: Optional[QtWidgets.QMenuBar] = None
         lay = QtWidgets.QHBoxLayout(self)
         lay.setContentsMargins(0, 0, _sp(1), 0)
         lay.setSpacing(0)
@@ -1709,7 +1707,6 @@ class HeaderSearch(QtWidgets.QWidget):
         self.button.hide()
         lay.addWidget(self.button)
         self._state = None
-        self._fitted_other = -1
         self._ignore_focus = False
         self._apply_look()
         from ..prefs import keymap
@@ -1792,84 +1789,73 @@ class HeaderSearch(QtWidgets.QWidget):
         self.open_palette(self.field.text())
 
     # -- the companions and the width -----------------------------------------------------
-    def set_companions(self, buttons) -> None:
-        """The utility buttons beside the field: they drop their names before it narrows."""
+    def set_companions(self, bar: QtWidgets.QMenuBar, buttons) -> None:
+        """The command buttons beside the field at the right of ``bar``: the field narrows
+        before they drop their names."""
+        self._bar = bar
         self._companions = list(buttons)
-        host = self.parentWidget()
-        if host is not None:
-            host.installEventFilter(self)
+        bar.installEventFilter(self)
         self.fit()
 
-    def _other_width(self) -> int:
-        """What the header's other parts take (not the field, not the companions)."""
-        host = self.parentWidget()
-        lay = host.layout() if host is not None else None
-        if lay is None:
-            return 0
-        skip = {id(self)} | {id(b) for b in self._companions}
-        total = lay.contentsMargins().left() + lay.contentsMargins().right()
-        for k in range(lay.count()):
-            item = lay.itemAt(k)
-            w = item.widget()
-            if w is not None:
-                if id(w) in skip or w.isHidden():
-                    continue
-                total += w.sizeHint().width() + lay.spacing()
-            elif item.layout() is not None:
-                sub = item.layout()
-                for j in range(sub.count()):
-                    ww = sub.itemAt(j).widget()
-                    if ww is not None and id(ww) not in skip and not ww.isHidden():
-                        total += ww.sizeHint().width() + sub.spacing()
+    def _menus_width(self) -> int:
+        """What the menus' names take of the menu bar."""
+        bar = self._bar
+        fm, style = bar.fontMetrics(), bar.style()
+        total = 0
+        for a in bar.actions():
+            if not a.isVisible():
+                continue
+            opt = QtWidgets.QStyleOptionMenuItem()
+            opt.initFrom(bar)
+            opt.text = a.text()
+            size = fm.size(QtCore.Qt.TextShowMnemonic, a.text())
+            total += style.sizeFromContents(QtWidgets.QStyle.CT_MenuBarItem, opt, size, bar).width()
         return total
 
     def _companion_width(self, style) -> int:
+        """What the command buttons take with ``style``."""
         total = 0
         for b in self._companions:
-            try:
-                old = b.toolButtonStyle()
-                b.setToolButtonStyle(style)
-                total += b.sizeHint().width() + 2
-                b.setToolButtonStyle(old)
-            except RuntimeError:  # swallow-ok: a button that went
-                continue
+            old = b.toolButtonStyle()
+            b.setToolButtonStyle(style)
+            total += max(b.minimumWidth(), b.sizeHint().width()) + 2
+            b.setToolButtonStyle(old)
         return total
 
     def fit(self) -> str:
         """Choose the field's state for the header's width: 'wide', 'narrow' or 'button';
-        the companions show their names only while all of it fits."""
+        the companions show their names only while all of it fits beside the menus."""
+        if self._bar is None:
+            return ""
+        state = self._choose()
+        host = self.parentWidget()
+        if host is not None and host.width() != host.sizeHint().width():
+            # (the menu bar places its corner only when its own size changes)
+            size = self._bar.size()
+            self._placing = True
+            try:
+                QtWidgets.QApplication.sendEvent(self._bar, QtGui.QResizeEvent(size, size))
+            finally:
+                self._placing = False
+        return state
+
+    def _choose(self) -> str:
+        """The state for the bar's width now, on the field and its companions."""
         from ..style.theme import px
 
-        host = self.parentWidget()
-        room = host.width() if host is not None else 4000
-        win = self._window.width() if self._window is not None else 4000
-        other = self._other_width()
-        self._fitted_other = other
-        text_w = self._companion_width(QtCore.Qt.ToolButtonTextBesideIcon)
-        icon_w = self._companion_width(QtCore.Qt.ToolButtonIconOnly)
-        wide, narrow, btn = px(self.WIDE), px(self.NARROW), px(28)
-        want = "wide" if win >= self.NARROW_BELOW else ("narrow" if win >= self.BUTTON_BELOW else "button")
-        names = True
-        order = ["wide", "narrow", "button"]
-        state = want
-        for s in order[order.index(want) :]:
-            size = {"wide": wide, "narrow": narrow, "button": btn}[s]
-            if other + size + text_w <= room:
-                state, names = s, True
-                break
-            if other + size + icon_w <= room:
-                state, names = s, False
-                break
-            state, names = s, False
+        room = self._bar.width() - self._menus_width() - px(24)
+        sizes = {"wide": px(self.WIDE), "narrow": px(self.NARROW), "button": px(28)}
+        beside = {
+            True: self._companion_width(QtCore.Qt.ToolButtonTextBesideIcon),
+            False: self._companion_width(QtCore.Qt.ToolButtonIconOnly),
+        }
+        state, names = next(
+            ((st, on) for st, on in self.STEPS if sizes[st] + beside[on] <= room), self.STEPS[-1]
+        )
         for b in self._companions:
-            try:
-                b.setToolButtonStyle(
-                    QtCore.Qt.ToolButtonTextBesideIcon if names else QtCore.Qt.ToolButtonIconOnly
-                )
-            except RuntimeError:  # swallow-ok: a button that went
-                continue
+            b.set_named(names)
         # (the width also when only the text size changed: px() of the new scale)
-        width = wide if state == "wide" else narrow
+        width = sizes["wide" if state == "wide" else "narrow"]
         if state != self._state or (
             state != "button" and (self.field.minimumWidth() != width or self.field.maximumWidth() != width)
         ):
@@ -1887,20 +1873,14 @@ class HeaderSearch(QtWidgets.QWidget):
         return self._state or ""
 
     def companions_named(self) -> bool:
-        return bool(self._companions) and all(
-            b.toolButtonStyle() == QtCore.Qt.ToolButtonTextBesideIcon for b in self._companions
-        )
+        return bool(self._companions) and all(b.named() for b in self._companions)
 
     # -- opening the palette ------------------------------------------------------------
     def eventFilter(self, obj, e) -> bool:  # noqa: N802 -- Qt naming
         t = e.type()
-        if obj is self.parentWidget() and (
-            t == QtCore.QEvent.Resize
-            # (a contextual tab came or went: the tab names want other room; fit's own
-            # measuring posts these too, so only a change of the rest counts)
-            or (t == QtCore.QEvent.LayoutRequest and self._other_width() != self._fitted_other)
-        ):
-            QtCore.QTimer.singleShot(0, self, self.fit)  # (none once the bar is gone)
+        if obj is self._bar and t == QtCore.QEvent.Resize:
+            if not self._placing:
+                self._choose()  # (before the bar gives its corner the width it asks for)
             return False
         if obj is self.field:
             if (

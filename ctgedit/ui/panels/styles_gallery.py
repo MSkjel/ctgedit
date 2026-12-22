@@ -7,7 +7,6 @@ from ..dialog_buttons import dialog_buttons
 from .. import notify
 from ..names import plural
 from ..style import theme
-from ..style.theme import sp as _sp  # (the spacing scale)
 
 import json
 import os
@@ -419,21 +418,17 @@ class StyleTile(QtWidgets.QToolButton):
 
 
 def _tile_qss() -> str:
-    """The tiles and the More button, in the design colours (the stylesheet hook maps them)."""
+    """The tiles, in the design colours (the stylesheet hook maps them)."""
     from ..style.theme import DARK, radius_qss
 
     return """
 QToolButton#styleTile { border: 1px solid transparent; %(rc)s padding: 1px; }
 QToolButton#styleTile:hover { border-color: %(accent)s; background: %(hover)s; }
 QToolButton#styleTile[kbdFocus="true"] { border: 2px solid %(accent)s; padding: 0px; }
-QToolButton#styleMore { border: 1px solid %(border)s; %(rc)s padding: 0px; }
-QToolButton#styleMore:hover { border-color: %(accent)s; }
-QToolButton#styleMore[kbdFocus="true"] { border: 2px solid %(accent)s; }
 """ % {
         "rc": radius_qss("control"),
         "accent": DARK["accent"],
         "hover": DARK["hover"],
-        "border": DARK["border"],
     }
 
 
@@ -442,49 +437,29 @@ class StylesGallery(QtWidgets.QWidget):
 
     def __init__(
         self,
-        mode: str = "ribbon",
         parent=None,
         *,
-        columns: int = 4,
         actions_fn: Optional[Callable] = None,
         preview_fn: Optional[Callable] = None,
         menu_fn: Optional[Callable] = None,
-        empty_action: Optional[QtGui.QAction] = None,
         page_colour_fn: Optional[Callable] = None,
     ):
         super().__init__(parent)
         self.setObjectName("stylesGallery")
-        self.mode = mode
-        self.columns = max(1, int(columns))
-        self._compact = False
         self._actions_fn = actions_fn or (lambda: {})
         self._preview_fn = preview_fn
         self._menu_fn = menu_fn
-        self._empty_action = empty_action
         self._page_colour_fn = page_colour_fn or (lambda: DS.DEFAULT_PAGE)
         self.setStyleSheet(_tile_qss())
         self.tiles: List[StyleTile] = []
-        self._more = None
-        if mode == "strip":
-            from ..flow_layout import FlowLayout
+        from ..flow_layout import FlowLayout
 
-            self._lay = FlowLayout(self, spacing=2)
-        else:
-            self._lay = QtWidgets.QGridLayout(self)
-            self._lay.setContentsMargins(0, 0, 0, 0)
-            self._lay.setSpacing(_sp(0))
+        self._lay = FlowLayout(self, spacing=2)
         self.rebuild()
         store().changed.connect(self.rebuild)
 
     def styles(self) -> List[Style]:
         return store().all()
-
-    def set_compact(self, on: bool) -> None:
-        """The ribbon group is compact: two tiles and the button with every style."""
-        on = bool(on)
-        if on != self._compact:
-            self._compact = on
-            self.rebuild()
 
     def _clear(self) -> None:
         while self._lay.count():
@@ -495,13 +470,11 @@ class StylesGallery(QtWidgets.QWidget):
                 w.setParent(None)
                 w.deleteLater()
         self.tiles = []
-        self._more = None
 
     def rebuild(self) -> None:
         """The tiles again (the styles, the page colour or the actions changed)."""
         try:
             self._clear()
-            styles = self.styles()
             try:
                 page = int(self._page_colour_fn())
             except Exception:  # noqa: BLE001  # swallow-ok: no page: the default page colour
@@ -511,59 +484,17 @@ class StylesGallery(QtWidgets.QWidget):
                 acts = dict(self._actions_fn() or {})
             except Exception:  # noqa: BLE001
                 _note_exc("rebuild.actions")
-            if not styles:
-                if self._empty_action is not None and not self._compact:
-                    # (no style yet: a dashed tile says how to make one)
-                    b = QtWidgets.QLabel("No styles yet", self)
-                    b.setObjectName("styleEmpty")
-                    b.setAlignment(QtCore.Qt.AlignCenter)
-                    b.setWordWrap(True)
-                    from ..style.theme import px, set_note_role
-
-                    set_note_role(
-                        b,
-                        "text_dim",
-                        "border: 1px dashed %s; %s padding: 2px 4px;"
-                        % (theme.DARK["control_edge"], theme.radius_qss("control")),
-                    )
-                    b.setFixedSize(px(TILE_W) + 8, px(TILE_H) + 4)
-                    b.setToolTip("Select an object and choose Save Appearance as Style to keep its look here")
-                    self._add(b, 0)
-                return
-            limit = (
-                (min(2, self.columns) if self._compact else self.columns)
-                if self.mode == "ribbon"
-                else len(styles)
-            )
-            shown = styles[:limit] if len(styles) <= limit else styles[: limit - 1]
-            for k, s in enumerate(shown):
+            for s in self.styles():
                 key = ("shared:" if s.shared else "") + s.name
                 t = StyleTile(s, page, self, acts.get(key))
                 t.hoverChanged.connect(self._hover)
                 t.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
                 t.customContextMenuRequested.connect(lambda pos, tile=t: self._menu(tile, pos))
                 self.tiles.append(t)
-                self._add(t, k)
-            if len(shown) < len(styles):
-                self._more = QtWidgets.QToolButton(self)
-                self._more.setObjectName("styleMore")
-                self._more.setText("+%d" % (len(styles) - len(shown)))
-                self._more.setToolTip("Every style")
-                self._more.setAccessibleName("Every style")
-                from ..style.theme import px
-
-                self._more.setFixedSize(px(TILE_W) + 4, px(TILE_H) + 4)
-                self._more.clicked.connect(self._show_all)
-                self._add(self._more, len(shown))
+                self._lay.addWidget(t)
         except RuntimeError:  # swallow-ok: the gallery is being destroyed
             return
         self.updateGeometry()
-
-    def _add(self, w, k: int) -> None:
-        if self.mode == "ribbon":
-            self._lay.addWidget(w, 0, k)
-        else:
-            self._lay.addWidget(w)
 
     def _hover(self, name: str) -> None:
         if self._preview_fn is not None:
@@ -584,42 +515,6 @@ class StylesGallery(QtWidgets.QWidget):
         if not m.isEmpty():
             m.exec(tile.mapToGlobal(pos))
 
-    def _show_all(self) -> None:
-        """Every style in a pop-up (the ribbon shows the first ones)."""
-        pop = QtWidgets.QFrame(self, QtCore.Qt.Popup)
-        pop.setObjectName("stylesPopup")
-        pop.setStyleSheet(theme.surface_qss("stylesPopup"))
-        lay = QtWidgets.QVBoxLayout(pop)
-        lay.setContentsMargins(_sp(1), _sp(1), _sp(1), _sp(1))
-        g = StylesGallery(
-            "strip",
-            pop,
-            actions_fn=self._actions_fn,
-            preview_fn=self._preview_fn,
-            menu_fn=self._menu_fn,
-            page_colour_fn=self._page_colour_fn,
-        )
-        from ..style.theme import px
-
-        g.setFixedWidth(6 * (px(TILE_W) + 6))
-        for t in g.tiles:
-            if t.defaultAction() is not None:
-                t.defaultAction().triggered.connect(pop.close)
-        lay.addWidget(g)
-        pop.adjustSize()
-        pop.move(self._more.mapToGlobal(QtCore.QPoint(0, self._more.height() + 2)))
-        pop.show()
-
-    def sizeHint(self) -> QtCore.QSize:  # noqa: D102 -- Qt API
-        if self.mode != "ribbon":
-            return super().sizeHint()
-        from ..style.theme import px
-
-        n = len(self.tiles) + (1 if self._more is not None else 0)
-        if not n:
-            return super().sizeHint()
-        return QtCore.QSize(n * (px(TILE_W) + 6), px(TILE_H) + 6)
-
 
 # --------------------------------------------------------------------------- Manage Styles
 class ManageStylesDialog(QtWidgets.QDialog):
@@ -633,7 +528,7 @@ class ManageStylesDialog(QtWidgets.QDialog):
         self._page = page_colour
         self._styles = store().user_styles()
         lay = QtWidgets.QVBoxLayout(self)
-        intro = QtWidgets.QLabel("Click a style on the ribbon to apply it to the selection.")
+        intro = QtWidgets.QLabel("The styles of Edit > Styles, the first at the top.")
         intro.setWordWrap(True)
         lay.addWidget(intro)
         self.list = QtWidgets.QListWidget()
@@ -663,7 +558,6 @@ class ManageStylesDialog(QtWidgets.QDialog):
             row2.addWidget(b)
         row2.addStretch(1)
         lay.addLayout(row2)
-        from ..style import theme
 
         self.note = theme.note_label("", parent=self)
         self.note.setWordWrap(True)
@@ -839,7 +733,6 @@ class SaveStyleDialog(QtWidgets.QDialog):
         form.addRow("Name:", self.name)
         row.addLayout(form, 1)
         lay.addLayout(row)
-        from ..style import theme
 
         self.note = theme.note_label("", parent=self)
         lay.addWidget(self.note)
@@ -1102,11 +995,11 @@ class StyleCommands:
             except RuntimeError:  # swallow-ok: the canvas is being destroyed
                 pass
 
-    # -- the menu, the ribbon, the panel strip -------------------------------------------------
+    # -- the menu and the panel's strip -------------------------------------------------
     def style_actions(self) -> dict:
         """{key: QAction}: one command per style ('shared:<name>' for a shared one); a click
         applies it, pointing at it in a menu previews it. Made again when the styles
-        change (the menu, the ribbon gallery and the panel strip share them)."""
+        change (the menu and the panel's strip share them)."""
         acts = getattr(self, "_style_actions", None)
         from ..style.theme import ui_scale
 
@@ -1186,8 +1079,8 @@ class StyleCommands:
     def _rebuild_styles_menu(self) -> None:
         m = getattr(self, "styles_menu", None)
         acts = self.style_actions()
-        # (what the menu, the gallery and the panel showed last: the gallery may have made
-        # the actions already, on the store's own change signal)
+        # (what the menu and the panel showed last: the panel's strip may have made the
+        # actions already, on the store's own change signal)
         before = getattr(self, "_styles_shown_sig", None)
         self._styles_shown_sig = getattr(self, "_style_actions_sig", None)
         renewed = before != self._styles_shown_sig
@@ -1251,18 +1144,6 @@ class StyleCommands:
             m.addSeparator()
             m.addAction(self.act_manage_styles)
             self.act_save_style.setEnabled(has_sel)
-        gallery = getattr(self, "ribbon_styles", None)
-        if gallery is not None and (renewed or not gallery.tiles):
-            try:
-                gallery.rebuild()
-            except RuntimeError:  # swallow-ok: the gallery is being destroyed
-                pass
-        group = getattr(self, "_styles_group", None)
-        if group is not None:
-            # (a collapsed Styles group lists the commands and the styles in its menu)
-            group.extras = [self.act_save_style, self.act_manage_styles] + list(acts.values())
-            if renewed:
-                group.contents_changed()
         panel = getattr(self, "props", None)
         if renewed and before is not None and panel is not None and getattr(panel, "_indices", None):
             # (the Appearance section's strip shows the styles as they are now)

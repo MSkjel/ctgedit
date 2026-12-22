@@ -140,7 +140,7 @@ _STATUS = [
     (
         r"Show Tool Bar|Show Tools|Show Status Bar",
         "x",
-        "ribbon + F3 floating toolbox; View > Layout > Show Status Bar",
+        "tool row + F3 floating toolbox; View > Layout > Show Status Bar",
     ),
     (r"Show Zoom", "", "View > Zoom > Magnifier (F10)"),
     (r"Show Scroll Bars", "x", ""),

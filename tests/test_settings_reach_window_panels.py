@@ -148,7 +148,7 @@ def test_the_selection_toolbar_takes_overlay_opacity_the_theme_and_the_text_size
     theme.apply_theme(app, "dark", 1.0)
     view = QtWidgets.QGraphicsView()
     # (a window with the bar's default commands: the bar finds them by their ids,
-    # Settings > Ribbon > Selection toolbar)
+    # Settings > Appearance > Selection toolbar)
     win = QtWidgets.QMainWindow()
     for n in ("act_obj_props", "act_group", "act_front", "act_back", "act_del"):
         a = QtGui.QAction(n, win)

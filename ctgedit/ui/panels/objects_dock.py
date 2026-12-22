@@ -758,6 +758,7 @@ class ObjectsDock(QtWidgets.QWidget):
         self._looks: dict[int, RowLook] = {}
         self._row_parent: dict[int, int | None] = {}
         # what brings the rows to the page once the panel shows (follow)
+        self.shown = None  # the (document, derive) the rows show
         self._due = None
         # editor-only hidden rows (the window's set) and every row under one of them
         self._hidden: set[int] = set()

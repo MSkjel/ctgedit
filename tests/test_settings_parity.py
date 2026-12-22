@@ -158,7 +158,6 @@ def test_settings_dialog_tabs_and_graphics_builder_options(win):
         "Pages",
         "Libraries",
         "Jobs",
-        "Ribbon",
         "Simulate",
         "Advanced",
     ]

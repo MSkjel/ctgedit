@@ -193,6 +193,7 @@ class TabMoves:
         if index is None or not 0 <= index <= len(self._docs):
             index = len(self._docs)
         self._docs.insert(index, entry)
+        self._sync_start_layout()  # (the panels come back before the page is fitted)
         self._watch(doc.path)
         main_window_class()._session_seen.add(path_key(doc.path))
         self._start_page_off = False

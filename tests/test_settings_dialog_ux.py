@@ -103,7 +103,7 @@ def test_the_search_shows_every_pages_hits_with_counts(win):
         for k in range(pages.count())
         if not pages.list.item(k).isHidden()
     }
-    assert {"Editing", "Canvas", "Appearance", "Ribbon"} <= set(shown), shown
+    assert {"Editing", "Canvas", "Appearance", "Drawing"} <= set(shown), shown
     assert shown["Appearance"].startswith("Appearance (") and shown["Appearance"].endswith(")")
     # every hit is on the one scroll at once: rows of several pages are visible together
     visible = [p.title for p in pages.pages if not p.isHidden()]
@@ -194,8 +194,8 @@ def test_the_appearance_page_and_its_preview(win):
         page = dlg._tabs.widget(dlg._tabs.indexOf(title))
         for key in keys:
             assert any(r.key == key for r in page.rows()), (title, key)
-    # every setting has one control (a check box a ribbon group shares the group list)
-    keys = [r.key for r in dlg._tabs.rows() if r.key and r.key != "ui/ribbon_hidden_groups"]
+    # every setting has one control
+    keys = [r.key for r in dlg._tabs.rows() if r.key]
     assert len(keys) == len(set(keys)), sorted({k for k in keys if keys.count(k) > 1})
     dlg._tabs.search.setText("Major line")
     dlg._tabs.search.flush()
@@ -389,7 +389,7 @@ def test_reset_all_settings_can_be_undone_to_the_values_just_before(win):
     dlg = _dialog(win)
     try:
         dlg._row_widgets["view/nudge_step"].setValue(9)
-        dlg._tabs.search.setText("ribbon")
+        dlg._tabs.search.setText("toolbar")
         assert not dlg._btn_undo_reset.isVisible()
         dlg.reset_all()
         assert dlg._row_widgets["view/nudge_step"].value() == 1
@@ -422,7 +422,7 @@ def test_a_refined_search_stays_on_a_page_that_still_matches(win):
         assert tabs.currentIndex() == k
         tabs.search.setText("zznomatch99")
         tabs.search.flush()
-        tabs.search.setText("ribbon")
+        tabs.search.setText("toolbar")
         tabs.search.flush()
         assert not tabs.list.item(tabs.currentIndex()).isHidden()
     finally:

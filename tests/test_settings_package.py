@@ -33,7 +33,7 @@ KEYS = (
     ("Mouse", "ui/navbar_faded_pct", ""),
     ("Appearance", "ui/dock_tab_position", ""),
     ("Appearance", "ui/compact_dock_titles", ""),
-    ("Ribbon", "ui/hud_delay_ms", ""),
+    ("Appearance", "ui/hud_delay_ms", ""),
     ("Keyboard", "ui/quick_open_rows", ""),
     ("Keyboard", "ui/palette_rows", ""),
     ("Libraries", "library/recent_kept", ""),

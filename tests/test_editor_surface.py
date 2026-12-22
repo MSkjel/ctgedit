@@ -1,4 +1,4 @@
-"""The ribbon."""
+"""Locking, the selection modes, the page browser's eyes, the palette, the Tags panel, the smart guides and the canvas's bars."""
 
 from ctgedit.ui.prefs.settings import app_settings
 import os
@@ -38,54 +38,6 @@ def _drop(w):
     w.hide()
     w.deleteLater()
     QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
-
-
-def _menu_actions(menubar):
-    """Every QAction reachable from the menu bar, recursively."""
-    out = set()
-
-    def walk(menu):
-        for a in menu.actions():
-            if a.menu() is not None:
-                walk(a.menu())
-            elif not a.isSeparator():
-                out.add(a)
-
-    for top in menubar.actions():
-        if top.menu() is not None:
-            walk(top.menu())
-    return out
-
-
-def _ribbon_actions(ribbon):
-    """Every defaultAction hosted by ribbon buttons + popup menu entries."""
-    from PySide6 import QtWidgets
-
-    out = set()
-    for b in ribbon.findChildren(QtWidgets.QToolButton):
-        if b.defaultAction() is not None:
-            out.add(b.defaultAction())
-        if b.menu() is not None:
-            for a in b.menu().actions():
-                # submenu TITLE actions (e.g. the QAT 'Recent Pages') are
-                # containers, not commands -- their contents are dynamic
-                if not a.isSeparator() and a.menu() is None:
-                    out.add(a)
-    return out
-
-
-def test_ribbon_parity_guard():
-    """invariant 3: every ribbon action is menu-reachable -- the
-    ribbon duplicates, never replaces, never orphans."""
-    w = _win()
-    try:
-        menu_set = _menu_actions(w.menuBar())
-        # the drawing-tool actions are toolbar/ribbon-only by design
-        rib = _ribbon_actions(w.ribbon)
-        orphans = [a.text() for a in rib if a not in menu_set and a.text() != ""]
-        assert not orphans, orphans
-    finally:
-        _drop(w)
 
 
 def test_lock_blocks_move_until_break_lock(mixer):
@@ -149,61 +101,13 @@ def test_ctdraw_softlock_bit4_blocks_until_break_lock(fx_page):
         _drop(w)
 
 
-def test_ribbon_overflow_and_collapse(mixer):
-    w = _win()
-    try:
-        # the whole-bar collapse state persists in QSettings across runs/tests;
-        # start from a known EXPANDED bar or the per-group overflow check below
-        # has nothing laid out to collapse.
-        if w.ribbon._collapsed:
-            w.ribbon.toggle_collapsed()
-        # (with no page the Design tab shows how to start instead of its groups)
-        w.open_document(mixer)
-        from PySide6 import QtWidgets as _QW
-
-        w.resize(900, 700)
-        w.show()
-        # the ribbon measures its OWN width: let the resize reach it before
-        # reflowing (without this the test depended on event timing)
-        for _ in range(3):
-            _QW.QApplication.processEvents()
-        w.ribbon._reflow()
-        groups = w.ribbon._groups[w.ribbon._stack.currentIndex()]
-        assert any(g.collapsed for g in groups), "narrow window: none collapsed"
-        w.resize(1900, 700)
-        for _ in range(3):
-            _QW.QApplication.processEvents()
-        w.ribbon._reflow()
-        # priority-1 groups must be expanded again at full width
-        p1 = [g for g in groups if g.priority == 1]
-        assert all(not g.collapsed for g in p1)
-        # two-state heights (force a known expanded start -- the collapse
-        # state persists in QSettings across runs)
-        from ctgedit.ui.ribbon import COLLAPSED_H
-        from ctgedit.ui.style.theme import DENSITY
-
-        expanded = DENSITY["comfortable"]["ribbon_h"]
-
-        if w.ribbon._collapsed:
-            w.ribbon.toggle_collapsed()
-        assert w.ribbon.height() == expanded
-        w.ribbon.toggle_collapsed()
-        assert w.ribbon.height() == COLLAPSED_H
-        w.ribbon.toggle_collapsed()
-        assert w.ribbon.height() == expanded
-    finally:
-        _drop(w)
-
-
 def test_lean_surface_and_optional_tools():
-    """The classic toolbars are gone (the ribbon is the one surface); the
+    """The
     V3/V4 creation tools and the developer tools are hidden until enabled in
     Settings -- and then appear, without a restart."""
     w = _win()
     try:
         w.show()
-        assert w._ribbon_host.isVisible()
-        assert not hasattr(w, "_classic_toolbars")
         assert all(not a.isVisible() for a in w.legacy_actions)
         assert all(a.isVisible() for a in w.modern_v34_actions)  # Trend, Cicode
         assert not w.act_thumb.isVisible()
@@ -222,13 +126,9 @@ def test_lean_surface_and_optional_tools():
         _drop(w)
 
 
-def test_utilities_tab_and_colour_popover():
+def test_the_colour_popover_sets_the_colour_it_opened_for():
     w = _win()
     try:
-        # UTILITIES is tab 1 with the six groups
-        assert w.ribbon._tabs.tabText(1) == "Tools"
-        captions = [g.caption for g in w.ribbon._groups[1]]
-        assert captions == ["Colours", "Project", "Library", "Pictures", "External Tools"]
         # the colours of new objects: the swatch pair's popover sets the one it was
         # opened for (ui/swatch_pair, ui/editor/draw_styles)
         from ctgedit.ui.editor import draw_styles as DS
@@ -241,7 +141,7 @@ def test_utilities_tab_and_colour_popover():
         assert got == [("fill", 0x123456)]
         DS.set_colour("fill", 0x123456)
         w._update_colour_button()
-        assert w.ribbon_colours.state()["fill"] == 0x123456
+        assert w.new_colours.state()["fill"] == 0x123456
     finally:
         _drop(w)
 
@@ -488,35 +388,6 @@ def test_selection_modes(mixer):
         _drop(w)
 
 
-def test_shape_and_font_context_widgets(mixer):
-    """The SHAPE tab edits pipe/line width + style + filled; the TEXT tab
-    edits face + point size -- against the byte-pinned setters."""
-    w = _win()
-    try:
-        w.open_document(mixer)
-        p = w.doc.create_object("pipe", None, [(50, 600), (150, 600)])
-        w._on_canvas_selection([p])
-        w._apply_selection_context()
-        titles = [w.ribbon._tabs.tabText(i) for i in range(w.ribbon._tabs.count())]
-        assert "Shape" in titles
-        w.shape_width.setValue(9)
-        assert w.doc.page.objects[p].style.line_width == 9
-        w.shape_style.setCurrentIndex(1)  # dash
-        assert w.doc.page.objects[p].style.line_style == 1
-        # text font controls
-        t = w.doc.create_object("text", (50, 650, 150, 670), None, text="F")
-        w._on_canvas_selection([t])
-        w._apply_selection_context()
-        w.font_size.setValue(18)
-        assert w.doc.page.objects[t].style.font_size == 18
-        from PySide6 import QtGui
-
-        w.font_combo.setCurrentFont(QtGui.QFont("Verdana"))
-        assert w.doc.page.objects[t].style.font == "Verdana"
-    finally:
-        _drop(w)
-
-
 def test_command_palette():
     w = _win()
     try:
@@ -653,63 +524,25 @@ def test_smart_guide_cache_uses_roots():
     assert 1000.0 in v._sg_targets_x and 250.0 in v._sg_targets_y
 
 
-def test_contextual_tabs_and_hud(mixer):
-
+def test_the_selection_toolbar_follows_the_selection(mixer):
     w = _win()
     try:
         w.open_document(mixer)
         w.show()
-        w.ribbon._tabs.setCurrentIndex(0)  # DESIGN active
-        from ctgedit.ui.prefs import window_options
-
-        # by default a canvas selection only tints its tab: Design and its tools stay
-        text_i0 = next(i for i, o in enumerate(w.doc.page.objects) if o.kind.name == "TEXT")
-        assert window_options.CONTEXT_TABS_OPEN is False
-        w._on_canvas_selection([text_i0])
-        w._apply_selection_context()
-        assert "Text" in [w.ribbon._tabs.tabText(i) for i in range(w.ribbon._tabs.count())]
-        assert w.ribbon._tabs.currentIndex() == 0
-        w._on_canvas_selection([])
-        w._apply_selection_context()
-        window_options.CONTEXT_TABS_OPEN = True  # (Settings > Ribbon > Contextual tabs on)
-        # find a text object + a genie root
-        from ctgedit.model.document import ObjectKind
-
-        text_i = next(i for i, o in enumerate(w.doc.page.objects) if o.kind is ObjectKind.TEXT)
-        # CANVAS-origin selection of a text object -> TEXT tab inserted+active
-        w._on_canvas_selection([text_i])
-        w._apply_selection_context()
-        titles = [w.ribbon._tabs.tabText(i) for i in range(w.ribbon._tabs.count())]
-        assert "Text" in titles
-        assert w.ribbon._tabs.tabText(w.ribbon._tabs.currentIndex()) == "Text"
-        # the HUD shows for the selection
+        i = next(i for i, o in enumerate(w.doc.page.objects) if o.kind.name == "TEXT")
+        w._on_canvas_selection([i])
         w._show_hud()
         assert w.hud.isVisible()
-        # deselect -> contextual tab removed, DESIGN restored, HUD hidden
         w._on_canvas_selection([])
-        w._apply_selection_context()
-        titles = [w.ribbon._tabs.tabText(i) for i in range(w.ribbon._tabs.count())]
-        assert "Text" not in titles
-        assert w.ribbon._tabs.currentIndex() == 0
+        w._show_hud()
         assert not w.hud.isVisible()
-        # TREE-origin selection inserts but does NOT activate
-        w._on_dock_selection([text_i])
-        w._apply_selection_context()
-        titles = [w.ribbon._tabs.tabText(i) for i in range(w.ribbon._tabs.count())]
-        assert "Text" in titles
-        assert w.ribbon._tabs.currentIndex() == 0
-        # rapid selections coalesce: many queued updates, one timer
-        for _ in range(50):
-            w._queue_context_update("canvas")
-        assert w._ctx_pending
     finally:
-        window_options.CONTEXT_TABS_OPEN = False
         _drop(w)
 
 
-def test_ribbon_paint_path_smoke(mixer):
+def test_the_window_paints_the_page(mixer):
     """The verification habit: verify through view.grab (the real paint
-    path) with the ribbon mounted -- the page background must still paint."""
+    path) of the whole window -- the page background must still paint."""
     w = _win()
     try:
         w.open_document(mixer)
@@ -722,52 +555,6 @@ def test_ribbon_paint_path_smoke(mixer):
         # sample a canvas pixel: must not be pure black
         c = img.pixelColor(img.width() // 2, img.height() // 2)
         assert c.value() > 16, c.name()
-    finally:
-        _drop(w)
-
-
-def test_a_context_tab_replaced_by_another_does_not_fall_to_utilities(tmp_path):
-    """Select a text (TEXT tab), then a genie: the GENIE tab shows, not the left neighbour
-    UTILITIES, and nothing of it is saved as the start tab."""
-    from PySide6 import QtWidgets
-    from ctgedit.ui.ribbon import RibbonBar
-    from ctgedit.ui.prefs.settings import app_settings
-
-    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    r = RibbonBar()
-    r.add_tab("Design")
-    r.add_tab("Utilities")
-    r.add_context_tab("Text")
-    r.add_context_tab("Genie")
-    r._tabs.setCurrentIndex(0)
-    app_settings().setValue("ui/ribbon_tab", 0)
-    r.set_context_tabs(["Text"], activate=True)
-    assert r._tabs.tabText(r._tabs.currentIndex()) == "Text"
-    r.set_context_tabs(["Genie"])
-    assert r._tabs.tabText(r._tabs.currentIndex()) == "Genie"
-    r.set_context_tabs([])
-    assert r._tabs.tabText(r._tabs.currentIndex()) == "Design"
-    assert int(app_settings().value("ui/ribbon_tab", 0)) == 0
-
-
-def test_the_common_groups_stay_open_at_1366(tmp_path):
-    """At 1366 px Select and Modify keep their buttons (icon-only before any pop-up), and
-    at 1920 nothing but at most Place / Data is a pop-up."""
-    from PySide6 import QtWidgets
-    from ctgedit.ui.main_window import MainWindow
-
-    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    w = MainWindow()
-    try:
-        w.ribbon._tabs.setCurrentIndex(0)
-        for width, may_pop in ((1366, set()), (1920, set())):
-            w.resize(width, 900)
-            w.show()
-            app.processEvents()
-            w.ribbon._reflow()
-            groups = w.ribbon._groups[w.ribbon._stack.currentIndex()]
-            popped = {g.caption for g in groups if g.collapsed}
-            assert popped <= may_pop, (width, popped)
     finally:
         _drop(w)
 

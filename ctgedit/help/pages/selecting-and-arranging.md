@@ -6,8 +6,8 @@ With the Select tool ([[V]]):
 
 - Click an object to select it. Groups, genies and symbols select as one unit.
 - [[Shift]]+click or [[Ctrl]]+click adds or removes an object.
-- Drag on empty space for a selection box. Edit > Select > Selection Box (or the ribbon's
-  **Filter** menu) sets what it takes: Enclose (fully inside), Touch (anything it crosses) or
+- Drag on empty space for a selection box. Edit > Select > Selection Box
+  sets what it takes: Enclose (fully inside), Touch (anything it crosses) or
   Auto (right-to-left touches, left-to-right encloses).
 - [[Shift]]+drag adds to the selection, [[Ctrl]]+drag toggles.
 - Drag starting on a large background panel also makes a box. To move the panel, click it
@@ -17,9 +17,8 @@ With the Select tool ([[V]]):
 - [[Alt]]+click cycles through overlapping objects under the pointer. Right-click where objects
   overlap for a **Select** list.
 - Edit > Select All ([[Ctrl+A]]) selects everything editable; [[Esc]] deselects.
-- Edit > Select > Select Only (or the ribbon's **Filter** menu) limits clicks to one kind of
-  object. The button then names the kind, and the status bar says so; click that to select
-  everything again.
+- Edit > Select > Select Only limits clicks to one kind of object. The status bar then says so;
+  click that to select everything again.
 
 To work inside a group, double-click it: the object under the pointer is selected, and clicks pick
 the group's objects until you click outside it. Duplicate, [[Ctrl]]+drag and Group work on them
@@ -53,7 +52,7 @@ These skip locked, template and hidden objects.
 
 ### The selection toolbar
 
-A small toolbar next to the selection has common commands. Settings > Ribbon changes them;
+A small toolbar next to the selection has common commands. Settings > Appearance changes them;
 **View > Show Selection Toolbar** turns it off.
 
 ## Move

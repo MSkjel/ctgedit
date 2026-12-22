@@ -502,6 +502,7 @@ def test_the_start_page_keeps_the_wheel_and_clicks_from_the_canvas(win, fx_insta
 
     pages = [_copy(fx_install, "R%02d" % k) for k in range(12)]
     app_settings().setValue("mru", pages)
+    win.resize(1000, 420)
     win.show()
     win._update_start_page()
     sp = win.start_page
