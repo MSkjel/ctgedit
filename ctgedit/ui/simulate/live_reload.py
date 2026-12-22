@@ -19,7 +19,27 @@ from . import sources as S
 
 CICODE_EXTS = (".ci",)
 PAGE_EXTS = (".ctg",)
-WATCHED_EXTS = CICODE_EXTS + LIBRARY_EXTS + PAGE_EXTS
+#: the tables a simulation reads its tags, equipment, trends and alarms from as it starts
+TAG_TABLES = tuple(
+    "%s.dbf" % t
+    for t in (
+        "variable",
+        "locvar",
+        "equip",
+        "trend",
+        "digalm",
+        "anaalm",
+        "advalm",
+        "argdig",
+        "argana",
+        "hardalm",
+        "hresalm",
+        "tsdig",
+        "tsana",
+    )
+)
+#: what a watched file's name ends with
+WATCHED_EXTS = CICODE_EXTS + LIBRARY_EXTS + PAGE_EXTS + TAG_TABLES
 #: a .ci change is sent this long after the last change of the file (ms): the default of
 #: Settings > Simulate > Send the change after (options.cicode_delay_ms)
 CICODE_DEBOUNCE_MS = 500
@@ -193,6 +213,10 @@ def is_page(path: str) -> bool:
     return path.lower().endswith(PAGE_EXTS)
 
 
+def is_tag_table(path: str) -> bool:
+    return os.path.basename(path).lower() in TAG_TABLES
+
+
 class FolderWatch(QtCore.QObject):
     """The files of the watched kinds in some folders: ``changed`` = the paths that changed,
     were added or removed (a folder's change rescans it)."""
@@ -278,6 +302,7 @@ class _SessionWatch:
         self.pending: Set[str] = set()  # .ci files to send when the timer fires
         self.since_start: Dict[str, str] = {}  # every .ci changed since the watch began
         self.told: Set[str] = set()  # attached: the files already noted
+        self.tags_changed = False  # the project's tag tables changed since it started
 
 
 class LiveReload(QtCore.QObject):
@@ -360,6 +385,12 @@ class LiveReload(QtCore.QObject):
     def watch_of(self, session) -> Optional[_SessionWatch]:
         return self._watches.get(id(session)) if session is not None else None
 
+    def tags_changed(self, session) -> bool:
+        """The project's tags (or equipment, trends, alarms) changed since ``session``'s
+        simulation started: it runs with the old ones until it starts again."""
+        sw = self.watch_of(session)
+        return sw is not None and sw.tags_changed
+
     def close(self) -> None:
         self._sweep.stop()
         for k in list(self._watches):
@@ -370,6 +401,8 @@ class LiveReload(QtCore.QObject):
         libs = [p for p in paths if is_library(p)]
         pages = [p for p in paths if is_page(p)]
         for p in paths:
+            if is_tag_table(p):
+                sw.tags_changed = True
             if not is_cicode(p):
                 continue
             sw.since_start[path_key(p)] = p

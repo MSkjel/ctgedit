@@ -76,7 +76,7 @@ def page_file(tmp_path):
 
 @pytest.fixture
 def hub():
-    h = C.Hub(linger=0)
+    h = C.Hub()
     yield h
     h.shutdown()
 
@@ -213,23 +213,6 @@ def test_typing_in_a_control_reaches_the_engine_and_the_code_writes_back(servers
 
 
 # -- trend history -------------------------------------------------------------------------
-def test_the_trend_history_option_is_sent(servers, hub, page_file):
-    srv = F.FakeServer(os.path.dirname(page_file), servers, pages=True).start()
-    sim = _sim(hub)
-    try:
-        sim.start(page_file, _rect_page())
-        assert wait_for(lambda: sim.page_active())
-        # (an attached server: the connect sends nothing, the user's change does)
-        assert srv.seed_sets == []
-        sim.set_seed_trend_history(True)
-        assert wait_for(lambda: srv.seed_sets == [True])
-        sim.set_seed_trend_history(False)
-        assert wait_for(lambda: srv.seed_sets == [True, False])
-    finally:
-        sim.stop()
-        srv.stop()
-
-
 def test_the_trend_history_setting():
     from ctgedit.ui.simulate import options
 
@@ -414,7 +397,7 @@ def test_the_page_code_error_stop_and_the_fast_startup_are_sent(servers, hub, pa
         srv.stop()
     # load {fastStartup: false} only when the setting is off (the engine's default is fast)
     s = C.Session.__new__(C.Session)
-    s.project, s.requested_root = "P", ""
+    s.project, s.requested_root, s.hello = "P", "", {}
     assert C.Session.load_args(s, startup="auto", fast_startup=False)["fastStartup"] is False
     assert "fastStartup" not in C.Session.load_args(s, startup="auto", fast_startup=True)
     assert "fastStartup" not in C.Session.load_args(s, startup="auto")

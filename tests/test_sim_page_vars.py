@@ -36,7 +36,7 @@ def page_file(tmp_path):
 
 @pytest.fixture
 def hub():
-    h = C.Hub(linger=0)
+    h = C.Hub()
     yield h
     h.shutdown()
 
@@ -134,14 +134,14 @@ def test_user_choice_and_locks(servers, hub, page_file):
         panel.set_source(sim)
         panel.rebuild()
         assert panel.select_tag("\x01pv:ShowMenu")
-        assert panel.lock.isVisible() is not None and panel.lock.isEnabled()
-        panel.lock.setChecked(True)
+        assert panel.hold.isVisible() is not None and panel.hold.isEnabled()
+        panel.hold.setChecked(True)
         assert wait_for(
             lambda: any(cmd == "ctsim/setPageVar" and a.get("locked") is True for _c, cmd, a in srv.requests)
         )
-        assert wait_for(lambda: sim.page_vars()[0].locked)
+        assert wait_for(lambda: sim.page_vars()[0].held)
         # tag lock
-        sim.set_locked("Abc", True)
+        sim.set_held("Abc", True)
         assert wait_for(
             lambda: any(
                 cmd == "ctsim/lockTag" and a == {"name": "Abc", "locked": True} for _c, cmd, a in srv.requests

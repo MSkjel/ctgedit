@@ -10,6 +10,7 @@ from ..style.theme import sp as _sp
 import bisect
 import re
 import collections
+import html
 import math
 from typing import Dict, List, Optional
 
@@ -39,8 +40,12 @@ PAGE_VARS_GROUP = "Page variables"
 PARAMS_GROUP = "Parameters"
 #: the group of the tags the page does not name that its Cicode used while it ran
 CICODE_GROUP = "Read by the page's Cicode"
-#: whether a name row shows the lock icon
-_LOCK_ROLE = QtCore.Qt.UserRole + 7
+#: the group of the tags the object clicked on the page uses (%d: its number)
+OBJECT_GROUP = "Object AN %d"
+#: a group row's title
+_GROUP_TITLE = QtCore.Qt.UserRole + 8
+#: the group of the tags held at the user's value (first in the list)
+HELD_GROUP = "Held at your value"
 #: the panel's key of a page variable (a tag of the same name is another row)
 _PV = "\x01pv:"
 
@@ -135,6 +140,11 @@ class InputsPanel(QtWidgets.QWidget):
         self._rows: Dict[str, tuple] = {}  # name -> (value item, quality item)
         self._tags: Dict[str, TagInfo] = {}
         self._names: tuple = ()
+        self._held: set = set()  # the keys of the held rows
+        #: the object last clicked on the page: its number and its tags (set_object)
+        self._object: tuple = (0, frozenset())
+        #: the groups the user closed or opened: title -> open (page variables start closed)
+        self._open_groups: Dict[str, bool] = {PAGE_VARS_GROUP: False}
         # setting the editor from the source: its controls' signals write nothing. Each setter
         # puts back what it found (they nest: _show_selected calls _show_drive)
         self._busy = False
@@ -205,6 +215,8 @@ class InputsPanel(QtWidgets.QWidget):
         self.tree.selectionModel().currentChanged.connect(lambda *_a: self._show_selected())
         self.tree.selectionModel().selectionChanged.connect(lambda *_a: self._show_selected())
         self.tree.doubleClicked.connect(self._toggle_digital)
+        self.tree.expanded.connect(lambda i: self._group_opened(i, True))
+        self.tree.collapsed.connect(lambda i: self._group_opened(i, False))
 
     def showEvent(self, ev) -> None:  # noqa: N802 (Qt API)
         super().showEvent(ev)
@@ -230,7 +242,7 @@ class InputsPanel(QtWidgets.QWidget):
 
     def _build_editor(self, lay) -> None:
         """The selected tag's control in two lines (the docked Simulate window has little
-        room): its name, quality and Lock, then its value control. What the tag is (type,
+        room): its name, quality and Hold, then its value control. What the tag is (type,
         range, equipment, comment) is the name's tool tip; a line under it only says why the
         tag cannot be set (not defined, a parameter, a page variable)."""
         self.editor_tabs = QtWidgets.QTabWidget()
@@ -254,9 +266,9 @@ class InputsPanel(QtWidgets.QWidget):
         self.quality.setAccessibleName("Quality")
         self.quality.setToolTip("The tag's quality")
         g.addWidget(self.quality, 0, 1)
-        self.lock = QtWidgets.QCheckBox("Lock")
-        self.lock.setToolTip("Keep this value: Cicode cannot change it")
-        g.addWidget(self.lock, 0, 2)
+        self.hold = QtWidgets.QCheckBox("Hold")
+        self.hold.setToolTip("Keep this value: Cicode cannot change it")
+        g.addWidget(self.hold, 0, 2)
         self.stack = QtWidgets.QStackedWidget()
         # number: slider over the range + a spin box
         num = QtWidgets.QWidget()
@@ -285,9 +297,17 @@ class InputsPanel(QtWidgets.QWidget):
         self.tag_info.setWordWrap(True)
         self.tag_info.setVisible(False)
         g.addWidget(self.tag_info, 2, 0, 1, 3)
-        g.addWidget(self._build_drive(), 3, 0, 1, 3)
+        # Cicode wrote over the value just set: how to keep it
+        self.overwritten = QtWidgets.QLabel("")
+        self.overwritten.setWordWrap(True)
+        self.overwritten.setTextFormat(QtCore.Qt.RichText)
+        theme.set_note_role(self.overwritten, "warn")
+        self.overwritten.linkActivated.connect(lambda _href: self._hold_mine())
+        self.overwritten.setVisible(False)
+        g.addWidget(self.overwritten, 3, 0, 1, 3)
+        g.addWidget(self._build_drive(), 4, 0, 1, 3)
         g.setColumnStretch(0, 1)
-        g.setRowStretch(4, 1)
+        g.setRowStretch(5, 1)
         self.editor_tabs.addTab(box, "Value")
         self.editor_tabs.addTab(self._build_properties(), "Properties")
         lay.addWidget(self.editor_tabs)
@@ -297,7 +317,7 @@ class InputsPanel(QtWidgets.QWidget):
         self.toggle.toggled.connect(lambda on: self._write(1 if on else 0))
         self.text.returnPressed.connect(lambda: self._write(self.text.text()))
         self.quality.currentTextChanged.connect(lambda _q: self._write(self._current_value()))
-        self.lock.toggled.connect(self._lock_toggled)
+        self.hold.toggled.connect(self._hold_toggled)
 
     # -- Drive: a generator on the tag (sim_tools, the engine's scenario generators) --------
     DRIVE_KINDS = (
@@ -600,15 +620,16 @@ class InputsPanel(QtWidgets.QWidget):
         self.editor_box.setEnabled(t is not None)
         was_busy, self._busy = self._busy, True
         try:
-            can_lock = (
+            can_hold = (
                 t is not None
-                and getattr(self._src, "set_locked", None) is not None
+                and getattr(self._src, "set_held", None) is not None
                 and (t.defined or t.simulated or t.page_var)
                 and not t.param
             )
-            self.lock.setVisible(getattr(self._src, "set_locked", None) is not None)
-            self.lock.setEnabled(bool(can_lock))
-            self.lock.setChecked(bool(t is not None and t.locked))
+            self.hold.setVisible(getattr(self._src, "set_held", None) is not None)
+            self.hold.setEnabled(bool(can_hold))
+            self.hold.setChecked(bool(t is not None and t.held))
+            self._show_overwritten(t)
             self._show_properties(t)
             self._show_drive(t)
             if t is None:
@@ -761,24 +782,51 @@ class InputsPanel(QtWidgets.QWidget):
             self._src.set_tag(t.name, value, self.quality.currentText())
         self.refresh(force=True)
 
-    def _lock_toggled(self, on: bool) -> None:
+    def _hold_toggled(self, on: bool) -> None:
         if self._busy:
             return
         t = self.selected_tag()
-        fn = getattr(self._src, "set_locked", None)
-        if t is None or fn is None:
+        if t is not None:
+            self._set_held(t, on, self._current_value())
+
+    def _set_held(self, t: TagInfo, on: bool, value) -> None:
+        fn = getattr(self._src, "set_held", None)
+        if fn is None:
             return
         if t.page_var:
-            fn(
-                t.name,
-                on,
-                page_var=True,
-                type_="string" if t.is_string() else "int",
-                value=self._current_value(),
-            )
+            fn(t.name, on, page_var=True, type_="string" if t.is_string() else "int", value=value)
         else:
             fn(t.name, on)
         self.refresh(force=True)
+
+    def _overwritten_of(self, t: Optional[TagInfo]) -> Optional[tuple]:
+        fn = getattr(self._src, "overwritten", None)
+        if fn is None or t is None or t.held or t.param or t.page_var:
+            return None
+        return fn(t.name)
+
+    def _show_overwritten(self, t: Optional[TagInfo]) -> None:
+        """Under the value: Cicode wrote another one over it, and the way to keep the user's."""
+        both = self._overwritten_of(t)
+        if both is None:
+            self.overwritten.setVisible(False)
+            return
+        text = 'Cicode wrote %s over your %s. <a href="hold">Hold my value</a>' % (
+            html.escape(_fmt(both[0])) or "nothing",
+            html.escape(_fmt(both[1])) or "empty text",
+        )
+        if self.overwritten.text() != text:
+            self.overwritten.setText(text)
+        self.overwritten.setVisible(True)
+
+    def _hold_mine(self) -> None:
+        """Hold my value: the value set by hand again, and kept."""
+        t = self.selected_tag()
+        both = self._overwritten_of(t)
+        if both is not None:
+            self._set_held(t, True, both[1])
+            self._src.set_tag(t.name, both[1], t.quality)
+            self.refresh(force=True)
 
     def _toggle_digital(self, idx) -> None:
         t = self.selected_tag()
@@ -794,6 +842,7 @@ class InputsPanel(QtWidgets.QWidget):
             return
         self._src = src
         self._serial = None
+        self._object = (0, frozenset())
         fn = getattr(src, "set_simulate_undefined", None)
         if fn is not None:
             fn(self.simulate_undefined.isChecked())
@@ -805,6 +854,22 @@ class InputsPanel(QtWidgets.QWidget):
         if fn is not None:
             fn(on, user=True)
         self._show_selected()
+
+    def set_object(self, an: int, names) -> None:
+        """The object clicked on the page (0: none): its tags (their lower-case ``names``) come
+        first in the list."""
+        new = (an, frozenset(names))
+        if new != self._object:
+            self._object = new
+            self.rebuild()
+            self.tree.scrollToTop()
+
+    def _of_object(self, t: TagInfo) -> bool:
+        return t.name.lower() in self._object[1] and not (t.param or t.page_var)
+
+    def _group_opened(self, idx, on: bool) -> None:
+        if not self._busy:
+            self._open_groups[self.model.itemFromIndex(idx.siblingAtColumn(0)).data(_GROUP_TITLE)] = on
 
     def rebuild(self) -> None:
         """List the tags again (a new source, search or filter)."""
@@ -820,6 +885,7 @@ class InputsPanel(QtWidgets.QWidget):
             return
         tags, server_total = self._query(src)
         self._names = tuple(_key(t) for t in tags)
+        self._held = {_key(t) for t in tags if t.held}
         m = self.search.matcher()
         if not m.empty:
             tags = [t for t in tags if tag_matches(t, m)]
@@ -834,7 +900,11 @@ class InputsPanel(QtWidgets.QWidget):
         pvars = [t for t in tags if t.page_var or t.param]
         tags = [t for t in tags if not (t.page_var or t.param)]
         total = len(tags) if server_total is None or len(tags) < cap else max(len(tags), server_total)
-        shown = sorted(tags[:cap], key=lambda t: not t.defined) + pvars
+        # (the held ones and the clicked object's first: the row limit never hides them)
+        first = [t for t in tags if t.held] + [t for t in tags if not t.held and self._of_object(t)]
+        taken = {id(t) for t in first}
+        rest = [t for t in tags if id(t) not in taken][: max(0, cap - len(first))]
+        shown = first + sorted(rest, key=lambda t: not t.defined) + sorted(pvars, key=lambda t: not t.held)
         groups: Dict[str, QtGui.QStandardItem] = {}
         root = self.model.invisibleRootItem()
         any_via = False
@@ -844,6 +914,7 @@ class InputsPanel(QtWidgets.QWidget):
             if g is None:
                 g = QtGui.QStandardItem(title)
                 g.setFont(theme.font("body_strong"))
+                g.setData(title, _GROUP_TITLE)
                 if tip:
                     g.setToolTip(tip)
                 groups[title] = g
@@ -853,7 +924,12 @@ class InputsPanel(QtWidgets.QWidget):
         for t in shown:
             self._tags[_key(t)] = t
             parent = root
-            if t.param:
+            named = t.held or self._of_object(t)  # (by its whole name: it left its equipment)
+            if t.held:
+                parent = group(HELD_GROUP, "Cicode cannot change these: the strip above releases them")
+            elif named:
+                parent = group(OBJECT_GROUP % self._object[0], "The tags the object you clicked uses")
+            elif t.param:
                 parent = group(
                     PARAMS_GROUP,
                     "The parameters the page's Cicode read. Set one to change the next read.",
@@ -875,10 +951,9 @@ class InputsPanel(QtWidgets.QWidget):
                 )
             elif t.equipment:
                 parent = group(t.equipment)
-            label = t.item if (t.defined and t.equipment and t.item) else t.name
+            label = t.item if (t.defined and t.equipment and t.item and not named) else t.name
             name = QtGui.QStandardItem(label)
             name.setData(_key(t), _NAME_ROLE)
-            name.setData(t.locked, _LOCK_ROLE)
             tip = (
                 t.name
                 if not t.page_var
@@ -892,8 +967,8 @@ class InputsPanel(QtWidgets.QWidget):
                 tip += ("\nFirst used by %s" % t.used_by) if t.used_by else "\nUsed by the page's Cicode"
             if not t.defined:
                 tip += "\nSimulated" if t.simulated else "\nNot defined in the project"
-            if t.locked:
-                tip += "\nLocked: Cicode cannot change it"
+            if t.held:
+                tip += "\nHeld: Cicode cannot change it"
                 name.setIcon(theme.icon("lock"))
             name.setToolTip(tip)
             if not t.defined:
@@ -909,7 +984,12 @@ class InputsPanel(QtWidgets.QWidget):
             parent.appendRow([name, val, q, via])
             self._rows[_key(t)] = (val, q, name)
         self.tree.setColumnHidden(3, not any_via)
-        self.tree.expandAll()
+        was_busy, self._busy = self._busy, True
+        try:
+            for title, g in groups.items():
+                self.tree.setExpanded(g.index(), self._open_groups.get(title, True) or not m.empty)
+        finally:
+            self._busy = was_busy
         # the page variables count too
         nv = len(pvars)
         extra = ", %d page variable%s" % (nv, "" if nv == 1 else "s") if nv else ""
@@ -949,7 +1029,8 @@ class InputsPanel(QtWidgets.QWidget):
         self._serial = s
         tags, _total = self._query(src)
         keys = tuple(_key(t) for t in tags)
-        if keys != self._names:
+        held = {_key(t) for t in tags if t.held}
+        if keys != self._names or held != self._held:
             self.rebuild()
             return
         for k, t in zip(keys, tags):
@@ -975,12 +1056,10 @@ class InputsPanel(QtWidgets.QWidget):
             q = t.source if t.param else "" if t.page_var else t.quality
             if row[1].text() != q:
                 row[1].setText(q)
-            if len(row) > 2 and bool(row[2].data(_LOCK_ROLE)) != t.locked:
-                row[2].setData(t.locked, _LOCK_ROLE)
-                row[2].setIcon(theme.icon("lock") if t.locked else QtGui.QIcon())
         sel = self.selected_tag()
         if sel is not None:
             self._show_properties(sel)
+            self._show_overwritten(sel)
         if sel is not None and not self.slider.isSliderDown():
             was_busy, self._busy = self._busy, True
             try:
@@ -1420,18 +1499,24 @@ class OutputsPanel(QtWidgets.QWidget):
 
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        # (the Inputs panel's tabs: document mode, each tab's page with its own margins)
-        self.tabs = QtWidgets.QTabWidget(self)
+        lay.setSpacing(0)
+        # one row for the tabs and the log's bar: the lines get the height
+        self.tabs = QtWidgets.QTabBar(self)
         self.tabs.setDocumentMode(True)
-        lay.addWidget(self.tabs)
+        self.tabs.setDrawBase(False)
+        self.tabs.setExpanding(False)
+        self.tabs.setAccessibleName("Outputs")
+        self.pages = QtWidgets.QStackedWidget(self)
+        self._build_log_bar(lay)
+        lay.addWidget(self.pages, 1)
         log = QtWidgets.QWidget()
         lv = QtWidgets.QVBoxLayout(log)
-        lv.setContentsMargins(_sp(1), _sp(1), _sp(1), _sp(1))
+        lv.setContentsMargins(_sp(1), 0, _sp(1), _sp(1))
         lv.setSpacing(_sp(1))
-        self._build_log_bar(lv)
         self._build_log_view(lv)
-        self.tabs.addTab(log, "Log")
+        self._add_page(log, "Log")
         self._build_not_simulated()
+        self.tabs.currentChanged.connect(self._page_shown)
         self.log.currentItemChanged.connect(lambda *_a: self._show_details())
         self.log.itemDoubleClicked.connect(self._double_clicked)
         self.log.itemExpanded.connect(self._fill_occurrences)
@@ -1451,8 +1536,18 @@ class OutputsPanel(QtWidgets.QWidget):
         self.clear_button.clicked.connect(self.clear_by_user)
         self._show_summary()
 
-    def _build_log_bar(self, lv: QtWidgets.QVBoxLayout) -> None:
-        """The log's bar: a toggle per severity with its count, Types, the search, Hidden,
+    def _add_page(self, page: QtWidgets.QWidget, title: str) -> None:
+        self.pages.addWidget(page)
+        self.tabs.addTab(title)
+
+    def _page_shown(self, k: int) -> None:
+        self.pages.setCurrentIndex(k)
+        for w in self._log_bar:
+            w.setVisible(k == 0)
+        self._show_summary()  # (Hidden shows only with something hidden)
+
+    def _build_log_bar(self, lay: QtWidgets.QVBoxLayout) -> None:
+        """The tabs with the log's bar beside them: a toggle per severity with its count, Types, the search, Hidden,
         Group repeats, Show on Page and Clear Log."""
         from . import options
 
@@ -1460,7 +1555,9 @@ class OutputsPanel(QtWidgets.QWidget):
         # window's least width)
         from ..flow_layout import FlowLayout
 
-        bar = FlowLayout()
+        bar = FlowLayout(spacing=_sp(1))
+        bar.setContentsMargins(_sp(1), 0, _sp(1), _sp(1))
+        bar.addWidget(self.tabs)
         # the severities: a toggle each, with its count
         shown = {s.strip() for s in str(options.get("log_severities")).split(",")}
         self.severity_buttons: Dict[str, QtWidgets.QToolButton] = {}
@@ -1509,10 +1606,13 @@ class OutputsPanel(QtWidgets.QWidget):
         # (the log's own scope: the Not simulated list, another tab, stays)
         self.clear_button.setToolTip("Clear the log and its marks on the page")
         bar.addWidget(self.clear_button)
-        lv.addLayout(bar)
+        #: the bar's own controls (the other tab hides them)
+        self._log_bar = [bar.itemAt(k).widget() for k in range(1, bar.count())]
+        lay.addLayout(bar)
 
     def _build_log_view(self, lv: QtWidgets.QVBoxLayout) -> None:
-        """The log's summary, its lines and the details of the selected line."""
+        """The log's lines, the details of the selected line, and a line that says what the
+        filters hide."""
         self.summary = QtWidgets.QLabel("")
         theme.set_note_role(self.summary)
         self.summary.setTextFormat(QtCore.Qt.RichText)
@@ -1538,6 +1638,9 @@ class OutputsPanel(QtWidgets.QWidget):
         self.expressions = None
         tables.enable_row_copy(self.log)
         self._copy_actions = [a for a in self.log.actions()]
+        # (at least five lines under the header)
+        fm = self.log.fontMetrics()
+        self.log.setMinimumHeight(self.log.header().sizeHint().height() + 5 * (fm.lineSpacing() + 8))
         # the rows' own menu (hide, show only, copy, show on page)
         self.log.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
         self.log.customContextMenuRequested.connect(self._row_menu)
@@ -1572,7 +1675,7 @@ class OutputsPanel(QtWidgets.QWidget):
         self.not_sim_details = _details_box("The selected function", "simulate/not_simulated_details_height")
         self.not_sim_details.under(nsplit)
         nv.addWidget(nsplit, 1)
-        self.tabs.addTab(ns, "Not Simulated")
+        self._add_page(ns, "Not Simulated")
 
     def _theme_changed(self) -> None:
         """Another theme (theme._retheme_widgets calls it): the error and warning lines in its
@@ -2071,16 +2174,27 @@ class OutputsPanel(QtWidgets.QWidget):
         elif href == "hidden":
             self.unhide(None)
 
+    def error_count(self) -> int:
+        """The error lines of the log."""
+        return sum(g.count for g in self._groups.values() if g.severity == "error")
+
+    def show_errors(self) -> None:
+        """The log with its errors in view: the latest one selected."""
+        self.tabs.setCurrentIndex(0)
+        self.set_severity_shown("error", True)
+        rows = [r for r in self.visible_entries() if severity_of(r.data(0, _ENTRY_ROLE)) == "error"]
+        if rows:
+            self.log.setCurrentItem(rows[-1])
+            self.log.scrollToItem(rows[-1])
+
     def _show_summary(self) -> None:
-        """The severity counts on their buttons, and the line below the bar: how many lines
-        show and how many the filters hide, and why."""
+        """The severity counts on their buttons, and while the filters hide lines the line below
+        the bar: how many show, how many they hide, and why."""
         sev_lines = collections.Counter()
-        total = 0
         why = collections.Counter()
         rows_shown = rows_total = 0
         for g in self._groups.values():
             sev_lines[g.severity] += g.count
-            total += g.count
             e = g.latest
             if e is None:
                 continue
@@ -2096,19 +2210,14 @@ class OutputsPanel(QtWidgets.QWidget):
             rows_total = self.log.topLevelItemCount()
             rows_shown = sum(1 for r in self.entries() if not r.isHidden())
         n_hidden = len(self._hidden)
-        self.hidden_button.setVisible(n_hidden > 0)
+        self.hidden_button.setVisible(n_hidden > 0 and self.tabs.currentIndex() == 0)
         self.hidden_button.setText("Hidden: %d" % n_hidden)
         off = len(self._types_off)
         self.types_button.setText("Types" if not off else "Types (%d off)" % off)
-        if not total:
-            self.summary.setText("Nothing logged yet.")
-            return
         hidden_lines = sum(why.values())
+        self.summary.setVisible(bool(hidden_lines))
         if not hidden_lines:
-            what = plural(total, "line")
-            if self.grouped and rows_total < total:
-                what += " in %s" % (plural(rows_total, "row"))
-            self.summary.setText("Showing everything: %s." % what)
+            self.summary.setText("")
             return
         reasons = []
         off_sev = [_SEVERITY_LABELS[s][0].lower() for s in SEVERITIES if s not in self.shown_severities()]

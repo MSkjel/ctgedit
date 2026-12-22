@@ -27,7 +27,7 @@ def servers(tmp_path, monkeypatch):
 
 @pytest.fixture
 def hub():
-    h = C.Hub(linger=0)
+    h = C.Hub()
     yield h
     h.shutdown()
 
@@ -150,7 +150,7 @@ def test_setting_off_keeps_the_old_order_and_an_older_simulator_is_refused(serve
     sim = _sim(hub, location=_engine(record, "--navigate", "--start-page", "Menu", "--revision", "1"))
     sim.start(page_file, _rect_page())
     try:
-        assert wait_for(lambda: "protocol revision" in sim.status().text, timeout=15), sim.status().text
+        assert wait_for(lambda: "protocol revision" in sim.status().why, timeout=15), sim.status()
         assert "openPage" not in _names(_requests(record))
     finally:
         sim.stop()

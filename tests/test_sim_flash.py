@@ -129,7 +129,7 @@ def test_a_phase_change_alone_is_a_page_state():
     sim._replace_next = False
     sim._window, sim.page_name, sim._page_serial = 0, "FxTplFlash", 0
     sim._flash, sim._flash_sent = True, True
-    sim._poll_params = lambda: None
+    sim._poll_params = sim._poll_clock = lambda: None
     assert sim.poll() is None
     sim._flash = False
     st = sim.poll()

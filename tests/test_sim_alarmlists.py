@@ -199,7 +199,7 @@ def test_alarm_list_states_arrive_over_the_protocol(tmp_path, monkeypatch):
     page.objects = [
         GraphicObject(kind=ObjectKind.RECTANGLE, an=11, geometry=Geometry(x=10, y=10, extent_x=8, extent_y=6))
     ]
-    hub = C.Hub(linger=0)
+    hub = C.Hub()
     srv = F.FakeServer(str(proj), str(tmp_path / "servers"), pages=True).start()
     sim = EngineSimulation(hub=hub, fake=FakeSimulation())
     try:

@@ -47,7 +47,7 @@ def project(tmp_path, fx_page):
 
 @pytest.fixture
 def hub():
-    h = C.Hub(linger=0)
+    h = C.Hub()
     yield h
     h.shutdown()
 
@@ -346,7 +346,7 @@ def test_another_viewers_window_is_never_shown(servers, hub, project):
         _close(win, srv, app)
 
 
-def test_views_close_when_the_simulator_stops(servers, hub, project):
+def test_views_keep_their_last_values_when_the_simulator_stops(servers, hub, project):
     app = _app()
     main, pages = project
     srv, win, sim, sp, pump = _open(app, servers, hub, main)
@@ -364,8 +364,15 @@ def test_views_close_when_the_simulator_stops(servers, hub, project):
         )
         win.tick()
         srv.stop()
-        assert wait_for(lambda: (win.tick(), not win.views())[1], timeout=15, pump=pump)
-        assert win.tabs.count() == 1
+        assert wait_for(lambda: (win.tick(), sim.ended)[1], timeout=15, pump=pump)
+        for _k in range(5):
+            win.tick()
+            pump()
+        assert len(win.views()) == 2 and all(v.sim.ended and v.canvas.dimmed for v in win.views())
+        assert win.tabs.count() == 1 and sp.canvas.dimmed
+        # a restart opens the page again: its code opens its windows itself
+        win.restart_current()
+        assert not win.views()
     finally:
         _close(win, srv, app)
 
@@ -464,7 +471,7 @@ def test_copy_image_includes_the_panes_and_popups(servers, hub, project):
         assert win.copy_image()
         got = QtGui.QGuiApplication.clipboard().image()
         assert (got.width(), got.height()) == (img.width(), img.height())
-        assert win.clock.act_copy.isEnabled()
+        assert win.page_bar.act_copy.isEnabled()
     finally:
         QtGui.QGuiApplication.clipboard().clear()
         _close(win, srv, app)

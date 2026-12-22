@@ -129,7 +129,7 @@ SPANS = {
     "tag_rows": TAG_ROWS_RANGE,
 }
 
-#: the clock bar's speeds (times real time)
+#: the status strip's speeds (times real time)
 SPEEDS = (0.25, 0.5, 1.0, 2.0, 5.0, 10.0)
 #: Simulate Settings > Open a page at (the words of Settings > Canvas > Open a page at)
 OPEN_ZOOMS = (("fit", "Fit the page in the window"), ("actual", "100 %"))
@@ -138,7 +138,7 @@ STEPS = (("scan", "One scan", 1), ("ten", "Ten scans", 10), ("second", "One seco
 
 
 def speed_label(v: float) -> str:
-    """A speed as the clock bar names it ('0.25x', '1x', '10x')."""
+    """A speed as the status strip names it ('0.25x', '1x', '10x')."""
     return ("%g" % v) + "x"
 
 

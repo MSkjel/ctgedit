@@ -43,7 +43,7 @@ class InputEvent:
 class ClockState:
     running: bool = False
     speed: float = 1.0
-    scan: int = 0  # scans done
+    reached: Optional[float] = None  # the speed the simulator kept in the last seconds
     time: float = 0.0  # simulated seconds
 
 
@@ -73,7 +73,7 @@ class TagInfo:
     cicode_used: bool = False  # not the page's own: its Cicode used it while it ran
     used_by: str = ""  # where first: 'TankLevel (tanks.ci line 32)'
     users: tuple = ()  # a parameter's: the functions / objects that used it
-    locked: bool = False  # locked in the simulator: Cicode cannot change it
+    held: bool = False  # held at its value: Cicode cannot change it
     # the definition fields a simulation can override (ctsim/setTagProperty): as the project
     # has them, else the override
     format: str = ""
@@ -96,17 +96,19 @@ class TagInfo:
 
 @dataclass
 class SimStatus:
-    """What the Simulate window says about a tab's simulation (a status line)."""
+    """What the status strip says about a tab's simulation."""
 
-    text: str = ""
+    text: str = ""  # its state, in a word or two: 'Running', 'Stopped at 12.4 s'
+    why: str = ""  # what happened and what the page shows, when the user should know
     demo: bool = True  # the page moves on demo values
     level: str = "text_dim"  # theme note role: 'text_dim', 'warn', 'danger'
     connected: bool = False  # a simulator answers (tags, log, clock are its own)
     busy: bool = False  # connecting
-    can_retry: bool = False  # Reconnect makes sense
+    can_retry: bool = False  # Restart may help
     engine_missing: bool = False  # no ctsim.exe found (choose one)
     engine: str = ""  # 'ctsim 0.3.0'
-    project: str = ""
+    project: str = ""  # 'Example', 'MyInclude (part of MyProject)'
+    shared: bool = False  # another program started the simulation (this one never ends it)
     detail: str = ""  # the tool tip: where it looked, the server's output
 
 
@@ -601,9 +603,7 @@ class FakeSimulation:
             fn(self.poll())
 
     def clock_state(self) -> ClockState:
-        return ClockState(
-            running=self._running, speed=self._speed, scan=self._scan, time=self._scan * self.scan_ms / 1000.0
-        )
+        return ClockState(running=self._running, speed=self._speed, time=self._scan * self.scan_ms / 1000.0)
 
     def input(self, event: InputEvent) -> None:
         with self._lock:

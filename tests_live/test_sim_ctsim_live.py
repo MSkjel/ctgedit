@@ -158,7 +158,7 @@ def test_the_clock_steps(session):
     except C.NotAvailable as e:
         pytest.skip("ctsim/clock is not in this engine yet: %s" % e)
     assert not c2.running
-    assert (c2.scan, c2.time) >= (c.scan, c.time)
+    assert c2.time >= c.time
 
 
 def test_page_requests_say_when_they_are_missing(session):
@@ -178,7 +178,7 @@ def test_the_simulate_windows_source_on_the_real_engine(session, monkeypatch):
     from ctgedit.ui.simulate.sources import FakeSimulation
 
     monkeypatch.delenv(C.DISABLE_ENV, raising=False)  # this test wants the engine
-    hub = C.Hub(linger=0)
+    hub = C.Hub()
     sim = EngineSimulation(hub=hub, fake=FakeSimulation())
     try:
         sim.start(os.path.join(session.project, "Mixer.ctg"), None)
@@ -186,7 +186,7 @@ def test_the_simulate_windows_source_on_the_real_engine(session, monkeypatch):
         while time.monotonic() < end and (sim.status().busy or not sim.tags_active()):
             time.sleep(0.05)
         st = sim.status()
-        assert st.connected and "already running" in st.text, st.text
+        assert st.connected and "already running" in st.detail, st
         page, n = sim.search_tags("", page_only=True)
         assert n > 10 and all(t.page_reads for t in page)
         sim.search_tags("", page_only=False)
@@ -215,7 +215,7 @@ def test_the_simulate_windows_source_on_the_real_engine(session, monkeypatch):
                 time.sleep(0.05)
             assert sim.page_active() and not sim.status().demo
         else:
-            assert st.demo and "cannot run pages yet" in sim.status().text
+            assert st.demo and "cannot run pages" in sim.status().why
     finally:
         sim.stop()
     assert session.server.running()  # an attached client never stops it
@@ -238,4 +238,4 @@ def test_an_uncompiled_project_says_why(tmp_path, monkeypatch):
     text = str(e.value)
     if "no server yet" in text:
         pytest.skip(text)
-    assert "did not start" in text and "_LIBRARY.RDB" in text and "Prosj\u00e6kt" in text
+    assert "did not start" in text and "_LIBRARY.RDB is damaged" in text, text

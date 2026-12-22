@@ -38,7 +38,7 @@ def page_file(tmp_path):
 
 @pytest.fixture
 def hub():
-    h = C.Hub(linger=0)
+    h = C.Hub()
     yield h
     h.shutdown()
 
@@ -93,7 +93,7 @@ def test_revision_10_and_the_viewer_features_in_hello(servers, page_file):
 
 def test_argument_and_body_shapes():
     s = C.Session.__new__(C.Session)
-    s.project, s.requested_root = "X", "Root"
+    s.project, s.requested_root, s.hello = "X", "Root", {}
     assert C.Session.load_args(s, startup="auto") == {"project": "X", "root": "Root", "startup": "auto"}
     assert C.Session.answer_args(3, choice=201) == {"id": 3, "choice": 201}
     assert C.Session.answer_args("d1", ok=True, text="x", values=[1, "b"]) == {
@@ -182,7 +182,7 @@ def test_no_startup_on_a_server_it_attached_to_or_when_turned_off(servers, hub, 
 
 
 def test_pending_startup_and_notes_are_logged():
-    sim = _sim(C.Hub(linger=0))
+    sim = _sim(C.Hub())
     sim._startup_done({"startupTasks": [], "pending": True, "notes": ["waits for window 0"]})
     t = _texts(sim)
     assert any("runs once window 0 shows a page" in x for x in t)
@@ -653,6 +653,10 @@ def test_the_alarms_and_equipment_tabs(servers, hub, page_file):
         assert wait_for(lambda: srv.alarm_sets[-1:] == [{"name": "Pump1_Fault", "state": "on"}], pump=pump)
         assert wait_for(lambda: (win.tick(), panel.model.item(0, 1).text() == "On")[1], pump=pump)
         assert not panel.model.item(0, 1).icon().isNull()
+        # at the panel's own width: the alarm and its state in whole, the rest once it is wide
+        assert [panel.tree.isColumnHidden(c) for c in range(5)] == [False, False, True, True, True]
+        head = panel.tree.header()
+        assert head.sectionSize(0) + head.sectionSize(1) <= panel.tree.viewport().width()
         # the search reaches the simulator
         panel.search.setText("tank")
         panel.search.flush()
@@ -665,7 +669,7 @@ def test_the_alarms_and_equipment_tabs(servers, hub, page_file):
         assert names == ["Pump1", "Tank1"]
         ep.page_only.setChecked(False)
         assert wait_for(lambda: (win.tick(), ep.model.rowCount() == 3)[1], pump=pump)
-        state = ep.model.item(1, 3)
+        state = ep.model.item(1, ep.COLUMNS.index("STATE"))
         assert state.isEditable() and not ep.model.item(1, 0).isEditable()
         state.setText("Active")
         assert wait_for(

@@ -837,7 +837,7 @@ def test_the_engine_source_hands_the_drawn_list_over(tmp_path, monkeypatch):
     proj.mkdir(parents=True)
     page_file = str(proj / "FxSim1.ctg")
     open(page_file, "wb").close()
-    hub = C.Hub(linger=0)
+    hub = C.Hub()
     srv = F.FakeServer(str(proj), folder, pages=True).start()
     srv.drawn = {0: [_text(an=21, text="before")]}
     sim = _sim(hub)

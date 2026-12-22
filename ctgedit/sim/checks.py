@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from .. import cicode_lex as L
 
 #: seconds one check may take (a simulator starting up takes a few)
@@ -11,19 +13,23 @@ CHECK_TIMEOUT_S = 60.0
 TYPE_ERRORS = frozenset({2024})
 
 
-def check_field(session, text: str, kind: str) -> dict:
-    """``text`` compiled by ``session``'s engine: {ok, errors, warnings}. Genie parameters and
+def check_field(session, text: str, kind: str, project: str = "") -> dict:
+    """``text`` compiled by ``session``'s engine as the pages of ``project`` (a folder of its
+    unit) see it: {ok, errors, warnings}. Genie parameters and
     super genie associations compile as placeholder names, and what is said of those is dropped."""
     filled, spans = L.fill_template(text)
-    result = check_text(session, filled, kind)
+    result = check_text(session, filled, kind, project)
     if spans:
         result = without_template(result, spans, [filled[s:e] for s, e in spans])
     return result
 
 
-def check_text(session, text: str, kind: str) -> dict:
+def check_text(session, text: str, kind: str, project: str = "") -> dict:
     """``text`` compiled as it is by ``session``'s engine: {ok, errors, warnings}."""
-    body = session.request("checkExpression", {"text": text, "kind": kind}, timeout=CHECK_TIMEOUT_S) or {}
+    args = {"text": text, "kind": kind}
+    if project:
+        args["project"] = os.path.basename(os.path.normpath(project))
+    body = session.request("checkExpression", args, timeout=CHECK_TIMEOUT_S) or {}
     return {
         "ok": bool(body.get("ok")),
         "errors": list(body.get("errors") or ()),

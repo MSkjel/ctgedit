@@ -123,7 +123,7 @@ def test_a_started_server_gets_the_root(project, servers):
 def test_the_hub_keeps_one_session_per_project_and_root(project, servers):
     a = F.FakeServer(project, servers, root="RootA").start()
     b = F.FakeServer(project, servers, root="RootB").start()
-    hub = C.Hub(linger=0)
+    hub = C.Hub()
     try:
         sa = hub.acquire(project, root="RootA")
         sb = hub.acquire(project, root="RootB")
@@ -156,7 +156,7 @@ def _page():
     return p
 
 
-def test_the_status_names_the_root_and_a_from_change_reconnects(project, servers, monkeypatch):
+def test_the_status_names_the_root_and_a_from_change_restarts(project, servers, monkeypatch):
     from ctgedit.ui.simulate import ctsim_source as CS
 
     page = os.path.join(project, "Pg.ctg")
@@ -166,14 +166,14 @@ def test_the_status_names_the_root_and_a_from_change_reconnects(project, servers
     ).start()
     b = F.FakeServer(project, servers, root="RootB", roots=["RootA", "RootB"]).start()
     choice = {"root": "RootA"}
-    monkeypatch.setattr(CS, "simulation_root", lambda p: choice["root"])
-    hub = C.Hub(linger=0)
+    monkeypatch.setattr(CS, "compiled_unit", lambda p: (project, choice["root"]))
+    hub = C.Hub()
     sim = _sim(hub)
     try:
         sim.start(page, _page())
         assert wait_for(lambda: sim.session is not None and sim.status().connected)
         assert sim.session.root == "RootA"
-        assert "'Lib', compiled as part of RootA" in sim.status().text
+        assert sim.status().project == "Lib (part of RootA)"
         assert "Compiled as part of RootA (of RootA, RootB)." in sim.status().detail
         # the same choice: nothing to do
         assert CS.root_choice_changed(project) == 0
@@ -182,7 +182,7 @@ def test_the_status_names_the_root_and_a_from_change_reconnects(project, servers
         assert wait_for(
             lambda: sim.session is not None and sim.session.root == "RootB" and sim.status().connected
         )
-        assert "compiled as part of RootB" in sim.status().text
+        assert sim.status().project == "Lib (part of RootB)"
         assert any(c.hello and c.hello.get("root") == "RootB" for c in b.conns)
     finally:
         sim.stop()
@@ -197,28 +197,28 @@ def test_a_project_compiled_on_its_own_shows_no_root(project, servers, monkeypat
     page = os.path.join(project, "Pg.ctg")
     open(page, "wb").close()
     a = F.FakeServer(project, servers).start()  # root = Lib itself
-    monkeypatch.setattr(CS, "simulation_root", lambda p: "Lib")
-    hub = C.Hub(linger=0)
+    monkeypatch.setattr(CS, "compiled_unit", lambda p: (project, "Lib"))
+    hub = C.Hub()
     sim = _sim(hub)
     try:
         sim.start(page, _page())
         assert wait_for(lambda: sim.status().connected)
-        assert "'Lib'" in sim.status().text and "compiled as part of" not in sim.status().text
+        assert sim.status().project == "Lib"
     finally:
         sim.stop()
         hub.shutdown()
         a.stop()
 
 
-def test_simulation_root_is_the_tag_scope_root(monkeypatch):
+def test_a_compiled_unit_is_the_folder_and_name_of_the_tag_scope_root(fx_install):
     from ctgedit.io import tagscope as TS
-    from ctgedit.ui.simulate import ctsim_source as CS
 
-    class _Scope:
-        root = "FxRun"
-
-    monkeypatch.setattr(TS, "scope", lambda p, root=None: _Scope())
-    assert CS.simulation_root(r"C:\x\FxInc") == "FxRun"
-    _Scope.root = None
-    assert CS.simulation_root(r"C:\x\Copy") is None
-    assert CS.simulation_root("") is None
+    main, other = fx_install.project("FxMain"), fx_install.project("FxOther")
+    TS.choose_root("FxMain", "FxOther")
+    try:
+        assert TS.compiled_unit(main) == (other, "FxOther") == TS.compiled_unit(other)
+    finally:
+        TS.clear()
+    # a folder nothing registers: on its own, and the simulator decides
+    lone = fx_install.user + "Copy"
+    assert TS.compiled_unit(lone) == (lone, None)

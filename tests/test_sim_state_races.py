@@ -36,7 +36,7 @@ def page_file(tmp_path):
 
 @pytest.fixture
 def hub():
-    h = C.Hub(linger=0)
+    h = C.Hub()
     yield h
     h.shutdown()
 

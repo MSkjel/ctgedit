@@ -48,6 +48,13 @@ class TagScope:
         """What identifies the scope for caches built over it."""
         return tuple(path_key(p.dir) for p in self.projects)
 
+    @property
+    def root_dir(self) -> str:
+        """The folder of the compiled project the page runs in (the page's own when nothing
+        compiles it)."""
+        p = self.by_name(self.root) if self.root else None
+        return p.dir if p is not None else self.project_dir
+
     def dirs(self) -> List[str]:
         return [p.dir for p in self.projects]
 
@@ -217,6 +224,18 @@ def roots(project_dir: str) -> List[str]:
     except Exception:  # noqa: BLE001
         _note_exc("tagscope.roots", project=project_dir)
         return []
+
+
+def compiled_unit(project_dir: str) -> Tuple[str, Optional[str]]:
+    """(folder, name) of the compiled project the pages of ``project_dir`` run in: what one
+    simulator is started for, however many of its projects have a page open. The folder itself
+    and None when no registered project compiles it (the simulator then decides)."""
+    try:
+        sc = scope(project_dir)
+        return sc.root_dir, sc.root
+    except Exception:  # noqa: BLE001
+        _note_exc("tagscope.compiled_unit", project=project_dir)
+        return project_dir, None
 
 
 def _pick_root(project: str, candidates: List, root: Optional[str]):

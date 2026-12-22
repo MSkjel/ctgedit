@@ -116,6 +116,7 @@ class SimCanvas(QtWidgets.QGraphicsView):
         # debugging: the objects whose code reported errors {AN: (count, last text, level)},
         # drawn while show_errors; the object Show on Page points at (until the timer ends)
         self.show_errors = True
+        self.dimmed = False  # (set_dimmed)
         self.show_numbers = False
         self._errors: dict = {}
         self._shown_an: Optional[int] = None
@@ -282,6 +283,12 @@ class SimCanvas(QtWidgets.QGraphicsView):
         if update:
             self.viewport().update()
 
+    def set_dimmed(self, on: bool) -> None:
+        """Grey the page: its simulation is over, these are its last values."""
+        if bool(on) != self.dimmed:
+            self.dimmed = bool(on)
+            self.viewport().update()
+
     def set_show_errors(self, on: bool) -> None:
         self.show_errors = bool(on)
         self.viewport().update()
@@ -349,6 +356,8 @@ class SimCanvas(QtWidgets.QGraphicsView):
 
     def drawForeground(self, painter, rect):  # noqa: N802 -- Qt naming
         super().drawForeground(painter, rect)
+        if self.dimmed:
+            painter.fillRect(rect, theme.fixed("sim_ended"))
         if not (self._errors and self.show_errors) and self._shown_an is None:
             return
         painter.save()

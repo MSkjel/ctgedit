@@ -155,6 +155,7 @@ class FakeServer:
         root_reason: str = "",
         navigate: bool = False,
         start_page: str = "Master",
+        private: bool = False,
     ):
         self.project = os.path.abspath(project)
         # the compiled project it runs as (engine/PROTOCOL.md 'The ROOT'): its name
@@ -176,7 +177,12 @@ class FakeServer:
         # request records, made up front: a test waiting on one never meets a missing attribute
         self.navigated: list = []
         self.option_requests: list = []
-        self.seed_sets: list = []
+        self.fills: list = []  # ctsim/fillTrendHistory requests
+        self.checks: list = []  # ctsim/checkExpression and checkFunctions requests
+        #: nothing is answered any more (a hung engine); its pipe stays open
+        self.frozen = False
+        #: the speed the engine says it reached (None: paused or just started)
+        self.reached = None
         self.reloads: list = []
         self.opened: list = []
         self.models: list = []
@@ -226,7 +232,8 @@ class FakeServer:
                 12: {"text": "12.5"},
             }
         )
-        self.discovery_path = os.path.join(folder, self.id + ".json")
+        # (serve --private: no discovery entry, for its starter alone)
+        self.discovery_path = "" if private else os.path.join(folder, self.id + ".json")
         self._threads = []
         self._ticker = None
 
@@ -244,6 +251,8 @@ class FakeServer:
         return self
 
     def write_discovery(self, **extra) -> str:
+        if not self.discovery_path:
+            return ""
         os.makedirs(self.folder, exist_ok=True)
         # the engine's own shape (Host/Discovery.cs ServerEntry.ToJson, 'ctsim-server/0')
         from datetime import datetime, timezone
@@ -396,6 +405,8 @@ class FakeServer:
         while not self.stopping:
             time.sleep(0.02)
             now = time.monotonic()
+            if self.frozen:
+                continue
             if self.running and (now - last) * self.speed >= self.scan_s:
                 last = now
                 self.step()
@@ -430,6 +441,7 @@ class FakeServer:
         return {
             "mode": "run" if self.running else "paused",
             "speed": self.speed,
+            "reachedSpeed": (self.speed if self.reached is None else self.reached) if self.running else None,
             "ms": int(round(self.time * 1000)),
             "t": self.time,
             "time": "2026-10-01T12:00:00.000Z",
@@ -493,6 +505,10 @@ class FakeServer:
         "setEquipment",
         # ActiveX controls, drawn buttons, alarm list layout, trend history
         "setObjectProperty",
+        "fillTrendHistory",
+        # the fields' and the Cicode files' check
+        "checkExpression",
+        "checkFunctions",
         "navigate",
         "reload",
     )
@@ -528,6 +544,8 @@ class FakeServer:
                         )
                         + "\n"
                     )
+        if self.frozen:
+            return
         short = cmd[6:] if cmd.startswith("ctsim/") else cmd
         if short in ("openPage", "pageState", "input", "windows", "closePage") and not self.pages:
             conn.respond(msg, {"notImplemented": True}, ok=False, message=self.NOT_IMPLEMENTED_PAGES)
@@ -872,6 +890,9 @@ class FakeServer:
         name = expr.split("(", 1)[0].strip()
         if name == "Hang":
             return  # never answers
+        if name == "Freeze":
+            self.frozen = True  # (nothing is answered from now)
+            return
         if name == "Crash":
             self.crash()
             return
@@ -1006,11 +1027,6 @@ class FakeServer:
             on = bool(args["simulateUndefined"])
             changed = on != self.simulate_undefined
             self.simulate_undefined = on
-        if "seedTrendHistory" in args:
-            on = bool(args["seedTrendHistory"])
-            changed = changed or on != getattr(self, "seed_trend_history", False)
-            self.seed_trend_history = on
-            self.seed_sets.append(on)
         outside = getattr(self, "outside", None) or {
             "dll": "off",
             "sql": "off",
@@ -1022,10 +1038,7 @@ class FakeServer:
                 outside = dict(outside, **{k: args[k]})
                 changed = True
         self.outside = outside
-        body = {
-            "simulateUndefined": self.simulate_undefined,
-            "seedTrendHistory": getattr(self, "seed_trend_history", False),
-        }
+        body = {"simulateUndefined": self.simulate_undefined}
         body.update(outside)
         conn.respond(msg, body)
         if changed:
@@ -1311,6 +1324,40 @@ class FakeServer:
 
     def _r_users(self, conn, msg, args):
         conn.respond(msg, {"user": self._user_body(), "users": [dict(u) for u in self.USERS]})
+
+    def _r_fillTrendHistory(self, conn, msg, args):
+        """The pens of the window's trends hold their first value back over the span."""
+        self.fills.append(dict(args))
+        w = int(args.get("window", 0))
+        page = self.windows.get(w)
+        if page is None:
+            conn.respond(msg, ok=False, message="window %d shows no page" % w)
+            return
+        pens = [
+            {"an": an, "pen": k, "trend": p.get("tag"), "filled": True}
+            for an, o in self.page_objects.items()
+            if isinstance(o, dict)
+            for k, p in enumerate((o.get("trend") or {}).get("pens") or ())
+        ]
+        conn.respond(msg, {"window": w, "page": page, "filled": len(pens), "pens": pens})
+
+    def _r_checkExpression(self, conn, msg, args):
+        """Cicode this knows nothing of: what holds 'bad' does not compile, a name that starts
+        with 'Undefined' is a warning (marked while undefined tags are simulated)."""
+        self.checks.append(dict(args))
+        text = str(args.get("text") or "")
+        errors = [{"code": 2001, "message": "Syntax error", "column": 1}] if "bad" in text else []
+        warnings = []
+        if text.startswith("Undefined"):
+            w = {"kind": "undefined-tag", "name": text, "message": "Tag %s is not defined." % text}
+            if self.simulate_undefined:
+                w["simulated"] = True
+            warnings.append(w)
+        conn.respond(msg, {"ok": not errors, "errors": errors, "warnings": warnings})
+
+    def _r_checkFunctions(self, conn, msg, args):
+        self.checks.append(dict(args))
+        conn.respond(msg, {"errors": [], "warnings": []})
 
     def _r_lockTag(self, conn, msg, args):
         name = args.get("name") or ""
@@ -1732,6 +1779,7 @@ def main(argv) -> int:
         exit_on_crash=True,
         root=root,
         navigate="--navigate" in argv,
+        private="--private" in argv,
     )
     if "--start-page" in argv:
         srv.start_page = argv[argv.index("--start-page") + 1]
@@ -1750,6 +1798,10 @@ def main(argv) -> int:
         if a == "--used" and k + 1 < len(argv):
             w, _, names = argv[k + 1].partition("=")
             srv.used[int(w)] = [n for n in names.split(";") if n]
+    if "--trend" in argv:
+        # the page's object shows a trend of one pen (AN=tag), 60 samples a second apart
+        an, _, tag = argv[argv.index("--trend") + 1].partition("=")
+        srv.page_objects[int(an)]["trend"] = {"period": 1.0, "pens": [{"tag": tag, "values": [None] * 60}]}
     if "--record" in argv:
         srv.record_path = argv[argv.index("--record") + 1]
     if "--slow" in argv:
@@ -1778,9 +1830,16 @@ def main(argv) -> int:
             ),
             flush=True,
         )
+    # (serve --exit-when-idle: it ends that long after its last client left)
+    idle_s = float(argv[argv.index("--exit-when-idle") + 1]) if "--exit-when-idle" in argv else 0.0
+    seen = time.monotonic()
     try:
         while True:
             time.sleep(0.5)
+            if srv.conns:
+                seen = time.monotonic()
+            elif idle_s and time.monotonic() - seen > idle_s:
+                break
     except KeyboardInterrupt:
         pass
     finally:

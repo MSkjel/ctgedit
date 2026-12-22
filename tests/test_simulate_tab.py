@@ -90,18 +90,18 @@ def test_fake_simulation_runs_steps_and_pauses():
     sim.clock("run")
     clk.t += 1.0  # 4 scans of 250 ms
     st = sim.poll()
-    assert sim.clock_state().scan == 4 and st.objects[11].move is not None
+    assert sim.clock_state().time == 1.0 and st.objects[11].move is not None
     assert st.objects[11].fill_colour in (0x00B050, 0xE03030)
     sim.clock("pause")
     clk.t += 5.0
-    assert sim.poll() is None and sim.clock_state().scan == 4
+    assert sim.poll() is None and sim.clock_state().time == 1.0
     sim.clock("step")
-    assert sim.poll() is not None and sim.clock_state().scan == 5
+    assert sim.poll() is not None and sim.clock_state().time == 1.25
     sim.clock("speed", 10.0)
     sim.clock("run")
     clk.t += 1.0
     sim.poll()
-    assert sim.clock_state().scan == 45 and sim.clock_state().running
+    assert sim.clock_state().time == 11.25 and sim.clock_state().running
 
 
 def test_fake_simulation_tags_writes_and_log():
@@ -154,7 +154,7 @@ def test_simulate_window_runs_a_real_page_on_the_fake(big):
         win.show()
         QtWidgets.QApplication.processEvents()
         assert win.tabs.count() == 1 and win.tabs.tabText(0) == "FxSimBig"
-        assert win.note.isVisibleTo(win)
+        assert "demo values" in win.strip.banner.text() and win.strip.banner.isVisibleTo(win)
         assert sp.page is not page  # a copy: editor edits never reach it
         assert sp.scene.sim_layer().runtime_look()
         # a text the demo animates shows a value, not its mask
@@ -167,15 +167,15 @@ def test_simulate_window_runs_a_real_page_on_the_fake(big):
         for _k in range(4):
             clk.t += 0.5
             win.tick()
-        assert sp.scans >= 3 and sim.clock_state().scan == 8
+        assert sp.scans >= 3 and sim.clock_state().time == 2.0
         assert item.text() == sp.scene.sim_states()[a.an].text
-        assert "Scan 8" in win.clock.status.text()
-        assert not win.clock.act_run.isEnabled() and win.clock.act_pause.isEnabled()
-        win.clock.act_pause.trigger()
-        assert win.clock.act_step.isEnabled()
-        win.clock.act_step.trigger()
-        assert sim.clock_state().scan == 9
-        win.clock.speed.setCurrentIndex(win.clock.speed.findData(5.0))
+        assert win.strip.state.text() == "Demo values"
+        assert not win.strip.act_run.isEnabled() and win.strip.act_pause.isEnabled()
+        win.strip.act_pause.trigger()
+        assert win.strip.act_step.isEnabled()
+        win.strip.act_step.trigger()
+        assert sim.clock_state().time == 2.25
+        win.strip.speed.setCurrentIndex(win.strip.speed.findData(5.0))
         assert sim.clock_state().speed == 5.0
         # the panels follow the tab
         assert win.inputs.model.rowCount() > 10
@@ -683,18 +683,18 @@ def test_record_follows_the_tab_that_records():
         a = win.open_page("", page=_rect_page(), sim=_sim(), run=False)
         b = win.open_page("", page=_rect_page(), sim=_sim(), run=False)
         win.tabs.setCurrentWidget(a)
-        win.clock.act_record.setChecked(True)
+        win.page_bar.act_record.setChecked(True)
         ta = a.sim._tools
         assert ta.recording and "(recording)" in win.tabs.tabText(win.tabs.indexOf(a))
         ta.note_write("Level", 5.0, "Good")
         win.tabs.setCurrentWidget(b)
-        assert not win.clock.act_record.isChecked()
+        assert not win.page_bar.act_record.isChecked()
         assert "(recording)" not in win.tabs.tabText(win.tabs.indexOf(b))
         win.tabs.setCurrentWidget(a)
-        assert win.clock.act_record.isChecked() and ta.recording
+        assert win.page_bar.act_record.isChecked() and ta.recording
         saved = []
         win.save_scenario = lambda sc: saved.append(sc) or "rec.json"
-        win.clock.act_record.setChecked(False)
+        win.page_bar.act_record.setChecked(False)
         assert not ta.recording and saved and len(saved[0]["steps"]) == 1
         assert "(recording)" not in win.tabs.tabText(win.tabs.indexOf(a))
     finally:

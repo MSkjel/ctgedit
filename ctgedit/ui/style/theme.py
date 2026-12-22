@@ -614,6 +614,7 @@ FIXED = {
     "change_new": (60, 190, 90, 255),  # new since the save: a green wash
     "change_edit": (232, 160, 40, 255),  # changed: an amber outline
     "change_gone": (228, 80, 70, 255),  # removed: a dashed red ghost
+    "sim_ended": (128, 128, 128, 110),  # a simulated page that no longer runs: a grey wash
     # Find and Replace's result list (ui/dialog/find_marks.py): a match; Replace marks what goes
     # and what comes with change_gone and change_new
     "find_match": (245, 197, 66, 255),
@@ -2761,6 +2762,24 @@ def _g_pause(p, fg):
     p.drawRect(_r(11.4, 4.4, 3.2, 11.2))
 
 
+def _g_stop(p, fg):
+    p.setPen(QtCore.Qt.NoPen)
+    p.setBrush(fg)
+    p.drawRect(_r(4.8, 4.8, 10.4, 10.4))
+
+
+def _g_restart(p, fg):
+    # a round arrow
+    pen = QtGui.QPen(fg, 1.8)
+    pen.setCapStyle(QtCore.Qt.FlatCap)
+    p.setPen(pen)
+    p.setBrush(QtCore.Qt.NoBrush)
+    p.drawArc(_r(4.0, 4.4, 12.0, 12.0), 50 * 16, -290 * 16)
+    p.setPen(QtCore.Qt.NoPen)
+    p.setBrush(fg)
+    p.drawPolygon(QtGui.QPolygonF([_pt(8.4, 1.4), _pt(14.4, 4.8), _pt(8.4, 8.2)]))
+
+
 def _g_step(p, fg):
     p.setBrush(fg)
     p.drawPolygon(QtGui.QPolygonF([_pt(4.8, 4.4), _pt(12.4, 10.0), _pt(4.8, 15.6)]))
@@ -2930,6 +2949,8 @@ _GLYPHS: dict[str, Callable[[QtGui.QPainter, QtGui.QColor], None]] = {
     "run": _g_run,
     "simulate": _g_simulate,
     "pause": _g_pause,
+    "stop": _g_stop,
+    "restart": _g_restart,
     "step": _g_step,
     "thumbnail": _g_thumbnail,
     "search": _g_search,

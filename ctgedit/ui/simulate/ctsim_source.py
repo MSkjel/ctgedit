@@ -13,6 +13,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ...infra import gcguard, logsetup
 from ...infra.textmatch import TextMatch
+from ...io.tagscope import compiled_unit
 from ...sim import client as C
 from ...sim.state import (
     ObjectState,
@@ -47,7 +48,7 @@ def used_where(by) -> str:
 
 
 def _sentence(e) -> str:
-    """An error's text to follow 'Demo values: ' (its first letter in lower case)."""
+    """An error's text after a colon (its first letter in lower case)."""
     t = str(e)
     return t[:1].lower() + t[1:] if t[1:2].islower() else t
 
@@ -58,50 +59,33 @@ def prestart(page_path: str, engine_path: Optional[str] = None, hub=None) -> Non
     while the server boots."""
     if C.disabled() or not page_path:
         return
-    project = os.path.dirname(os.path.abspath(page_path))
-    try:
-        (hub or C.HUB).prestart(project, root=simulation_root(project), engine_path=engine_path, viewer=True)
-    except Exception:  # noqa: BLE001 -- the tab's own connect reports it
-        logsetup.note_exception("sim.ctsim_source.prestart")
+    folder, root = compiled_unit(os.path.dirname(os.path.abspath(page_path)))
+    (hub or C.HUB).prestart(folder, root=root, engine_path=engine_path, viewer=True)
 
 
-def simulation_root(project: str) -> Optional[str]:
-    """The compiled project the Simulate tab runs ``project`` as: io/tagscope's root (the Tags
-    panel's From: choice when one was made, else [CtEdit] LastDatabase among several, else the
-    first by name; the project itself when it is compiled on its own). None for a folder no
-    registered project compiles (the server then decides)."""
-    if not project:
-        return None
-    try:
-        from ...io import tagscope as TS
-
-        return TS.scope(project).root or None
-    except Exception:  # noqa: BLE001 -- the server picks the same root itself
-        logsetup.note_exception("sim.ctsim_source.simulation_root")
-        return None
-
-
-#: the live EngineSimulations (root_choice_changed reconnects those of a project)
+#: the live EngineSimulations (root_choice_changed restarts those of a project)
 _LIVE: "weakref.WeakSet[EngineSimulation]" = weakref.WeakSet()
 
 
 def root_choice_changed(project: str) -> int:
     """The Tags panel's From: choice for ``project`` changed: every live tab of that project
-    whose server runs it as another root reconnects (to a server of the new root, started
-    when none runs). GUI thread. The number of tabs reconnected."""
+    whose server runs it as another root goes over to a simulation of the new one. GUI
+    thread. The number of tabs moved."""
     key = C.project_key(project)
     n = 0
     for sim in list(_LIVE):
+        if sim.attach_window is not None:
+            continue  # (a window its Cicode opened goes with the tab it came from)
         if sim._stopped or not sim.project or C.project_key(sim.project) != key:
             continue
-        want = simulation_root(sim.project)
+        want = compiled_unit(sim.project)[1]
         s = sim.session
         if s is None or C.root_key(want) == C.root_key(s.root):
             continue
         log.info(
-            "ctsim: the compiled project of %s is now %s (was %s): reconnecting", sim.project, want, s.root
+            "ctsim: the compiled project of %s is now %s (was %s): starting it", sim.project, want, s.root
         )
-        sim.reconnect()
+        sim.restart()
         n += 1
     return n
 
@@ -198,7 +182,7 @@ def _tag_info(d: Dict[str, Any], page_reads: Optional[bool] = None) -> S.TagInfo
         simulated=bool(d.get("simulated")),
         via=d.get("via") or "",
         ref=d.get("ref") or "",
-        locked=bool(d.get("locked")),
+        held=bool(d.get("locked")),
         format=d.get("format") or "",
         raw_zero=d.get("raw_zero"),
         raw_full=d.get("raw_full"),
@@ -218,6 +202,16 @@ def _write_error(err) -> str:
     if isinstance(body, dict) and body.get("error") and body.get("errorText"):
         return "error %s %s" % (body["error"], body["errorText"])
     return str(err)
+
+
+def _same_value(a: Any, b: Any) -> bool:
+    """Two values of a tag are the same one (a REAL comes back in single precision, a digital
+    as 0 / 1)."""
+    try:
+        x, y = float(a), float(b)
+    except TypeError, ValueError:
+        return str(a) == str(b)
+    return abs(x - y) <= 1e-5 * max(1.0, abs(x), abs(y))
 
 
 def _int(v, default: int = 0) -> int:
@@ -448,7 +442,12 @@ class EngineSimulation:
         self._listener = None
         self._closer = None
         self._stopped = False
-        self._status = S.SimStatus("Starting the simulation.", busy=True)
+        #: why its simulator should be built again ('' : no reason, or not known)
+        self.outdated = ""
+        #: its simulation is over (it stopped, or Stop was pressed): the page, the tags and the
+        #: clock stay as they last were until it starts again
+        self._ended = False
+        self._status = S.SimStatus("Starting", busy=True)
         self.page_path = ""
         self.page = None
         self.project = ""
@@ -513,6 +512,10 @@ class EngineSimulation:
         # the page tag lists asked for (_load_page_tags runs on worker threads: a connect, a
         # reload, a tag definition change): only the newest one asked is taken
         self._tags_seq = 0
+        # the tags set by hand just now (name -> the values, the answers awaited) and those
+        # Cicode wrote over since (name -> its value, the hand's)
+        self._by_hand: Dict[str, Dict[str, Any]] = {}
+        self._overwritten: Dict[str, Tuple[Any, Any]] = {}
         # reloads (the page edited): one at a time, the newest of those waiting runs
         self._reload_gate = threading.Lock()
         self._reload_seq = 0
@@ -543,7 +546,12 @@ class EngineSimulation:
         # log and clock
         self._log: List[S.LogEntry] = []
         self._clock: Optional[C.ClockInfo] = None
-        self._clock_at = 0.0
+        # the clock is asked every CLOCK_EVERY seconds (one request at a time): when the last
+        # one went out and came back, and since when the simulator has not answered (None: it
+        # answers)
+        self._clock_asked = 0.0
+        self._clock_busy = False
+        self._silent_since: Optional[float] = None
         self._want_running = False
         self._want_speed = 1.0
         self._reported: set = set()
@@ -594,9 +602,8 @@ class EngineSimulation:
         """The Simulate settings the window sets, and the SA start."""
         #: Simulate Settings > Run the project's startup code (set by the window)
         self.run_startup = True
-        #: Simulate Settings > Show trend history from the start (set by the window): sent
-        #: as ctsim/options {seedTrendHistory} by the tab that drives the simulation
-        self.seed_trend_history = True
+        #: Simulate Settings > Show trend history from the start (set by the window)
+        self.trend_history = True
         #: Simulate Settings > Stop at breakpoints in page code (set by the window): sent as
         #: ctsim/options {foregroundBreak} by the tab that drives the simulation (the engine's
         #: default is on: sent on connect only to turn it off)
@@ -615,8 +622,10 @@ class EngineSimulation:
         self.dll_allowed: List[str] = []
         self.sql_allowed: List[str] = []
         self.dll_timeout = 0  # seconds a DLL call may take; 0 = no limit
-        # the simulation was run ahead once for the page's trends (_pre_roll)
-        self._pre_rolled = False
+        # the trend pens whose history was filled, and the (window, page) they are of
+        # (_fill_trends)
+        self._filled: set = set()
+        self._filled_for: Optional[Tuple[int, str]] = None
         #: Simulate Settings > Run SA pages inside their workspace (set by the window)
         self.sa_workspace = True
         # the SA start (sa_start.py): the startup page this tab shows in window 0 and the
@@ -687,51 +696,84 @@ class EngineSimulation:
         with self._lock:
             self._gen += 1
             gen = self._gen
+            self._ended = False
         if C.disabled():
-            self._set_status(
-                gen,
-                text=self._no_sim_prefix() + "the Cicode simulator is turned off on this computer.",
-                level="warn",
-            )
+            self._not_running(gen, "The Cicode simulator is turned off on this computer.")
             return
         if not self.page_path:
-            self._set_status(
-                gen,
-                text=self._no_sim_prefix() + "save the page in a project to run it.",
-                level="warn",
-            )
+            self._not_running(gen, "Save the page in a project to run it.")
             return
-        self._set_status(gen, text="Connecting to the Cicode simulator.", busy=True)
+        self._set_status(gen, text="Starting", busy=True)
         gcguard.before_worker()
         threading.Thread(target=self._connect, args=(gen,), daemon=True, name="ctsim-connect").start()
 
-    def reconnect(self, engine_path: Optional[str] = None) -> None:
-        """Let the current server go and connect again (``engine_path`` = a new setting: a
-        server ctgedit started for the project with the previous ctsim.exe is let go too, so
-        the choice takes effect; other tabs of the project fall back and reconnect)."""
-        # the page this tab opened closes first (a server that goes on, one another program
-        # runs or ctgedit's own kept by another tab, would keep it running in a window of its
-        # own)
+    def restart(self) -> None:
+        """Let the simulation go and start again with the page, the clock's choice and the user
+        this tab has. The caller ends the shared session first when every tab of it restarts
+        (:meth:`Hub.end`)."""
         self._close_window()
-        if engine_path is not None:
-            new = engine_path or None
-            changed = new != self.engine_path
-            self.engine_path = new
-            if changed and self.project:
-                self._hub.close_started(self.project)
         self._drop_session()
+        with self._lock:
+            self._page_tags = None
+            self._page_vars = []
+            self._clock = None
+            self._tag_mode += 1
+            self.workspace_page = ""
+            self.focus_window = None
         if not self._stopped:
             self._connect_async()
 
-    def _no_sim_prefix(self) -> str:
-        return "Demo values: " if self.demo_values else "The page shows as it is saved: "
+    def take_page(self, page_path: str, page, model, page_name: str = "") -> None:
+        """The page the next :meth:`restart` opens."""
+        with self._lock:
+            self.page_path = page_path
+            self.page = page
+            self.model = model
+            self.page_name = page_name or os.path.splitext(os.path.basename(page_path))[0]
+        self.fake.start(page_path, page)
+
+    def same_simulation(self, other) -> bool:
+        """``other`` (another tab's source) is of the same simulation: it shares the session, or
+        both are without one and of one compiled project."""
+        if not isinstance(other, EngineSimulation):
+            return False
+        a, b = self._session, other._session
+        if a is not None or b is not None:
+            return a is b
+        return C.project_key(self.unit_dir()) == C.project_key(other.unit_dir())
+
+    def unit_dir(self) -> str:
+        """The folder of the compiled project its page runs in."""
+        return compiled_unit(self.project)[0]
+
+    def end_session(self) -> None:
+        """End its simulation for every tab of it (the tabs then :meth:`end` or
+        :meth:`restart`)."""
+        s = self._session
+        if s is not None:
+            self._hub.end(s)
+
+    def end(self) -> None:
+        """Stop was pressed: the page stays as it is, with the values it last had."""
+        self._end(self._gen, "Stopped", "", level="warn")
+
+    @property
+    def ended(self) -> bool:
+        with self._lock:
+            return self._ended
+
+    def _not_running(self, gen: int, why: str, **kw) -> None:
+        """No simulation: ``why`` is the reason, a sentence of its own."""
+        what = "The page shows demo values." if self.demo_values else "The page shows as it is saved."
+        self._set_status(gen, text="Not running", why="%s %s" % (why, what), level="warn", **kw)
 
     def _connect(self, gen: int) -> None:
         # (the hello asks for task events only while Outputs shows them)
         C.viewer_events = None if _tasks_shown() else tuple(k for k in C.EVENT_KINDS if k != "task")
+        folder, root = compiled_unit(self.project)
         kw: Dict[str, Any] = {
             "engine_path": self.engine_path,
-            "root": simulation_root(self.project),
+            "root": root,
             # it answers modelWanted and shows the dialogs (viewer.py)
             "viewer": True,
         }
@@ -740,54 +782,32 @@ class EngineSimulation:
         if self.folder is not None:
             kw["folder"] = self.folder
         try:
-            s = self._hub.acquire(self.project, **kw)
+            s = self._hub.acquire(folder, **kw)
         except C.EngineNotFound as e:
-            self._set_status(
+            self._not_running(
                 gen,
-                text="%s%s Choose it with Choose Simulator." % (self._no_sim_prefix(), _sentence(e)),
-                level="warn",
+                str(e),
                 engine_missing=True,
                 can_retry=True,
                 detail="Looked in:\n" + "\n".join(e.searched),
             )
             return
-        except C.ServerUnavailable as e:
+        except C.CtsimError as e:
             # says itself what happened ('The Cicode simulator did not start: no compiled
             # code: ...', 'No Cicode simulator is listening ...')
-            first = (str(e).strip().splitlines() or [""])[0]
-            self._set_status(
-                gen,
-                text="%s%s" % (self._no_sim_prefix(), _sentence(first)),
-                level="warn",
-                can_retry=True,
-                detail=str(e),
-            )
-            return
-        except C.CtsimError as e:
-            first = (str(e).strip().splitlines() or [""])[0]
-            self._set_status(
-                gen,
-                text="%sthe Cicode simulator could not be reached. %s" % (self._no_sim_prefix(), first),
-                level="warn",
-                can_retry=True,
-                detail=str(e),
-            )
+            first = (str(e).strip().splitlines() or [""])[0].rstrip(".")
+            self._not_running(gen, first + ".", can_retry=True, detail=str(e))
             return
         except Exception as e:  # noqa: BLE001 -- a client bug must not end the thread silently
             logsetup.note_exception("sim.ctsim_source.connect")
-            self._set_status(
-                gen,
-                text="Demo values: the Cicode simulator could not be reached (%s)." % e,
-                level="danger",
-                can_retry=True,
-            )
+            self._not_running(gen, "The Cicode simulator could not be started (%s)." % e, can_retry=True)
             return
         with self._lock:
             stale = gen != self._gen or self._stopped
             if not stale:
                 self._session = s
                 listener = self._listener = self._event_listener(gen)
-                # under the lock: a stop / reconnect right after this removes it again (a
+                # under the lock: a stop / restart right after this removes it again (a
                 # listener added after _drop_session ran would stay on a shared session)
                 s.add_listener(listener)
                 closer = self._closer = self._close_listener(gen, s)
@@ -811,7 +831,7 @@ class EngineSimulation:
             self.project,
             self.page_name,
         )
-        # a server of our own follows the clock bar from the start, set by the first tab that
+        # a server of our own follows the strip's clock from the start, set by the first tab that
         # uses it; a later tab and a window the page opened (a popup) join the simulation as
         # it runs (the clock is the simulation's: they neither pause it nor reset its speed)
         own = self.attach_window is None and s.claim_clock()
@@ -845,8 +865,6 @@ class EngineSimulation:
             # (only to turn it on: a setting that is off leaves a server another client
             # turned on as it is)
             self._send_options(s, gen, want)
-        if own and self.seed_trend_history:
-            self._send_seed(s, gen, True)
         if own and not self.foreground_break:
             self._send_foreground_break(s, gen, False)
         if own and self.foreground_error_break:
@@ -859,6 +877,16 @@ class EngineSimulation:
             if not self._open_after_startup(s, gen):
                 self._open_page(s, gen)
         self._load_page_tags(s, gen)
+        self._note_outdated(s, gen)
+
+    def _note_outdated(self, s: C.Session, gen: int) -> None:
+        """Say when the simulator was built from an older source than its folder has."""
+        loc = getattr(s, "location", None)
+        exe = (loc.exe if loc is not None else "") or C.process_exe(getattr(s, "pid", 0) or 0)
+        text = "The simulator is older than its source. Build it." if C.engine_outdated(exe) else ""
+        with self._lock:
+            if gen == self._gen:
+                self.outdated = text
 
     def _current(self, gen: int) -> bool:
         with self._lock:
@@ -917,67 +945,38 @@ class EngineSimulation:
             self._add_log(S.LogEntry(self._now(), "log", "Startup: " + text, level=level))
 
     def _project_label(self, s: C.Session) -> str:
-        """ "'Example'", or "'MyInclude', compiled as part of MyProject" when the server runs
-        the project as part of another compiled project."""
+        """'Example', or 'MyInclude (part of MyProject)' when the page's project is compiled as
+        part of another."""
         proj = os.path.basename(self.project.rstrip("\\/")) or self.project
         root = s.root
         if root and C.root_key(root) != C.root_key(proj):
-            return "'%s', compiled as part of %s" % (proj, root)
-        return "'%s'" % proj
+            return "%s (part of %s)" % (proj, root)
+        return proj
 
     def _status_connected(
         self, gen: int, s: C.Session, page: Optional[bool], why: str = "", retry: bool = True
     ) -> None:
-        label = self._project_label(s)
-        notes = self._notes(s)
+        """Connected: ``page`` True = it runs the page, None = it opens it, False = it does not
+        run it (``why``, a sentence)."""
+        kw: Dict[str, Any] = {
+            "connected": True,
+            "engine": s.describe(),
+            "project": self._project_label(s),
+            "detail": "%s\n%s" % (self._who(s), self._notes(s)),
+            "shared": s.attached,
+        }
         if page:
-            text = "Cicode simulator for %s (%s)." % (label, self._who(s))
-            self._set_status(
-                gen,
-                text=text,
-                demo=False,
-                connected=True,
-                engine=s.describe(),
-                project=self.project,
-                detail=notes,
-            )
+            self._set_status(gen, text="Running", demo=False, **kw)
         elif page is None:
-            text = "Cicode simulator for %s (%s). Opening the page." % (label, self._who(s))
-            self._set_status(
-                gen,
-                text=text,
-                demo=True,
-                connected=True,
-                busy=True,
-                engine=s.describe(),
-                project=self.project,
-                detail=notes,
-            )
+            self._set_status(gen, text="Starting", demo=True, busy=True, **kw)
         else:
-            text = "Demo values on the page: %s Tags, log and clock are the Cicode simulator's (%s, %s)." % (
-                why,
-                label,
-                self._who(s),
-            )
-            self._set_status(
-                gen,
-                text=text,
-                demo=True,
-                connected=True,
-                level="warn",
-                engine=s.describe(),
-                project=self.project,
-                can_retry=retry,
-                detail=notes,
-            )
+            self._set_status(gen, text="Not running", why=why, demo=True, level="warn", can_retry=retry, **kw)
 
     def _open_page(self, s: C.Session, gen: int, window: Optional[int] = None) -> None:
         """openPage with the model (or, attached, the window's pageModel), then the states:
         the openPage answer's own ``state`` when it has one, else a pageState."""
         if s.supports("openPage") is False:
-            self._status_connected(
-                gen, s, page=False, retry=False, why="this simulator cannot run pages yet."
-            )
+            self._status_connected(gen, s, page=False, retry=False, why="This simulator cannot run pages.")
             return
         state = None
         cut = None
@@ -1027,16 +1026,14 @@ class EngineSimulation:
                 self._opening = False
                 self._buffers = {}
             self._unhold(gen)
-            self._status_connected(
-                gen, s, page=False, retry=False, why="this simulator cannot run pages yet."
-            )
+            self._status_connected(gen, s, page=False, retry=False, why="This simulator cannot run pages.")
             return
         except C.CtsimError as e:
             with self._lock:
                 self._opening = False
                 self._buffers = {}
             self._unhold(gen)
-            self._status_connected(gen, s, page=False, why="the simulator did not open the page (%s)." % e)
+            self._status_connected(gen, s, page=False, why="The simulator did not open the page: %s" % e)
             return
         with self._lock:
             self._opening = False
@@ -1062,7 +1059,7 @@ class EngineSimulation:
                 "pageState", {"window": int(window)}, callback=self._page_state_done(gen, s, window)
             )
         except C.CtsimError as e:
-            self._fall_back(gen, "Demo values on the page: %s" % e)
+            self._end(gen, "Stopped", "The simulator did not send the page: %s" % e)
 
     def _open_request(self, s: C.Session, args: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
         """Send openPage and wait for it on this worker thread."""
@@ -1099,7 +1096,7 @@ class EngineSimulation:
             try:
                 from .sa_start import workspace_start
 
-                ws = workspace_start(self.project, self.page_name)
+                ws = workspace_start(self.unit_dir(), self.page_name)
             except Exception:  # noqa: BLE001 -- open the page as before
                 logsetup.note_exception("sim.ctsim_source.workspace_start")
                 ws = None
@@ -1698,7 +1695,7 @@ class EngineSimulation:
                 callback=self._page_state_done(gen, s, window),
             )
         except C.CtsimError as e:
-            self._fall_back(gen, "Demo values on the page: %s" % e)
+            self._end(gen, "Stopped", "The simulator did not send the page: %s" % e)
 
     def _close_window(self) -> None:
         """closePage for this tab's window (its close events run in the engine)."""
@@ -1723,9 +1720,9 @@ class EngineSimulation:
             if err is not None:
                 retry = not isinstance(err, C.NotAvailable)
                 if not retry:
-                    why = "this simulator cannot run pages yet."
+                    why = "This simulator cannot run pages."
                 else:
-                    why = "the simulator did not send the page (%s)." % err
+                    why = "The simulator did not send the page: %s" % err
                 with self._lock:
                     if gen != self._gen:
                         return
@@ -1783,55 +1780,41 @@ class EngineSimulation:
                 self._held = False
                 self._base = serial
             self._status_connected(gen, s, page=True)
-            self._pre_roll(s, gen, st)
+            self._fill_trends(s, gen, window, st.objects)
 
         return done
 
-    #: the longest a page's trends are filled by running the simulation ahead (seconds;
-    #: about 70 simulated seconds per second of time: 300 s takes some 4 s)
-    PRE_ROLL_MAX_S = 300.0
-
-    def _pre_roll(self, s: C.Session, gen: int, st) -> None:
-        """Fill trend history from the start, as the runtime's archive would."""
-        with self._lock:
-            if not self._own or self._pre_rolled or gen != self._gen or not self.seed_trend_history:
-                return
-        span = 0.0
-        for o in (st.objects or {}).values():
+    def _fill_trends(self, s: C.Session, gen: int, window: int, objects) -> None:
+        """Fill the history of the page's trends (ctsim/fillTrendHistory: their pens hold their
+        first value back over the span shown), once per pen. Only samples change: the clock and
+        the project's code go on as they were."""
+        if not self.trend_history or s.attached:
+            return
+        pens = set()
+        for an, o in (objects or {}).items():
             tr = getattr(o, "trend", None)
-            if not isinstance(tr, dict):
-                continue
-            try:
-                period = float(tr.get("period") or 0)
-            except TypeError, ValueError:
-                period = 0.0
-            n = 0
-            for p in tr.get("pens") or ():
-                vals = p.get("values") if isinstance(p, dict) else p
-                if isinstance(vals, list):
-                    n = max(n, len(vals))
-            span = max(span, period * n)
-        secs = min(span, self.PRE_ROLL_MAX_S)
-        if secs < 1.0:
-            return  # (a page without trends: a later one may have some)
+            for p in (tr.get("pens") or ()) if isinstance(tr, dict) else ():
+                if isinstance(p, dict) and p.get("tag"):
+                    pens.add((an, str(p["tag"]).lower()))
         with self._lock:
-            if self._pre_rolled:
+            shown = (window, self.page_name.lower())
+            if self._filled_for != shown:
+                self._filled_for, self._filled = shown, set()
+            new = pens - self._filled
+            if gen != self._gen or not new:
                 return
-            self._pre_rolled = True
-        self._add_log(
-            S.LogEntry(
-                self._now(),
-                "log",
-                "Running the simulation %d s ahead so the trends have history." % int(secs),
-            )
-        )
+            self._filled |= new
 
-        def done(_body, err):
-            if err is not None and not isinstance(err, C.NotAvailable):
-                self._add_log(S.LogEntry(self._now(), "log", "The trends have no history: %s" % err))
+        def done(body, err):
+            if err is not None:
+                if not isinstance(err, C.ConnectionLost):
+                    self._add_log(S.LogEntry(self._now(), "log", "The trends have no history: %s" % err))
+            elif isinstance(body, dict) and body.get("filled"):
+                # (a paused simulation sends no page event: the filled trends are asked for)
+                self._ask_state(s, gen, window)
 
         try:
-            s.request_async("clock", {"mode": "step", "value": float(secs)}, callback=done, timeout=120)
+            s.request_async("fillTrendHistory", {"window": int(window)}, callback=done)
         except C.CtsimError:
             pass
 
@@ -1889,8 +1872,12 @@ class EngineSimulation:
             self._search_done = self._search_want = None
             self._search_busy = False
             self._index = {}
+            self._by_hand, self._overwritten = {}, {}
             self._subscribed = ()
             self._clock = None
+            self._clock_busy = False
+            self._silent_since = None
+            self._filled_for = None
             self._tag_mode += 1
             self._windows = []
             self._windows_seen = False
@@ -1932,26 +1919,44 @@ class EngineSimulation:
         if s is not None:
             self._hub.release(s)
 
-    def _fall_back(self, gen: int, text: str, detail: str = "") -> None:
-        """The connection ended: the page goes back to the demo values."""
+    def _end(self, gen: int, text: str, why: str, detail: str = "", level: str = "danger") -> None:
+        """The simulation is over: the page keeps its last values, the tags and the clock too
+        (to read: nothing takes a value any more)."""
         with self._lock:
             if gen != self._gen:
                 return
+            clock, tags, pvars = self._clock, self._page_tags, self._page_vars
+            project, live = self._status.project, self._live or self._ended
         self._drop_session()
+        if clock is not None:
+            text = "%s at %.1f s" % (text, clock.time)
+        shows = "The page shows its last values." if live else "The page shows as it is saved."
         with self._lock:
-            self._status = S.SimStatus(text=text, level="warn", can_retry=True, detail=detail)
-        # (Outputs keeps the event too: the banner goes with the next page)
+            self._ended = True
+            if clock is not None:
+                self._clock = dataclasses.replace(clock, running=False, reached=None)
+            self._page_tags, self._page_vars = tags, pvars
+            self._replace_next = False
+            self._status = S.SimStatus(
+                text=text,
+                why=("%s %s" % (why, shows)).strip(),
+                level=level,
+                can_retry=True,
+                detail=detail,
+                project=project,
+            )
         self._add_log(
             S.LogEntry(
                 self._now(),
                 "log",
-                text.split(": ", 1)[-1][:1].upper() + text.split(": ", 1)[-1][1:],
-                level="warning",
+                why or "The simulation was stopped.",
+                level="warning" if why else "",
                 category="simulator",
             )
         )
 
     def poll(self) -> Optional[PageState]:
+        self._poll_clock()
         self._poll_params()
         with self._lock:
             if self._live:
@@ -1992,8 +1997,8 @@ class EngineSimulation:
                 # are for a page the simulator does not run)
                 return None
             replace = self._replace_next
-        if not self.demo_values:
-            return None  # (no simulator: the page as it is saved)
+        if not self.demo_values or self._ended:
+            return None  # (no simulator: the page as it is saved, or as it last was)
         st = self.fake.poll()
         if st is not None and replace:
             st.replace = True
@@ -2043,21 +2048,63 @@ class EngineSimulation:
             if gen is not None and gen != self._gen:
                 return
             self._clock = c
-            self._clock_at = time.monotonic()
+
+    #: how often the clock is asked
+    CLOCK_EVERY = 0.5
+    #: an answer later than this is said (while the page opens the simulator compiles and runs
+    #: the startup code: it may take its time)
+    SILENT_S = 3.0
+    SILENT_BUSY_S = 20.0
+
+    def _poll_clock(self) -> None:
+        """Ask the simulator for its clock, one request at a time: what the window shows of the
+        time and the speed is always an answer, and one that stays out is noticed."""
+        now = time.monotonic()
+        with self._lock:
+            s, gen = self._session, self._gen
+            if s is None or self._stopped or self._debug_pause is not None:
+                self._silent_since = None
+                return
+            if self._clock_busy or now - self._clock_asked < self.CLOCK_EVERY:
+                return
+            self._clock_busy = True
+            self._clock_asked = now
+            if self._silent_since is None:
+                self._silent_since = now
+
+        def done(body, err):
+            with self._lock:
+                if gen != self._gen:
+                    return
+                self._clock_busy = False
+                if err is None:
+                    self._silent_since = None
+            if err is None:
+                self._take_clock(C.clock_from(body, self._clock or s.clock), gen)
+
+        try:
+            s.request_async("clock", {}, callback=done)
+        except C.CtsimError:
+            with self._lock:
+                self._clock_busy = False
+
+    def silent_for(self) -> float:
+        """How many seconds the simulator has owed an answer; 0 while it answers in time."""
+        with self._lock:
+            since, busy = self._silent_since, self._status.busy
+            if since is None or self._session is None or self._debug_pause is not None:
+                return 0.0
+        late = time.monotonic() - since
+        return late if late >= (self.SILENT_BUSY_S if busy else self.SILENT_S) else 0.0
 
     def clock_state(self) -> Optional[S.ClockState]:
-        """The simulation's clock; None while there is none (no simulator and no demo values:
-        the page only shows as saved)."""
+        """The simulation's clock as the simulator last gave it; None while there is none (no
+        simulator and no demo values: the page only shows as saved)."""
         with self._lock:
-            c, at = self._clock, self._clock_at
+            c, ended = self._clock, self._ended
         if c is None:
             return self.fake.clock_state() if self.demo_values else None
-        t = c.time
-        if c.running:
-            t += (time.monotonic() - at) * (c.speed or 1.0)
-        # the engine reports time, not scans: the bar counts page scans of SCAN_SECONDS
-        scan = max(c.scan, int(t / C.SCAN_SECONDS + 1e-9))
-        return S.ClockState(running=c.running, speed=c.speed, scan=scan, time=t)
+        return S.ClockState(running=c.running and not ended, speed=c.speed, reached=c.reached, time=c.time)
 
     def _now(self) -> float:
         cs = self.clock_state()
@@ -2073,7 +2120,7 @@ class EngineSimulation:
             s, window = self._session, self._window
             live = self._live
         if s is None or window is None or not live or not s.alive:
-            if event.kind == "move":
+            if event.kind == "move" or self.ended:
                 return
             self.fake.input(event)
             if s is not None and event.kind in ("down", "key"):
@@ -2313,6 +2360,8 @@ class EngineSimulation:
     def set_tag(self, name: str, value: Any, quality: Optional[str] = None) -> None:
         if self._held_by_debugger("a tag write"):
             return
+        if self.ended:
+            return
         self.user_writes = getattr(self, "user_writes", 0) + 1  # (SimulateWindow.confirm_close)
         with self._lock:
             s, gen = self._session, self._gen
@@ -2332,10 +2381,12 @@ class EngineSimulation:
             self.fake.set_tag(name, value, quality)
             return
         self._note_write(name, value, quality or "Good")
+        self._note_hand(name, value)
         if self._tools is not None:
             self._tools.note_write(name, value, quality)
 
         def done(body, err):
+            self._hand_answered(name)
             if err is None:
                 t = C.written_tag(body, name)
                 if "value" in t and (isinstance(body, dict) and ("tag" in body or "value" in body)):
@@ -2357,6 +2408,7 @@ class EngineSimulation:
                 callback=done,
             )
         except C.CtsimError as e:
+            self._hand_answered(name)
             self._add_log(S.LogEntry(self._now(), "error", "%s was not set: %s" % (name, e)))
 
     # -- ActiveX controls (engine/PROTOCOL.md ctsim/setObjectProperty) ------------------------
@@ -2388,27 +2440,25 @@ class EngineSimulation:
             return False
         return True
 
-    # -- trend history (engine/PROTOCOL.md ctsim/options seedTrendHistory) -------------------
-    def set_seed_trend_history(self, on: bool) -> None:
-        """Simulate Settings > Show trend history from the start changed: sent at once (a
-        server option every client of the simulation shares; on connect only the tab that
-        drives a server ctgedit started sends it, and only to turn it on)."""
-        self.seed_trend_history = bool(on)
+    # -- trend history (engine/PROTOCOL.md ctsim/fillTrendHistory) ---------------------------
+    def set_trend_history(self, on: bool) -> None:
+        """Simulate Settings > Show trend history from the start changed: turned on, the page
+        shown gets its history now."""
+        self.trend_history = bool(on)
         with self._lock:
-            s, gen = self._session, self._gen
-        if s is not None and s.alive:
-            self._send_seed(s, gen, bool(on))
+            self._filled_for = None
+            s, gen, window, live = self._session, self._gen, self._window, self._live
+        if on and live and s is not None and window is not None and s.alive:
+            self._ask_state(s, gen, window)
 
-    def _send_seed(self, s: C.Session, gen: int, on: bool) -> None:
-
-        def done(body, err):
-            if err is not None and not isinstance(err, C.ConnectionLost):
-                self._add_log(S.LogEntry(self._now(), "error", "Trend history: %s" % err))
-
+    def _ask_state(self, s: C.Session, gen: int, window: int) -> None:
+        """The window's whole state again (pageState)."""
         try:
-            s.request_async("options", {"seedTrendHistory": bool(on)}, callback=done)
-        except C.CtsimError as e:
-            self._add_log(S.LogEntry(self._now(), "error", "Trend history: %s" % e))
+            s.request_async(
+                "pageState", {"window": int(window)}, callback=self._page_state_done(gen, s, window)
+            )
+        except C.CtsimError:
+            pass
 
     # -- DLLs and SQL databases (engine/PROTOCOL.md ctsim/options dll / sql) -------------
     def outside_settings(self) -> tuple:
@@ -2644,56 +2694,153 @@ class EngineSimulation:
                 else:
                     self.want_user = str(body.get("mode"))
 
-    # -- locks (engine/PROTOCOL.md ctsim/lockTag, setPageVar {locked}) --------------------------
-    def set_locked(
-        self, name: str, locked: bool, page_var: bool = False, type_: str = "", value: Any = None
+    # -- held values (engine/PROTOCOL.md ctsim/lockTag, setPageVar {locked}) --------------------
+    def set_held(
+        self, name: str, held: bool, page_var: bool = False, type_: str = "", value: Any = None
     ) -> None:
-        """Lock a tag (or a page variable of the tab's window): Cicode cannot change it, the
-        Inputs panel still can."""
+        """Hold a tag (or a page variable of the tab's window) at its value: Cicode cannot
+        change it, the Inputs panel still can."""
         with self._lock:
-            s, gen, window = self._session, self._gen, self._window
+            s, window = self._session, self._window
             rows = self._page_vars if page_var else self._index.get(name.lower(), ())
             for t in rows:
                 if t.name == name or not page_var:
-                    t.locked = bool(locked)
+                    t.held = bool(held)
                     if page_var:
                         type_ = type_ or ("string" if t.is_string() else "int")
                         value = t.value if value is None else value
+            self._overwritten.pop(name.lower(), None)
             self._tag_serial += 1
-        if s is None or not s.alive:
+        if s is None or not s.alive or (page_var and window is None):
             return
-        verb = "locked" if locked else "unlocked"
-        self._add_log(
-            S.LogEntry(self._now(), "write", "%s%s %s" % ("page variable " if page_var else "", name, verb))
+        self._send_held(s, (window, name, type_, value) if page_var else name, held)
+
+    def _send_held(self, s: C.Session, what: Any, held: bool) -> None:
+        """Hold or let go of ``what``: a tag's name, or (window, name, type, value) of a page
+        variable; the simulation's list of what is held follows."""
+        page_var = isinstance(what, tuple)
+        name = what[1] if page_var else what
+        key = (what[0], name.lower()) if page_var else name.lower()
+        with self._lock:
+            gen = self._gen
+            if held:
+                s.held[key] = what
+            else:
+                s.held.pop(key, None)
+        says = "%s%s %s" % (
+            "page variable " if page_var else "",
+            name,
+            "is held at its value" if held else "is no longer held",
         )
+        self._add_log(S.LogEntry(self._now(), "write", says))
 
         def done(body, err):
             if err is None:
                 if page_var:
-                    self._take_page_vars({"pageVars": (body or {}).get("vars")}, gen, window)
+                    self._take_page_vars({"pageVars": (body or {}).get("vars")}, gen, what[0])
                 return
-            if isinstance(err, C.NotAvailable):
-                self._note_once("lock", "This simulator cannot lock values.")
-            elif not isinstance(err, C.ConnectionLost):
-                self._add_log(S.LogEntry(self._now(), "error", "%s was not %s: %s" % (name, verb, err)))
+            if held:
+                s.held.pop(key, None)
+            if not isinstance(err, C.ConnectionLost):
+                self._add_log(S.LogEntry(self._now(), "error", "%s cannot be held: %s" % (name, err)))
 
         try:
             if page_var:
-                if window is None:
-                    return
+                window, _name, type_, value = what
                 args = {
                     "window": window,
                     "name": name,
                     "value": value if value is not None else 0,
-                    "locked": bool(locked),
+                    "locked": bool(held),
                 }
                 if type_:
                     args["type"] = type_
                 s.request_async("setPageVar", args, callback=done)
             else:
-                s.request_async("lockTag", {"name": name, "locked": bool(locked)}, callback=done)
+                s.request_async("lockTag", {"name": name, "locked": bool(held)}, callback=done)
         except C.CtsimError as e:
-            self._add_log(S.LogEntry(self._now(), "error", "%s was not %s: %s" % (name, verb, e)))
+            done(None, e)
+
+    def release(self, name: str) -> None:
+        """Let go of what is held under ``name``, a tag or a page variable."""
+        with self._lock:
+            s = self._session
+            what = [
+                w
+                for w in (s.held.values() if s is not None else ())
+                if (w[1] if isinstance(w, tuple) else w).lower() == name.lower()
+            ]
+        for w in what or [name]:
+            if isinstance(w, tuple):
+                self.set_held(w[1], False, page_var=True, type_=w[2], value=w[3])
+            else:
+                self.set_held(w, False)
+
+    def held_names(self) -> List[str]:
+        """What the simulation holds at its value, by name."""
+        with self._lock:
+            s = self._session
+            if s is None:
+                return []
+            names = {w[1] if isinstance(w, tuple) else w for w in s.held.values()}
+            names |= {t.name for t in list(self._page_tags or ()) + self._page_vars if t.held}
+        return sorted(names, key=str.lower)
+
+    def clear_held(self) -> None:
+        """Let go of everything held: Cicode sets the values again."""
+        with self._lock:
+            s = self._session
+            if s is None:
+                return
+            what = dict(s.held)
+            for rows in self._index.values():
+                for t in rows:
+                    if t.held:
+                        what.setdefault(t.name.lower(), t.name)
+                        t.held = False
+            for t in self._page_vars:
+                t.held = False
+            self._tag_serial += 1
+        for w in what.values():
+            self._send_held(s, w, False)
+
+    #: a value Cicode writes over one set by hand is said when it comes within this long
+    OVERWRITTEN_S = 3.0
+
+    def _note_hand(self, name: str, value: Any) -> None:
+        """A value set by hand goes to the simulator (:meth:`_check_overwritten`)."""
+        with self._lock:
+            h = self._by_hand.setdefault(name.lower(), {"values": [], "waits": 0, "at": 0.0})
+            h["values"] = (h["values"] + [value])[-20:]
+            h["waits"] += 1
+            self._overwritten.pop(name.lower(), None)
+
+    def _hand_answered(self, name: str) -> None:
+        with self._lock:
+            h = self._by_hand.get(name.lower())
+            if h is not None:
+                h["waits"] -= 1
+                h["at"] = time.monotonic()
+                # (the values of a slider drag still come back as changes, the last one stays)
+                if not h["waits"]:
+                    h["last"] = h["values"][-1]
+
+    def _check_overwritten(self, name: str, value: Any) -> None:
+        """A changed value that is none of those just set by hand: Cicode wrote it (the lock is
+        held)."""
+        h = self._by_hand.get(name)
+        if h is None or h["waits"]:
+            return
+        if time.monotonic() - h["at"] > self.OVERWRITTEN_S:
+            del self._by_hand[name]
+        elif not any(_same_value(v, value) for v in h["values"]):
+            self._overwritten[name] = (value, h["last"])
+
+    def overwritten(self, name: str) -> Optional[Tuple[Any, Any]]:
+        """(the value Cicode wrote, the value it wrote over) for a tag just set by hand; None
+        when the hand's value stands."""
+        with self._lock:
+            return self._overwritten.get(name.lower())
 
     def simulating_undefined(self) -> Optional[bool]:
         """What the server said last (None: not connected or it did not say)."""
@@ -2738,7 +2885,10 @@ class EngineSimulation:
                 return
             hit = False
             for ch in changes:
-                for t in self._index.get(ch["name"].lower(), ()):
+                rows = self._index.get(ch["name"].lower(), ())
+                if "value" in ch and not any(t.held for t in rows):
+                    self._check_overwritten(ch["name"].lower(), ch["value"])
+                for t in rows:
                     t.value = ch.get("value")
                     if ch.get("quality"):
                         t.quality = ch["quality"]
@@ -3132,12 +3282,6 @@ class EngineSimulation:
                     self._reload_tags(gen)
             elif ev == "pageChanged":
                 self._page_changed(body, gen)
-                if not self._pre_rolled and self._session is not None:
-                    # (the first states may come before the trends have their pens)
-                    try:
-                        self._pre_roll(self._session, gen, page_state_from_json(body, page=self.page_name))
-                    except Exception:  # noqa: BLE001 -- no history, the page runs on
-                        logsetup.note_exception("sim.ctsim_source._pre_roll")
             elif ev == "windowsChanged":
                 self._windows_changed(body, gen)
             elif ev == "optionsChanged":
@@ -3186,6 +3330,8 @@ class EngineSimulation:
         with self._lock:
             was = self._debug_pause
             self._debug_pause = dict(body) if paused else None
+            if self._session is not None:
+                self._session.held_by_debugger = paused
         if paused and was is None:
             self._add_log(
                 S.LogEntry(
@@ -3321,15 +3467,15 @@ class EngineSimulation:
                     value=d.get("value"),
                     page_var=True,
                     page_reads=True,
-                    locked=bool(d.get("locked")),
+                    held=bool(d.get("locked")),
                     comment="Page variable of this window",
                 )
             )
         with self._lock:
             if gen != self._gen or window != self._window:
                 return
-            old = [(t.name, t.type, t.value, t.locked) for t in self._page_vars]
-            if old != [(t.name, t.type, t.value, t.locked) for t in rows]:
+            old = [(t.name, t.type, t.value, t.held) for t in self._page_vars]
+            if old != [(t.name, t.type, t.value, t.held) for t in rows]:
                 self._page_vars = rows
                 self._tag_serial += 1
 
@@ -3646,12 +3792,15 @@ class EngineSimulation:
             if gen != self._gen or window != self._window:
                 return
             self._changes.update(objs)
+            live, s = self._live, self._session
             self._drawn_next = drawn
             if controls is not None:
                 self._controls_next = controls
             if "flashOn" in body or "flash_on" in body:
                 self._flash = bool(body.get("flashOn", body.get("flash_on")))
         # (no clock from it: PAGE's 'scan' counts the page's scans, it carries no time)
+        if live and s is not None:
+            self._fill_trends(s, gen, window, objs)  # (pens the page's code gave a trend)
 
     def _keep(self, window: int, page: str, n: int, serial: Optional[int], body: Dict[str, Any]) -> None:
         """Keep a pageChanged of ``window`` until its whole state is taken (the lock is
@@ -3724,7 +3873,7 @@ class EngineSimulation:
                     s,
                     page=False,
                     retry=True,
-                    why=("the page's Cicode closed its window; Reconnect opens it again."),
+                    why="The page's Cicode closed its window. Restart opens it again.",
                 )
             return
         if w["page"] and not self._same_page(w["page"]):
@@ -3785,7 +3934,7 @@ class EngineSimulation:
                 gen,
                 s,
                 page=False,
-                why=("%s now shows in this page's window; Reconnect opens this page again." % page),
+                why="%s now shows in this page's window. Restart opens this page again." % page,
             )
 
     def _reload_tags(self, gen: int) -> None:
@@ -3800,25 +3949,11 @@ class EngineSimulation:
         def closed(reason: Optional[str]) -> None:
             if reason is None:
                 # closed by this process, but not by this tab (a tab that lets go removes
-                # this listener first): a new simulator choice, the application ending
-                self._fall_back(
-                    gen,
-                    "%sthe Cicode simulator closed the connection. Reconnect "
-                    "starts it again." % self._no_sim_prefix(),
-                )
+                # this listener first): the application ends
+                self._end(gen, "Stopped", "")
                 return
             text = s.stop_reason()
             log.info("ctsim: the connection to %s ended: %s", s.describe(), text)
-            first = text.splitlines()[0].strip().rstrip(".") if text else ""
-            # (one sentence: 'The Cicode simulator closed the connection' repeated 'stopped')
-            self._fall_back(
-                gen,
-                "%sthe Cicode simulator stopped%s. Reconnect starts it again."
-                % (
-                    self._no_sim_prefix(),
-                    (" (" + first + ")") if first and "closed the connection" not in first else "",
-                ),
-                detail=text,
-            )
+            self._end(gen, "Stopped", "The Cicode simulator ended by itself.", detail=text)
 
         return closed

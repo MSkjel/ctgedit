@@ -702,7 +702,7 @@ class Run:
         options.put("autorun", True)
         options.put("reload_page", False)
         options.put("reload_cicode", False)
-        self.hub = C.Hub(linger=0)
+        self.hub = C.Hub()
         t0 = time.monotonic()
         try:
             win = SimulateWindow()

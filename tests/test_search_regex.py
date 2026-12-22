@@ -131,7 +131,7 @@ def test_the_simulators_tag_search_takes_the_regex(tmp_path, monkeypatch):
     from ctgedit.sim import client as C
     from ctgedit.ui.simulate.sources import TagInfo
 
-    hub = C.Hub(linger=0)
+    hub = C.Hub()
     try:
         sim = _sim(hub)
         sim._page_tags = [

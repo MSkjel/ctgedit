@@ -6,7 +6,7 @@ from ..names import name_list, plural
 from ..style.theme import sp as _sp
 
 import re
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
@@ -241,6 +241,23 @@ def _props(obj) -> Dict[str, str]:
     raw = getattr(obj, "raw", None) or {}
     props = raw.get("_props") or {}
     return {str(k): str(v) for k, v in props.items() if str(v or "").strip()}
+
+
+def object_tags(page, ans: Sequence[int], tags) -> Tuple[int, Set[str]]:
+    """The tags of the object clicked: (its number, their lower-case names). ``ans`` = the object
+    under the pointer, then the groups it is in: the first of them whose fields use one of
+    ``tags`` (TagInfo), a group with the objects in it; (0, none) without one."""
+    index = {o.an: i for i, o in enumerate(page.objects) if (o.an or 0) > 0}
+    for an in ans:
+        if an not in index:
+            continue
+        text = [v for j in page.subtree(index[an]) for v in _props(page.objects[j]).values()]
+        words = {m.group(0).lower() for v in text for m in _WORD.finditer(v)}
+        assoc = {m.group(1).split()[-1].lower() for v in text for m in _ASS.finditer(v) if m.group(1).strip()}
+        used = {t.name.lower() for t in tags if t.name.lower() in words or (t.via or "").lower() in assoc}
+        if used:
+            return an, used
+    return 0, set()
 
 
 def _state_text(st) -> str:

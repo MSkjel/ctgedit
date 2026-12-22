@@ -220,27 +220,11 @@ def test_show_on_page_glides_when_it_zooms_out_to_its_marks(sim, monkeypatch):
 
 
 # ------------------------------------------------------------------ Overlay opacity
-def _paused_sim():
-    """A demo simulation the debugger holds in page code."""
-    from ctgedit.ui.simulate.sources import FakeSimulation
-
-    class Paused(FakeSimulation):
-        def debug_paused(self):
-            return {"paused": True, "function": "fillLevel", "file": "Genie.ci", "line": 18}
-
-    return Paused()
-
-
 def test_the_notes_over_the_simulated_page_follow_overlay_opacity(sim):
     win, sp = sim
     _set("ui/overlay_opacity", 50)
     sp.show_reloading(True)
     sp.show_missing_panel(True, "No simulator", lambda: None, lambda: None)
-    real, sp.sim = sp.sim, _paused_sim()
-    sp._show_debug_pause()
-    sp.sim = real
-    # (the debugger's pause is a banner, opaque: ui/banner)
-    assert sp._pause_overlay.level() == "warning"
     notes = (sp._reload_overlay, sp._missing)
     for w in notes:
         # (the alpha of the navigation bar's surface at 50 %)

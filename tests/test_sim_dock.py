@@ -107,13 +107,13 @@ def test_it_opens_docked_and_floats_like_a_panel(editor):
     SW.open_simulation("", page=_rect_page(), sim=_Sim(), host=w)
     sw = SW.simulate_window(create=False)
     QtWidgets.QApplication.processEvents()
-    # in the editor window's dock, its tabs, clock bar and panels with it
+    # in the editor window's dock, its tabs, status strip and panels with it
     assert sw.is_docked() and sw.host_window() is w and not sw.isWindow()
     assert _in(sw, w) and w._sim_dock.widget() is sw and w._sim_dock.isVisible()
     assert sw.tabs.count() == 1 and sw.dock_inputs.parentWidget() is sw
     assert w._sim_dock.windowTitle().startswith("Simulate")
     # no Dock / Pop Out button: the dock floats like the editor's other panels
-    assert not hasattr(sw.clock, "act_dock")
+    assert not hasattr(sw.page_bar, "act_dock")
     assert w._sim_dock.features() & QtWidgets.QDockWidget.DockWidgetFloatable
     w._sim_dock.setFloating(True)
     QtWidgets.QApplication.processEvents()
@@ -302,7 +302,7 @@ def test_popups_follow_dock_and_pop_out(tmp_path, monkeypatch, editor, fx_page):
     main.write_bytes(b"")
     shutil.copyfile(fx_page("!FxSimPop", "FxSim"), proj / "!Pop.ctg")
     app = _app()
-    hub = C.Hub(linger=0)
+    hub = C.Hub()
     srv = F.FakeServer(str(proj), str(tmp_path / "servers"), pages=True).start()
     try:
         ed = editor()

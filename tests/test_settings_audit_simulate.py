@@ -161,10 +161,10 @@ def test_every_default_is_the_behaviour_from_before(env):
         ("Ctrl+O", "Ctrl+I", "Ctrl+Shift+C", "Ctrl+0", "Ctrl+1", "Ctrl+=", "Ctrl++", "Ctrl+-")
     )
     assert SimCanvas.open_zoom == "fit" and SimCanvas.space_pans is True
-    assert sw.clock.act_step.toolTip() == "Run one page scan while the clock is stopped (F10)"
-    assert sw.clock.act_run.toolTip() == "Run the simulated clock (F5)"
+    assert sw.strip.act_step.toolTip() == "Run one page scan while the clock is paused (F10)"
+    assert sw.strip.act_run.toolTip() == "Run the simulated clock (F5)"
     assert sw.dock_inputs.toggleViewAction().toolTip() == "Show or hide the Inputs panel (Alt+1)"
-    assert sw.clock.speed.currentData() == 1.0
+    assert sw.strip.speed.currentData() == 1.0
     # the Settings window shows them
     dlg = _settings(env.editor, "Simulate")
     try:
@@ -297,7 +297,7 @@ def test_a_new_simulation_starts_at_the_clock_speed_at_start(env):
     QtWidgets.QApplication.processEvents()
     assert sw.current() is None
     sw.apply_settings()
-    assert sw.clock.speed.currentData() == 5.0
+    assert sw.strip.speed.currentData() == 5.0
 
 
 # ------------------------------------------------------------------ Step runs
@@ -308,14 +308,14 @@ def test_step_runs_one_scan_ten_scans_or_one_second(env):
     sim = _sim()
     sw.open_page("", page=_page(), sim=sim, run=False)
     _settle(100)
-    step = sw.clock.act_step
+    step = sw.strip.act_step
     assert step.isEnabled()
-    scan = sim.clock_state().scan
+    t0 = sim.clock_state().time
     step.trigger()
-    assert sim.asked[-1] == ("step", None) and sim.clock_state().scan == scan + 1
-    for choice, seconds, scans, tip in (
-        ("ten", 2.5, 10, "Run ten page scans while the clock is stopped (F10)"),
-        ("second", 1.0, 4, "Run one second of simulated time while the clock is stopped (F10)"),
+    assert sim.asked[-1] == ("step", None) and sim.clock_state().time == t0 + 0.25
+    for choice, seconds, tip in (
+        ("ten", 2.5, "Run ten page scans while the clock is paused (F10)"),
+        ("second", 1.0, "Run one second of simulated time while the clock is paused (F10)"),
     ):
         dlg = _settings(env.editor, "Simulate")
         try:
@@ -325,11 +325,11 @@ def test_step_runs_one_scan_ten_scans_or_one_second(env):
             dlg.close_live()
             dlg.deleteLater()
         _settle(100)
-        scan = sim.clock_state().scan
+        t0 = sim.clock_state().time
         assert step.isEnabled()
         step.trigger()
         assert sim.asked[-1] == ("step", seconds)  # (sent to the simulator as seconds)
-        assert sim.clock_state().scan == scan + scans
+        assert sim.clock_state().time == t0 + seconds
 
 
 # ------------------------------------------------------------------ Settings > Keyboard
@@ -371,16 +371,16 @@ def test_the_simulate_windows_keys_are_rows_of_settings_keyboard(env):
         ch = _change(page, "sim.step", "F11")
         assert ch.conflict.isHidden()
         ch._ok()
-        assert _wait(lambda: _keys(sw.clock.act_step) == ["F11"])
+        assert _wait(lambda: _keys(sw.strip.act_step) == ["F11"])
         assert app_settings().value("keys/sim.step") in (["F11"], "F11")
         assert page.table.item(_rows(page)["sim.step"], 4).text() == "User"
-        assert sw.clock.act_step.toolTip() == ("Run one page scan while the clock is stopped (F11)")
+        assert sw.strip.act_step.toolTip() == ("Run one page scan while the clock is paused (F11)")
         # a key another of its commands has is named, and Use Anyway takes it
         ch = _change(page, "sim.step", "F5")
         assert ch.conflict.text() == "F5 is already Run."
         ch.use_anyway.click()
-        assert _wait(lambda: _keys(sw.clock.act_step) == ["F5"] and _keys(sw.clock.act_run) == [])
-        assert sw.clock.act_run.toolTip() == "Run the simulated clock"
+        assert _wait(lambda: _keys(sw.strip.act_step) == ["F5"] and _keys(sw.strip.act_run) == [])
+        assert sw.strip.act_run.toolTip() == "Run the simulated clock"
         # Space is the simulated page's
         ch = _change(page, "sim.step", "Space")
         assert ch.conflict.text() == "Space is a key of the simulated page. Choose another key."
@@ -389,7 +389,7 @@ def test_the_simulate_windows_keys_are_rows_of_settings_keyboard(env):
         # Step back on F10 for the key test below
         ch = _change(page, "sim.step", "F10")
         ch._ok()
-        assert _wait(lambda: _keys(sw.clock.act_step) == ["F10"])
+        assert _wait(lambda: _keys(sw.strip.act_step) == ["F10"])
     finally:
         dlg.close_live()
         dlg.deleteLater()
@@ -401,10 +401,10 @@ def test_the_simulate_windows_keys_are_rows_of_settings_keyboard(env):
     assert QtTest.QTest.qWaitForWindowActive(sw, 2000)
     sw.input_tabs.setFocus()
     QtWidgets.QApplication.processEvents()
-    scan = sim.clock_state().scan
+    t0 = sim.clock_state().time
     QtTest.QTest.keyClick(sw.input_tabs, QtCore.Qt.Key_F10)
     QtWidgets.QApplication.processEvents()
-    assert sim.clock_state().scan == scan + 1
+    assert sim.clock_state().time == t0 + 0.25
     assert sp is sw.current()
 
 
@@ -424,7 +424,7 @@ def test_open_page_without_a_key_lets_the_page_have_ctrl_o(env):
         page = dlg._row_widgets["ui/prefs/keymap"]
         ch = page.change("sim.open_page")
         ch.remove.click()
-        assert _wait(lambda: _keys(sw.clock.act_open_page) == [])
+        assert _wait(lambda: _keys(sw.page_bar.act_open_page) == [])
         ch = _change(page, "sim.inspector", "Ctrl+Alt+I")
         ch._ok()
         assert _wait(lambda: "Ctrl+Alt+I" in SimCanvas.RESERVED_KEYS)
@@ -434,7 +434,7 @@ def test_open_page_without_a_key_lets_the_page_have_ctrl_o(env):
     assert SimCanvas.RESERVED_KEYS == frozenset(
         ("Ctrl+Alt+I", "Ctrl+Shift+C", "Ctrl+0", "Ctrl+1", "Ctrl+=", "Ctrl++", "Ctrl+-")
     )
-    assert sw.clock.act_open_page.toolTip().endswith("in this simulation")  # (no key named)
+    assert sw.page_bar.act_open_page.toolTip().endswith("in this simulation")  # (no key named)
     assert _override(cv, QtCore.Qt.Key_O, Ctrl, "\x0f")  # the page's now
     assert _override(cv, QtCore.Qt.Key_I, Ctrl, "\x09")
     assert not _override(cv, QtCore.Qt.Key_I, Ctrl | QtCore.Qt.AltModifier)
@@ -467,7 +467,7 @@ def docked():
         a.triggered.disconnect()
     SW.open_simulation("", page=_page(), sim=_sim(), host=editor)
     sw = SW.simulate_window(create=False)
-    for a in (sw.clock.act_open_page, sw.clock.act_inspect, sw.clock.act_copy):
+    for a in (sw.page_bar.act_open_page, sw.page_bar.act_inspect, sw.page_bar.act_copy):
         a.triggered.disconnect()
     QtWidgets.QApplication.processEvents()
     yield _Env(editor, sw)

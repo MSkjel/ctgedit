@@ -45,8 +45,9 @@ TAGS_TIMEOUT = 30.0
 CONNECT_TIMEOUT = 5.0
 #: how long a started server may take to announce itself (it loads the project first)
 START_TIMEOUT = 120.0
-#: a started server nobody uses any more is stopped after this many seconds
-LINGER_S = 30.0
+#: a server ctgedit started ends by itself once it had no client for this many seconds (one
+#: that was left behind, or that another program joined and then left)
+IDLE_EXIT_S = 30
 #: tags per ctsim/tags request
 TAG_PAGE = 500
 #: the largest message accepted (the engine's own limit for what it sends)
@@ -97,8 +98,9 @@ EVENTS = (
 )
 #: the engine's protocol revision this client needs (engine/PROTOCOL.md 'Versions'): a
 #: server below it is not attached to, and a started one is refused (open_session)
-#: (31: the install a server reads, its --install / --map and its 'installation')
-PROTOCOL_REVISION = 31
+#: (32: serve --private and --exit-when-idle, ctsim/fillTrendHistory, the clock's reachedSpeed,
+#: checks that follow the files on disk)
+PROTOCOL_REVISION = 32
 
 #: what this viewer does for the server (hello): it sends the drawing of a page Cicode opens
 #: when the server asks (ctsim/modelWanted), it shows popup menus and Message / Input /
@@ -171,7 +173,7 @@ def file_date(path: str) -> str:
         return ""
 
 
-#: the page scan the clock bar counts in (the engine reports time, not scans)
+#: one page scan of the engine (what a clock step counts in)
 SCAN_SECONDS = 0.25
 #: the Simulate canvas's input kinds -> the engine's
 INPUT_KINDS = {"double": "dblclick"}
@@ -1094,6 +1096,32 @@ def engine_version(loc: EngineLocation, timeout: float = 10.0) -> str:
     return r.stdout.decode("utf-8", "replace").strip() if r.returncode == 0 else ""
 
 
+def engine_outdated(exe: str, timeout: float = 20.0) -> bool:
+    """The simulator ``exe`` lies in its source folder and was built before the source there
+    changed (``--version --json --source``); False for an installed one, and when it cannot be
+    told. Waits for the program: call it from a worker."""
+    if not exe:
+        return False
+    d = os.path.dirname(os.path.abspath(exe))
+    while not os.path.isfile(os.path.join(d, "CicodeSim.sln")):
+        up = os.path.dirname(d)
+        if up == d:
+            return False
+        d = up
+    try:
+        r = subprocess.run(
+            [exe, "--version", "--json", "--source", d],
+            capture_output=True,
+            timeout=timeout,
+            creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0,
+            stdin=subprocess.DEVNULL,
+        )
+        info = json.loads(r.stdout.decode("utf-8", "replace"))
+    except OSError, ValueError, subprocess.SubprocessError:
+        return False
+    return isinstance(info, dict) and info.get("current") is False
+
+
 # -- discovery ---------------------------------------------------------------------------------
 #: the discovery file format (Host/Discovery.cs ServerEntry.Format 'ctsim-server/0')
 DISCOVERY_FORMAT = "ctsim-server/"
@@ -1141,6 +1169,17 @@ class ServerEntry:
 
     def same_project(self, project: str) -> bool:
         return bool(self.project) and project_key(self.project) == project_key(project)
+
+    def same_unit(self, project: str, root: Optional[str]) -> bool:
+        """It simulates ``project``; or, asked for a compiled project ``root``, it runs that one
+        for another project of the same User folder."""
+        if not self.same_root(root):
+            return False
+        if self.same_project(project):
+            return True
+        return bool(root and self.user) and project_key(self.user) == project_key(
+            os.path.dirname(os.path.abspath(project))
+        )
 
     def runs_as(self) -> str:
         """The root it runs as (an entry without one: the project itself)."""
@@ -1286,7 +1325,7 @@ def read_servers(folder: Optional[str] = None, alive_only: bool = True) -> List[
 
 def servers_for(project: str, folder: Optional[str] = None, root: Optional[str] = None) -> List[ServerEntry]:
     """The running servers of ``project`` (run as ``root`` when given), newest first."""
-    return [e for e in read_servers(folder) if e.same_project(project) and e.same_root(root)]
+    return [e for e in read_servers(folder) if e.same_unit(project, root)]
 
 
 # -- a server this process starts -------------------------------------------------------------
@@ -1424,11 +1463,16 @@ class StartedServer:
         return self.proc.pid
 
     @classmethod
-    def start(cls, loc: EngineLocation, project: str, root: Optional[str] = None) -> "StartedServer":
+    def start(
+        cls, loc: EngineLocation, project: str, root: Optional[str] = None, private: bool = False
+    ) -> "StartedServer":
         gcguard.before_worker()
         argv = loc.command("serve", "--project", project)
         if root:
             argv += ["--root", root]
+        if private:
+            argv.append("--private")
+        argv += ["--exit-when-idle", str(IDLE_EXIT_S)]
         argv += install_arguments()
         try:
             proc = subprocess.Popen(
@@ -1554,7 +1598,7 @@ class StartedServer:
         if "no compiled code" in why.lower():
             # (the common case, said as the next step; the engine's own line with the path
             # and the exit code is the detail below)
-            text = "The project is not compiled: compile it in Plant SCADA Studio, then click Reconnect."
+            text = "The project is not compiled: compile it in Plant SCADA Studio, then click Restart."
             out = "The Cicode simulator did not start: %s (exit code %d).\n%s" % (why, code, out)
         elif why:
             text = "The Cicode simulator did not start: %s." % why
@@ -1617,7 +1661,7 @@ class StartedServer:
 class ClockInfo:
     running: bool = False
     speed: float = 1.0
-    scan: int = 0
+    reached: Optional[float] = None  # the speed of the last seconds (None: not measured)
     time: float = 0.0  # simulated seconds
     known: bool = False  # False = no reply carried the clock yet
 
@@ -1633,11 +1677,10 @@ def clock_from(body: Any, base: Optional[ClockInfo] = None) -> ClockInfo:
         c.running, got = bool(body["running"]), True
     elif body.get("mode") in ("run", "pause", "paused", "step"):
         c.running, got = body["mode"] == "run", True
-    # the engine's ClockState: {mode run | paused, speed, ms, t (seconds), time (ISO wall
-    # time), start, stepSize}; 'time' is a number only in other shapes
+    # the engine's ClockState: {mode run | paused, speed, reachedSpeed, ms, t (seconds), time
+    # (ISO wall time), start, stepSize}; 'time' is a number only in other shapes
     for key, attr, conv in (
         ("speed", "speed", float),
-        ("scan", "scan", int),
         ("t", "time", float),
         ("simTime", "time", float),
         ("seconds", "time", float),
@@ -1654,8 +1697,9 @@ def clock_from(body: Any, base: Optional[ClockInfo] = None) -> ClockInfo:
             c.time, got = float(body["ms"]) / 1000.0, True
         except TypeError, ValueError:
             pass
-    if "scan" not in body and got:
-        c.scan = int(c.time / SCAN_SECONDS + 1e-9)
+    if "reachedSpeed" in body:
+        v = body["reachedSpeed"]
+        c.reached = float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
     c.known = c.known or got
     return c
 
@@ -1968,6 +2012,14 @@ class Session:
         self.clock = clock_from(self.hello)
         self._clock_claimed = False
         self._startup_taken = False
+        self._leaving = False
+        #: Restart or Stop: end the server even when another program uses it too
+        self.must_end = False
+        #: what the user holds at its value: lower tag name -> the name, or (window, lower name)
+        #: -> (window, name, type, value) of a page variable (every tab of the simulation shares it)
+        self.held: Dict[Any, Any] = {}
+        #: page code a debugger stopped holds the simulation: it answers the debugger only
+        self.held_by_debugger = False
 
     # -- what it is -----------------------------------------------------------------------
     @property
@@ -2001,14 +2053,9 @@ class Session:
         rs = self.hello.get("roots")
         return [str(x) for x in rs] if isinstance(rs, list) else []
 
-    @property
-    def hub_key(self) -> Tuple[str, str]:
-        """What the Hub shares it by: (project, root asked)."""
-        return (project_key(self.project), root_key(self.requested_root))
-
     def claim_clock(self) -> bool:
         """True for the first caller only, and only on a server this client started: that
-        user sets the simulation's clock from its clock bar; every later user of the shared
+        user sets the simulation's clock from its status strip; every later user of the shared
         session (another tab, a window the page opened) follows the clock as it is."""
         with self._close_lock:
             if self.attached or self._clock_claimed:
@@ -2036,7 +2083,14 @@ class Session:
 
     @property
     def alive(self) -> bool:
-        return not self._closed and not self.conn.closed
+        return not self._closed and not self._leaving and not self.conn.closed
+
+    def leave(self) -> None:
+        """Its last user let go: nobody takes it any more (:meth:`close` follows on a worker),
+        and nobody attaches to a server of its own while that ends."""
+        self._leaving = True
+        if self.server is not None:
+            _stopping_add(self.server.pid)
 
     @property
     def closing(self) -> bool:
@@ -2111,7 +2165,7 @@ class Session:
         fast_startup: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """Arguments for ``load``."""
-        args: Dict[str, Any] = {"project": project or self.project}
+        args: Dict[str, Any] = {"project": project or self.hello.get("project") or self.project}
         if self.requested_root:
             args["root"] = self.requested_root
         if page:
@@ -2584,24 +2638,20 @@ class Session:
             if self._closed:
                 return
             self._closed = True
-        if self.server is not None and not fast and self.server.running() and not self.conn.closed:
+        if (
+            self.server is not None
+            and not fast
+            and not self.must_end
+            and self.server.running()
+            and not self.conn.closed
+        ):
             others = self.other_clients()
-            if others:
-                # another viewer or a VS Code debugger joined the server ctgedit started:
-                # it stays (it still ends
-                # with ctgedit, its job object); only this connection goes. No answer (-1): a
-                # debugger holds it in page code (stopping it would end VS Code's session)
-                if others < 0:
-                    log.info(
-                        "ctsim: left the server pid %d running: it does not answer (a debugger may hold it)",
-                        self.server.pid,
-                    )
-                else:
-                    log.info(
-                        "ctsim: left the server pid %d running for %d other client(s)",
-                        self.server.pid,
-                        others,
-                    )
+            if others > 0 or (others < 0 and self.held_by_debugger):
+                # another viewer or a VS Code debugger joined the server ctgedit started: it
+                # stays (IDLE_EXIT_S ends it after them); only this connection goes. One that
+                # does not answer and is not held by a debugger hangs: it is ended below
+                log.info("ctsim: left the server pid %d running for its other client(s)", self.server.pid)
+                _stopping_discard(self.server.pid)
                 self.conn.close(drain=1.0)
                 return
         if self.server is not None:
@@ -2624,8 +2674,7 @@ class Session:
     def other_clients(self, timeout: float = 1.0) -> int:
         """How many other connections the server has (its hello: ``clients`` counts this one
         too; an attached debugger counts at least one); 0 when it does not say; -1 when it
-        does not answer in time: a debugger may hold the simulation in page code (every
-        other request waits), so the server is not ours alone to stop."""
+        does not answer in time (it hangs, or a debugger holds it in page code)."""
         if self.conn.on_reader_thread():
             return 0  # no answer could arrive meanwhile
         try:
@@ -2697,10 +2746,13 @@ class Session:
 
     def stop_reason(self) -> str:
         """Why the connection ended, with the exit code and last output of a server this
-        client started."""
+        client started (its pipe closes a moment before it ends: waits up to a second)."""
         text = self.conn.close_reason or "The connection to the Cicode simulator closed."
         if self.server is not None:
-            code = self.server.proc.poll()
+            try:
+                code = self.server.proc.wait(1.0)
+            except subprocess.TimeoutExpired:
+                code = None  # (it runs on: only the connection broke)
             if code is not None:
                 text += " The simulator ended (exit code %d)." % code
                 tail = self.server.tail(3)
@@ -2770,9 +2822,9 @@ def open_session(
     viewer: bool = False,
     attach: bool = True,
 ) -> Session:
-    """Attach to a running server for ``project``, or start one. ``attach`` False: always
-    start one, owned by this session (a helper process whose server another process could
-    stop under it)."""
+    """Attach to a running server for ``project``, or start one. ``attach`` False: start a
+    private one, that no other program finds or joins (the checks: nothing a simulation does
+    changes their answers)."""
     project = os.path.abspath(project)
     root = (root or "").strip() or None
     for e in servers_for(project, folder, root) if attach else ():
@@ -2819,7 +2871,7 @@ def open_session(
     if not start:
         raise ServerUnavailable("No Cicode simulator runs for this project.")
     loc = location or find_engine(engine_path)
-    srv = StartedServer.start(loc, project, root)
+    srv = StartedServer.start(loc, project, root, private=not attach)
     try:
         entry = srv.wait_announced(folder, start_timeout)
         deadline = time.monotonic() + max(5.0, CONNECT_TIMEOUT)
@@ -2835,8 +2887,8 @@ def open_session(
         if rev < PROTOCOL_REVISION:
             conn.close()
             raise ServerUnavailable(
-                "This ctsim.exe speaks protocol revision %d; ctgedit needs %d. "
-                "Choose the simulator installed with ctgedit (Choose Simulator)." % (rev, PROTOCOL_REVISION)
+                "This Cicode simulator is older than ctgedit needs (protocol revision %d, not %d). "
+                "Choose the one installed with ctgedit, or build it again." % (rev, PROTOCOL_REVISION)
             )
         s = Session(project, conn, hello, location=loc, server=srv, entry=entry, root=root)
         runs = _hello_root(s.hello, entry, project)
@@ -2855,47 +2907,47 @@ def open_session(
 
 # -- sharing sessions between the tabs of a process --------------------------------------------
 class Hub:
-    """One session per project for the whole process, counted by its users. The last user's
-    release stops a started server after ``linger`` seconds (a page simulated again soon
-    reuses it); :meth:`shutdown` stops everything at once (application exit)."""
+    """One session per simulation (project folder and root) for the whole process, counted by
+    its users. The last user's release ends it at once: what is simulated next starts from the
+    project as it is then."""
 
-    def __init__(self, opener: Callable[..., Session] = open_session, linger: float = LINGER_S):
+    def __init__(self, opener: Callable[..., Session] = open_session):
         self._opener = opener
-        self.linger = linger
         self._lock = threading.Lock()
         self._sessions: Dict[Tuple[str, str], Session] = {}
         self._refs: Dict[Tuple[str, str], int] = {}
-        self._timers: Dict[Tuple[str, str], threading.Timer] = {}
         self._opening: Dict[Tuple[str, str], threading.Lock] = {}
+        #: opened ahead (prestart) for a page whose tab has not asked yet
+        self._ahead: set = set()
+
+    @staticmethod
+    def _key(project: str, root: Optional[str]) -> Tuple[str, str]:
+        return (project_key(project), root_key(root))
 
     def acquire(self, project: str, root: Optional[str] = None, **kw) -> Session:
         """The session of ``project`` run as ``root`` (None = the server's choice; a new one
         when there is none or it closed). Blocks while a server starts: call it on a worker
         thread."""
+        key = self._key(project, root)
+        with self._lock:
+            self._ahead.discard(key)
+        return self._take(key, project, root, 1, kw)
+
+    def _take(self, key, project: str, root: Optional[str], refs: int, kw) -> Session:
         root = (root or "").strip() or None
-        key = (project_key(project), root_key(root))
         with self._lock:
             gate = self._opening.setdefault(key, threading.Lock())
         with gate:
-            dead = None
             with self._lock:
                 s = self._sessions.get(key)
-                if s is not None and not s.alive:
-                    # its connection ended: close it now (a server it started may still run
-                    # with a broken link; left alone it would be attached to below as a
-                    # stranger and never stopped) and forget its linger timer
-                    self._sessions.pop(key, None)
-                    self._refs.pop(key, None)
-                    t = self._timers.pop(key, None)
-                    if t is not None:
-                        t.cancel()
-                    dead, s = s, None
-                if s is not None:
-                    t = self._timers.pop(key, None)
-                    if t is not None:
-                        t.cancel()
-                    self._refs[key] = self._refs.get(key, 0) + 1
+                if s is not None and s.alive:
+                    self._refs[key] = self._refs.get(key, 0) + refs
                     return s
+                # its connection ended: close it now (a server it started may still run
+                # with a broken link; left alone it would be attached to below as a
+                # stranger and never stopped)
+                dead = self._sessions.pop(key, None)
+                self._refs.pop(key, None)
             if dead is not None:
                 try:
                     dead.close(fast=True)
@@ -2904,122 +2956,102 @@ class Hub:
             s = self._opener(project, root=root, **kw)
             with self._lock:
                 self._sessions[key] = s
-                self._refs[key] = 1
+                self._refs[key] = refs
             return s
 
     def prestart(self, project: str, root: Optional[str] = None, **kw) -> None:
-        """Open the session of ``project`` on a worker thread and let it linger: the server
-        boots while the caller does other work, and the next :meth:`acquire` (it waits for
-        an opening in progress) gets it. Failures are left to that acquire."""
+        """Open the session of ``project`` on a worker thread: the server boots while the
+        caller does other work, and the next :meth:`acquire` (it waits for an opening in
+        progress) gets it. :meth:`close_unused` ends one nobody asked for. Failures are left
+        to that acquire."""
+        key = self._key(project, root)
+        with self._lock:
+            self._ahead.add(key)
 
         def run():
             try:
-                s = self.acquire(project, root=root, **kw)
+                self._take(key, project, root, 0, kw)
             except Exception:  # noqa: BLE001 -- swallow-ok: the real acquire reports it
                 return
-            self.release(s)
+            with self._lock:
+                wanted = key in self._ahead or self._refs.get(key, 0) > 0
+            if not wanted:
+                self.close_unused()
 
         gcguard.before_worker()
         threading.Thread(target=run, daemon=True, name="ctsim-prestart").start()
 
-    def release(self, session: Session, linger: Optional[float] = None) -> None:
-        key = session.hub_key
+    def close_unused(self) -> None:
+        """End the sessions opened ahead that nobody took."""
         with self._lock:
-            if self._sessions.get(key) is not session:
-                drop = True
-            else:
-                n = self._refs.get(key, 1) - 1
-                self._refs[key] = n
-                drop = False
-                if n > 0:
-                    return
-        if drop:
-            # not the hub's any more (replaced, or let go by close_started): a close can take
-            # seconds (hello, shutdown, the process ending) and the caller may be the GUI
-            # thread (a tab that stops): closed on a worker, never in the caller
-            if not session.closing:
-                gcguard.before_worker()
-                threading.Thread(
-                    target=self._close_quietly, args=(session,), daemon=True, name="ctsim-close"
-                ).start()
-            return
-        wait = self.linger if linger is None else linger
-        if wait <= 0:
-            self._close_key(key, session)
-            return
-        gcguard.before_worker()
-        t = threading.Timer(wait, self._close_key, (key, session))
-        t.daemon = True
-        with self._lock:
-            old = self._timers.pop(key, None)
-            self._timers[key] = t
-        if old is not None:
-            old.cancel()
-        t.start()
+            self._ahead.clear()
+            idle = [k for k in self._sessions if self._refs.get(k, 0) <= 0]
+            gone = [self._forget(k) for k in idle]
+        self._close_soon(gone)
 
-    def _close_key(self, key: Tuple[str, str], session: Session) -> None:
+    def release(self, session: Session) -> None:
+        """One user less; the last one ends the session. Never waits (a close can take
+        seconds, and the caller may be the GUI thread)."""
         with self._lock:
-            if self._sessions.get(key) is session and self._refs.get(key, 0) <= 0:
-                self._sessions.pop(key, None)
-                self._refs.pop(key, None)
-                self._timers.pop(key, None)
-            elif self._sessions.get(key) is session:
-                return
-        session.close()
+            key = next((k for k, s in self._sessions.items() if s is session), None)
+            if key is not None:
+                self._refs[key] = self._refs.get(key, 1) - 1
+                if self._refs[key] > 0:
+                    return
+                self._forget(key)
+        self._close_soon([session])
+
+    def _forget(self, key: Tuple[str, str]) -> Session:
+        """Take a session out (the lock is held): the next acquire opens a new one."""
+        self._refs.pop(key, None)
+        s = self._sessions.pop(key)
+        s.leave()
+        return s
 
     def sessions(self) -> List[Session]:
         with self._lock:
             return list(self._sessions.values())
 
-    def close_started(self, project: Optional[str] = None) -> int:
-        """Let go of every server this process started."""
-        key = project_key(project) if project else None
+    def end(self, session: Session) -> None:
+        """End a session now whoever uses it (Restart, Stop): the next acquire opens a new
+        one. A server another program started is only let go."""
         with self._lock:
-            mine = [
-                (k, s)
-                for k, s in self._sessions.items()
-                if s.server is not None and (key is None or k[0] == key)
-            ]
-            for k, s in mine:
-                self._sessions.pop(k, None)
-                self._refs.pop(k, None)
-                t = self._timers.pop(k, None)
-                if t is not None:
-                    t.cancel()
-        for _k, s in mine:
-            _stopping_add(s.server.pid)
-        if mine:
-            gcguard.before_worker()
-            threading.Thread(
-                target=self._close_all, args=([s for _k, s in mine],), daemon=True, name="ctsim-close"
-            ).start()
+            key = next((k for k, s in self._sessions.items() if s is session), None)
+            if key is not None:
+                self._forget(key)
+        session.must_end = True
+        self._close_soon([session])
+
+    def end_started(self) -> int:
+        """:meth:`end` every session whose server this process started."""
+        with self._lock:
+            mine = [self._forget(k) for k, s in list(self._sessions.items()) if s.server is not None]
+        for s in mine:
+            s.must_end = True
+        self._close_soon(mine)
         return len(mine)
 
     @staticmethod
-    def _close_quietly(session: Session) -> None:
-        try:
-            session.close()
-        except Exception:  # noqa: BLE001
-            logsetup.note_exception("sim.client.hub_close")
+    def _close_soon(sessions: List[Session]) -> None:
+        todo = [s for s in sessions if not s.closing]
+        if not todo:
+            return
 
-    @staticmethod
-    def _close_all(sessions: List[Session]) -> None:
-        for s in sessions:
-            try:
-                s.close()
-            except Exception:  # noqa: BLE001
-                logsetup.note_exception("sim.client.close_started")
+        def run():
+            for s in todo:
+                try:
+                    s.close()
+                except Exception:  # noqa: BLE001
+                    logsetup.note_exception("sim.client.hub_close")
+
+        gcguard.before_worker()
+        threading.Thread(target=run, daemon=True, name="ctsim-close").start()
 
     def shutdown(self, fast: bool = False) -> None:
         """Close every session now (``fast`` at application exit)."""
         with self._lock:
-            sessions = list(self._sessions.values())
-            timers = list(self._timers.values())
-            self._sessions.clear()
-            self._refs.clear()
-            self._timers.clear()
-        for t in timers:
-            t.cancel()
+            self._ahead.clear()
+            sessions = [self._forget(k) for k in list(self._sessions)]
         for s in sessions:
             try:
                 s.close(fast=fast)

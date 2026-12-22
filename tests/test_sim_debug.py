@@ -77,10 +77,10 @@ def test_errors_marked_on_the_page_and_show_on_page():
         sp.canvas.show_numbers = True
         assert "Objects here: AN 11" in sp.canvas.tooltip_at(at)
         # the toggle hides the marks
-        win.clock.act_errors.setChecked(False)
+        win.page_bar.act_errors.setChecked(False)
         assert not sp.canvas.show_errors
         assert "errors. Last" not in sp.canvas.tooltip_at(at)
-        win.clock.act_errors.setChecked(True)
+        win.page_bar.act_errors.setChecked(True)
         # Outputs: the details and Show on Page
         win.outputs.add_entries([e])
         win.outputs.log.setCurrentItem(win.outputs.log.topLevelItem(0))
@@ -135,9 +135,9 @@ def test_debug_pause_where_names_the_function_line_and_object():
     assert debug_pause_where({}) == "page code"
 
 
-def test_a_debugger_pause_holds_the_tabs_requests_and_shows_over_the_page():
+def test_a_debugger_pause_holds_the_tabs_requests_and_shows_in_the_strip():
     """ctsim/debugPaused: page code the debugger stopped holds the whole
-    simulation; the source sends nothing it would wait for, the tab says where it stopped,
+    simulation; the source sends nothing it would wait for, the strip says where it stopped,
     and both end with paused false."""
     _app()
     from ctgedit.ui.simulate import window as W
@@ -145,7 +145,8 @@ def test_a_debugger_pause_holds_the_tabs_requests_and_shows_over_the_page():
     from ctgedit.ui.simulate.sources import FakeSimulation
 
     sim = EngineSimulation(fake=FakeSimulation(clock=_Clock()))
-    sp = W.SimulatedPage("FxSim1.ctg", page=_rect_page(), sim=sim)
+    win = W.SimulateWindow()
+    win.open_page("FxSim1.ctg", page=_rect_page(), sim=sim)
     try:
         on_event = sim._event_listener(sim._gen)
         assert sim.debug_paused() is None
@@ -155,16 +156,17 @@ def test_a_debugger_pause_holds_the_tabs_requests_and_shows_over_the_page():
             texts = [e.text for e in sim._log]
         assert any(t.startswith("Paused by the debugger in fillLevel, Genie.ci:18") for t in texts)
         assert sim._held_by_debugger("a tag write")
-        sp._show_debug_pause()
-        lab = sp._pause_overlay
-        assert not lab.isHidden() and "fillLevel, Genie.ci:18 (AN 44 on FxSim1)" in lab.text()
+        win.tick()
+        assert win.strip.state.text().startswith("Held")
+        assert "fillLevel, Genie.ci:18 (AN 44 on FxSim1)" in win.strip.banner.text()
         on_event("ctsim/debugPaused", {"paused": False, "task": 12})
         assert sim.debug_paused() is None and not sim._held_by_debugger("a tag write")
-        sp._show_debug_pause()
-        assert lab.isHidden()
+        win.tick()
+        assert not win.strip.state.text().startswith("Held")
+        assert "fillLevel" not in win.strip.banner.text()
     finally:
-        sp.stop()
-        sp.deleteLater()
+        win.close()
+        win.deleteLater()
 
 
 def test_a_slider_drag_is_one_log_line():

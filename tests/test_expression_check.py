@@ -134,7 +134,7 @@ def test_a_command_box_checks_at_a_pause():
     ed.deleteLater()
 
 
-def test_the_checker_is_one_per_project_and_refuses_an_older_simulator(tmp_path):
+def test_the_checker_is_one_per_project(tmp_path):
     _app()
     from ctgedit.ui import expression_check as EC
 
@@ -163,14 +163,14 @@ def test_the_checker_is_one_per_project_and_refuses_an_older_simulator(tmp_path)
             self.alive = False
 
     new = NewSession()
-    a.opener = lambda _p: new
+    a.simulator = EC._Simulator(lambda: new)
     got = []
     a.check("Nope(1)", "command", got.append)
     deadline = QtCore.QDeadlineTimer(5000)
     while not got and not deadline.hasExpired():
         QtWidgets.QApplication.processEvents()
     assert got[0]["ok"] is False and new.asked == [
-        ("checkExpression", {"text": "Nope(1)", "kind": "command"})
+        ("checkExpression", {"text": "Nope(1)", "kind": "command", "project": "Proj"})
     ]
     assert EC.summary(got[0]) == "E2064 Function not found (column 1)"
     a.close()
@@ -213,7 +213,7 @@ def test_genie_parameters_and_associations_are_compiled_as_names(tmp_path):
             self.alive = False
 
     c = EC.ExpressionChecker(str(tmp_path / "Lib"))
-    c.opener = lambda _p: Session()
+    c.simulator = EC._Simulator(Session)
     texts = ("%Tag%_PV > 3", "?INT 2? + Nope_Tag", "%Fn%(1)", "%Tag% + )", '%Tag% + "x"')
     got = {}
     for t in texts:

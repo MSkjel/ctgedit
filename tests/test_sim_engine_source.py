@@ -44,7 +44,7 @@ def page_file(tmp_path):
 
 @pytest.fixture
 def hub():
-    h = C.Hub(linger=0)
+    h = C.Hub()
     yield h
     h.shutdown()
 
@@ -103,7 +103,8 @@ def test_no_engine_keeps_the_demo_and_says_why(tmp_path, servers, hub, page_file
     assert wait_for(lambda: not sim.status().busy)
     st = sim.status()
     assert st.demo and st.engine_missing and st.can_retry and not st.connected
-    assert "ctsim.exe" in st.text and "Looked in" in st.detail
+    assert "ctsim.exe" in st.why and "Looked in" in st.detail
+    assert st.text == "Not running" and "shows demo values" in st.why
     first = sim.poll()
     assert first is not None and 11 in first.objects  # the demo draws the page
     assert {t.name for t in sim.tags()} >= {"Tank1.Level", "Pump1.Run"}  # the demo's
@@ -119,7 +120,7 @@ def test_no_engine_shows_the_page_as_saved(tmp_path, servers, hub, page_file, mo
     sim.start(page_file, _rect_page())
     assert wait_for(lambda: not sim.status().busy)
     st = sim.status()
-    assert st.engine_missing and "shows as it is saved" in st.text
+    assert st.engine_missing and "shows as it is saved" in st.why
     assert sim.poll() is None
     assert not [t for t in sim.tags() if t.name in ("Tank1.Level", "Pump1.Run")]
     sim.stop()
@@ -129,12 +130,12 @@ def test_turned_off_and_unsaved_pages_stay_on_the_demo(hub, monkeypatch, page_fi
     monkeypatch.setenv(C.DISABLE_ENV, "1")
     sim = _sim(hub)
     sim.start(page_file, _rect_page())
-    assert sim.status().demo and "turned off" in sim.status().text
+    assert sim.status().demo and "turned off" in sim.status().why
     sim.stop()
     monkeypatch.delenv(C.DISABLE_ENV)
     sim = _sim(hub)
     sim.start("", _rect_page())
-    assert "save the page in a project" in sim.status().text
+    assert "Save the page in a project" in sim.status().why
     sim.stop()
 
 
@@ -146,8 +147,8 @@ def test_tags_writes_log_and_clock_from_a_server_without_pages(servers, hub, pag
         sim.start(page_file, _rect_page())
         assert wait_for(lambda: sim.tags_active() and not sim.status().busy)
         st = sim.status()
-        assert st.connected and st.demo and "cannot run pages yet" in st.text
-        assert "'Proj'" in st.text and "already running" in st.text
+        assert st.connected and st.demo and "cannot run pages" in st.why
+        assert st.project == "Proj" and "already running" in st.detail and st.shared
         # the page's own tags (ctsim/tags {page})
         rows, total = sim.search_tags("", page_only=True)
         assert [t.name for t in rows] == ["Tank1.Level", "Pump1.Run", "Message"]
@@ -185,8 +186,8 @@ def test_tags_writes_log_and_clock_from_a_server_without_pages(servers, hub, pag
         assert any(e.text == "NoSuchTag was not set: error 51 Tag not found" for e in entries)
         # the clock bar drives the server's clock
         sim.clock("step")
-        assert wait_for(lambda: sim.clock_state().scan == 1)
-        assert srv.scan == 1 and sim.clock_state().time == 0.25
+        assert wait_for(lambda: sim.clock_state().time == 0.25)
+        assert srv.scan == 1
         assert wait_for(
             lambda: next(t for t in sim.search_tags("", True)[0] if t.name == "Tank1.Level").value == 78.5
         )
@@ -241,7 +242,7 @@ def test_the_page_switches_to_the_servers_states(servers, hub, page_file):
         assert sim.poll() is None
         # a step sends pageChanged for the window
         sim.clock("step")
-        assert wait_for(lambda: sim.clock_state().scan == 1)
+        assert wait_for(lambda: sim.clock_state().time == 0.25)
         sim.clock("step")
         got = []
         assert wait_for(
@@ -263,7 +264,8 @@ def test_the_page_switches_to_the_servers_states(servers, hub, page_file):
         srv.stop()
 
 
-def test_a_server_crash_goes_back_to_the_demo(servers, hub, page_file):
+def test_a_server_crash_leaves_the_last_values(servers, hub, page_file):
+    """The page, the tags and the clock stay as they last were, and the status says so."""
     proj = os.path.dirname(page_file)
     srv = F.FakeServer(proj, servers, pages=True).start()
     sim = _sim(hub)
@@ -272,17 +274,23 @@ def test_a_server_crash_goes_back_to_the_demo(servers, hub, page_file):
         assert wait_for(lambda: not sim.status().demo)
         while sim.poll() is not None:
             pass
+        sim.clock("step")
+        assert wait_for(lambda: sim.clock_state().time == 0.25)
+        assert wait_for(lambda: sim.search_tags("", page_only=True)[0])
+        while sim.poll() is not None:
+            pass
         srv.crash()
-        assert wait_for(lambda: sim.status().demo)
+        assert wait_for(lambda: sim.ended)
         st = sim.status()
-        assert "stopped" in st.text and st.can_retry and not st.connected
-        back = sim.poll()
-        assert back is not None and back.replace and 11 in back.objects  # demo, whole set
-        assert not sim.tags_active() and sim.tags()  # the demo's tags
-        # Reconnect: no server now, and none can be started here
-        sim.reconnect()
+        assert st.text == "Stopped at 0.2 s" and st.can_retry and not st.connected
+        assert "The page shows its last values." in st.why and "as it is saved" not in st.why
+        assert sim.poll() is None  # (what is drawn stays)
+        assert [t.name for t in sim.tags(page_only=True)] == ["Tank1.Level", "Pump1.Run", "Message"]
+        assert not sim.clock_state().running and sim.clock_state().time == 0.25
+        # Restart: no server now, and none can be started here
+        sim.restart()
         assert wait_for(lambda: not sim.status().busy)
-        assert sim.status().demo
+        assert sim.status().text == "Not running" and not sim.ended
     finally:
         sim.stop()
         srv.stop()
@@ -297,13 +305,13 @@ def test_a_started_server_runs_the_clock_bar_and_stops_with_the_tab(servers, hub
         sim.start(page_file, _rect_page())
         assert wait_for(lambda: not sim.status().demo, timeout=15)
         st = sim.status()
-        assert "started by ctgedit" in st.text and st.engine == "ctsim 0.0-fake"
+        assert "started by ctgedit" in st.detail and not st.shared and st.engine == "ctsim 0.0-fake"
         srv = sim.session.server
         assert srv.running()
         # the window starts the clock: a server of our own follows the bar
         sim.clock("run")
         assert wait_for(lambda: sim.clock_state().running)
-        assert wait_for(lambda: sim.clock_state().scan >= 2, timeout=15)
+        assert wait_for(lambda: sim.clock_state().time >= 0.5, timeout=15)
     finally:
         sim.stop()
     assert wait_for(lambda: not srv.running(), timeout=15)
@@ -331,12 +339,11 @@ def test_the_simulate_window_on_the_fake_server(servers, hub, page_file, monkeyp
             )[1],
             pump=pump,
         )
-        # all is well: no line over the page, the status bar names the simulator
-        assert wait_for(
-            lambda: (win.tick(), "Cicode simulator for 'Proj'" in win.sim_status.text())[1], pump=pump
-        )
-        assert not win.status_row.isVisibleTo(win)
-        assert not win.reconnect_button.isVisibleTo(win)
+        # all is well: the strip says so in one row, without a banner
+        assert wait_for(lambda: (win.tick(), win.strip.project.text() == "Proj")[1], pump=pump)
+        assert not win.strip.banner.isVisibleTo(win)
+        # (another program started this simulation: it is not ctgedit's to end)
+        assert not win.strip.act_restart.isEnabled() and not win.strip.act_stop.isEnabled()
         # the Inputs panel lists the server's tags (the page's own; they come over a few ticks)
         assert wait_for(
             lambda: (win.tick(), {"Tank1.Level", "Pump1.Run", "Message"} <= set(win.inputs._tags))[1],
@@ -363,11 +370,13 @@ def test_the_simulate_window_on_the_fake_server(servers, hub, page_file, monkeyp
         win.inputs.toggle.setChecked(True)
         assert wait_for(lambda: srv.by_name["pump1.run"]["value"] == 1, pump=pump)
         # the clock bar drives the server's clock
-        win.clock.act_pause.trigger() if win.clock.act_pause.isEnabled() else None
-        assert wait_for(lambda: (win.tick(), win.clock.act_step.isEnabled())[1], pump=pump)
-        win.clock.act_step.trigger()
+        win.strip.act_pause.trigger() if win.strip.act_pause.isEnabled() else None
+        assert wait_for(lambda: (win.tick(), win.strip.act_step.isEnabled())[1], pump=pump)
+        win.strip.act_step.trigger()
         assert wait_for(lambda: srv.scan >= 1, pump=pump)
-        assert wait_for(lambda: (win.tick(), "Scan %d" % srv.scan in win.clock.status.text())[1], pump=pump)
+        assert wait_for(
+            lambda: (win.tick(), win.strip.state.text() == "Paused at %.1f s" % srv.time)[1], pump=pump
+        )
         # the Outputs panel gets the server's log lines
         sim.session.call("Add(2,5)")
         assert wait_for(
@@ -377,11 +386,12 @@ def test_the_simulate_window_on_the_fake_server(servers, hub, page_file, monkeyp
             )[1],
             pump=pump,
         )
-        # the server stops: back to the demo, the status line says so and offers Reconnect
+        # the server stops: the strip says so and offers Restart, the page greys
         srv.crash()
-        assert wait_for(lambda: (win.tick(), "stopped" in win.note.text())[1], pump=pump)
-        assert win.status_row.isVisibleTo(win)  # a problem: the line comes back
-        assert win.reconnect_button.isVisibleTo(win)
+        assert wait_for(lambda: (win.tick(), win.strip.state.text().startswith("Stopped"))[1], pump=pump)
+        assert win.strip.banner.isVisibleTo(win) and "last values" in win.strip.banner.text()
+        assert win.strip.act_restart.isEnabled() and not win.strip.act_stop.isEnabled()
+        assert sp.canvas.dimmed
         win.close_tab(0)
     finally:
         win.close()
@@ -407,22 +417,23 @@ def test_the_window_offers_to_choose_the_simulator(tmp_path, servers, hub, page_
         win.show()
         assert wait_for(lambda: (win.tick(), sim.status().engine_missing)[1], pump=pump)
         win.tick()
-        assert win.engine_button.isVisibleTo(win) and win.reconnect_button.isVisibleTo(win)
-        assert "Demo values" in win.note.text() and "Looked in" in win.note.toolTip()
-        # choosing a ctsim.exe stores the setting and reconnects with it
+        assert [b.text() for b in win.strip.banner.buttons] == ["Choose Simulator…"]
+        assert win.strip.act_restart.isEnabled()
+        assert "demo values" in win.strip.banner.text() and "Looked in" in win.strip.state.toolTip()
+        # choosing a ctsim.exe stores the setting and starts again with it
         script = os.path.join(HERE, "fake_ctsim.py")
         exe = tmp_path / "eng" / C.EXE_NAME
         exe.parent.mkdir()
         exe.write_bytes(b"")
         (exe.parent / C.DLL_NAME).write_bytes(b"")
         seen = []
-        orig = sim.reconnect
-        sim.reconnect = lambda engine_path=None: (seen.append(engine_path), orig(engine_path))
+        orig = sim.restart
+        sim.restart = lambda: (seen.append(sim.engine_path), orig())
         win.set_engine_path(str(exe))
         assert SW.engine_setting() == str(exe) and seen == [str(exe)]
         assert sim.engine_path == str(exe)
         win.set_engine_path("")
-        assert SW.engine_setting() == "" and seen[-1] == ""
+        assert SW.engine_setting() == "" and seen[-1] is None
         del script
     finally:
         win.close()
@@ -487,7 +498,7 @@ def test_event_bodies_become_log_lines(hub, monkeypatch):
     assert ("error", "The scenario ended: 1 passed, 1 failed, 0 skipped, 0 errors") in lines
     assert ("error", "Scenario: expect WTP_T201_LT wanted 99, got 85") in lines
     cs = sim.clock_state()
-    assert cs.running and cs.speed == 2.0 and cs.time >= 1.0 and cs.scan >= 4
+    assert cs.running and cs.speed == 2.0 and cs.time == 1.0
     sim.stop()
 
 
@@ -516,7 +527,7 @@ def test_another_page_in_this_window_is_not_drawn(servers, hub, page_file):
             {"window": w, "page": "Overview", "objects": [{"an": 11, "state": {"move": [50, 50]}}]},
         )
         assert not sim.page_active() and sim.status().demo
-        assert "Overview" in sim.status().text and sim.status().can_retry
+        assert "Overview" in sim.status().why and sim.status().can_retry
         back = sim.poll()
         assert back is not None and back.replace  # the demo, whole set
         assert back.objects.get(11) is None or back.objects[11].move != (50.0, 50.0)
@@ -602,7 +613,7 @@ def test_a_project_the_engine_refuses_says_why(servers, hub, page_file):
         assert wait_for(lambda: not sim.status().busy, timeout=15)
         st = sim.status()
         assert st.demo and st.can_retry and not st.connected
-        assert "not compiled" in st.text and "_LIBRARY.RDB" in st.detail
+        assert "not compiled" in st.why and "_LIBRARY.RDB" in st.detail
         assert "exit code 1" in st.detail
     finally:
         sim.stop()
@@ -695,12 +706,12 @@ def test_the_inputs_panel_follows_thousands_of_changing_tags():
 
 
 def test_a_new_simulator_choice_is_not_answered_by_the_old_server(servers, page_file):
-    """Choose Simulator / reconnect(engine_path=...): a server ctgedit started with the
-    previous ctsim.exe is let go, and another tab on it falls back to the demo and says so."""
+    """Choose Simulator (and Restart) end the server ctgedit started before for every tab of
+    it: each starts again, on one new server."""
     script = os.path.join(HERE, "fake_ctsim.py")
     py = getattr(sys, "_base_executable", "") or sys.executable
     loc = C.EngineLocation(script, "test", argv=[py, script, "--pages"])
-    hub = C.Hub(linger=30.0)
+    hub = C.Hub()
     a, b = _sim(hub, location=loc), _sim(hub, location=loc)
     try:
         a.start(page_file, _rect_page())
@@ -709,19 +720,14 @@ def test_a_new_simulator_choice_is_not_answered_by_the_old_server(servers, page_
         assert wait_for(lambda: b.page_active(), timeout=15)
         old = a.session.server
         assert b.session is a.session and old.running()
-        a.reconnect(engine_path=r"C:\other\ctsim.exe")
+        assert a.same_simulation(b)
+        a.end_session()
+        for sim in (a, b):
+            sim.engine_path = r"C:\other\ctsim.exe"
+            sim.restart()
         assert wait_for(lambda: not old.running(), timeout=15)
-        assert wait_for(
-            lambda: (
-                a.page_active()
-                and a.session is not None
-                and a.session.server is not None
-                and a.session.server.pid != old.pid
-            ),
-            timeout=15,
-        )
-        assert wait_for(lambda: b.status().demo and "closed the connection" in b.status().text)
-        assert b.status().can_retry
+        assert wait_for(lambda: a.page_active() and b.page_active(), timeout=15)
+        assert a.session is b.session and a.session.server.pid != old.pid
     finally:
         a.stop()
         b.stop()

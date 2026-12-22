@@ -47,7 +47,7 @@ def test_the_same_error_from_the_same_place_is_one_row_with_a_count():
     # the severity buttons count the lines: 5 errors, 1 info line
     assert p.severity_buttons["error"].text() == "5"
     assert p.severity_buttons["info"].text() == "1"
-    assert p.summary.text() == "Showing everything: 6 lines in 3 rows."
+    assert not p.summary.isVisibleTo(p)  # (nothing is hidden: no line about it)
 
 
 def test_a_group_opens_to_its_occurrences_and_the_details_say_how_often():
@@ -129,7 +129,7 @@ def test_clear_empties_everything():
     p = _panel()
     p.add_entries([_err(1.0), _err(2.0)])
     p.clear()
-    assert not p.entries() and not p.groups() and p.summary.text() == "Nothing logged yet."
+    assert not p.entries() and not p.groups() and not p.summary.isVisibleTo(p)
 
 
 def test_every_line_has_a_type_and_a_severity():

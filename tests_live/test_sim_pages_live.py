@@ -77,7 +77,7 @@ def env(install, monkeypatch, tmp_path):
     monkeypatch.delenv(C.DISABLE_ENV, raising=False)
     # the art of the copied pages: the live libraries, read only
     monkeypatch.setenv("CTG_LIB_PATH", os.pathsep.join(os.path.join(R2_USER, p) for p in CHAIN))
-    hub = C.Hub(linger=0)
+    hub = C.Hub()
     yield install, hub
     hub.shutdown()
 
@@ -117,8 +117,8 @@ def _wait_live(sim):
     if not sim.page_active():
         caps = (sim.session.hello.get("capabilities") or {}) if sim.session else {}
         if not caps.get("pages"):
-            pytest.skip("this ctsim.exe has no page animator (%s)" % sim.status().text)
-        pytest.fail(sim.status().text)
+            pytest.skip("this ctsim.exe has no page animator (%s)" % sim.status().why)
+        pytest.fail(str(sim.status()))
 
 
 class _States:

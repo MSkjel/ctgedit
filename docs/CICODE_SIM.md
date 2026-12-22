@@ -22,7 +22,16 @@ engine is a separate .NET program in the `external/cicode-sim` submodule.
 | `ctgedit/sim/state.py` | One animated object's state for one scan, as the engine sends it. |
 | `ctgedit/render/sim_states.py` | Draws the states on top of the page scene. |
 | `ctgedit/render/sim_drawn.py`, `sim_alarmlists.py` | What the page's Cicode drew: shapes, text, alarm lists. |
-| `ctgedit/ui/simulate/` | The Simulate window: canvas, tags and watch panels, inspector, outputs. |
+| `ctgedit/ui/simulate/` | The Simulate window: status strip, canvas, tags and watch panels, inspector, outputs. |
+| `ctgedit/ui/expression_check.py` | The checks in expression fields. |
+
+Processes:
+
+- A simulation belongs to a compiled project (`io/tagscope.compiled_unit`): the pages of every
+  project compiled with it share one `ctsim serve`. The last page's close ends it.
+- The checks use a private server per compiled project (`serve --private`), which no simulation
+  joins.
+- `client.PROTOCOL_REVISION` is the oldest protocol taken; there is no fallback for an older one.
 
 ## Tests
 

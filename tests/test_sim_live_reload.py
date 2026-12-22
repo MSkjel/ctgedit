@@ -34,7 +34,7 @@ def servers(tmp_path, monkeypatch):
 
 @pytest.fixture
 def hub():
-    h = C.Hub(linger=0)
+    h = C.Hub()
     yield h
     h.shutdown()
 
@@ -638,9 +638,9 @@ def test_live_a_changed_ci_function_shows_on_the_running_page(fx_install, server
             pump=_pump,
         )
         if not sim.page_active():
-            if "no server yet" in sim.status().text:
-                pytest.skip(sim.status().text)
-            pytest.fail(sim.status().text)
+            if "no server yet" in sim.status().why:
+                pytest.skip(sim.status().why)
+            pytest.fail(str(sim.status()))
         assert wait_for(lambda: "111" in text(), timeout=30, pump=_pump), (
             text(),
             [e.text for e in sp.log][-10:],

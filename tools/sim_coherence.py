@@ -550,9 +550,9 @@ def main(argv=None) -> int:
         help="leave the snapshot tags unlocked (the project's code may move them)",
     )
     ap.add_argument(
-        "--no-seed-trends",
+        "--no-trend-history",
         action="store_true",
-        help="no trend history before the start (ctsim/options seedTrendHistory)",
+        help="leave the trends without history (ctsim/fillTrendHistory)",
     )
     args = ap.parse_args(argv)
     SPC._app()
@@ -571,7 +571,7 @@ def main(argv=None) -> int:
             live_state=not args.no_live_state,
             workspace=args.workspace,
             hold=not args.no_hold,
-            seed_trends=not args.no_seed_trends,
+            trend_history=not args.no_trend_history,
         )
         t0 = time.monotonic()
         try:

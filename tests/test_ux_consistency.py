@@ -146,7 +146,7 @@ def test_the_simulate_window_has_the_editors_zoom_commands_on_its_keys(sim):
     cv = sp.canvas
     acts = win.sim_actions()
     for cid in ("sim.zoom_fit", "sim.zoom_100", "sim.zoom_in", "sim.zoom_out"):
-        assert cid in acts and acts[cid] in win.clock.page_bar.actions()
+        assert cid in acts and acts[cid] in win.page_bar.actions()
         assert cid in keymap.SIM_RESERVED
     keys = {cid: ks for cid, (ks, _s) in keymap.sim_resolve()[0].items()}
     assert keys["sim.zoom_fit"] == ["Ctrl+0"] and keys["sim.zoom_100"] == ["Ctrl+1"]

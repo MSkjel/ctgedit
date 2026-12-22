@@ -103,7 +103,7 @@ def test_live_a_changed_ci_function_shows_on_the_running_page(live_env):
             pump=_pump,
         )
         if not sim.page_active():
-            pytest.fail(sim.status().text)
+            pytest.fail(str(sim.status()))
         assert wait_for(lambda: "111" in text(), timeout=30, pump=_pump), text()
         unit = [os.path.normcase(d) for _n, d in sim.session.unit]
         assert os.path.normcase(os.path.dirname(probe)) in unit, unit

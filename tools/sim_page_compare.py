@@ -204,7 +204,7 @@ class CaseRun:
         workspace: bool = False,
         startup: bool = True,
         hold: bool = True,
-        seed_trends: bool = True,
+        trend_history: bool = True,
     ):
         self.dir = case_dir
         self.live_state = live_state
@@ -212,8 +212,8 @@ class CaseRun:
         #: leaves the recorded state as it is (finding 4)
         self.hold = hold
         self._locked: set = set()
-        #: seed the trends' history as the Simulate window does (ctsim/options)
-        self.seed_trends = seed_trends
+        #: fill the trends' history as the Simulate window does (ctsim/fillTrendHistory)
+        self.trend_history = trend_history
         #: the last frame's snapshot tags that moved after the settle, its replayed calls' notes
         self.last_drift: List[str] = []
         self.call_notes: List[str] = []
@@ -253,7 +253,6 @@ class CaseRun:
         self.session = C.open_session(self.project, location=self.loc, start_timeout=180, viewer=self.startup)
         self.session.clock_request("pause")
         self.open_notes = []
-        self._options()
         self._sent_models: set = set()
         window = None
         if self.startup:
@@ -283,6 +282,7 @@ class CaseRun:
         self.window = int(body["window"])
         self.source = str(body.get("source") or "")
         self.open_notes += [str(n) for n in body.get("notes") or ()]
+        self._fill_trends()
         self.session.clock_request("step", 0.5)
 
     def _preset(self) -> None:
@@ -328,17 +328,16 @@ class CaseRun:
                 break
         return t
 
-    def _options(self) -> None:
-        """The simulator options the Simulate window sets for the tab that drives the
-        simulation (window.py, ctsim_source._send_seed): the trends' history seeded."""
+    def _fill_trends(self) -> None:
+        """The history of the page's trends, as the Simulate window asks for it."""
         from ctgedit.sim import client as C
 
-        if not self.seed_trends:
+        if not self.trend_history:
             return
         try:
-            self.session.request("options", {"seedTrendHistory": True})
+            self.session.request("fillTrendHistory", {"window": self.window})
         except C.CtsimError as e:
-            self.open_notes.append("options: %s" % e)
+            self.open_notes.append("fillTrendHistory: %s" % e)
 
     def _replay_calls(self, frame: dict) -> List[str]:
         """Replay a frame's recorded Cicode calls."""
@@ -435,7 +434,6 @@ class CaseRun:
 
         self.open_notes = []
         self.session = C.open_session(self.project, location=self.loc, start_timeout=180, viewer=True)
-        self._options()
         self.session.clock_request("run")
         body = self.session.request(
             "load", self.session.load_args(startup="auto", start_page=True), timeout=C.LOAD_TIMEOUT
@@ -467,6 +465,7 @@ class CaseRun:
             self._feed_models(sent)
             time.sleep(0.3)
         self.session.clock_request("pause")
+        self._fill_trends()
         self.session.clock_request("step", 0.5)
 
     def frame_state(self, frame: dict):
@@ -588,9 +587,9 @@ def main(argv=None) -> int:
         help="leave the snapshot tags unlocked (the project's code may move them)",
     )
     ap.add_argument(
-        "--no-seed-trends",
+        "--no-trend-history",
         action="store_true",
-        help="no trend history before the start (ctsim/options seedTrendHistory)",
+        help="leave the trends without history (ctsim/fillTrendHistory)",
     )
     args = ap.parse_args(argv)
     _app()
@@ -613,7 +612,7 @@ def main(argv=None) -> int:
             workspace=args.workspace,
             startup=not args.no_startup,
             hold=not args.no_hold,
-            seed_trends=not args.no_seed_trends,
+            trend_history=not args.no_trend_history,
         )
         t0 = time.monotonic()
         try:

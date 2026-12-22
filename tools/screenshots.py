@@ -90,7 +90,7 @@ def take(name: str, root: str, work: str, out: str) -> str:
         top.showNormal()
         top.resize(1500, 900)
         _pump(app, 1.5)
-        target.clock.act_zoom_fit.trigger()
+        target.page_bar.act_zoom_fit.trigger()
         _pump(app, 2.0)
     path = os.path.join(out, name + ".png")
     if not target.grab().save(path):

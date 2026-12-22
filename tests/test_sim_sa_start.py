@@ -58,7 +58,7 @@ def test_the_startup_page_that_builds_a_workspace_is_found(fx_project, tmp_path,
 
 def test_the_client_asks_for_the_start_and_the_navigation():
     s = C.Session.__new__(C.Session)
-    s.project, s.requested_root = "X", ""
+    s.project, s.requested_root, s.hello = "X", "", {}
     assert C.Session.load_args(s, startup="auto", start_page=True) == {
         "project": "X",
         "startup": "auto",
@@ -78,7 +78,7 @@ def servers(tmp_path, monkeypatch):
 
 @pytest.fixture
 def hub():
-    h = C.Hub(linger=0)
+    h = C.Hub()
     yield h
     h.shutdown()
 

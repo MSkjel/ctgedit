@@ -6,6 +6,26 @@ the page in the editor doesn't change.
 
 If the simulator can't run a page, the window shows it as saved and says why at the top.
 
+## The status strip
+
+The strip at the top says what the simulation of the current tab does:
+
+- **Run** ([[F5]]) starts the clock and **Pause** ([[Shift+F5]]) stops it. **Step** ([[F10]]) runs
+  one scan while paused. Settings > Simulate can make it ten scans or one second.
+- **Restart** ends the simulation and starts it again with the project as it is now. Tags,
+  alarms and held values start over; the open pages stay.
+- **Stop** ends the simulation. Its pages turn grey and keep their last values.
+- The state and the simulated time come from the simulator. If it doesn't answer for 3 seconds,
+  the strip says so: wait for a long step, or click **Restart**.
+- **Speed** runs from 0.25x to 10x. If the simulator can't keep up, the speed it reaches shows
+  beside it.
+- **Project** is the project the page runs in.
+- **User** sets who's logged in ([The user](#the-user)).
+- **Held** counts the tags held at your value. Click it to release one or all of them.
+- **Errors** counts the errors logged. Click it to see them in Outputs.
+
+**Restart** and **Stop** are off for a simulation another program started, such as VS Code.
+
 ## Open a page in the simulator
 
 - Tools > Simulate Page ([[Ctrl+F5]]), the Simulate button next to Compile and Run, or
@@ -22,16 +42,18 @@ If the simulator can't run a page, the window shows it as saved and says why at 
 Drag the window's title bar into the editor window to dock it, or out again to float it.
 
 While you work in it, keys go to the simulated page, not the editor. Closing the Simulate
-window, or the editor window it's docked in, stops its simulations.
+window, or the editor window it's docked in, ends its simulations at once.
 
 ## The Cicode simulator
 
-- All pages of a project share one simulation: tags, clock and log.
+- All pages of a project share one simulation: tags, clock and log. So do the pages of the
+  projects compiled together with it.
 - An included project runs as part of the project that compiles it. When several projects
   compile it, the [Tags panel](tags-panel.md)'s **From:** box picks which.
-- The status bar says which simulator and project the page runs in. If something's wrong, a
-  line over the page says why, with **Reconnect** and **Choose Simulator…**.
+- If something's wrong, a line under the [status strip](#the-status-strip) says what happened and
+  what to do.
 - **Choose Simulator…** picks ctsim.exe if ctgedit can't find it.
+- The checks in expression fields use a simulator of their own. They never change a simulation.
 
 ## The page
 
@@ -56,6 +78,8 @@ window, or the editor window it's docked in, stops its simulations.
 - With **Reload the page when it changes in the editor or on disk** off, use **Reload Page**.
 - Saving a .ci file of the project recompiles it (**Reload Cicode when a .ci file changes**).
   Compile errors show in Outputs; the old code keeps running until the file compiles.
+- Changed tags, equipment, alarms or trends reach the simulation when it starts. When they change,
+  a line over the page says so; click **Restart** to use them.
 - A simulation another program started (such as VS Code) isn't reloaded automatically.
   **Reload Cicode** on the toolbar compiles the changed files.
 
@@ -139,16 +163,9 @@ The simulator keeps these for the length of a simulation:
 - **Server restarts**: `ServerRestart` takes the server offline for 5 simulated seconds.
 - **Run-time key commands** (`KeySetSeq`) work until another page is shown.
 
-## The clock
-
-- **Run** ([[F5]]) starts the clock and **Pause** ([[Shift+F5]]) stops it.
-- **Step** ([[F10]]) runs one scan while paused. Settings > Simulate can make it ten scans or
-  one second.
-- **Speed** runs from 0.25x to 10x.
-
 ## The user
 
-**User** in the clock bar sets who's logged in. Objects that need a privilege only take clicks
+**User** in the status strip sets who's logged in. Objects that need a privilege only take clicks
 when the user has it.
 
 - **Full access** (default): every privilege everywhere.
@@ -157,7 +174,8 @@ when the user has it.
 
 ## Inputs
 
-The Inputs panel lists the tags the page reads, grouped by equipment.
+The Inputs panel lists the tags the page reads, grouped by equipment. Click an object on the page
+to list its tags first. Held tags stay above them.
 
 - **Search tags** finds tags by name, type, equipment or comment
   ([regular expressions](the-window.md#searching-with-a-regular-expression) too).
@@ -165,7 +183,9 @@ The Inputs panel lists the tags the page reads, grouped by equipment.
 - Clear **Only tags this page reads** to list every tag in the simulation.
 - Select a tag to change it under **Selected tag**, with its **Quality**. Double-click a
   digital tag to toggle it.
-- **Lock the value** stops Cicode changing it.
+- **Hold** keeps your value: Cicode can't change it until you clear it.
+- When Cicode writes over a value you just set, the panel says so. **Hold my value** sets it again
+  and holds it.
 - For a popup, the **Association** column shows where each tag comes from.
 
 ### Tags the project does not define
@@ -177,7 +197,7 @@ isn't changed.
 ### Page variables
 
 Values the page keeps with `PageSetInt` / `PageSetStr` are listed under **Page variables** once
-the code has used them. Select one to set it, for example to show a menu without clicking.
+the code has used them. Open the group and select one to set it, for example to show a menu without clicking.
 
 ### Parameters
 
@@ -191,9 +211,11 @@ new value.
 
 ### Alarms and equipment
 
-- **Alarms**: the configured alarms and their state. Select one and set its **State**. It holds
-  until one of its tags changes.
-- **Equipment**: MODE, STATE and DRMODE for each equipment. Double-click a value to set it.
+- **Alarms**: the configured alarms and their state. Select one and set its **State**. It stays
+  until one of its tags changes. Its name and equipment are in the tool tip.
+- **Equipment**: MODE and STATE for each equipment. Double-click a value to set it.
+
+Widen the panel to see the other columns.
 
 ### Driving a tag
 
@@ -231,7 +253,8 @@ once. Most options are described where they apply on this page. The others:
 - **Ask before closing a simulation with a recording or changed tags**.
 - **Space+drag pans the page** (on). Off sends [[Space]] to the page.
 - **User at start**, **Clock speed at start**, **Step runs** and **Open a page at**.
-- **Show trend history from the start** (on): long trends fill at once.
+- **Show trend history from the start** (on): trends fill with each pen's first value. The clock
+  isn't moved.
 - **A text before its value**: what a Cicode-driven text shows until it gets a value.
 - **Draw text without smoothing, like the runtime** (on).
 - **Panels**: how many tags Inputs lists, how many lines Outputs keeps, and how often the
@@ -288,7 +311,7 @@ Select a line to see all of it below the list, with the call stack.
 ## Debugging page code with VS Code
 
 The Cicode debugger in VS Code attaches to the simulation. Unlike the runtime, page code stops
-at breakpoints: the whole simulation waits and each tab says where it's paused. Turn this off
+at breakpoints: the whole simulation waits and the status strip says where. Turn this off
 with **Stop at breakpoints in page code**.
 
 Hardware errors in page code show in VS Code's Debug Console but don't stop it, unless **Also

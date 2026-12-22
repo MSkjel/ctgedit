@@ -11,6 +11,7 @@ from ..style.theme import sp as _sp
 import collections
 import contextlib
 import copy
+import dataclasses
 import json
 import os
 import time
@@ -31,13 +32,11 @@ from .panels import InputsPanel, OutputsPanel
 from ...editing import ui_state
 from ...infra import logsetup
 from ..banner import Banner
+from .strip import STEP_TIPS, Shown, StatusStrip, set_tip as _set_tip
 from ..messages import DISCARD, ask_save, choose, confirm, warn
 
 #: the window polls its simulations this often (ms)
 TICK_MS = 40
-SPEEDS = options.SPEEDS
-#: the note of a tab on the demo source alone
-DEMO_NOTE = "Demo values: the Cicode simulator is not connected."
 #: the window without a page
 EMPTY_NOTE = "No page is simulated. Simulate Page in the editor opens one here."
 
@@ -69,10 +68,6 @@ class _OverlayNote(QtWidgets.QLabel):
 
     def _theme_changed(self) -> None:
         self.restyle()
-
-
-def _speed_label(v: float) -> str:
-    return options.speed_label(v)
 
 
 def engine_setting() -> str:
@@ -324,10 +319,6 @@ def runtime_page(page_path: str, parsed=None, doc=None):
         return page
 
 
-#: a status's note role -> the level of the banner over the page
-BANNER_LEVELS = {"warn": "warning", "danger": "error"}
-
-
 def _banner_row(parent, banner: Banner) -> QtWidgets.QWidget:
     """A banner over the page, in a row with the window's margins (the row is shown or
     hidden)."""
@@ -340,7 +331,7 @@ def _banner_row(parent, banner: Banner) -> QtWidgets.QWidget:
 
 class _MissingPanel(QtWidgets.QFrame):
     """'No Cicode simulator was found' over the page (the page shows as it is saved): the
-    empty-state look on the overlays' surface, with Choose Simulator… and Reconnect."""
+    empty-state look on the overlays' surface, with Choose Simulator… and Restart."""
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -351,16 +342,16 @@ class _MissingPanel(QtWidgets.QFrame):
         lay.setContentsMargins(0, 0, 0, 0)
         self.choose = QtWidgets.QPushButton("Choose Simulator…")
         self.choose.setToolTip("Choose ctsim.exe, the Cicode simulator")
-        # (the same command as Reconnect on the line over the page: one name)
-        self.retry = QtWidgets.QPushButton("Reconnect")
-        self.retry.setToolTip("Connect to the Cicode simulator again")
+        # (the strip's command: one name)
+        self.retry = QtWidgets.QPushButton("Restart")
+        self.retry.setToolTip("Look for the Cicode simulator again")
         self.state = theme.empty_state(
             "simulate",
             "No Cicode simulator was found. The page shows as it is saved. Choose the "
-            "simulator (ctsim.exe), or reconnect once it is installed.",
+            "simulator (ctsim.exe), or restart once it is installed.",
             button=self.choose,
         )
-        # (Reconnect beside Choose Simulator…, in the note's button row)
+        # (Restart beside Choose Simulator…, in the note's button row)
         for k in range(self.state.layout().count()):
             row = self.state.layout().itemAt(k).layout()
             if row is not None and row.indexOf(self.choose) >= 0:
@@ -461,6 +452,9 @@ class SimulatedPage(QtWidgets.QWidget):
         self.file_changed = False
         self.pending_why = ""
         self.attach_window = attach_window
+        #: the page whose Cicode opened its window, and the simulation that did (open_window)
+        self.owner: Optional["SimulatedPage"] = None
+        self.owner_session = None
         self._windows_seen = -1
         # where it is shown (winhost): a tab, inside its parent window (a pinned pane) or as
         # a popup over the Simulate window; the windows shown inside it or opened from it;
@@ -486,6 +480,7 @@ class SimulatedPage(QtWidgets.QWidget):
         # 'Reloading the page...' over the viewport while a reload derives the page and the
         # simulator opens it again (show_reloading; tick hides it)
         self._reload_overlay: Optional[QtWidgets.QLabel] = None
+        self._starting = False  # (show_starting)
         self._reloading_since: Optional[float] = None
         # the page's ActiveX text boxes: a field at each (the engine keeps their text)
         self.fields = ControlFields(self.scene, send=self._send_control_property)
@@ -501,8 +496,8 @@ class SimulatedPage(QtWidgets.QWidget):
             self.sim.want_user = user_setting()
         if hasattr(self.sim, "run_startup"):
             self.sim.run_startup = bool(options.get("run_startup"))
-        if hasattr(self.sim, "seed_trend_history"):
-            self.sim.seed_trend_history = bool(options.get("seed_trend_history"))
+        if hasattr(self.sim, "trend_history"):
+            self.sim.trend_history = bool(options.get("seed_trend_history"))
         if hasattr(self.sim, "foreground_break"):
             self.sim.foreground_break = bool(options.get("foreground_break"))
         if hasattr(self.sim, "foreground_error_break"):
@@ -677,40 +672,16 @@ class SimulatedPage(QtWidgets.QWidget):
         lab.repaint()
         self._reloading_since = time.monotonic()
 
-    def _show_debug_pause(self) -> None:
-        """'Paused by the debugger in TankLevel, tanks.ci:18 (AN 44 on Mixer)' over the
-        viewport while the debugger holds the simulation in page code (ctsim/debugPaused)."""
-        fn = getattr(self.sim, "debug_paused", None)
-        body = fn() if callable(fn) else None
-        lab = getattr(self, "_pause_overlay", None)
-        if body is None:
-            if lab is not None and not lab.isHidden():
-                lab.hide()
-            return
-        from .ctsim_source import debug_pause_where
-
-        text = "Paused by the debugger in %s" % debug_pause_where(body)
-        vp = self.canvas.viewport()
-        if lab is None:
-            lab = Banner(level="warning", parent=vp)
-            lab.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents, True)
-            self._pause_overlay = lab
-        if lab.text() != text:
-            lab.set_text(text)
-        # (as wide as its text, within the page's width; top centre)
-        fm = lab.label.fontMetrics()
-        w = min(vp.width() - 2 * _sp(3), fm.horizontalAdvance(text) + theme.px(16) + 3 * _sp(2) + _sp(1))
-        w = max(theme.px(120), w)
-        lab.resize(w, lab.heightForWidth(w) if lab.hasHeightForWidth() else lab.sizeHint().height())
-        lab.move(max(0, (vp.width() - lab.width()) // 2), _sp(3))
-        if lab.isHidden():
-            lab.show()
-        lab.raise_()
+    def show_starting(self, on: bool) -> None:
+        """'Starting the Cicode simulator…' over the page while it does."""
+        if on != self._starting:
+            self._starting = on
+            self.show_reloading(on, "Starting the Cicode simulator…")
 
     def _reload_overlay_done(self, drew: bool) -> None:
         """Hide the overlay once the simulation draws the reloaded page (a state came and it
         runs the page again), or the simulation is the demo, or it took too long."""
-        if self._reloading_since is None:
+        if self._reloading_since is None or self._starting:
             return
         live = getattr(self.sim, "page_active", None)
         running = getattr(self.sim, "session", None) is not None
@@ -720,6 +691,20 @@ class SimulatedPage(QtWidgets.QWidget):
             or time.monotonic() - self._reloading_since > self.RELOAD_OVERLAY_MAX_S
         ):
             self.show_reloading(False)
+
+    def show_again(self, page_path: str, page, doc, doc_key) -> None:
+        """Show ``page`` (as it was drawn before) before the simulation starts again with it."""
+        self.page_path, self.page = page_path, page
+        self.doc, self.doc_key, self.doc_steps = doc, doc_key, _doc_steps(doc)
+        self.opened_with, self.opened_doc = (page_path, page), None
+        self._note_file()
+        self._note_libraries()
+        self.scene.set_runtime_look(True)
+        self.scene.set_page(page)
+        self.fields.rebuild(page)
+        model = page_model_job(page_path, doc) if doc is not None else page_model_file_job(page_path)
+        self.sim.take_page(page_path, page, model)
+        self.titleChanged.emit()
 
     def reload_page(self) -> None:
         """Show and simulate the page again: as the editor has it (its document), else as its
@@ -866,10 +851,6 @@ class SimulatedPage(QtWidgets.QWidget):
             self.follow_navigation()
         except Exception:  # noqa: BLE001
             logsetup.note_exception("sim.window.tick/follow_navigation")
-        try:
-            self._show_debug_pause()
-        except Exception:  # noqa: BLE001 -- a hint only
-            logsetup.note_exception("sim.window._show_debug_pause")
         try:
             st = self.sim.poll()
         except Exception:  # noqa: BLE001
@@ -1027,111 +1008,30 @@ class SimDock(QtWidgets.QDockWidget):
         super().closeEvent(ev)
 
 
-def _with_key(tip: str, action: QtGui.QAction) -> str:
-    """A tool tip with the action's shortcut after it: 'Copy a picture ... (Ctrl+Shift+C)'."""
-    key = action.shortcut().toString(QtGui.QKeySequence.NativeText)
-    return "%s (%s)" % (tip, key) if key else tip
-
-
-#: the action property holding a command's tool tip without its key (_set_tip: the key after
-#: it follows Settings > Keyboard)
-TIP_PROP = "ctg_tip_text"
-#: the Step button's tool tip by Simulate Settings > Step runs (options.STEPS)
-STEP_TIPS = {
-    "scan": "Run one page scan while the clock is stopped",
-    "ten": "Run ten page scans while the clock is stopped",
-    "second": "Run one second of simulated time while the clock is stopped",
-}
-
-
-def _set_tip(action: QtGui.QAction, tip: str = "") -> None:
-    """``action``'s tool tip ``tip`` (else the one it had) with its key after it."""
-    if tip:
-        action.setProperty(TIP_PROP, tip)
-    tip = str(action.property(TIP_PROP) or "")
-    if tip:
-        action.setToolTip(_with_key(tip, action))
-
-
-class ClockBar(QtWidgets.QToolBar):
-    """Run, Pause, Step and the speed of the current tab's simulated clock."""
+class PageBar(QtWidgets.QToolBar):
+    """The page's commands: another page, its Cicode again, scenarios, its picture and view,
+    the panels and the settings."""
 
     def __init__(self, parent=None):
-        super().__init__("Clock", parent)
-        self._build_clock_controls()
-        self._build_page_bar(parent)
-        self._build_scenario_menu()
-        self._build_view_commands()
-        self._build_panels_button()
-        self._users_shown: Optional[tuple] = None
-        self.set_users([], {"mode": "full"})
-        for a in (self.act_run, self.act_pause, self.act_step):
-            _help.set_help(a, "simulate#the-clock")
-
-    def _build_clock_controls(self) -> None:
-        """The clock's own controls: Run, Pause and Step, the speed, the clock's readout,
-        the debugging options and the user."""
-        self.setObjectName("SimulateClock")
+        super().__init__("Page", parent)
+        self.setObjectName("SimulatePageBar")
         self.setMovable(False)
         self.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
         # (the editor window's buttons: 16 px icons beside their text)
         self.setIconSize(QtCore.QSize(theme.px(16), theme.px(16)))
-        # (keys, as Open Page and the Inspector have; WindowShortcut, so Page Keys still
-        # sends the page's own keys first)
-        # (their keys: Settings > Keyboard, SimulateWindow.apply_keys)
-        self.act_run = self.addAction(theme.icon("run"), "Run")
-        self.act_run.setShortcut(QtGui.QKeySequence("F5"))
-        self.act_run.setShortcutContext(QtCore.Qt.WindowShortcut)
-        _set_tip(self.act_run, "Run the simulated clock")
-        self.act_pause = self.addAction(theme.icon("pause"), "Pause")
-        self.act_pause.setShortcut(QtGui.QKeySequence("Shift+F5"))
-        self.act_pause.setShortcutContext(QtCore.Qt.WindowShortcut)
-        _set_tip(self.act_pause, "Stop the simulated clock")
-        self.act_step = self.addAction(theme.icon("step"), "Step")
-        self.act_step.setShortcut(QtGui.QKeySequence("F10"))
-        self.act_step.setShortcutContext(QtCore.Qt.WindowShortcut)
-        _set_tip(self.act_step, STEP_TIPS[options.step()])
-        self.addSeparator()
-        self.speed = QtWidgets.QComboBox()
-        self.speed.setAccessibleName("Speed")
-        for v in SPEEDS:
-            self.speed.addItem(_speed_label(v), v)
-        # (Simulate Settings > Clock speed at start: what a new simulation starts at)
-        self.speed.setCurrentIndex(SPEEDS.index(options.start_speed()))
-        self.addWidget(self._label("Speed:", self.speed))
-        self.addWidget(self.speed)
-        self.addSeparator()
-        self.status = QtWidgets.QLabel("")
-        self.status.setAccessibleName("Clock")
-        theme.set_note_role(self.status, "text_dim", "padding: 0px 6px;")
-        self.addWidget(self.status)
         # the debugging options live in Simulate Settings (kept as actions: the window reads them)
         self.act_errors = QtGui.QAction("Show errors on the page", self)
         self.act_errors.setCheckable(True)
         self.act_numbers = QtGui.QAction("Show object numbers (AN) in tool tips", self)
         self.act_numbers.setCheckable(True)
-        self.addSeparator()
-        self.user = QtWidgets.QComboBox()
-        self.user.setAccessibleName("User")
-        self.user.setToolTip("Who is logged in to the simulation")
-        self.user.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToContents)
-        self.addWidget(self._label("User:", self.user))
-        self.addWidget(self.user)
+        self._build_simulation_commands()
+        self._build_scenario_menu()
+        self._build_view_commands()
+        self._build_panels_button()
 
-    def _build_page_bar(self, parent) -> None:
-        """The page's commands on a toolbar of their own, and its first commands: another
-        page in the simulation and the project's code again."""
-        # the page's commands on a toolbar of their own (one bar is too wide for a laptop or
-        # a docked window). The window puts it on a second row when the two do not fit side
-        # by side (SimulateWindow._lay_out_toolbars)
-        self.page_bar = QtWidgets.QToolBar("Page", parent)
-        self.page_bar.setObjectName("SimulatePageBar")
-        self.page_bar.setMovable(False)
-        self.page_bar.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-        self.page_bar.setIconSize(QtCore.QSize(theme.px(16), theme.px(16)))
-        bar = self.page_bar
-        # the simulation: another page in it, the project's code again
-        self.act_open_page = bar.addAction(theme.icon("open"), "Open Page…")
+    def _build_simulation_commands(self) -> None:
+        """Another page in the simulation, and the project's code again."""
+        self.act_open_page = self.addAction(theme.icon("open"), "Open Page…")
         self.act_open_page.setShortcut(QtGui.QKeySequence("Ctrl+O"))
         _set_tip(
             self.act_open_page,
@@ -1139,14 +1039,13 @@ class ClockBar(QtWidgets.QToolBar):
         )
         self.act_open_page.setShortcutContext(QtCore.Qt.WindowShortcut)
         _help.set_help(self.act_open_page, "simulate#opening-other-pages")
-        self.act_reload_cicode = bar.addAction(theme.icon("sync"), "Reload Cicode")
+        self.act_reload_cicode = self.addAction(theme.icon("sync"), "Reload Cicode")
         self.act_reload_cicode.setToolTip("Compile the changed .ci files; the page keeps running")
         _help.set_help(self.act_reload_cicode, "simulate#editing-while-simulating")
 
     def _build_scenario_menu(self) -> None:
         """The Scenario button and its menu: record and play a scenario, save and load a
         snapshot."""
-        bar = self.page_bar
         # scenarios: record what you do, play a scenario, snapshots of the simulation's state
         self.scenario_menu = QtWidgets.QMenu("Scenario", self)
         self.act_record = self.scenario_menu.addAction("Record")
@@ -1173,16 +1072,15 @@ class ClockBar(QtWidgets.QToolBar):
         self.scenario_button.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         self.scenario_button.setProperty("ctgMenu", True)  # (room for its arrow)
         self.scenario_button.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-        bar.addWidget(self.scenario_button)
+        self.addWidget(self.scenario_button)
         _help.set_help(self.scenario_button, "simulate#scenarios-and-snapshots")
-        bar.addSeparator()
+        self.addSeparator()
 
     def _build_view_commands(self) -> None:
         """The page's view commands: Copy Image, the zoom commands, Page Keys and the
         Inspector."""
-        bar = self.page_bar
         # the page: a picture of it, its keys, what it is made of
-        self.act_copy = bar.addAction(theme.icon("copy"), "Copy Image")
+        self.act_copy = self.addAction(theme.icon("copy"), "Copy Image")
         self.act_copy.setShortcut(QtGui.QKeySequence("Ctrl+Shift+C"))
         _set_tip(
             self.act_copy,
@@ -1192,30 +1090,30 @@ class ClockBar(QtWidgets.QToolBar):
         _help.set_help(self.act_copy, "simulate#copying-a-picture-of-the-page")
         # the editor's zoom commands on the editor's keys (the way back to the fitted page or
         # to 100 % after a wheel zoom or a pan)
-        self.act_zoom_fit = bar.addAction(theme.icon("zoom_fit"), "Fit Page")
+        self.act_zoom_fit = self.addAction(theme.icon("zoom_fit"), "Fit Page")
         self.act_zoom_fit.setShortcut(QtGui.QKeySequence("Ctrl+0"))
         _set_tip(self.act_zoom_fit, "Show the whole page, as View > Fit Page does")
-        self.act_zoom_100 = bar.addAction(theme.icon("zoom_100"), "Zoom 100%")
+        self.act_zoom_100 = self.addAction(theme.icon("zoom_100"), "Zoom 100%")
         self.act_zoom_100.setShortcut(QtGui.QKeySequence("Ctrl+1"))
         _set_tip(self.act_zoom_100, "Show the page at its own size, as the runtime does")
-        self.act_zoom_in = bar.addAction(theme.icon("zoom_in"), "Zoom In")
+        self.act_zoom_in = self.addAction(theme.icon("zoom_in"), "Zoom In")
         self.act_zoom_in.setShortcuts([QtGui.QKeySequence("Ctrl+="), QtGui.QKeySequence("Ctrl++")])
         _set_tip(self.act_zoom_in, "Zoom in one level")
-        self.act_zoom_out = bar.addAction(theme.icon("zoom_out"), "Zoom Out")
+        self.act_zoom_out = self.addAction(theme.icon("zoom_out"), "Zoom Out")
         self.act_zoom_out.setShortcut(QtGui.QKeySequence("Ctrl+-"))
         _set_tip(self.act_zoom_out, "Zoom out one level")
         self.zoom_actions = (self.act_zoom_fit, self.act_zoom_100, self.act_zoom_in, self.act_zoom_out)
         for a in self.zoom_actions:
             a.setShortcutContext(QtCore.Qt.WindowShortcut)
             _help.set_help(a, "simulate#the-page")
-        bar.addSeparator()
-        self.act_page_keys = bar.addAction(theme.icon("keyboard_page"), "Page Keys")
+        self.addSeparator()
+        self.act_page_keys = self.addAction(theme.icon("keyboard_page"), "Page Keys")
         self.act_page_keys.setCheckable(True)
         self.act_page_keys.setToolTip(
             ("On: keys go to the page's keyboard commands. Off: to ctgedit's shortcuts")
         )
         _help.set_help(self.act_page_keys, "simulate#the-page")
-        self.act_inspect = bar.addAction(theme.icon("properties"), "Inspector")
+        self.act_inspect = self.addAction(theme.icon("properties"), "Inspector")
         self.act_inspect.setShortcut(QtGui.QKeySequence("Ctrl+I"))
         _set_tip(
             self.act_inspect,
@@ -1223,11 +1121,10 @@ class ClockBar(QtWidgets.QToolBar):
         )
         self.act_inspect.setShortcutContext(QtCore.Qt.WindowShortcut)
         _help.set_help(self.act_inspect, "simulate#the-inspector")
-        bar.addSeparator()
+        self.addSeparator()
 
     def _build_panels_button(self) -> None:
         """The Panels button (the Inputs and Outputs panels come back from it) and Settings."""
-        bar = self.page_bar
         # the Inputs / Outputs panels (closed with their X, they come back from here)
         self.panels_menu = QtWidgets.QMenu("Panels", self)
         self.panels_button = QtWidgets.QToolButton(self)
@@ -1239,68 +1136,9 @@ class ClockBar(QtWidgets.QToolBar):
         self.panels_button.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         self.panels_button.setProperty("ctgMenu", True)  # (room for its arrow)
         self.panels_button.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-        bar.addWidget(self.panels_button)
-        self.act_settings = bar.addAction(theme.icon("settings"), "Settings…")
+        self.addWidget(self.panels_button)
+        self.act_settings = self.addAction(theme.icon("settings"), "Settings…")
         self.act_settings.setToolTip("The Simulate settings")
-
-    @staticmethod
-    def _label(text: str, buddy: QtWidgets.QWidget) -> QtWidgets.QLabel:
-        """A field's label in the toolbar, as the ribbon's (a screen reader names the field
-        by it)."""
-        lb = QtWidgets.QLabel(text)
-        theme.set_note_role(lb, "label", "padding: 0px 4px 0px 6px;")
-        lb.setBuddy(buddy)
-        return lb
-
-    def set_users(self, users, current) -> None:
-        """The User choice: Full access, Not logged in, then the project's users; the
-        current one selected (no signal)."""
-        key = (
-            tuple(str(u.get("name")) for u in users),
-            str((current or {}).get("mode")),
-            str((current or {}).get("name")),
-        )
-        if key == self._users_shown:
-            return
-        self._users_shown = key
-        self.user.blockSignals(True)
-        try:
-            self.user.clear()
-            self.user.addItem("Full access", "full")
-            self.user.addItem("Not logged in", "none")
-            for u in users:
-                label = str(u.get("name"))
-                if u.get("fullName") and u.get("fullName") != u.get("name"):
-                    label += " (%s)" % u.get("fullName")
-                self.user.addItem(label, "user:" + str(u.get("name")))
-            mode = str((current or {}).get("mode") or "full")
-            want = "user:" + str(current.get("name")) if mode == "user" else mode
-            k = self.user.findData(want)
-            self.user.setCurrentIndex(k if k >= 0 else 0)
-        finally:
-            self.user.blockSignals(False)
-
-    def show_state(self, cs: Optional[S.ClockState]) -> None:
-        on = cs is not None
-        running = bool(cs and cs.running)
-        self.act_run.setEnabled(on and not running)
-        self.act_pause.setEnabled(on and running)
-        self.act_step.setEnabled(on and not running)
-        self.speed.setEnabled(on)
-        if cs is None:
-            last = getattr(self, "_last_state", None)
-            # (a simulator that stopped: the clock says where it stopped, not nothing)
-            self.status.setText("stopped at %.1f s" % last.time if last is not None else "")
-            return
-        self._last_state = cs
-        self.status.setText(
-            "Scan %d  ·  %.1f s  ·  %s" % (cs.scan, cs.time, "running" if running else "stopped")
-        )
-        k = self.speed.findData(cs.speed)
-        if k >= 0 and k != self.speed.currentIndex():
-            self.speed.blockSignals(True)
-            self.speed.setCurrentIndex(k)
-            self.speed.blockSignals(False)
 
 
 #: how often the Inputs / Outputs / alarm panels and the status line follow the simulation
@@ -1388,7 +1226,7 @@ def _scrolling(widget: QtWidgets.QWidget) -> QtWidgets.QScrollArea:
 
 
 class SimulateWindow(QtWidgets.QMainWindow):
-    """The simulated pages (tabs), the clock bar and the Inputs / Outputs panels."""
+    """The status strip, the simulated pages (tabs) and the Inputs / Outputs panels."""
 
     pageOpened = QtCore.Signal(object)
     #: (path, error or '') of Save Snapshot, from the reader thread to this one
@@ -1406,10 +1244,11 @@ class SimulateWindow(QtWidgets.QMainWindow):
         v = QtWidgets.QVBoxLayout(central)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
+        self._build_strip()
         self._build_banners(central, v)
         self._build_page_tabs(central, v)
         self.setCentralWidget(central)
-        self._build_clock()
+        self._build_page_bar()
         self._init_live_reload()
         # docked in an editor window (_host, in its SimDock _dock) or a window of its own;
         # _opener = the editor window that last opened a simulation (Dock in Editor docks there)
@@ -1422,39 +1261,39 @@ class SimulateWindow(QtWidgets.QMainWindow):
         self._init_keys()
         self._init_views()
         self._size_docks()
-        self.clock.show_state(None)
+
+    def _build_strip(self) -> None:
+        """The status strip, over everything and as wide as the window."""
+        self.strip = StatusStrip(self)
+        self.setMenuWidget(self.strip)
+        self.strip.act_run.triggered.connect(lambda: self._clock("run"))
+        self.strip.act_pause.triggered.connect(lambda: self._clock("pause"))
+        self.strip.act_step.triggered.connect(lambda: self._clock("step"))
+        self.strip.act_restart.triggered.connect(self.restart_current)
+        self.strip.act_stop.triggered.connect(self.stop_current)
+        self.strip.speed.currentIndexChanged.connect(
+            lambda k: self._clock("speed", self.strip.speed.itemData(k))
+        )
+        self.strip.user.currentIndexChanged.connect(lambda k: self._set_user(self.strip.user.itemData(k)))
+        self.strip.release = self._release_held
+        self.strip.errors.clicked.connect(lambda: self._show_errors())
 
     def _build_banners(self, central: QtWidgets.QWidget, v: QtWidgets.QVBoxLayout) -> None:
-        """The status banner (which simulator and project, or why the page is on demo
-        values), the status bar's simulator label and the banner of a page changed in the
-        editor."""
-        # the status line: which simulator and project, or why the page is on demo values
-        self._status_banner = Banner(
-            DEMO_NOTE,
-            "warning",
-            actions=(
-                ("Reconnect", self.reconnect_current, "Connect to the Cicode simulator again"),
-                ("Choose Simulator…", self.choose_engine, "Choose ctsim.exe, the Cicode simulator"),
-            ),
-        )
-        self.status_row = _banner_row(central, self._status_banner)
-        self.note = self._status_banner.label
-        self.note.setAccessibleName("Simulation status")
-        self.reconnect_button, self.engine_button = self._status_banner.buttons
-        self.status_row.setVisible(False)
-        _help.set_help(self.status_row, "simulate#the-cicode-simulator")
-        v.addWidget(self.status_row)
-        # which simulator and project, when all is well: in the status bar, not over the page
-        self.sim_status = QtWidgets.QLabel("")
-        self.sim_status.setAccessibleName("Simulation status")
-        # (as the editor window's project label in its status bar)
-        theme.set_note_role(self.sim_status, "text_dim", "padding: 0px 6px;")
-        _help.set_help(self.sim_status, "simulate#the-cicode-simulator")
+        """The banners of what changed under a running simulation: the project's tags, the page
+        in the editor."""
         # (its messages stay as long as Settings > Appearance > Messages stay says)
         from ..notify import ScaledStatusBar
 
         self.setStatusBar(ScaledStatusBar(self))
-        self.statusBar().addPermanentWidget(self.sim_status)
+        self.tags_banner = Banner(
+            "The project's tags changed. Restart to use them.",
+            "warning",
+            actions=(("Restart", self.restart_current, "Start the simulation again with the new tags"),),
+        )
+        self.tags_row = _banner_row(central, self.tags_banner)
+        self.tags_row.setVisible(False)
+        _help.set_help(self.tags_row, "simulate#editing-while-simulating")
+        v.addWidget(self.tags_row)
         # the page was edited in the editor: Reload Page simulates it as it is now
         edit_banner = Banner(
             "The page changed in the editor.",
@@ -1486,39 +1325,31 @@ class SimulateWindow(QtWidgets.QMainWindow):
         self.empty_note.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents, True)
         self.tabs.installEventFilter(self)  # (the note stays in the middle: eventFilter)
 
-    def _build_clock(self) -> None:
-        """The clock bar and the page bar, their commands wired to the window."""
-        self.clock = ClockBar(self)
-        self.addToolBar(QtCore.Qt.TopToolBarArea, self.clock)
-        self.addToolBar(QtCore.Qt.TopToolBarArea, self.clock.page_bar)
-        self.clock.act_run.triggered.connect(lambda: self._clock("run"))
-        self.clock.act_pause.triggered.connect(lambda: self._clock("pause"))
-        self.clock.act_step.triggered.connect(lambda: self._clock("step"))
-        self.clock.speed.currentIndexChanged.connect(
-            lambda k: self._clock("speed", self.clock.speed.itemData(k))
-        )
-        self.clock.user.currentIndexChanged.connect(lambda k: self._set_user(self.clock.user.itemData(k)))
-        self.clock.act_errors.setChecked(bool(options.get("show_errors")))
-        self.clock.act_numbers.setChecked(bool(options.get("show_numbers")))
-        self.clock.act_errors.toggled.connect(self._debug_toggled)
-        self.clock.act_settings.triggered.connect(self.open_settings)
-        self.clock.act_reload_cicode.triggered.connect(self.reload_cicode)
-        self.clock.act_open_page.triggered.connect(lambda: self.open_other_page())
-        self.clock.act_inspect.triggered.connect(lambda: self.open_inspector())
-        self.clock.act_zoom_fit.triggered.connect(lambda: self._zoom_command("fit"))
-        self.clock.act_zoom_100.triggered.connect(lambda: self._zoom_command("100"))
-        self.clock.act_zoom_in.triggered.connect(lambda: self._zoom_command("in"))
-        self.clock.act_zoom_out.triggered.connect(lambda: self._zoom_command("out"))
-        self.clock.act_record.toggled.connect(self._record_toggled)
-        self.clock.act_play.triggered.connect(lambda: self.play_scenario())
-        self.clock.act_stop_scenario.triggered.connect(self.stop_scenario)
-        self.clock.act_save_snapshot.triggered.connect(lambda: self.save_snapshot())
-        self.clock.act_load_snapshot.triggered.connect(lambda: self.load_snapshot())
+    def _build_page_bar(self) -> None:
+        """The page bar, its commands wired to the window."""
+        self.page_bar = PageBar(self)
+        self.addToolBar(QtCore.Qt.TopToolBarArea, self.page_bar)
+        self.page_bar.act_errors.setChecked(bool(options.get("show_errors")))
+        self.page_bar.act_numbers.setChecked(bool(options.get("show_numbers")))
+        self.page_bar.act_errors.toggled.connect(self._debug_toggled)
+        self.page_bar.act_settings.triggered.connect(self.open_settings)
+        self.page_bar.act_reload_cicode.triggered.connect(self.reload_cicode)
+        self.page_bar.act_open_page.triggered.connect(lambda: self.open_other_page())
+        self.page_bar.act_inspect.triggered.connect(lambda: self.open_inspector())
+        self.page_bar.act_zoom_fit.triggered.connect(lambda: self._zoom_command("fit"))
+        self.page_bar.act_zoom_100.triggered.connect(lambda: self._zoom_command("100"))
+        self.page_bar.act_zoom_in.triggered.connect(lambda: self._zoom_command("in"))
+        self.page_bar.act_zoom_out.triggered.connect(lambda: self._zoom_command("out"))
+        self.page_bar.act_record.toggled.connect(self._record_toggled)
+        self.page_bar.act_play.triggered.connect(lambda: self.play_scenario())
+        self.page_bar.act_stop_scenario.triggered.connect(self.stop_scenario)
+        self.page_bar.act_save_snapshot.triggered.connect(lambda: self.save_snapshot())
+        self.page_bar.act_load_snapshot.triggered.connect(lambda: self.load_snapshot())
         from .canvas import SimCanvas
 
         SimCanvas.keys_to_page = bool(options.get("keys_to_page"))
-        self.clock.act_page_keys.setChecked(SimCanvas.keys_to_page)
-        self.clock.act_page_keys.toggled.connect(self._page_keys_toggled)
+        self.page_bar.act_page_keys.setChecked(SimCanvas.keys_to_page)
+        self.page_bar.act_page_keys.toggled.connect(self._page_keys_toggled)
         self._inspector = None
 
     def _init_live_reload(self) -> None:
@@ -1542,17 +1373,17 @@ class SimulateWindow(QtWidgets.QMainWindow):
     def _scope_clock_keys(self) -> None:
         """Copy Image, Open Page and the Inspector are the window's own: docked in the
         editor window, their keys act only while the focus is in here."""
-        self.clock.act_copy.triggered.connect(self.copy_image)
+        self.page_bar.act_copy.triggered.connect(self.copy_image)
         # (docked in the editor window, Ctrl+Shift+C only while the focus is in here)
-        self.addAction(self.clock.act_copy)
-        self.clock.act_copy.setShortcutContext(QtCore.Qt.WidgetWithChildrenShortcut)
+        self.addAction(self.page_bar.act_copy)
+        self.page_bar.act_copy.setShortcutContext(QtCore.Qt.WidgetWithChildrenShortcut)
         # (Ctrl+O likewise: docked, the editor's File > Open keeps it outside this window)
-        self.addAction(self.clock.act_open_page)
-        self.clock.act_open_page.setShortcutContext(QtCore.Qt.WidgetWithChildrenShortcut)
+        self.addAction(self.page_bar.act_open_page)
+        self.page_bar.act_open_page.setShortcutContext(QtCore.Qt.WidgetWithChildrenShortcut)
         # (Ctrl+I likewise: the editor's Ctrl+I is Italic)
-        self.addAction(self.clock.act_inspect)
-        self.clock.act_inspect.setShortcutContext(QtCore.Qt.WidgetWithChildrenShortcut)
-        self.clock.act_numbers.toggled.connect(self._debug_toggled)
+        self.addAction(self.page_bar.act_inspect)
+        self.page_bar.act_inspect.setShortcutContext(QtCore.Qt.WidgetWithChildrenShortcut)
+        self.page_bar.act_numbers.toggled.connect(self._debug_toggled)
 
     def _build_panels(self) -> None:
         """The Inputs dock (Tags, Alarms, Equipment, Watch) and the Outputs dock, with their
@@ -1601,7 +1432,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
             a.setShortcut(QtGui.QKeySequence(key))
             a.setShortcutContext(QtCore.Qt.WindowShortcut)
             _set_tip(a, "Show or hide the %s panel" % dock.windowTitle())
-            self.clock.panels_menu.addAction(a)
+            self.page_bar.panels_menu.addAction(a)
 
     def _init_keys(self) -> None:
         """The keys of the window's commands (Settings > Keyboard, again when they change
@@ -1773,7 +1604,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
         return None
 
     def dock_into(self, host) -> None:
-        """Dock the window in ``host`` (an editor window): its tabs, clock bar and Inputs /
+        """Dock the window in ``host`` (an editor window): its tabs, status strip and Inputs /
         Outputs panels go with it; a dock in another editor window is left."""
         if self._dock is not None and self._host is host:
             self._show_dock()
@@ -2248,8 +2079,8 @@ class SimulateWindow(QtWidgets.QMainWindow):
         """The stored Simulate options to the open tabs and windows (Settings applies them);
         ``engine_path`` = the ctsim.exe chosen (None: unchanged)."""
         # the options shown elsewhere follow
-        self.clock.act_errors.setChecked(bool(options.get("show_errors")))
-        self.clock.act_numbers.setChecked(bool(options.get("show_numbers")))
+        self.page_bar.act_errors.setChecked(bool(options.get("show_errors")))
+        self.page_bar.act_numbers.setChecked(bool(options.get("show_numbers")))
         self.inputs.simulate_undefined.setChecked(bool(options.get("simulate_undefined")))
         aliased = bool(options.get("aliased_text"))
         for sp in self.pages():
@@ -2281,27 +2112,27 @@ class SimulateWindow(QtWidgets.QMainWindow):
                 if fn is not None:
                     with contextlib.suppress(Exception):
                         fn()
-        seed = bool(options.get("seed_trend_history"))
+        trends = bool(options.get("seed_trend_history"))
         for sp in self.pages():
-            fn = getattr(sp.sim, "set_seed_trend_history", None)
-            if fn is not None and getattr(sp.sim, "seed_trend_history", seed) != seed:
-                fn(seed)
+            fn = getattr(sp.sim, "set_trend_history", None)
+            if fn is not None and sp.sim.trend_history != trends:
+                fn(trends)
         self.apply_outside_settings()
         want = options.get("user")
-        k = self.clock.user.findData(want)
-        if k >= 0 and k != self.clock.user.currentIndex():
-            self.clock.user.setCurrentIndex(k)
+        k = self.strip.user.findData(want)
+        if k >= 0 and k != self.strip.user.currentIndex():
+            self.strip.user.setCurrentIndex(k)
         # (the view of the pages opened from now; Space at once; Step's tool tip; with no
         # simulation shown, the Speed box shows what the next one starts at)
         SimCanvas.open_zoom = options.open_zoom()
         SimCanvas.space_pans = bool(options.get("space_pans"))
-        _set_tip(self.clock.act_step, STEP_TIPS[options.step()])
+        _set_tip(self.strip.act_step, STEP_TIPS[options.step()])
         if self.current() is None:
-            k = self.clock.speed.findData(options.start_speed())
-            if k >= 0 and k != self.clock.speed.currentIndex():
-                self.clock.speed.blockSignals(True)
-                self.clock.speed.setCurrentIndex(k)
-                self.clock.speed.blockSignals(False)
+            k = self.strip.speed.findData(options.start_speed())
+            if k >= 0 and k != self.strip.speed.currentIndex():
+                self.strip.speed.blockSignals(True)
+                self.strip.speed.setCurrentIndex(k)
+                self.strip.speed.blockSignals(False)
         if engine_path is not None and engine_path != engine_setting():
             self.set_engine_path(engine_path)
         # the log lines kept, the reload pauses, the Inspector's and the
@@ -2320,18 +2151,18 @@ class SimulateWindow(QtWidgets.QMainWindow):
         """The window's commands that Settings > Keyboard lists (keymap.SIM_COMMANDS): id ->
         QAction."""
         return {
-            "sim.run": self.clock.act_run,
-            "sim.pause": self.clock.act_pause,
-            "sim.step": self.clock.act_step,
-            "sim.open_page": self.clock.act_open_page,
-            "sim.copy_image": self.clock.act_copy,
-            "sim.inspector": self.clock.act_inspect,
+            "sim.run": self.strip.act_run,
+            "sim.pause": self.strip.act_pause,
+            "sim.step": self.strip.act_step,
+            "sim.open_page": self.page_bar.act_open_page,
+            "sim.copy_image": self.page_bar.act_copy,
+            "sim.inspector": self.page_bar.act_inspect,
             "sim.inputs": self.dock_inputs.toggleViewAction(),
             "sim.outputs": self.dock_outputs.toggleViewAction(),
-            "sim.zoom_fit": self.clock.act_zoom_fit,
-            "sim.zoom_100": self.clock.act_zoom_100,
-            "sim.zoom_in": self.clock.act_zoom_in,
-            "sim.zoom_out": self.clock.act_zoom_out,
+            "sim.zoom_fit": self.page_bar.act_zoom_fit,
+            "sim.zoom_100": self.page_bar.act_zoom_100,
+            "sim.zoom_in": self.page_bar.act_zoom_in,
+            "sim.zoom_out": self.page_bar.act_zoom_out,
         }
 
     def apply_keys(self) -> None:
@@ -2363,12 +2194,12 @@ class SimulateWindow(QtWidgets.QMainWindow):
         editor's dock (:meth:`_key_scope`). The keys of Open Page, Copy Image and the
         Inspector work in it alone always."""
         return [
-            self.clock.act_run,
-            self.clock.act_pause,
-            self.clock.act_step,
+            self.strip.act_run,
+            self.strip.act_pause,
+            self.strip.act_step,
             self.dock_inputs.toggleViewAction(),
             self.dock_outputs.toggleViewAction(),
-            *self.clock.zoom_actions,
+            *self.page_bar.zoom_actions,
         ]
 
     def _key_scope(self) -> None:
@@ -2483,10 +2314,11 @@ class SimulateWindow(QtWidgets.QMainWindow):
 
     def _add_tab(self, sp: SimulatedPage, tip: str) -> int:
         sp.navigation_handler = self._navigate_in_new_tab
-        sp.canvas.set_show_errors(self.clock.act_errors.isChecked())
-        sp.canvas.show_numbers = self.clock.act_numbers.isChecked()
+        sp.canvas.set_show_errors(self.page_bar.act_errors.isChecked())
+        sp.canvas.show_numbers = self.page_bar.act_numbers.isChecked()
         k = self.tabs.addTab(sp, sp.title())
         sp.titleChanged.connect(lambda sp=sp: self._retitle(sp))
+        sp.canvas.inputEvent.connect(lambda e, sp=sp: self._clicked(sp, e))
         sp.canvas.objectMenuRequested.connect(lambda ans, pos, sp=sp: self._object_menu(sp, ans, pos))
         self.tabs.setTabToolTip(k, tip)
         self.tabs.setCurrentIndex(k)
@@ -2512,7 +2344,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
             m.addAction("Edit Page in Editor").triggered.connect(lambda: self.edit_in_editor(sp, None))
         if sp is self.current():
             m.addSeparator()
-            for a in self.clock.zoom_actions:
+            for a in self.page_bar.zoom_actions:
                 m.addAction(a)
         m.exec(pos)
         m.deleteLater()
@@ -2646,9 +2478,9 @@ class SimulateWindow(QtWidgets.QMainWindow):
             sp.parent_view = owner
             owner.child_views.append(sp)
             self._views.append(sp)
-            sp.canvas.set_show_errors(self.clock.act_errors.isChecked())
-            sp.canvas.show_numbers = self.clock.act_numbers.isChecked()
-            sp.canvas.inputEvent.connect(lambda e, sp=sp: self._view_used(sp, e))
+            sp.canvas.set_show_errors(self.page_bar.act_errors.isChecked())
+            sp.canvas.show_numbers = self.page_bar.act_numbers.isChecked()
+            sp.canvas.inputEvent.connect(lambda e, sp=sp: self._clicked(sp, e))
             sp.titleChanged.connect(lambda sp=sp: self._retitle(sp))
             if how == winhost.EMBEDDED:
                 sp.setParent(owner.canvas.viewport())
@@ -2808,13 +2640,17 @@ class SimulateWindow(QtWidgets.QMainWindow):
             if on != sp.frame.isVisible():
                 sp.frame.setVisible(on)
 
-    def _view_used(self, sp: SimulatedPage, e) -> None:
-        """A click in a window shown inside a tab or as a popup: the Inputs panel follows that
-        window (its page's tags, its alarms)."""
-        if getattr(e, "kind", "") != "down" or self._panel_view is sp:
+    def _clicked(self, sp: SimulatedPage, e) -> None:
+        """A click on a page: the Inputs panel follows the window clicked (a tab, or a window
+        shown inside one or as a popup), and lists the clicked object's tags first."""
+        if e.kind != "down":
             return
-        self._panel_view = sp
-        self._set_panel_sources()
+        if self.panel_view() is not sp:
+            self._panel_view = sp
+            self._set_panel_sources()
+        from .inspector import object_tags
+
+        self.inputs.set_object(*object_tags(sp.page, e.ans, sp.sim.tags(page_only=True)))
 
     def panel_view(self) -> Optional[SimulatedPage]:
         """The page the Inputs panel follows: the window last clicked in the current tab,
@@ -2857,11 +2693,11 @@ class SimulateWindow(QtWidgets.QMainWindow):
                 self.close_view(p, gone=True)
                 continue
             if p.host != winhost.TAB:
-                # a pane or popup whose connection ended (the simulator stopped) closes: it
-                # would only show demo values over its parent
+                # a pane or popup whose connection went closes; one whose simulation stopped
+                # keeps its last values, as the page it is over does
                 if getattr(p.sim, "session", None) is not None:
                     p._had_session = True
-                elif getattr(p, "_had_session", False):
+                elif getattr(p, "_had_session", False) and not p.sim.ended:
                     self.close_view(p, gone=True)
         shown = {k for k in (self._tab_key(p) for p in self.pages()) if k is not None}
         opening = {
@@ -2873,7 +2709,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
             if p not in self.pages():
                 continue
             fn = getattr(p.sim, "engine_windows", None)
-            if fn is None:
+            if fn is None or getattr(p.sim, "ended", False):
                 continue
             serial, wins = fn()
             mine = p.engine_window()
@@ -3202,13 +3038,15 @@ class SimulateWindow(QtWidgets.QMainWindow):
         sp.reload_lib = library
 
     def _adopt_documents(self) -> None:
-        """A window the page's Cicode opened (a popup, a pane) whose page is open in the editor
-        follows that document (its edits reload it)."""
+        """A page the simulation went to (another page in the tab, a popup, a pane) that is open
+        in the editor follows that document (its edits reload it)."""
         from .live_reload import editor_document
 
         for p in self.pages():
-            if p.doc is not None or p.attach_window is None or getattr(p, "left", False):
+            if p.doc is not None or getattr(p, "left", False):
                 continue
+            if p.attach_window is None and getattr(p.sim, "workspace_page", ""):
+                continue  # (it shows the startup page; the page asked for is in its pane)
             d = editor_document(p.page_path)
             if d is None:
                 continue
@@ -3223,7 +3061,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
         self.live.sync(sessions)
         cur = self.current()
         s = getattr(cur.sim, "session", None) if cur is not None else None
-        self.clock.act_reload_cicode.setEnabled(s is not None and s in sessions)
+        self.page_bar.act_reload_cicode.setEnabled(s is not None and s in sessions)
         now = time.monotonic()
         from .live_reload import library_run_going, run_holds_documents
 
@@ -3358,24 +3196,6 @@ class SimulateWindow(QtWidgets.QMainWindow):
     def resizeEvent(self, ev):  # noqa: N802 -- Qt naming
         super().resizeEvent(ev)
         self._layout_views()
-        self._lay_out_toolbars()
-
-    def _lay_out_toolbars(self) -> None:
-        """The page bar beside the clock bar when both fit, on a row of its own when not
-        (a docked window, a laptop)."""
-        clock = getattr(self, "clock", None)
-        bar = getattr(clock, "page_bar", None)
-        if bar is None:
-            return
-        need = clock.sizeHint().width() + bar.sizeHint().width() + 24
-        wrap = need > self.width()
-        try:
-            if wrap and not self.toolBarBreak(bar):
-                self.insertToolBarBreak(bar)
-            elif not wrap and self.toolBarBreak(bar):
-                self.removeToolBarBreak(bar)
-        except RuntimeError:  # swallow-ok: a toolbar being deleted with the window
-            pass
 
     def _show_empty_note(self) -> None:
         """The note in the middle of the tab area while no page is simulated."""
@@ -3412,8 +3232,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
             self.setWindowTitle("Simulate %s - ctgedit" % cur.title())
         else:
             self.setWindowTitle("Simulate - ctgedit")
-        self._show_status()
-        self._show_clock()
+        self._show_strip()
         self._show_popups()
         self._sync_record()
 
@@ -3422,7 +3241,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
         and every tab that records says so in its name."""
         t = self._sim_tools(say=False)
         on = bool(t is not None and t.recording)
-        a = self.clock.act_record
+        a = self.page_bar.act_record
         if a.isChecked() != on:
             a.blockSignals(True)
             a.setChecked(on)
@@ -3441,88 +3260,161 @@ class SimulateWindow(QtWidgets.QMainWindow):
             t = None
         return sp.title() + (" (recording)" if t is not None and t.recording else "")
 
-    # -- the status line -----------------------------------------------------------------
+    # -- the status strip ----------------------------------------------------------------
     def _status_of(self, cur) -> Optional[S.SimStatus]:
         if cur is None:
             return None
         fn = getattr(cur.sim, "status", None)
-        if fn is not None:
-            try:
-                return fn()
-            except Exception:  # noqa: BLE001 -- a source problem must not break the view
-                logsetup.note_exception("sim.window._status_of")
-                return S.SimStatus("The simulation does not answer.", level="danger")
-        if getattr(cur, "demo", False):
-            return S.SimStatus(DEMO_NOTE, demo=True, level="warn")
-        return None
+        if fn is None:
+            return S.SimStatus("Demo values", why="The page shows demo values.", demo=True, level="warn")
+        try:
+            return fn()
+        except Exception:  # noqa: BLE001 -- a source problem must not break the view
+            logsetup.note_exception("sim.window._status_of")
+            return S.SimStatus("Not running", why="The simulation failed.", level="danger")
 
-    def _show_status(self) -> None:
+    def _shown(self) -> Shown:
+        """What the strip shows: the current tab's simulation."""
         cur = self.current()
-        st = self._status_of(cur)
-        key = None if st is None else (st.text, st.level, st.can_retry, st.engine_missing, st.busy, st.detail)
-        if key == getattr(self, "_status_key", ()):
-            return
-        self._status_key = key
-        # while the simulator starts the page says so over itself: the saved page with a
-        # 'stopped' clock would look like a simulation that failed
-        starting = bool(
-            st is not None
-            and st.busy
-            and cur is not None
-            and not getattr(cur.sim, "page_active", lambda: True)()
-        )
-        if starting:
-            cur.show_reloading(True, "Starting the Cicode simulator…")
-        elif (
+        x = Shown(status=self._status_of(cur))
+        if cur is None:
+            return x
+        sim = cur.sim
+        try:
+            x.clock = sim.clock_state()
+        except Exception:  # noqa: BLE001
+            logsetup.note_exception("sim.window._shown")
+        x.can_restart = hasattr(sim, "restart")
+        if x.can_restart:
+            from .ctsim_source import debug_pause_where
+
+            x.ended = sim.ended
+            x.silent = float(int(sim.silent_for()))
+            pause = sim.debug_paused()
+            x.paused_in = debug_pause_where(pause) if pause is not None else ""
+            x.held = tuple(sim.held_names())
+            x.outdated = sim.outdated
+        x.errors = self.outputs.error_count()
+        return x
+
+    def _show_strip(self) -> None:
+        cur = self.current()
+        x = self._shown()
+        st = x.status
+        # no simulator: a panel over the page says so (the page shows as it is saved), with the
+        # way to choose one
+        missing = bool(
             cur is not None
-            and getattr(cur, "_reload_overlay", None) is not None
-            and cur._reload_overlay.text().startswith("Starting the Cicode simulator")
-        ):
-            cur.show_reloading(False)
-        if st is None or not st.text:
-            self.status_row.setVisible(False)
-            self.sim_status.setText("")
-            return
-        # all is well (connecting, or the page runs on the simulator): the status bar says so
-        # and the page keeps the room; the line over the page is for what needs the user
-        # (demo values, a stopped or missing simulator, a page the simulator refused)
-        self.sim_status.setText(st.text)
-        self.sim_status.setToolTip(st.detail or "")
-        engine = hasattr(cur.sim, "reconnect")
-        problem = (
-            st.level in ("warn", "danger") or st.engine_missing or (engine and st.can_retry and not st.busy)
+            and x.can_restart
+            and st.engine_missing
+            and not getattr(cur.sim, "demo_values", True)
         )
-        if not problem:
-            self.status_row.setVisible(False)
-            return
-        self.note.setText(st.text)
-        self.note.setToolTip(st.detail or "")
-        # (the line over the page says it in full: the status bar keeps its first words, the
-        # whole text in its tool tip, not the same sentence twice)
-        head = st.text.split(":", 1)[0] if ":" in st.text[:40] else ""
-        self.sim_status.setText(head)
-        self.sim_status.setToolTip(st.text + ("\n" + st.detail if st.detail else ""))
-        self._status_banner.set_level(BANNER_LEVELS.get(st.level, "info"))
-        self.reconnect_button.setVisible(engine and st.can_retry and not st.busy)
-        self.engine_button.setVisible(engine and (st.engine_missing or bool(engine_setting())))
-        self.status_row.setVisible(True)
-        # no simulator and no demo values: a panel over the page says so (the page shows as
-        # it is saved), with the way to choose one
-        show = engine and st.engine_missing and not getattr(cur.sim, "demo_values", True)
-        cur.show_missing_panel(show, st.text, self.choose_engine, self.reconnect_current)
-        if show:
-            self.status_row.setVisible(False)  # (the panel says it, once)
+        if cur is not None:
+            cur.show_missing_panel(missing, st.why, self.choose_engine, self.restart_current)
+            # (the saved page alone would look like a simulation that failed)
+            cur.show_starting(bool(st.busy and not getattr(cur.sim, "page_active", lambda: True)()))
+        choose = x.can_restart and (
+            st.engine_missing
+            or (st.can_retry and not st.connected and not x.ended and bool(engine_setting()))
+        )
+        if missing:
+            x.status = dataclasses.replace(st, why="")  # (the panel says it, once)
+        self.strip.show_state(
+            x,
+            (("Choose Simulator…", self.choose_engine, "Choose ctsim.exe, the Cicode simulator"),)
+            if choose and not missing
+            else (),
+        )
+        for p in self.pages():
+            if isinstance(p, SimulatedPage):
+                p.canvas.set_dimmed(getattr(p.sim, "ended", False))
+        self.tags_row.setVisible(
+            cur is not None and self.live.tags_changed(getattr(cur.sim, "session", None))
+        )
 
-    def reconnect_current(self) -> None:
-        """Reconnect the current tab's simulation."""
+    def _release_held(self, name: Optional[str]) -> None:
+        """The strip's Release: one held tag (None: all of them)."""
         cur = self.current()
-        fn = getattr(cur.sim, "reconnect", None) if cur is not None else None
-        if fn is not None:
-            fn()
-            self._show_status()
+        if cur is None:
+            return
+        if name is None:
+            cur.sim.clear_held()
+        else:
+            cur.sim.release(name)
+        self.inputs.refresh(force=True)
+        self._show_strip()
+
+    def _show_errors(self) -> None:
+        """The strip's errors: Outputs with its errors in view."""
+        self.dock_outputs.show()
+        self.dock_outputs.raise_()
+        self.outputs.show_errors()
+
+    # -- Restart and Stop ------------------------------------------------------------------
+    def _simulation_tabs(self, tab: "SimulatedPage") -> List["SimulatedPage"]:
+        """The tabs of the simulation ``tab`` is of (it first), by their own page: not the
+        windows its Cicode opened, which open again by themselves."""
+        out = [tab]
+        for p in self.tab_pages():
+            if p is tab or p.attach_window is not None or getattr(p, "left", False):
+                continue
+            if tab.sim.same_simulation(p.sim):
+                out.append(p)
+        return out
+
+    def _close_opened(self, tabs: List["SimulatedPage"], session) -> None:
+        """Close the windows Cicode opened from the pages of ``tabs`` (their simulation goes)."""
+        for p in self.pages():
+            if p.attach_window is None or p not in self.pages():
+                continue
+            top = p
+            while top.owner is not None:
+                top = top.owner
+            if top in tabs or (session is not None and p.owner_session is session):
+                self.close_view(p, gone=True)
+
+    def restart_current(self) -> None:
+        """Restart: the current tab's simulation ends and starts again with the project as it
+        is now; its tabs keep their pages, the clock its speed and the user stays."""
+        cur = self.current()
+        if cur is None or not hasattr(cur.sim, "restart"):
+            return
+        while cur.owner is not None and cur.owner in self.pages():
+            cur = cur.owner  # (a window its Cicode opened: the tab that was simulated)
+        self._restart(self._simulation_tabs(cur))
+
+    def _restart(self, tabs: List["SimulatedPage"]) -> None:
+        session = tabs[0].sim.session
+        panes = {}
+        for t in tabs:
+            if t.sim.workspace_page:
+                # (the tab shows the startup page: the page asked for is in its pane)
+                panes[t] = next((v for v in self.family(t)[1:] if getattr(v.sim, "sa_pane", False)), None)
+        again = {t: (p.page_path, p.page, p.doc, p.doc_key) for t, p in panes.items() if p is not None}
+        self._close_opened(tabs, session)
+        if session is not None:
+            tabs[0].sim.end_session()
+        for t in tabs:
+            if t in again:
+                t.show_again(*again[t])
+            t.log.clear()
+            t.canvas.clear_errors()
+            t.sim.restart()
+        self._tab_changed(self.tabs.currentIndex())
+
+    def stop_current(self) -> None:
+        """Stop: the current tab's simulation ends; its pages keep the values they last had."""
+        cur = self.current()
+        if cur is None or not hasattr(cur.sim, "restart") or cur.sim.session is None:
+            return
+        tabs = [t for t in self.pages() if cur.sim.same_simulation(t.sim)]
+        cur.sim.end_session()
+        for t in tabs:
+            t.sim.end()
+        self._show_strip()
 
     def choose_engine(self) -> None:
-        """Choose ctsim.exe (the setting 'sim/ctsim_path'), then reconnect every tab."""
+        """Choose ctsim.exe (the setting 'sim/ctsim_path'), then restart every simulation."""
         start = engine_setting() or ""
         path, _f = QtWidgets.QFileDialog.getOpenFileName(
             self, "Choose the Cicode Simulator", start, "ctsim.exe (ctsim.exe);;Programs (*.exe)"
@@ -3532,7 +3424,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
         self.set_engine_path(os.path.normpath(path))
 
     def set_engine_path(self, path: str) -> None:
-        """Store the ctsim.exe to use ('' = find it) and reconnect the tabs."""
+        """Store the ctsim.exe to use ('' = find it) and restart the simulations with it."""
         from ...sim import client as C
 
         try:
@@ -3545,14 +3437,20 @@ class SimulateWindow(QtWidgets.QMainWindow):
                 st.remove(C.SETTING)
         except Exception:  # noqa: BLE001  # swallow-ok: a setting is a convenience
             pass
-        # (the tabs only: the windows shown in them or opened from them close with their
-        # windows, a tab's Reconnect closes its page first; their own Reconnect would send a
-        # closePage for each and attach again to a window that is gone)
-        for p in self.tab_pages():
-            fn = getattr(p.sim, "reconnect", None)
-            if fn is not None:
-                fn(engine_path=path or "")
-        self._show_status()
+        from .. import expression_check
+
+        expression_check.shutdown_all()  # (the next check starts the new one)
+        todo = [
+            p
+            for p in self.tab_pages()
+            if p.attach_window is None and hasattr(p.sim, "restart") and not getattr(p, "left", False)
+        ]
+        for p in todo:
+            p.sim.engine_path = path or None
+        while todo:
+            tabs = [t for t in self._simulation_tabs(todo[0]) if t in todo]
+            todo = [t for t in todo if t not in tabs]
+            self._restart(tabs)
 
     # -- clock + polling ---------------------------------------------------------------
     def _clock(self, mode: str, value=None) -> None:
@@ -3568,10 +3466,10 @@ class SimulateWindow(QtWidgets.QMainWindow):
             logsetup.note_exception("sim.window._clock")
         if mode == "step":
             self.tick()
-        self._show_clock()
+        self._show_strip()
 
     def _debug_toggled(self, _on=None) -> None:
-        errs, nums = self.clock.act_errors.isChecked(), self.clock.act_numbers.isChecked()
+        errs, nums = self.page_bar.act_errors.isChecked(), self.page_bar.act_numbers.isChecked()
         try:
             options.put("show_errors", errs)
             options.put("show_numbers", nums)
@@ -3609,9 +3507,9 @@ class SimulateWindow(QtWidgets.QMainWindow):
     def _record_toggled(self, on: bool) -> None:
         t = self._sim_tools()
         if t is None:
-            self.clock.act_record.blockSignals(True)
-            self.clock.act_record.setChecked(False)
-            self.clock.act_record.blockSignals(False)
+            self.page_bar.act_record.blockSignals(True)
+            self.page_bar.act_record.setChecked(False)
+            self.page_bar.act_record.blockSignals(False)
             return
         if on:
             t.start_recording()
@@ -3804,7 +3702,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
     def _show_user(self) -> None:
         cur = self.current()
         fn = getattr(cur.sim, "user_state", None) if cur is not None else None
-        self.clock.user.setEnabled(fn is not None)
+        self.strip.user.setEnabled(fn is not None)
         if fn is None:
             return
         _serial, user, users = fn()
@@ -3813,18 +3711,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
                 "mode": getattr(cur.sim, "want_user", "full").partition(":")[0],
                 "name": getattr(cur.sim, "want_user", "").partition(":")[2],
             }
-        self.clock.set_users(users, user)
-
-    def _show_clock(self) -> None:
-        cur = self.current()
-        cs = None
-        if cur is not None:
-            try:
-                cs = cur.sim.clock_state()
-            except Exception:  # noqa: BLE001
-                logsetup.note_exception("sim.window._show_clock")
-                cs = None
-        self.clock.show_state(cs)
+        self.strip.set_users(users, user)
 
     def tick(self) -> None:
         """Poll every tab's simulation; the panels follow the current tab."""
@@ -3861,8 +3748,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
             from ...infra import logsetup
 
             logsetup.note_exception("sim.window.live_tick")
-        self._show_clock()  # (cheap: every tick)
-        self._show_status()  # (cheap: nothing done unless it changed)
+        self._show_strip()  # (cheap: nothing done unless it changed)
         if not panels:
             return
         self._panels_at = now
@@ -4038,7 +3924,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
         dock's X sits next to its float button)."""
         if not options.get("confirm_close"):
             return True
-        recording = bool(self.clock.act_record.isChecked())
+        recording = bool(self.page_bar.act_record.isChecked())
         writes = sum(int(getattr(p.sim, "user_writes", 0) or 0) for p in self.pages())
         if not recording and not writes:
             return True
@@ -4088,6 +3974,9 @@ class SimulateWindow(QtWidgets.QMainWindow):
         self._panel_view = None
         self._closed_here = {}
         self.live.close()
+        from ...sim import client as C
+
+        C.HUB.close_unused()  # (one started ahead for a page that never came)
         while self.tabs.count():
             w = self.tabs.widget(0)
             self.tabs.removeTab(0)

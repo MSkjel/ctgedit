@@ -234,7 +234,7 @@ def test_attach_through_discovery_and_the_requests(fake, project, servers):
         assert any(n == "ctsim/log" and b["file"] == "fake.ci" for n, b in events)
         # the clock
         c = s.clock_request("step")
-        assert (c.scan, c.time, c.running, c.known) == (1, 0.25, False, True)
+        assert (c.time, c.running, c.known) == (0.25, False, True)
         assert s.clock_request("speed", 5).speed == 5.0
         s.scenario("load", "C:\\scenario.json")
         assert fake.scenarios == [{"action": "load", "path": "C:\\scenario.json"}]
@@ -381,7 +381,7 @@ def test_a_crash_of_an_in_process_server_is_seen_at_once(fake, project):
 
 
 def test_the_hub_shares_one_session_per_project(fake, project):
-    hub = C.Hub(linger=0)
+    hub = C.Hub()
     a = hub.acquire(project, folder=None)
     b = hub.acquire(project.upper())  # the same project
     assert a is b and hub.sessions() == [a]
@@ -396,20 +396,53 @@ def test_the_hub_shares_one_session_per_project(fake, project):
     assert not c.alive
 
 
-def test_the_hub_stops_a_started_server_after_it_lingered(project, servers):
-    hub = C.Hub(linger=3.0)
+def test_the_last_user_of_a_session_ends_it_and_its_server(project, servers):
+    """What is simulated next starts from the project as it is then: never from a simulation
+    everybody left."""
+    hub = C.Hub()
     s = hub.acquire(project, location=fake_engine())
     hub.release(s)
-    again = hub.acquire(project, location=fake_engine())  # within the linger: reused
-    assert again is s and s.server.running()
-    hub.release(again, linger=2.0)
-    assert s.server.running()  # it lingers first
-    assert wait_for(lambda: not s.server.running(), timeout=15)
+    again = hub.acquire(project, location=fake_engine())
+    try:
+        assert again is not s and again.pid != s.pid
+        assert wait_for(lambda: not s.server.running(), timeout=15)
+        assert again.server.running()
+    finally:
+        hub.shutdown()
+
+
+def test_a_session_opened_ahead_that_nobody_took_is_ended(project, servers):
+    hub = C.Hub()
+    hub.prestart(project, location=fake_engine())
+    assert wait_for(lambda: hub.sessions(), timeout=15)
+    (s,) = hub.sessions()
+    assert hub.acquire(project, location=fake_engine()) is s
+    hub.close_unused()
+    assert s.alive  # (its tab took it)
+    hub.release(s)
+    hub.prestart(project, location=fake_engine())
+    assert wait_for(lambda: hub.sessions(), timeout=15)
+    (unused,) = hub.sessions()
+    hub.close_unused()
+    assert wait_for(lambda: not unused.server.running(), timeout=15)
     hub.shutdown()
 
 
+def test_restart_ends_a_server_another_program_joined(project, servers):
+    hub = C.Hub()
+    s = hub.acquire(project, location=fake_engine())
+    other = C.open_session(project, start=False)
+    try:
+        assert other.attached and other.pid == s.pid
+        hub.end(s)
+        assert wait_for(lambda: not s.server.running(), timeout=15)
+    finally:
+        other.close()
+        hub.shutdown()
+
+
 def test_a_dead_session_is_replaced(fake, project):
-    hub = C.Hub(linger=0)
+    hub = C.Hub()
     a = hub.acquire(project)
     for c in list(fake.conns):
         c.stream.close()  # the link drops
@@ -601,6 +634,7 @@ def test_the_engines_clock_state_reads_as_the_clock_bar_needs():
         {
             "mode": "paused",
             "speed": 2.0,
+            "reachedSpeed": 1.2,
             "ms": 1500,
             "t": 1.5,
             "time": "2026-10-01T12:00:01.500Z",
@@ -608,9 +642,9 @@ def test_the_engines_clock_state_reads_as_the_clock_bar_needs():
             "stepSize": 0.25,
         }
     )
-    assert (c.running, c.speed, c.time, c.scan, c.known) == (False, 2.0, 1.5, 6, True)
-    c = C.clock_from({"clock": {"mode": "run", "ms": 250}}, c)
-    assert c.running and c.time == 0.25 and c.scan == 1
+    assert (c.running, c.speed, c.reached, c.time, c.known) == (False, 2.0, 1.2, 1.5, True)
+    c = C.clock_from({"clock": {"mode": "run", "ms": 250, "reachedSpeed": None}}, c)
+    assert c.running and c.time == 0.25 and c.reached is None
     assert C.Session.clock_args("") == {} and C.Session.clock_args("step", 0.5) == {
         "mode": "step",
         "value": 0.5,
@@ -674,7 +708,7 @@ def test_a_dead_session_stops_its_own_server_before_a_new_one(project, servers):
     """The link to a server ctgedit started breaks while the server lives on: the next
     acquire stops that server (it would otherwise be attached to as a stranger and run until
     ctgedit exits) and starts a new one."""
-    hub = C.Hub(linger=30.0)
+    hub = C.Hub()
     a = hub.acquire(project, location=fake_engine())
     old = a.server
     try:
@@ -778,12 +812,19 @@ def test_closing_from_the_reader_thread_does_not_wait_for_answers(project, serve
     server it started still ends."""
     s = C.open_session(project, location=fake_engine())
     took = []
+    stop = s.server.stop
+
+    def stopping(**kw):  # (how long the process then takes to end is not the close's wait)
+        took.append(time.monotonic() - t0[0])
+        stop(**kw)
+
+    s.server.stop = stopping
+    t0 = []
 
     def on_event(name, body):
-        if name == "ctsim/log" and not took:
-            t0 = time.monotonic()
+        if name == "ctsim/log" and not t0:
+            t0.append(time.monotonic())
             s.close()
-            took.append(time.monotonic() - t0)
 
     s.add_listener(on_event)
     with pytest.raises(C.ConnectionLost):
@@ -820,10 +861,10 @@ def test_a_listener_cannot_wait_for_an_answer(fake, project):
         s.close()
 
 
-def test_a_started_server_that_does_not_answer_is_left_running(project, servers):
-    """A debugger holding the simulation in page code makes every other request wait: the hello
-    that counts the other clients times out, and a server that does not answer is left
-    running."""
+@pytest.mark.parametrize("debugged", (True, False))
+def test_a_started_server_that_does_not_answer_is_left_to_a_debugger_only(project, servers, debugged):
+    """The hello that counts the other clients times out: a debugger holds the simulation in
+    page code, and it stays for it; else it hangs, and it is ended."""
     owner = C.open_session(project, location=fake_engine())
     srv = owner.server
     try:
@@ -836,8 +877,9 @@ def test_a_started_server_that_does_not_answer_is_left_running(project, servers)
             held(cmd, args, timeout) if C.command(cmd) == "ctsim/hello" else real(cmd, args, timeout)
         )
         assert owner.other_clients() == -1
+        owner.held_by_debugger = debugged
         owner.close()
-        assert srv.running() and not C.stopping(srv.pid)
+        assert srv.running() is debugged
     finally:
         srv.stop(timeout=3, grace=0)
 
@@ -846,7 +888,7 @@ def test_releasing_a_session_the_hub_let_go_never_blocks_the_caller(project, ser
     """A tab that stops (the GUI thread) releases a session the hub no longer holds (replaced,
     or let go for a new simulator choice): its close (hello, shutdown, the process ending)
     runs on a worker, the caller returns at once."""
-    hub = C.Hub(linger=30.0)
+    hub = C.Hub()
     s = hub.acquire(project, location=fake_engine())
     srv = s.server
     slow = s.other_clients

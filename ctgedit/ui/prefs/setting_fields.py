@@ -370,7 +370,7 @@ class PathField(QtWidgets.QWidget):
 
 class EngineField(PathField):
     """Settings > Simulate > Simulator: the ctsim.exe to use ('' = the one installed with
-    ctgedit). Stored through the Simulate window when one is open: its tabs reconnect."""
+    ctgedit). Stored through the Simulate window when one is open: its simulations restart."""
 
     def __init__(self, parent=None):
         super().__init__(

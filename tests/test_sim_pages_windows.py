@@ -38,7 +38,7 @@ def page_file(tmp_path):
 
 @pytest.fixture
 def hub():
-    h = C.Hub(linger=0)
+    h = C.Hub()
     yield h
     h.shutdown()
 
@@ -318,9 +318,9 @@ def test_every_input_object_of_an_sa_page_can_be_clicked(fx_page, name, at_least
         QtWidgets.QApplication.processEvents()
 
 
-def test_reconnect_closes_the_page_it_opened(servers, hub, page_file):
-    """Reconnect lets go of the page the tab opened (closePage) before it opens it again: a
-    server that goes on running never collects one window more per Reconnect."""
+def test_restart_closes_the_page_it_opened(servers, hub, page_file):
+    """Restart lets go of the page the tab opened (closePage) before it opens it again: a
+    server that goes on running never collects one window more per restart."""
     proj = os.path.dirname(page_file)
     srv = F.FakeServer(proj, servers, pages=True).start()
     sim = _sim(hub)
@@ -330,7 +330,7 @@ def test_reconnect_closes_the_page_it_opened(servers, hub, page_file):
         assert wait_for(lambda: sim.page_active())
         keep = hub.acquire(proj)  # another user keeps the server's session
         for _k in range(3):
-            sim.reconnect()
+            sim.restart()
             assert wait_for(lambda: sim.page_active())
         assert srv.windows == {0: "Mixer"}, srv.windows
     finally:
@@ -370,8 +370,8 @@ def test_reload_page_holds_the_drawing_until_the_new_states(servers, hub, page_f
 
 
 def test_page_changes_do_not_stop_the_clock_bar(servers, hub, page_file):
-    """pageChanged carries the page's scan count ('scan'), not the clock: the clock bar's time
-    keeps running between the clock's own answers while page states come."""
+    """pageChanged carries the page's scan count ('scan'), not the clock: the time keeps
+    coming from the clock's own answers while page states come."""
     import time
 
     proj = os.path.dirname(page_file)
@@ -384,7 +384,7 @@ def test_page_changes_do_not_stop_the_clock_bar(servers, hub, page_file):
         assert wait_for(lambda: sim.clock_state().running)
         t0 = sim.clock_state().time
         on = sim._event_listener(sim._gen)
-        end = time.monotonic() + 0.6
+        end = time.monotonic() + 1.5
         k = 0
         while time.monotonic() < end:
             k += 1
@@ -402,7 +402,6 @@ def test_page_changes_do_not_stop_the_clock_bar(servers, hub, page_file):
             time.sleep(0.02)
         st = sim.clock_state()
         assert st.time > t0 + 0.4, (t0, st)
-        assert st.scan != 7 or st.time >= 7 * 0.25
     finally:
         sim.stop()
         srv.stop()

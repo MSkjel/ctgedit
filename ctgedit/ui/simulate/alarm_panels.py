@@ -30,6 +30,8 @@ STATE_SHOWN = {
 }
 _ROW_ROLE = QtCore.Qt.UserRole + 1
 EQUIPMENT_FIELDS = ("MODE", "STATE", "DRMODE")
+#: the first of EQUIPMENT_FIELDS' columns in the Equipment tab
+_FIELD_COL = 1
 
 
 def _call(fn, *args, regex: bool = False):
@@ -90,6 +92,11 @@ class _ListPanel(QtWidgets.QWidget):
     THINGS = ""
     SEARCH_TIP = ""
     PAGE_ONLY = ""
+    #: the columns that hide while the list is narrower than this (the main ones get the room)
+    WIDE_COLUMNS: tuple = ()
+    WIDE = 420
+    #: column -> its width in text (tables.make_resizable ``fixed``)
+    FIXED: dict = {}
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -112,13 +119,24 @@ class _ListPanel(QtWidgets.QWidget):
         self.tree.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self.tree.setAccessibleName(self.KEY)
         # (the columns fit the panel)
-        tables.make_resizable(self.tree, "SimulateWindow/" + self.KEY.lower(), stretch=0, fit_view=True)
+        tables.make_resizable(
+            self.tree, "SimulateWindow/" + self.KEY.lower(), stretch=0, fit_view=True, fixed=self.FIXED
+        )
+        self.tree.viewport().installEventFilter(self)
         lay.addWidget(self.tree, 1)
         self.search.attach(self.tree, self)
         self.count = theme.note_label("")
         lay.addWidget(self.count)
         self.search.searchChanged.connect(lambda _t: self.refresh(force=True))
         self.page_only.toggled.connect(lambda _on: self.refresh(force=True))
+
+    def eventFilter(self, obj, ev):  # noqa: N802 -- Qt naming
+        if obj is self.tree.viewport() and ev.type() == QtCore.QEvent.Resize:
+            narrow = ev.size().width() < theme.px(self.WIDE)
+            for c in self.WIDE_COLUMNS:
+                if self.tree.isColumnHidden(c) != narrow:
+                    self.tree.setColumnHidden(c, narrow)
+        return super().eventFilter(obj, ev)
 
     def set_source(self, src) -> None:
         if src is self._src:
@@ -165,6 +183,8 @@ class _ListPanel(QtWidgets.QWidget):
 
 class AlarmsPanel(_ListPanel):
     COLUMNS = ("Alarm", "State", "Priority", "Equipment", "Name")
+    WIDE_COLUMNS = (2, 3, 4)
+    FIXED = {1: "Off unacknowledged"}
     KEY = "Alarms"
     THINGS = "alarms"
     SEARCH_TIP = "Searches the alarm tags, names and equipment"
@@ -254,14 +274,13 @@ class AlarmsPanel(_ListPanel):
                 it.setText(text)
         tag = self.model.item(r, 0)
         tag.setData(a, _ROW_ROLE)
-        tag.setToolTip(
-            "%s\n%s%s"
-            % (
-                a["tag"],
-                a.get("desc") or a.get("name") or "",
-                "\nOn since %s" % a["onTime"] if a.get("onTime") else "",
-            )
-        )
+        tip = [a["tag"], a.get("name"), a.get("desc") if a.get("desc") != a.get("name") else ""]
+        if a["equipment"]:
+            tip.append("Equipment: %s" % a["equipment"])
+        if a.get("onTime"):
+            tip.append("On since %s" % a["onTime"])
+        for c in range(len(cells)):
+            self.model.item(r, c).setToolTip("\n".join(str(t) for t in tip if t))
         self.model.item(r, 1).setIcon(badge(a["state"]))
 
     def _show_selected(self) -> None:
@@ -301,7 +320,9 @@ class AlarmsPanel(_ListPanel):
 
 
 class EquipmentPanel(_ListPanel):
-    COLUMNS = ("Equipment", "Type", "MODE", "STATE", "DRMODE", "Scheduled")
+    COLUMNS = ("Equipment",) + EQUIPMENT_FIELDS + ("Type", "Scheduled")
+    WIDE_COLUMNS = (3, 4, 5)
+    FIXED = {1: "Unknown", 2: "Unknown"}
     KEY = "Equipment"
     THINGS = "equipment"
     SEARCH_TIP = "Searches the equipment names"
@@ -315,9 +336,7 @@ class EquipmentPanel(_ListPanel):
         )
         self._busy = False
         self.model.itemChanged.connect(self._edited)
-        tip = theme.note_label(
-            "Double-click MODE, STATE or DRMODE to set it, as the scheduler or EquipSetProperty would."
-        )
+        tip = theme.note_label("Double-click a value to set it, as the scheduler or EquipSetProperty would.")
         tip.setWordWrap(True)
         self.layout().addWidget(tip)
 
@@ -365,13 +384,13 @@ class EquipmentPanel(_ListPanel):
                     self.model.appendRow([QtGui.QStandardItem() for _c in self.COLUMNS])
             for r, e in enumerate(rows):
                 cells = (
-                    (e["name"], e["type"])
+                    (e["name"],)
                     + tuple(e[f] for f in EQUIPMENT_FIELDS)
-                    + ("Yes" if e["scheduled"] else "No",)
+                    + (e["type"], "Yes" if e["scheduled"] else "No")
                 )
                 for c, text in enumerate(cells):
                     it = self.model.item(r, c)
-                    it.setEditable(2 <= c <= 4)
+                    it.setEditable(0 <= c - _FIELD_COL < len(EQUIPMENT_FIELDS))
                     if it.text() != text:
                         it.setText(text)
                 self.model.item(r, 0).setData(e, _ROW_ROLE)
@@ -386,13 +405,13 @@ class EquipmentPanel(_ListPanel):
             self.count.setText("%d equipment" % n)
 
     def _edited(self, item: QtGui.QStandardItem) -> None:
-        if self._busy or not 2 <= item.column() <= 4:
+        if self._busy or not 0 <= item.column() - _FIELD_COL < len(EQUIPMENT_FIELDS):
             return
         row = self.model.item(item.row(), 0)
         e = row.data(_ROW_ROLE) if row is not None else None
         if not e:
             return
-        field = EQUIPMENT_FIELDS[item.column() - 2]
+        field = EQUIPMENT_FIELDS[item.column() - _FIELD_COL]
         value = item.text().strip()
         if value == e.get(field):
             return

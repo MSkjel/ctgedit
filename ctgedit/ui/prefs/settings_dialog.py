@@ -1111,7 +1111,7 @@ class SettingsDialog(QtWidgets.QDialog):
 
     def apply_simulate(self) -> None:
         """The Simulate options to the Simulate window when one is open (a changed ctsim.exe
-        reconnects its tabs: setting_fields.EngineField)."""
+        restarts its simulations: setting_fields.EngineField)."""
         sw = self._simulate_window()
         if sw is None:
             return

@@ -150,10 +150,10 @@ def test_the_toolbar_toggle_sets_page_keys_and_remembers_it():
     _app()
     win = SimulateWindow()
     try:
-        assert win.clock.act_page_keys.isChecked() == SimCanvas.keys_to_page
-        win.clock.act_page_keys.setChecked(False)
+        assert win.page_bar.act_page_keys.isChecked() == SimCanvas.keys_to_page
+        win.page_bar.act_page_keys.setChecked(False)
         assert SimCanvas.keys_to_page is False and options.get("keys_to_page") is False
-        win.clock.act_page_keys.setChecked(True)
+        win.page_bar.act_page_keys.setChecked(True)
         assert SimCanvas.keys_to_page is True and options.get("keys_to_page") is True
     finally:
         win.close()
