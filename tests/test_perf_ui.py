@@ -257,7 +257,7 @@ def test_a_large_page_shows_before_its_objects_tree_and_properties(win, monkeypa
     win.open_document(fx.LARGE)
     assert win.doc is not None and not win.objects_dock._items
     assert not win.props.widget().findChildren(QtWidgets.QGroupBox)  # (nothing yet)
-    assert _pump(lambda: win.objects_dock._items and not win._post_open_pending)
+    assert _pump(lambda: win.props.section("Page") and not win._page_opening())
     assert order[0] == ("paint", 0)  # the page painted first
     fresh = ObjectsDock()
     fresh.set_page(win.doc.page, [], hidden=win._hidden_roots)

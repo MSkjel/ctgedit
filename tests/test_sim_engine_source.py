@@ -1,6 +1,5 @@
 """The Simulate window on the simulator, against the fake server."""
 
-import gc
 import os
 import sys
 import time
@@ -14,7 +13,7 @@ if HERE not in sys.path:
 import fake_ctsim as F  # noqa: E402
 from ctgedit.sim import client as C  # noqa: E402
 from ctgedit.ui.simulate import panels as P  # noqa: E402
-from qtkit import app as _app  # noqa: E402
+from qtkit import app as _app, collect  # noqa: E402
 from timing import check_speed
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="named pipes need Windows")
@@ -398,7 +397,7 @@ def test_the_simulate_window_on_the_fake_server(servers, hub, page_file, monkeyp
         win.deleteLater()
         pump()
         srv.stop()
-        gc.collect()
+        collect()
 
 
 def test_the_window_offers_to_choose_the_simulator(tmp_path, servers, hub, page_file, monkeypatch):
@@ -439,7 +438,7 @@ def test_the_window_offers_to_choose_the_simulator(tmp_path, servers, hub, page_
         win.close()
         win.deleteLater()
         pump()
-        gc.collect()
+        collect()
 
 
 def test_event_bodies_become_log_lines(hub, monkeypatch):
@@ -597,7 +596,7 @@ def test_a_stopped_tab_is_not_kept_alive_by_a_shared_session(servers, hub, page_
         s.request("tasks")
         ref = weakref.ref(a)
         a = None  # (released: the session must outlive it)
-        gc.collect()
+        collect()
         assert ref() is None
         assert s.alive  # b still has it
     finally:

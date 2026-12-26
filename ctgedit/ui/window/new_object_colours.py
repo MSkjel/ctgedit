@@ -6,7 +6,6 @@ from ...editing_base import add_label
 from ..messages import inform, warn
 
 from ..main_window_base import (
-    PageScene,
     QtWidgets,
     contextlib,
     option,
@@ -24,6 +23,7 @@ from ..main_window_base import (
 
 from ...infra import caches as _caches
 from ...features import object_colours as OC
+from ...render import headless_thumb
 from ..names import name_list, plural, plural_word
 from ..notify import hint, say
 from .texts import OPEN_PAGE_FIRST
@@ -364,36 +364,6 @@ class NewObjectColours:
         library = os.path.splitext(os.path.basename(pick[0]))[0]
         self._arm_symbol_placement(library, pick[1], "ctl" if kind == "symbol" else "ctm")
 
-    def _page_thumbnail_for(self, doc):
-        """The TH thumbnail of another page document (a super genie page
-        created by a placement), rendered in a scratch scene."""
-        from ...format import thumbnail as _thumb
-
-        pb = doc.parsed.page
-        pw = (doc.page.appearance.width if doc.page is not None else 0) or pb.page_width
-        ph = (doc.page.appearance.height if doc.page is not None else 0) or pb.page_height
-        tw, th = _thumb.thumb_size(pw, ph)
-        if not tw or doc.page is None:
-            return None
-        scene = PageScene()
-        try:
-            scene.set_page(doc.page)
-            img = QtGui.QImage(tw, th, QtGui.QImage.Format_RGB32)
-            img.fill(QtCore.Qt.white)
-            painter = QtGui.QPainter(img)
-            painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
-            painter.setRenderHint(QtGui.QPainter.SmoothPixmapTransform, True)
-            try:
-                with scene.export_only(None):
-                    scene.render(painter, QtCore.QRectF(0, 0, tw, th), QtCore.QRectF(0, 0, pw, ph))
-            finally:
-                painter.end()
-            bits = bytes(memoryview(img.constBits()))[: tw * th * 4]
-            return _thumb.encode(bits, tw, th)
-        finally:
-            scene.clear()
-            scene.deleteLater()
-
     def _report_super_pages(self, reports) -> None:
         """After a genie placement / genie save: the super genie pages it
         created (CtDraw creates them then too) -- or why one could not be."""
@@ -547,7 +517,7 @@ class NewObjectColours:
                             at,
                             params,
                             linked=linked,
-                            page_thumbnail=self._page_thumbnail_for,
+                            page_thumbnail=headless_thumb.page_thumbnail,
                             dialog=params is not None,
                         )
                         if idx is not None:

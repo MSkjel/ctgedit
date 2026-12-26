@@ -1123,12 +1123,14 @@ def user_pages_part(req: dict) -> dict:
 
 
 def stale_pages(req: dict, progress=None, skip_now=None) -> dict:
-    """Update Pages' preview: which of ``req['pages']`` are out of date, and why. Answers
+    """Update Pages' preview: which of ``req['pages']`` are out of date, and why (``part``
+    [k, n]: every n-th page from k; :func:`merge_stale`). Answers
     {pages: [[path, why]], failed: ["page: why"], stopped}."""
     from ..io import updatepages
 
     out: dict = {"format": FORMAT, "pages": [], "failed": [], "stopped": False}
-    paths = list(req.get("pages") or ())
+    k, n = req.get("part") or (0, 1)
+    paths = list(req.get("pages") or ())[k::n]
     for i, path in enumerate(paths):
         name = os.path.splitext(os.path.basename(path))[0]
         if progress is not None and progress(i, len(paths), name) is False:
@@ -1145,6 +1147,20 @@ def stale_pages(req: dict, progress=None, skip_now=None) -> dict:
         if why:
             out["pages"].append([path, why])
     return out
+
+
+def merge_stale(answers: List[dict], pages: List[str]) -> dict:
+    """The answer over ``pages``, in their order, from the parts' of :func:`stale_pages`."""
+    bad = next((a for a in answers if a.get("error")), None)
+    if bad is not None:
+        return bad
+    at = {path: i for i, path in enumerate(pages)}
+    return {
+        "format": FORMAT,
+        "pages": sorted((row for a in answers for row in a["pages"]), key=lambda row: at[row[0]]),
+        "failed": [x for a in answers for x in a["failed"]],
+        "stopped": any(a.get("stopped") for a in answers),
+    }
 
 
 def users_command(request: str, answer: str) -> List[str]:

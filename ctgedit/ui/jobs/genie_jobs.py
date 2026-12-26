@@ -323,9 +323,11 @@ def apply_answer(doc, ans: dict, label: str = "update genies from library") -> O
     return doc.apply_record_ops(ops, link, label=label, facts=answer_facts(ans))
 
 
-def preapply_answer(doc):
-    """Apply a remembered genie update answer before the page is derived."""
-    changes = doc.genie_changes()
+def preapply_answer(doc, changes=None):
+    """Apply a remembered genie update answer before the page is derived. ``changes``:
+    doc.genie_changes(), when the caller has it."""
+    if changes is None:
+        changes = doc.genie_changes()
     if not changes:
         return None
     from ...infra import answer_memo, noop_memo

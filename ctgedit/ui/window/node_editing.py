@@ -546,11 +546,26 @@ class NodeEditing:
             self.doc.undo()
             # (said first: a window closed by the undo says so over it)
             self._say_history(self._history_message("Undid", label))
-            # selected node numbers refer to the page before the undo
-            self.view.clear_node_selection()
-            self._sync_modeless("history")
-            self._refresh()
-            self._reveal_history_targets()
+            self._show_history()
+
+    def _show_history(self) -> None:
+        """The page after Undo, Redo or a step chosen in the History panel, with what the
+        steps changed selected, in view and flashed."""
+        # selected node numbers refer to the page before the step
+        self.view.clear_node_selection()
+        self.view.hide_key_pill()
+        self._sync_modeless("history")
+        found = []
+
+        def select():
+            got = self._history_targets()
+            found.extend(got or ())
+            if got is not None:
+                self._end_nudge_run(got)
+            return got
+
+        self._refresh(select=select)
+        self._flash_objects(found)
 
     def go_to_history(self, k: int) -> None:
         """The History panel's click: the document after ``k`` steps (0 = as opened): the
@@ -568,12 +583,10 @@ class NodeEditing:
             doc.redo()
             moved += 1
         if moved:
-            self.view.clear_node_selection()
-            self._sync_modeless("history")
-            self._refresh()
+            self._show_history()
             self._say_history("%s %s." % (verb, plural(moved, "step")))
-        self._update_actions()
-        self._reveal_history_targets()
+        else:
+            self._update_actions()
 
     def redo(self) -> None:
         if self.doc is not None and self._flush_text_edit():
@@ -583,10 +596,7 @@ class NodeEditing:
             label = self.doc._redo[-1].label
             self.doc.redo()
             self._say_history(self._history_message("Redid", label))
-            self.view.clear_node_selection()
-            self._sync_modeless("history")
-            self._refresh()
-            self._reveal_history_targets()
+            self._show_history()
 
     def duplicate_selected(self) -> None:
         """Edit > Duplicate (Ctrl+D): a copy next to the selection (PASTE_OFFSET

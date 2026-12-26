@@ -18,6 +18,7 @@ from ..objprops.scroll import FitTabWidget, scroll_page, unwrap_page
 
 from ...format import codes as _codes
 from ..pick_fields import NONE_TEXT, PageField, TemplatePicker, library_stem, select_stand_in
+from .. import tab_order
 from ..messages import warn
 
 #: CtDraw's text the General / Keyboard pages show for no area
@@ -790,6 +791,14 @@ def _shown_record(doc) -> dict:
     return rec
 
 
+class _EmptyPage(QtWidgets.QWidget):
+    """The page of a tab not shown yet. It asks for the room the largest pages need, so that
+    the window opens large enough for them."""
+
+    def sizeHint(self) -> QtCore.QSize:  # noqa: N802 -- Qt naming
+        return QtCore.QSize(_theme.px(684), _theme.px(452))
+
+
 class PagePropertiesDialog(QtWidgets.QDialog):
     """CtDraw's "<Page> Properties" dialog, tab for tab (see the module
     doc). ``project`` = the page's Project (None: no project database -- a
@@ -816,6 +825,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         self.setWindowTitle("%s Properties" % (self._page_name or "Page"))
 
         self._dbf_edits: dict = {}
+        self._bad_field = None  # (the field of the input problem, the problem)
         self._dirty_colour: int | None = None
         self.changed = False  # set once an apply() writes something
         self.apply_error = ""  # why the last apply() stopped ('' = it ran to the end)
@@ -845,13 +855,13 @@ class PagePropertiesDialog(QtWidgets.QDialog):
             layout.addWidget(top)
         self._tabs = FitTabWidget(self)
         layout.addWidget(self._tabs, 1)
-        self._build_general()
-        self._build_appearance()
-        self._build_keyboard()
-        self._build_events()
-        self._build_environment()
-        self._build_associations()
-        self._take_baselines()
+        #: the tabs whose page is not built yet: title -> its scroll area
+        self._unbuilt: dict = {}
+        for title in self._TABS:
+            self._unbuilt[title] = scroll_page(_EmptyPage())
+            self._tabs.addTab(self._unbuilt[title], title)
+        self._build_shown()
+        self._tabs.currentChanged.connect(self._build_shown)
         # the focus on the first field (the window title), not on the tab bar
         QtCore.QTimer.singleShot(0, self, lambda: self._title.setFocus(QtCore.Qt.OtherFocusReason))
 
@@ -870,6 +880,54 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         layout.addWidget(buttons)
         self._building = False
         self._revalidate()
+
+    # -- the pages, built when first shown -----------------------------------------
+    #: the tabs in order, and what builds the page of each
+    _TABS = {
+        "General": "_build_general",
+        "Appearance": "_build_appearance",
+        "Keyboard Commands": "_build_keyboard",
+        "Events": "_build_events",
+        "Environment": "_build_environment",
+        "Associations": "_build_associations",
+    }
+
+    #: how the names of what the builders set on the dialog begin
+    _PARTS = ("_tpl", "_res_note", "_sp_", "_btn_", "_cb_", "_keys", "_events", "_env", "_assoc")
+
+    def _built(self, title: str) -> bool:
+        """The page of tab ``title`` was built: what is on it can differ from the page."""
+        return title not in self._unbuilt
+
+    def _build_tab(self, title: str) -> None:
+        holder = self._unbuilt.pop(title, None)
+        if holder is None:
+            return
+        was, self._building = self._building, True
+        try:
+            holder.setWidget(getattr(self, self._TABS[title])())  # (the empty page goes)
+        finally:
+            self._building = was
+        self._schedule_check()
+
+    def _build_shown(self, *_a) -> None:
+        self._build_tab(self._tabs.tabText(self._tabs.currentIndex()))
+
+    def build_all_pages(self) -> None:
+        for title in list(self._unbuilt):
+            self._build_tab(title)
+
+    def __getattr__(self, name: str):
+        """A part of a page not built yet: every page is built first."""
+        d = self.__dict__
+        if name.startswith(self._PARTS) and d.get("_unbuilt") and not d["_building"]:
+            self.build_all_pages()
+            if name in d:
+                return d[name]
+        raise AttributeError(name)
+
+    def focusNextPrevChild(self, forward: bool) -> bool:  # noqa: N802 -- Qt naming
+        return tab_order.step(self, forward)
 
     # -- helpers -----------------------------------------------------------------
     def _dbf_value(self, col: str) -> str:
@@ -924,7 +982,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         )
         return cb
 
-    def _build_general(self) -> None:
+    def _build_general(self) -> QtWidgets.QWidget:
         """The General tab: the page's fields and its Security, Page scan time, Logging and
         Cluster context groups."""
         w = QtWidgets.QWidget()
@@ -943,7 +1001,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         self._note_general_store(outer)
         self._watch_general_edits()
         self._general_page = w
-        self._tabs.addTab(scroll_page(w), "General")
+        return w
 
     def _build_general_fields(self, form: QtWidgets.QFormLayout) -> None:
         """The page's fields: the window title, the description, the previous, next and
@@ -1156,7 +1214,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         else:
             self._cb_area.setEditText(self._dbf_value("AREA") or self._cb_area.itemText(0))
         self._cb_area.setEnabled(not on and self._db)
-        if hasattr(self, "_keys"):
+        if self._built("Keyboard Commands"):
             self._keys._sync_security()
 
     def _on_scan_default(self, on: bool) -> None:
@@ -1199,7 +1257,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         return _combo_value(self._cb_area)
 
     def _record_values(self) -> dict:
-        """The pages.DBF values the General / Appearance / Events tabs show,
+        """The pages.DBF values the General / Appearance / Events tabs built so far show,
         the way CtDraw's apply derives them."""
         vals = {
             "TITLE": self._title.text(),
@@ -1214,8 +1272,9 @@ class PagePropertiesDialog(QtWidgets.QDialog):
             "CLUSTER": "" if self._chk_inherit.isChecked() else _combo_value(self._cb_cluster),
             "CINHERIT": "TRUE" if self._chk_inherit.isChecked() else "",
         }
-        vals.update(self._events.values())
-        q = self._cb_quality.currentData()
+        if self._built("Events"):
+            vals.update(self._events.values())
+        q = self._cb_quality.currentData() if self._built("Appearance") else None
         if q is not None:
             vals["IGNOREVQ"] = q
         return vals
@@ -1247,7 +1306,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         c = self._doc.page.appearance.background_colour
         return None if c is None else int(c)
 
-    def _build_appearance(self) -> None:
+    def _build_appearance(self) -> QtWidgets.QWidget:
         from ..colour_picker import ColourButton
 
         w = QtWidgets.QWidget()
@@ -1256,6 +1315,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         # ---- Template ----------------------------------------------------------
         tgrp, tl = section("Template", QtWidgets.QVBoxLayout)
         self._tpl_index, ref = self._doc.template_reference()
+        self._tpl0 = self._template_key()
         self._tpl_picker = None
         if self._tpl_index is not None:
             pdir = self._project_dir() or (
@@ -1291,8 +1351,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
 
         self._sp_w = NumberField(lo=16, hi=32767, suffix=" px")
         self._sp_h = NumberField(lo=16, hi=32767, suffix=" px")
-        self._sp_w.setValue(int(self._doc.page.appearance.width or 0))
-        self._sp_h.setValue(int(self._doc.page.appearance.height or 0))
+        self._show_size()
         self._sp_w.setToolTip("The width of the page at runtime")
         self._sp_h.setToolTip("The height of the page at runtime")
         self._sp_w.valueChanged.connect(lambda v: self._clamp_view(self._sp_h, v))
@@ -1325,7 +1384,23 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         if self._tpl_picker is None:
             outer.addStretch(1)
         self._appearance_page = w
-        self._tabs.addTab(scroll_page(w), "Appearance")
+        return w
+
+    def _show_size(self) -> None:
+        """The view area as the page has it now: what Apply compares with."""
+        self._size0 = self._page_size()
+        for sp, v in zip((self._sp_w, self._sp_h), self._size0):
+            sp.blockSignals(True)
+            sp.setValue(v)
+            sp.blockSignals(False)
+
+    def _show_colour(self) -> None:
+        """The page colour as the page has it now."""
+        bg = self._page_colour()
+        bg = None if bg is None else bg & 0xFFFFFF
+        self._btn_colour.set_pair(bg)
+        if self._tpl_picker is not None and self._tpl_picker._background != bg:
+            self._tpl_picker.set_background(bg)
 
     def _clamp_view(self, other: QtWidgets.QSpinBox, v: int) -> None:
         """CtDraw keeps width x height at most 2**24: typing one dimension
@@ -1353,7 +1428,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
             self._tpl_picker.set_background(self._dirty_colour)
 
     # -- Keyboard Commands ----------------------------------------------------------
-    def _build_keyboard(self) -> None:
+    def _build_keyboard(self) -> QtWidgets.QWidget:
         w = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(w)
         keys_ok = self._db and self._doc.page_keyboard_available()
@@ -1382,10 +1457,10 @@ class PagePropertiesDialog(QtWidgets.QDialog):
                 )
             )
         self._keys_page = w
-        self._tabs.addTab(scroll_page(w), "Keyboard Commands")
+        return w
 
     # -- Events ---------------------------------------------------------------------
-    def _build_events(self) -> None:
+    def _build_events(self) -> QtWidgets.QWidget:
         w = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(w)
         vals = {col: self._rec.get(col, "") if self._rec else "" for _l, col in _EVENT_FIELDS}
@@ -1393,7 +1468,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         self._events.edited.connect(self._schedule_check)
         lay.addWidget(self._events, 1)
         self._events_page = w
-        self._tabs.addTab(scroll_page(w), "Events")
+        return w
 
     # -- Environment ----------------------------------------------------------------
     def _environment(self) -> dict:
@@ -1428,7 +1503,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         rem.setToolTip("Remove the selected %s" % owner)
         return add, edit, rem
 
-    def _build_environment(self) -> None:
+    def _build_environment(self) -> QtWidgets.QWidget:
         w = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(w)
         lay.addWidget(
@@ -1456,7 +1531,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         self._env_table.itemChanged.connect(lambda _it: self._env_edited())
         self._env_table.itemSelectionChanged.connect(self._sync_env_buttons)
         self._sync_env_buttons()
-        self._tabs.addTab(scroll_page(w), "Environment")
+        return w
 
     def _fill_environment(self) -> None:
         """(Re)load the table from the document; each row remembers the
@@ -1570,7 +1645,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         return first
 
     # -- Associations ---------------------------------------------------------------
-    def _build_associations(self) -> None:
+    def _build_associations(self) -> QtWidgets.QWidget:
         """Every association of the page (attributes list 2, stored order):
         Name / Default / Value on Error / Description, edited in place
         (double-click a cell, or Edit), Add and Remove; names are checked as
@@ -1614,7 +1689,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         t.itemChanged.connect(lambda _item: self._assoc_edited())
         t.itemSelectionChanged.connect(self._sync_assoc_buttons)
         self._sync_assoc_buttons()
-        self._tabs.addTab(scroll_page(w), "Associations")
+        return w
 
     def _assoc_edited(self) -> None:
         self._check_associations()
@@ -1628,7 +1703,9 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         t.blockSignals(True)
         t.setRowCount(0)
         at = self._doc.parsed.attributes
-        for name, raw in list(at.list2.pairs) if at is not None else []:
+        #: as loaded: what Apply compares with
+        self._assoc0 = list(at.list2.pairs) if at is not None else []
+        for name, raw in self._assoc0:
             self._insert_association_row(name, raw)
         t.blockSignals(False)
         self._check_associations()
@@ -1807,32 +1884,34 @@ class PagePropertiesDialog(QtWidgets.QDialog):
                 else:
                     field_problem = (err, self._general_page, None)
                 break
-        err = self._check_associations()
+        err = self._check_associations() if self._built("Associations") else ""
         if err:
             return "Associations tab, " + err[:1].lower() + err[1:], self._assoc_page, None
-        err = self._check_environment()
+        err = self._check_environment() if self._built("Environment") else ""
         if err:
             return "Environment tab, " + err[:1].lower() + err[1:], self._env_page, None
         if field_problem is not None:
             return field_problem
-        if self._db and self._keys._enabled and self._keys.rows_changed():
+        if self._keys_changed(rows=True):
             err = self._keys.problem()
             if err:
                 return "Keyboard Commands tab: %s" % err, self._keys_page, None
-        try:
-            guard_text(*(t for kv in self._env_rows() for t in kv))
-        except UnencodableTextError as e:
-            return "Environment tab: %s" % e, self._env_page, None
-        try:
-            guard_text(
-                *(
-                    self._assoc_cell(r, c)
-                    for r in range(self._assoc_table.rowCount())
-                    for c in range(len(_ASSOC_COLUMNS))
+        if self._built("Environment"):
+            try:
+                guard_text(*(t for kv in self._env_rows() for t in kv))
+            except UnencodableTextError as e:
+                return "Environment tab: %s" % e, self._env_page, None
+        if self._built("Associations"):
+            try:
+                guard_text(
+                    *(
+                        self._assoc_cell(r, c)
+                        for r in range(self._assoc_table.rowCount())
+                        for c in range(len(_ASSOC_COLUMNS))
+                    )
                 )
-            )
-        except UnencodableTextError as e:
-            return "Associations tab: %s" % e, self._assoc_page, None
+            except UnencodableTextError as e:
+                return "Associations tab: %s" % e, self._assoc_page, None
         return "", None, None
 
     def _show_status(self, text: str) -> None:
@@ -1841,7 +1920,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
 
     def _mark_fields(self) -> None:
         """Frame the field of the input problem (theme.mark_invalid); the others clear."""
-        bad = getattr(self, "_bad_field", None)
+        bad = self._bad_field
         for w in self._dbf_edits.values():
             if isinstance(w, QtWidgets.QWidget) and (bad is None or w is not bad[0]):
                 _theme.mark_invalid(w, "")
@@ -1889,7 +1968,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         from the one the dialog loaded (None = unchanged). Never compared with
         the page as it is now: a template changed on the page meanwhile is
         not switched back."""
-        p = self._tpl_picker
+        p = self._tpl_picker if self._built("Appearance") else None
         if p is None or self._tpl_index is None or self._tpl0 is None:
             return None
         v = p.value()
@@ -1909,24 +1988,18 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         i, ref = self._doc.template_reference()
         return (ref.library.lower(), ref.element.lower()) if ref is not None else None
 
-    def _stored_associations(self) -> list:
-        at = self._doc.parsed.attributes
-        return list(at.list2.pairs) if at is not None else []
-
-    def _take_baselines(self) -> None:
-        """Remember the view area, template and associations as loaded."""
-        self._size0 = self._page_size()
-        self._tpl0 = self._template_key()
-        self._assoc0 = self._stored_associations()
-
     def _size_changed(self) -> bool:
-        return (self._sp_w.value(), self._sp_h.value()) != self._size0
+        return self._built("Appearance") and (self._sp_w.value(), self._sp_h.value()) != self._size0
 
     def _env_changed(self) -> bool:
+        if not self._built("Environment"):
+            return False
         rows = [(k, v) for k, v in self._env_rows() if k]
         return dict(rows) != self._env_original or len(rows) != len(self._env_original)
 
     def _associations_changed(self) -> bool:
+        if not self._built("Associations"):
+            return False
         try:
             return self._association_pairs() != self._assoc0
         except ValueError:
@@ -1940,11 +2013,19 @@ class PagePropertiesDialog(QtWidgets.QDialog):
             cols |= {"CLUSTER", "CINHERIT"}
         return cols
 
+    def _keys_changed(self, rows: bool = False) -> bool:
+        """The keyboard commands were changed (``rows``: those stored in the project)."""
+        if not self._built("Keyboard Commands"):
+            return False
+        if rows:
+            return self._db and self._keys._enabled and self._keys.rows_changed()
+        return self._keys.changed()
+
     def has_pending_edits(self) -> bool:
         """Something typed in the dialog is not applied yet."""
         return bool(
             self._record_touched()
-            or self._keys.changed()
+            or self._keys_changed()
             or self._dirty_colour is not None
             or self._size_changed()
             or self._new_template_ref()
@@ -1968,24 +2049,18 @@ class PagePropertiesDialog(QtWidgets.QDialog):
                     rec[col] = (self._rec or {}).get(col, "")
                 self._rec = rec
                 self._show_record(set(self._record_values()) - touched)
-                self._events.reload_columns(new, [c for _l, c in _EVENT_FIELDS if c not in touched])
+                if self._built("Events"):
+                    self._events.reload_columns(new, [c for _l, c in _EVENT_FIELDS if c not in touched])
             # the page keyboard commands
-            if not self._keys.changed():
+            if self._built("Keyboard Commands") and not self._keys_changed():
                 self._keys.reload()
             # view area, page colour, template
-            if not self._size_changed():
-                for sp, v in zip((self._sp_w, self._sp_h), self._page_size()):
-                    sp.blockSignals(True)
-                    sp.setValue(v)
-                    sp.blockSignals(False)
-                self._size0 = self._page_size()
-            if self._dirty_colour is None:
-                bg = self._page_colour()
-                bg = None if bg is None else bg & 0xFFFFFF
-                self._btn_colour.set_pair(bg)
-                if self._tpl_picker is not None and self._tpl_picker._background != bg:
-                    self._tpl_picker.set_background(bg)
-            if self._tpl_picker is not None and not self._new_template_ref():
+            shown = self._built("Appearance")
+            if shown and not self._size_changed():
+                self._show_size()
+            if shown and self._dirty_colour is None:
+                self._show_colour()
+            if shown and self._tpl_picker is not None and not self._new_template_ref():
                 i, ref = doc.template_reference()
                 key = self._template_key()
                 if ref is not None and key != self._tpl0:
@@ -1994,17 +2069,16 @@ class PagePropertiesDialog(QtWidgets.QDialog):
                     self._sync_res_note()
                 self._tpl0 = key
             # the lists
-            if not self._env_changed():
+            if self._built("Environment") and not self._env_changed():
                 self._fill_environment()
                 self._sync_env_buttons()
-            if not self._associations_changed():
+            if self._built("Associations") and not self._associations_changed():
                 try:
                     self._assoc_used = dict(doc.associations_in_use())
                 except Exception:  # noqa: BLE001 -- a hint column only
                     _note_exc("page_props.reload/associations")
                     self._assoc_used = {}
                 self._fill_associations()
-                self._assoc0 = self._stored_associations()
                 self._sync_assoc_buttons()
         finally:
             self._building = False
@@ -2033,7 +2107,8 @@ class PagePropertiesDialog(QtWidgets.QDialog):
             self._chk_all_areas.blockSignals(False)
             self._cb_area.setEditText(area or ALL_AREAS_TEXT)
             self._cb_area.setEnabled(bool(area) and self._db)
-            self._keys._sync_security()
+            if self._built("Keyboard Commands"):
+                self._keys._sync_security()
         if "LOGDEVICE" in cols:
             self._cb_logdevice.setEditText(self._dbf_value("LOGDEVICE") or NONE_TEXT)
             self._check_logdevice()
@@ -2074,20 +2149,18 @@ class PagePropertiesDialog(QtWidgets.QDialog):
         msg, tab, focus = self._problem()
         if msg:
             return self._refuse(msg, tab, focus)
-        assoc_pairs = self._association_pairs()
-        env_rows = self._env_rows()
+        # (associations: only a table the user changed, never the loaded list over one
+        # changed on the page; the size and the environment as the dialog loaded them too)
+        assoc_pairs = self._association_pairs() if self._associations_changed() else None
+        env_rows = self._env_rows() if self._built("Environment") else None
         updates = self._record_updates()
-        key_rows = None
-        if self._db and self._keys._enabled and self._keys.rows_changed():
-            key_rows = self._keys.page_rows()
+        key_rows = self._keys.page_rows() if self._keys_changed(rows=True) else None
 
         changed = False
         new_tpl = self._new_template_ref()
-        # the view area as the dialog LOADED it: an untouched size is not
-        # written (not the old size over one changed on the page meanwhile,
-        # and not over the size a template switch below gives the page)
-        size_before = self._size0
-        write_assoc = self._associations_changed()
+        # an untouched size is not written (not the old size over one changed on the page
+        # meanwhile, and not over the size a template switch below gives the page)
+        resized = self._size_changed()
         with doc.batch("page properties"):
             # the page keyboard commands first: they are staged from the stored rows, read
             # again now, and when those cannot be read (another ctgedit process writing the
@@ -2122,7 +2195,7 @@ class PagePropertiesDialog(QtWidgets.QDialog):
 
             # view area: a size typed on the tab (after a template switch it
             # replaces the template's size)
-            if (self._sp_w.value(), self._sp_h.value()) != size_before:
+            if resized:
                 doc.set_page_size(self._sp_w.value(), self._sp_h.value())
                 changed = True
 
@@ -2133,28 +2206,21 @@ class PagePropertiesDialog(QtWidgets.QDialog):
                 changed = True
 
             # environment (attributes property list 1)
-            seen = set()
-            for k, v in env_rows:
-                if not k:
-                    continue
-                seen.add(k)
-                if self._env_original.get(k) != v:
-                    if doc.set_page_property(k, v):
+            if env_rows is not None:
+                rows = {k: v for k, v in env_rows if k}
+                for k, v in rows.items():
+                    if self._env_original.get(k) != v and doc.set_page_property(k, v):
                         changed = True
-            for k in self._env_original:
-                if k not in seen:
-                    if doc.remove_page_property(k):
+                for k in self._env_original:
+                    if k not in rows and doc.remove_page_property(k):
                         changed = True
 
-            # associations (attributes property list 2): only a table the user
-            # changed (never the loaded list over one changed on the page)
-            if write_assoc and doc.set_associations(assoc_pairs):
+            # associations (attributes property list 2)
+            if assoc_pairs is not None and doc.set_associations(assoc_pairs):
                 changed = True
         # the new baseline: every field shows the page as it is now (a value
         # changed on the page meanwhile included, so that the next Apply does
         # not put the old one back)
-        self._take_baselines()
-        self._fill_environment()
         if self._db:
             self._rec = _shown_record(doc)
             self._scan0 = self._dbf_value("SCANTIME")
@@ -2163,24 +2229,22 @@ class PagePropertiesDialog(QtWidgets.QDialog):
                 self._show_record(set(self._record_values()))
             finally:
                 self._building = False
-            self._events.rebase(self._rec)
-        self._keys.reload()
-        self._fill_associations()
-        # the view area and page colour as the page has them now (a template
-        # switch gives the page the template's size and colour)
-        for sp, v in ((self._sp_w, doc.page.appearance.width), (self._sp_h, doc.page.appearance.height)):
-            sp.blockSignals(True)
-            sp.setValue(int(v or 0))
-            sp.blockSignals(False)
-        bg = self._page_colour()
-        bg = None if bg is None else bg & 0xFFFFFF
-        self._btn_colour.set_pair(bg)
-        if self._tpl_picker is not None and self._tpl_picker._background != bg:
-            self._tpl_picker.set_background(bg)
-        if self._tpl_picker is not None:
+            if self._built("Events"):
+                self._events.rebase(self._rec)
+        if self._built("Environment"):
+            self._fill_environment()
+        if self._built("Keyboard Commands"):
+            self._keys.reload()
+        if self._built("Associations"):
+            self._fill_associations()
+        if self._built("Appearance"):
+            # (a template switch gives the page the template's size and colour)
+            self._tpl0 = self._template_key()
+            self._show_size()
+            self._show_colour()
             # the page's template now (the one picked, or one linked on the page)
             i, ref = doc.template_reference()
-            if ref is not None and (new_tpl or self._new_template_ref()):
+            if self._tpl_picker is not None and ref is not None and (new_tpl or self._new_template_ref()):
                 self._tpl_index = i
                 self._tpl_picker.set_current(ref.library, ref.element)
                 self._sync_res_note()
@@ -2193,6 +2257,8 @@ class PagePropertiesDialog(QtWidgets.QDialog):
     def _apply_key_records(self) -> bool:
         """V3/V4 page-wide keyboard RECORDS listed on the Keyboard Commands
         tab: their edited fields go to the record, a deleted one is removed."""
+        if not self._built("Keyboard Commands"):
+            return False
         doc = self._doc
         before = {e["_record"]: e for e in self._keys._entries0 if e.get("_record") is not None}
         if not before:

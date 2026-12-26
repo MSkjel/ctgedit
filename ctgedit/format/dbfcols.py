@@ -538,6 +538,16 @@ def _build_columns(path: str, st, columns: Sequence[str], unique: Sequence[str])
     return t
 
 
+def kept_table(path: str, columns: Sequence[str]) -> Optional[ColumnTable]:
+    """:func:`column_table` of ``path`` when it is in memory and current, else None (nothing
+    is read)."""
+    st = file_stamp(path)
+    if st is None:
+        return None
+    with _COL_LOCK:
+        return _COLS.get(st + (tuple(c.upper() for c in columns),))
+
+
 def column_table(
     path: str, columns: Sequence[str], unique: Sequence[str] = ("NAME",)
 ) -> Optional[ColumnTable]:

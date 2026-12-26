@@ -623,6 +623,9 @@ def test_same_project_seen_through_two_installs_is_no_duplicate(tmp_path, monkey
     shutil.copy(src, b / "fx_switch_c copy.xml")
     (tpl,) = C.load_templates(page).values()
     assert len(tpl.duplicates) == 1 and tpl.duplicates[0].endswith("fx_switch_c copy.xml")
+    # one template asked for: the same answer, its copies too
+    assert C.load_templates(page, tpl.guid) == {tpl.guid: tpl}
+    assert C.load_templates(page, "00000000-0000-0000-0000-000000000000") == {}
 
 
 def test_content_item_ids_are_integers():
@@ -957,6 +960,45 @@ def test_window_edit_composite_shows_instance_options(win, monkeypatch):
     assert dlg.panel._inst.text() == DRIVE_HASH
     # the template is in the include chain: OK composes the options
     assert not dlg.panel.form.is_read_only()
+
+
+def test_window_presentation_options_show_before_the_genie_is_composed(win, monkeypatch):
+    """Whether the template changed is found by composing the genie again: after the options
+    show. OK composes it anyway. Only this composite's template is parsed for the options."""
+    from PySide6 import QtWidgets
+    from ctgedit.format import composites as C
+    from ctgedit.ui.dialog.composite_dialogs import PresentationOptionsDialog
+
+    comp = _named(win.doc, "FxComp3")
+    asked = []
+
+    def status(i):
+        dlg = next(d for d in win._dialogs.values() if isinstance(d, PresentationOptionsDialog))
+        asked.append((i, dlg.isVisible(), dlg.panel._notes.isVisible()))
+        return "stale"
+
+    monkeypatch.setattr(win.doc, "composite_status", status)
+    C._TEMPLATE_CACHE.clear()
+    parsed = []
+    real = C.parse_template
+    monkeypatch.setattr(C, "parse_template", lambda data, path="": (parsed.append(path), real(data, path))[1])
+    win._edit_genie(comp, win.doc.page.objects[comp])
+    assert asked == []
+    for _k in range(5):
+        QtWidgets.QApplication.processEvents()
+    assert asked == [(comp, True, False)]
+    dlg = next(d for d in win._dialogs.values() if isinstance(d, PresentationOptionsDialog))
+    assert dlg.panel._notes.isVisible() and "OK makes it again" in dlg.panel._notes.text()
+    win.doc.compose_composite(dlg.template.guid, dlg.values())
+    assert set(parsed) == {dlg.template.path}
+    dlg.reject()
+    # closed before the answer: nothing is asked
+    del asked[:]
+    win._edit_genie(comp, win.doc.page.objects[comp])
+    next(d for d in win._dialogs.values() if isinstance(d, PresentationOptionsDialog)).reject()
+    for _k in range(5):
+        QtWidgets.QApplication.processEvents()
+    assert asked == []
 
 
 def test_window_presentation_options_reloads_the_genies_options(win, monkeypatch):

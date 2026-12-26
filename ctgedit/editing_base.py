@@ -1028,6 +1028,9 @@ class DocumentUiState:
     #: a remembered genie update applied before the open's derive: (names, undo step), said
     #: by the open checks (files._genie_answer_said)
     genie_preapplied: Any = None
+    #: (edit_serial, library generation, changes): what genie_changes said as the page was
+    #: opened, for its open checks (asked once an open)
+    genie_changes_read: Any = None
     #: the genies a background update is composing again: (object count, root indices);
     #: the canvas marks them until the update lands
     genies_updating: Any = None

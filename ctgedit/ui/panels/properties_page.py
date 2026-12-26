@@ -46,11 +46,11 @@ class PageForm:
                 ap.width,
                 ap.height,
                 ap.background_colour,
-                getattr(doc, "edit_serial", 0),
             ]
             if isinstance(doc, ElementDocument):
                 key += [
                     "element",
+                    getattr(doc, "edit_serial", 0),
                     doc.kind,
                     doc.element_name,
                     doc.page_sized,
@@ -60,6 +60,7 @@ class PageForm:
                 avail = bool(doc.page_record_available())
                 rec = (doc.page_record() or {}) if avail else {}
                 key += [
+                    self._template_size(doc),
                     avail,
                     tuple(sorted((k, v) for k, v in rec.items())),
                     doc._page_record_name() if avail else "",

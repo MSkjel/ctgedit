@@ -775,11 +775,21 @@ def _template_dirs(page_path: str) -> List[str]:
     return out
 
 
-def load_templates(page_path: str) -> Dict[str, CompositeTemplate]:
+def _file_names(path: str, guid: str) -> bool:
+    """The template file at ``path`` may be ``guid``'s (it is in its text)."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:  # swallow-ok: load_template leaves it out too
+        return False
+    return data[:2] in (b"\xff\xfe", b"\xfe\xff") or guid.lower().encode("ascii", "replace") in data.lower()
+
+
+def load_templates(page_path: str, guid: str = "") -> Dict[str, CompositeTemplate]:
     """Every Visual Template reachable from ``page_path``: guid -> template,
     the first file per guid (the page's own project first). A template whose
     guid another file on the path shares lists those files in
-    ``.duplicates``."""
+    ``.duplicates``. ``guid``: only that template (the others are not parsed)."""
     found: Dict[str, List[CompositeTemplate]] = {}
     seen = set()
     for d in _template_dirs(page_path):
@@ -792,8 +802,8 @@ def load_templates(page_path: str) -> Dict[str, CompositeTemplate]:
             if key in seen:
                 continue
             seen.add(key)
-            tpl = load_template(f)
-            if tpl is not None:
+            tpl = load_template(f) if not guid or _file_names(f, guid) else None
+            if tpl is not None and guid in ("", tpl.guid):
                 found.setdefault(tpl.guid, []).append(tpl)
     out: Dict[str, CompositeTemplate] = {}
     for guid, tpls in found.items():
@@ -942,7 +952,7 @@ def composite_info(
 ) -> Optional[CompositeInfo]:
     """The template, instance options and cache folder of a placed composite
     whose link is ``ref_raw`` (None when it is not a composite link).
-    ``templates`` = :func:`load_templates` of the page (loaded when None)."""
+    ``templates`` = :func:`load_templates` of the page (this one is loaded when None)."""
     ref = instance_ref(ref_raw)
     if ref is None:
         return None
@@ -957,7 +967,7 @@ def composite_info(
             break
     if not info.cache_dir and dirs:
         info.cache_dir = dirs[0]
-    templates = load_templates(page_path) if templates is None else templates
+    templates = load_templates(page_path, guid) if templates is None else templates
     tpl = templates.get(guid)
     if tpl is not None:
         info.template, info.template_source = tpl, "project"

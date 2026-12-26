@@ -842,3 +842,72 @@ def test_a_tab_switch_keeps_the_project_counts_and_column_widths(monkeypatch, tm
         d.close()
         d.deleteLater()
         app.processEvents()
+
+
+def test_a_tags_format_reads_two_columns_or_what_is_in_memory(monkeypatch, tmp_path):
+    """A display value on a page asks for one tag's FORMAT: a table not read yet gives its names
+    and formats only; the tag index's table is used when it is there."""
+    from ctgedit.format import dbfcols
+
+    a, b = big_install(tmp_path, ("FxBigA", "FxBigB"))
+    read = []
+    real = dbfcols._build_columns
+    monkeypatch.setattr(
+        dbfcols, "_build_columns", lambda p, st, cols, u: (read.append(tuple(cols)), real(p, st, cols, u))[1]
+    )
+
+    def formats(project):
+        fm = PR.tag_format_map(project)
+        return {n: fm.get(n) for n in fm}
+
+    got = formats(a)
+    assert got and read and set(read) == {("NAME", "FORMAT")}
+    PR.tag_index(b)
+    del read[:]
+    assert formats(b) and read == []
+    # the same answers from either table
+    PR.tag_index(a)
+    PR._FORMATS.clear()
+    del read[:]
+    assert formats(a) == got and read == []
+
+
+def test_a_page_change_looks_at_the_tag_tables_only_for_a_panel_shown_and_after_the_page(
+    monkeypatch, tmp_path
+):
+    """The Tags panel hidden asks nothing at a page change; in view it asks once, after the page
+    has shown (and not while a large page is still being shown)."""
+    from PySide6 import QtTest
+
+    app = _tags_app()
+    from ctgedit.ui.panels import tags_dock as TD
+
+    a, b = big_install(tmp_path, ("FxBigA", "FxBigB"))
+    looks = []
+    real = PR.cached_tag_index
+    monkeypatch.setattr(PR, "cached_tag_index", lambda p: (looks.append(p), real(p))[1])
+    d = TD.TagsDock()
+    try:
+        for p in (a, b, a):
+            d.set_project_dir(p)
+            QtTest.QTest.qWait(d._load_timer.interval() + 20)
+        assert looks == []
+        d.ensure_loaded()
+        d.show()
+        QtTest.QTest.qWait(d._load_timer.interval() + 20)
+        shown = d._index
+        assert shown is not None
+        del looks[:]
+        opening = [True]
+        d.wait_while = lambda: opening[0]
+        d.set_project_dir(a)
+        assert looks == []
+        QtTest.QTest.qWait(d._load_timer.interval() + 2 * d.WAIT_MS)
+        assert looks == []
+        opening[0] = False
+        QtTest.QTest.qWait(3 * d.WAIT_MS)
+        assert looks == [a] and d._index is shown
+    finally:
+        d.close()
+        d.deleteLater()
+        app.processEvents()

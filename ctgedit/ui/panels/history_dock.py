@@ -457,16 +457,14 @@ class HistoryCommands:
         return [i for i, po in enumerate(self.doc.parsed.page.objects) if id(po) in want]
 
     # -- after Undo / Redo / a History click -------------------------------------------
-    def _reveal_history_targets(self) -> None:
-        """Select what the steps just undone or redone changed, bring it into view when
-        none of it shows, and flash it."""
+    def _history_targets(self):
+        """What the steps just undone or redone changed, as the objects to select ([]: a
+        hidden thing only), None when none of it is on the page."""
         doc = self.doc
-        if doc is None:
-            return
         take = getattr(doc, "take_history_moves", None)
         moves = take() if take is not None else []
         if not moves:
-            return
+            return None
         records: list = []
         roots: list = []
         for redone, cmd in moves:
@@ -480,11 +478,11 @@ class HistoryCommands:
             records.extend(got)
         hidden = self._hidden_roots
         if hidden and all(doc.root_of(i) in hidden for i in self._record_indices(records)):
-            self._set_selection([])  # (Redo Hide: nothing of it shows)
-            return
+            return []  # (Redo Hide: nothing of it shows)
         n = len(doc.parsed.page.objects)
         extra = [doc.parsed.page.objects[r] for r in roots if 0 <= r < n]
-        self._show_records(records + extra, quiet=True)
+        # a member selected with its unit root counts once (the canvas selects units)
+        return self.view.inside_entered(self._record_indices(records + extra)) or None
 
     def select_history_step(self, row: int) -> None:
         """The History panel's Select Objects: the step's objects that are on
@@ -492,18 +490,17 @@ class HistoryCommands:
         step = self.history_dock.step_of(row)
         if step is None or self.doc is None:
             return
-        if not self._show_records(_step_records(step)):
-            notify.say(self, "The objects of %s are not on the page now." % step_title(step.label), "warning")
-
-    def _show_records(self, records, quiet: bool = False) -> bool:
-        idx = self._record_indices(records)
+        idx = self.view.inside_entered(self._record_indices(_step_records(step)))
         if not idx:
-            return False
-        objs = self.doc.page.objects
-        # a member selected with its unit root counts once (the canvas selects units)
-        idx = self.view.inside_entered(idx)
+            notify.say(self, "The objects of %s are not on the page now." % step_title(step.label), "warning")
+            return
         self.view.set_selection(idx)
         self._on_canvas_selection(idx)
+        self._flash_objects(idx)
+
+    def _flash_objects(self, idx) -> None:
+        """Bring objects ``idx`` into view when none of them shows, and flash them."""
+        objs = self.doc.page.objects
         boxes = []
         roots = sorted({self.doc.root_of(i) for i in idx if 0 <= i < len(objs)})
         for r in roots[:500]:
@@ -511,7 +508,7 @@ class HistoryCommands:
             if b is not None:
                 boxes.append(b)
         if not boxes:
-            return True
+            return
         view = self.view
         seen = view.mapToScene(view.viewport().rect()).boundingRect()
         if not any(
@@ -528,7 +525,6 @@ class HistoryCommands:
         _FLASH[view] = (boxes, time.monotonic() + FLASH_MS / 1000.0)
         view.viewport().update()
         QtCore.QTimer.singleShot(FLASH_MS + 20, self, self._end_history_flash)
-        return True
 
     def _end_history_flash(self) -> None:
         view = getattr(self, "view", None)

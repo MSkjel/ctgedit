@@ -193,6 +193,7 @@ def test_a_fixed_field_loses_its_frame_while_another_tab_has_a_problem(fx_page, 
     dlg._title.setText("x" * 70)
     dlg._revalidate()
     assert theme.is_invalid(dlg._title)
+    dlg.build_all_pages()
     dlg._check_associations = lambda: "The name 'a b' is not valid."
     dlg._title.setText("FxAnim")
     dlg._revalidate()

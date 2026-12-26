@@ -670,3 +670,22 @@ def test_window_pack_asks_then_deletes_only_unused_instances(win, monkeypatch):
     names = set(E.LibraryFile.open(lib).element_names())
     assert spare.hash not in names and h_keep in names
     assert not os.path.exists(os.path.join(spare.cache_dir, "Instances", spare.hash + ".xml"))
+
+
+def test_composing_looks_each_content_project_up_once(fx_install, tpl_dir, monkeypatch):
+    """The folders of a content item's project are looked up once for a composition, not for
+    each of its items."""
+    from ctgedit.format import composer as CP
+    from ctgedit.format import projects as P
+
+    asked = []
+    real = P.resolve_project_dirs
+    monkeypatch.setattr(P, "resolve_project_dirs", lambda n, *a, **k: (asked.append(n), real(n, *a, **k))[1])
+    ctx = _compose_ctx(fx_install)
+    items = CP.load_model(os.path.join(tpl_dir, DRIVE_XML)).library_items()
+    assert len(items) > len({it.project.lower() for it in items})
+    del asked[:]
+    found = [ctx._find(it) for it in items]
+    assert all(found)
+    for name in {it.project.lower() for it in items if it.project}:
+        assert [n.lower() for n in asked].count(name) == 1

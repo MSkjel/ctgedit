@@ -1626,7 +1626,10 @@ def cached_tag_index(project_dir: str) -> Optional[TagIndex]:
 class TagFormats:
     """name -> display FORMAT over a scope's variable tables, first definition
     wins: '' for a tag without a FORMAT, None for a name no table defines. The
-    tables are read on first use, in scope order (the page's own first)."""
+    tables are read on first use, in scope order (the page's own first): the tag index's
+    when it is in memory, else these two columns, in half the time."""
+
+    COLUMNS = ("NAME", "FORMAT")
 
     def __init__(self, paths: Sequence[str]):
         self._paths = list(paths)
@@ -1639,9 +1642,10 @@ class TagFormats:
             with self._lock:
                 t = self._tables[k]
                 if t is None:
-                    t = dbfcols.column_table(self._paths[k], TAG_COLUMNS)
+                    path = self._paths[k]
+                    t = dbfcols.kept_table(path, TAG_COLUMNS) or dbfcols.column_table(path, self.COLUMNS)
                     if t is None:
-                        t = dbfcols.ColumnTable.from_columns(TAG_COLUMNS, [()] * len(TAG_COLUMNS))
+                        t = dbfcols.ColumnTable.from_columns(self.COLUMNS, [()] * len(self.COLUMNS))
                     self._tables[k] = t
         return t
 

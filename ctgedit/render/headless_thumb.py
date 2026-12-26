@@ -61,6 +61,7 @@ def _render(page, src, size) -> bytes:
     TH blob. In a process with no QApplication (a helper) one is made offscreen; the
     editor's own (Update Users runs here in the window's process) is used as it is, and
     its environment is left, so the programs it starts later show their windows."""
+    import shiboken6
     from PySide6 import QtCore, QtGui, QtWidgets
     from ..format import thumbnail as T
     from .scene import PageScene
@@ -85,5 +86,6 @@ def _render(page, src, size) -> bytes:
         bits = bytes(memoryview(img.constBits()))[: tw * th * 4]
         return T.encode(bits, tw, th)
     finally:
-        scene.clear()
-        scene.deleteLater()
+        # (not deleteLater: a helper has no event loop, so the scene would keep its page)
+        scene.clear_page()
+        shiboken6.delete(scene)

@@ -346,7 +346,19 @@ class UsageIndex:
         self.unreadable: List[Tuple[str, str]] = []
         self.stopped = False  # progress said stop: not every project
         self._resolvers: Dict[str, object] = {}
+        #: library file -> its tables, looked up once (a plan asks for thousands of links)
+        self._tables: Dict[str, Dict[str, ElementTable]] = {}
         self._resolved: Dict[tuple, Optional[str]] = {}
+
+    def tables(self, lib_path: str) -> Tuple[Dict[str, ElementTable], str]:
+        """:func:`library_read` as it was when this index first asked."""
+        got = self._tables.get(lib_path)
+        if got is not None:
+            return got, ""
+        tables, err = library_read(lib_path)
+        if not err:
+            self._tables[lib_path] = tables
+        return tables, err
 
     def add(self, r: _Referrer) -> None:
         self.referrers.append(r)
@@ -376,7 +388,7 @@ class UsageIndex:
         try:
             res = self._resolver(folder)
             for f in res._find_library_files(key[0], key[2]):
-                tables, err = library_read(f)
+                tables, err = self.tables(f)
                 if key[1] in tables:
                     out = f
                     break
@@ -412,7 +424,7 @@ class UsageIndex:
         """Every direct and indirect user of ``lib_path``'s ``element``."""
         from ..format.template_place import shipped_project
 
-        t = library_tables(lib_path).get(element.lower())
+        t = self.tables(lib_path)[0].get(element.lower())
         target = Ref(
             "element",
             lib_path,
@@ -433,8 +445,8 @@ class UsageIndex:
         seen_targets = {target.key}
         while queue:
             tgt, chain = queue.popleft()
-            cur = element_stamp(tgt.path, tgt.element)
-            tt = library_tables(tgt.path).get(tgt.element.lower())
+            tt = self.tables(tgt.path)[0].get(tgt.element.lower())
+            cur = tt.stamp if tt is not None else None
             for r, entry in self.users_of(tgt):
                 ek = (tgt.library.lower(), tgt.element.lower(), tgt.ext)
                 link = Link(
@@ -583,7 +595,7 @@ def build_index(projects, catalog=None, progress=None, pages: bool = True) -> Us
                 idx.stopped = True
                 break
             path = os.path.join(info.dir, f)
-            tables, err = library_read(path)
+            tables, err = idx.tables(path)
             if err:
                 # its elements are never saved (chain_plan, update_plan); those whose links
                 # could be read (a truncated file) still count as users of what they place
@@ -706,7 +718,11 @@ def chain_plan(
     if idx.stopped:
         return plan
     users: Dict[tuple, User] = {}
-    for r in idx.referrers:
+    for i, r in enumerate(idx.referrers):
+        # (a link may name a library no project of the run holds: read here)
+        if progress is not None and progress(i, len(idx.referrers), r.ref.label) is False:
+            plan.stopped = True
+            return plan
         if r.ref.kind != "element" or r.ref.key in users:
             continue
         if r.damaged:
@@ -718,7 +734,7 @@ def chain_plan(
             f = idx.resolve(r.ref, key)
             if f is None:
                 continue  # not on its search path: nothing to compare with
-            t = library_tables(f).get(key[1])
+            t = idx.tables(f)[0].get(key[1])
             target = Ref(
                 "element", f, t.name if t else key[1], os.path.basename(os.path.dirname(os.path.abspath(f)))
             )

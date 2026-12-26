@@ -442,3 +442,100 @@ def test_settings_from_the_simulate_window_without_an_editor_window():
     finally:
         dlg.close()
         dlg.deleteLater()
+
+
+def _all_built(dlg):
+    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
+
+    end = QtCore.QDeadlineTimer(10000)
+    while dlg._unbuilt and not end.hasExpired():
+        QtTest.QTest.qWait(10)
+    assert not dlg._unbuilt and list(dlg._built_widgets) == [
+        s.key for s in SettingsDialog.ROWS if s.kind != "action"
+    ]
+
+
+def test_the_window_opens_with_its_first_page_and_the_others_follow(win, monkeypatch):
+    from ctgedit.ui.help import SETTINGS_PAGES
+    from ctgedit.ui.prefs.keymap_page import KeymapPage
+
+    fills = []
+    refresh = KeymapPage.refresh
+    monkeypatch.setattr(KeymapPage, "refresh", lambda self: (fills.append(1), refresh(self)))
+    dlg = _dialog(win, show=False)
+    assert [dlg._tabs.list.item(k).text() for k in range(dlg._tabs.count())] == list(SETTINGS_PAGES)
+    assert list(dlg._unbuilt) == list(SETTINGS_PAGES[1:]) and not fills
+    dlg.show()
+    _all_built(dlg)
+    assert len(fills) == 1
+    tops = [p.y() for p in dlg._tabs.pages]
+    assert tops == sorted(set(tops)) and not any(p.isHidden() for p in dlg._tabs.pages)
+    assert dlg._tabs.scroll.verticalScrollBar().value() == 0
+    assert dlg._btn_undo_reset.isHidden()
+    assert not dlg._btn_undo.isEnabled() and not dlg._btn_undo_last.isEnabled()
+    dlg.close()
+
+
+def _top_of(dlg, title):
+    page = dlg._tabs.pages[dlg._tabs.indexOf(title)]
+    assert dlg._tabs.currentWidget() is page
+    return page.mapTo(dlg._tabs.scroll.viewport(), QtCore.QPoint(0, 0)).y()
+
+
+def test_a_page_asked_for_is_shown_at_the_top_while_the_ones_below_follow(win):
+    from ctgedit.ui.prefs.settings_dialog import SettingsDialog
+
+    dlg = SettingsDialog(win, page="Canvas")
+    assert "Canvas" not in dlg._unbuilt and "Editing" in dlg._unbuilt
+    dlg.show()
+    _all_built(dlg)
+    QtWidgets.QApplication.processEvents()
+    assert _top_of(dlg, "Canvas") == 0
+    dlg.close()
+    # one clicked in the list before it is built
+    dlg = _dialog(win)
+    assert "Pages" in dlg._unbuilt
+    dlg._tabs.list.setCurrentRow(dlg._tabs.indexOf("Pages"))
+    assert _top_of(dlg, "Pages") == 0
+    _all_built(dlg)
+    QtWidgets.QApplication.processEvents()
+    assert _top_of(dlg, "Pages") == 0
+    dlg.close()
+
+
+def test_every_row_answers_before_its_page_is_built(win):
+    # the search
+    dlg = _dialog(win, show=False)
+    dlg._tabs.search.setText("arrow key")
+    dlg._tabs.search.flush()
+    assert not dlg._tabs.list.item(dlg._tabs.indexOf("Keyboard")).isHidden()
+    dlg.close()
+    # a change on the first page: it alone differs, and it can be undone
+    dlg = _dialog(win)
+    assert dlg._unbuilt
+    combo = dlg._built_widgets["ui/density"]
+    combo.setCurrentIndex((combo.currentIndex() + 1) % combo.count())
+    assert dlg._btn_undo.isEnabled()
+    dlg.close_live()
+    dlg = _dialog(win, show=False)
+    assert dlg._changed_rows(dlg._defaults, dlg._values()) == ["Density"]
+    dlg.close()
+    dlg = _dialog(win, show=False)
+    dlg.reset_all()
+    assert dlg._changed_rows(dlg._defaults, dlg._values()) == []
+    dlg.undo_reset()
+    assert dlg._changed_rows(dlg._defaults, dlg._values()) == ["Density"]
+    dlg.reset_all()
+    dlg.close()
+
+
+def test_tab_goes_from_one_page_to_the_next(win):
+    from ctgedit.ui.tab_order import stops
+
+    dlg = _dialog(win)
+    _all_built(dlg)
+    first, second = (stops(dlg._tabs.pages[k]) for k in (0, 1))
+    first[-1].setFocus()
+    QtTest.QTest.keyClick(first[-1], QtCore.Qt.Key_Tab)
+    assert dlg.focusWidget() is second[0]
+    dlg.close()

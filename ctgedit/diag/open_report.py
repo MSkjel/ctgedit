@@ -9,6 +9,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
+from ..format.symbols import reference_from_body, reference_from_symbol_value
 from ..model.document import ObjectKind
 from ..infra.logsetup import note_exception as _note_exc
 
@@ -120,8 +121,6 @@ class PageReport:
 def _reference(po, obj):
     """The library reference the reader resolves for record ``po`` (its
     dwFlags 0x1 link, else the SYMBOL bag value -- symbols.reference_from_object)."""
-    from ..format.symbols import reference_from_body, reference_from_symbol_value
-
     if po.subtype_size & 0x1:
         ref = reference_from_body(po.body_raw)
         if ref is not None:

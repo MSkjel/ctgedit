@@ -125,6 +125,25 @@ def test_a_cancelled_chain_plans_nothing(chain):
     assert plan.stopped and not plan.elements
 
 
+def test_the_plan_reports_while_it_follows_the_links_and_can_be_stopped(chain, monkeypatch):
+    """A link may name a library no project of the run holds, read only then: the progress
+    goes on and Stop works there too, and each library is looked up once."""
+    from ctgedit.io import genieusage as GU
+
+    proj, other, _sa = chain
+    read, n = [], []
+    real = GU.library_read
+    monkeypatch.setattr(GU, "library_read", lambda p: read.append(os.path.normcase(p)) or real(p))
+    GU.chain_plan([str(other)], progress=lambda i, of, name: n.append(name))
+    assert os.path.normcase(str(proj / "chainlib.ctm")) in read
+    assert len(read) == len(set(read))
+    assert "otherlib.x" in n
+    files = n.index("otherlib.x")
+    seen = []
+    plan = GU.chain_plan([str(other)], progress=lambda i, of, name: seen.append(name) or len(seen) <= files)
+    assert plan.stopped and not plan.elements
+
+
 def test_the_saved_chain_is_current(chain, tmp_path):
     """Saved in the plan's order, nothing of the chain is out of date after (b's new stamp
     reaches t), and the libraries are in the backup."""
@@ -345,9 +364,37 @@ def test_update_pages_saves_the_chain_before_the_run(app, tmp_path, monkeypatch)
     assert kw["backup"] and kw["backup"] == calls[2][1]["backup"]  # (the run's backup)
     assert kw["backup_kind"] == "update-pages"
     text = shown[-1]
-    assert text.startswith("1 library genie saved again first: chainlib.b."), text
+    assert text.split("\n")[1] == "1 library genie saved again first: chainlib.b.", text
     assert "Backups of the changed libraries, pages" in text
     assert "(s)" not in text
+
+
+def test_the_tables_are_looked_at_on_a_thread(app, tmp_path, monkeypatch):
+    """The window paints while each project's tables are opened; Stop there ends the run."""
+    import threading
+    from ctgedit.io import pgregister
+    from ctgedit.ui.jobs.job_progress import JobProgress
+
+    w = MainWindow()
+    try:
+        on, busy = [], str(tmp_path / "b")
+
+        def probe(d):
+            on.append(threading.current_thread())
+            if d == busy:
+                raise pgregister.ProjectDatabaseInUse(d)
+
+        monkeypatch.setattr(pgregister, "probe_writable", probe)
+        monkeypatch.setattr("ctgedit.ui.messages.confirm", lambda *a, **k: True)
+        dirs = [str(tmp_path / "a"), busy]
+        assert w._update_pages_free_projects(dirs) == ([busy], dirs[:1])
+        assert len(on) == 2 and threading.main_thread() not in on
+        monkeypatch.setattr(JobProgress, "tick", lambda *a, **k: False)
+        assert w._update_pages_free_projects(dirs) is None and len(on) == 2
+    finally:
+        MainWindow.instances.remove(w)
+        w.close()
+        w.deleteLater()
 
 
 def test_without_the_box_nothing_is_saved_first(app, tmp_path, monkeypatch):
@@ -356,13 +403,25 @@ def test_without_the_box_nothing_is_saved_first(app, tmp_path, monkeypatch):
     assert shown[-1].startswith("2 pages checked in 1 project,"), shown[-1]
 
 
+def test_what_a_run_left_alone_is_not_its_first_line(app, tmp_path, monkeypatch):
+    from ctgedit.io import genieusage as GU
+
+    s = GU.Ref("element", str(tmp_path / "Proj" / "sa.ctm"), "s", "Proj")
+    plan = GU.UpdatePlan([], [], skipped=[(GU.User(s, [], (), True, GU.OUT_OF_DATE), GU.SHIPPED_WHY)])
+    _calls, shown, _w = _run(tmp_path, monkeypatch, True, plan=plan)
+    lines = shown[-1].split("\n")
+    assert lines[0].startswith("2 pages checked in 1 project,")
+    assert lines[1] == "1 genie in libraries supplied with Plant SCADA was left alone: sa.s."
+
+
 def test_cancel_while_saving_the_chain_stops_before_the_pages(app, tmp_path, monkeypatch):
     calls, shown, _w = _run(tmp_path, monkeypatch, True, stopped=True)
     assert [c[0] for c in calls] == ["plan", "save"]
     assert shown[-1].endswith("Stopped before the pages were updated."), shown
 
 
-def test_the_summary_lists_the_chain_first():
+def test_the_summary_lists_the_count_then_the_chain():
+    """The first line is what the messages show: the pages, not what the chain left."""
     from ctgedit.io import genieusage as GU
 
     chain = GU.UpdateUsersReport(
@@ -376,14 +435,14 @@ def test_the_summary_lists_the_chain_first():
     rep.updated = []
     lines = MainWindow._update_pages_summary(rep, "BK", (0, 0, 0, 0), chain=chain)
     # (every line ends in one full stop)
-    assert lines[:5] == [
+    assert lines[0].startswith("2 pages checked in 1 project,")
+    assert lines[1:6] == [
         "2 library genies saved again first: l.b, l.t.",
         "1 library genie already matched what it places: l.c.",
         "Not saved again: l.e: it has unsaved changes in the editor.",
         "Could not save l.f: denied.",
         "Super genie pages created: !pop.",
     ]
-    assert lines[5].startswith("2 pages checked in 1 project,")
     assert any(x.startswith("Backups of the changed libraries: BK") for x in lines)
     # without the chain the box is as it was
     plain = MainWindow._update_pages_summary(rep, "BK", (0, 0, 0, 0))
@@ -723,7 +782,7 @@ def test_update_pages_tells_the_libraries_that_could_not_be_read(app, tmp_path, 
         calls, shown, _w = _run(tmp_path, monkeypatch, True, plan=plan)
     assert [c[0] for c in calls] == ["plan", "save", "pages"]
     text = shown[-1].split("\n")
-    assert text[:3] == [
+    assert text[1:4] == [
         "1 library genie saved again first: chainlib.b.",
         "Not checked, could not be read (the log says why): Proj\\broken.ctm, Proj\\x.ctm (h).",
         "1 genie in libraries supplied with Plant SCADA was left alone: sa.s.",
@@ -770,4 +829,4 @@ def test_the_chain_counts_as_a_running_update(app, tmp_path, monkeypatch):
     assert [c[0] for c in calls] == ["plan", "save", "pages"]  # (one plan: the first run)
     assert UpdatePagesRun.chain_busy is False and UpdatePagesRun.active is None
     # (the first run's result window, after the refusals)
-    assert shown[-1].startswith("1 library genie saved again first: chainlib.b."), shown
+    assert "\n1 library genie saved again first: chainlib.b." in shown[-1], shown

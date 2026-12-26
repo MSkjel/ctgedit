@@ -189,6 +189,19 @@ def test_other_row_errors_keep_the_page_files_as_the_backup(tmp_path, monkeypatc
     assert [e["page"] for e in backups.read_manifest(str(dest))["entries"]] == ["a"]
 
 
+def test_a_backup_writes_the_rows_with_jsons_own_encoder(proj, tmp_path, monkeypatch):
+    """json.dump goes through the Python encoder, a chunk at a time; json.dumps does not."""
+    import json
+    from ctgedit.io import pgregister
+    from ctgedit.io import updatepages as UP
+
+    monkeypatch.setattr(json, "dump", lambda *a, **k: pytest.fail("json.dump"))
+    UP._backup_page(os.path.join(proj, PAGE + ".ctg"), str(tmp_path / "backup"))
+    (saved,) = (tmp_path / "backup").rglob(PAGE + ".pgrows.json")
+    rows = json.loads(json.dumps(pgregister.export_page_rows(proj, PAGE)))
+    assert rows and json.loads(saved.read_text(encoding="utf-8"))["tables"] == rows
+
+
 def test_a_restore_of_a_backup_without_rows_writes_them_from_the_page(proj, tmp_path, monkeypatch):
     from ctgedit.io import pendingrows
     from ctgedit.io import pgregister as PR

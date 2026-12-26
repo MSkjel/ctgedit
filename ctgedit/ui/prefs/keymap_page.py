@@ -583,12 +583,13 @@ class KeymapPage(QtWidgets.QWidget):
         return self._preset, dict(self._user)
 
     def set_state(self, preset: str, user: Dict[str, List[str]], emit: bool = True) -> None:
-        self._preset = preset if preset in keymap.presets() else keymap.DEFAULT_PRESET
-        self._user = dict(user)
-        self.preset.blockSignals(True)
-        self.preset.setCurrentIndex(max(0, self.preset.findData(self._preset)))
-        self.preset.blockSignals(False)
-        self.refresh()
+        state = (preset if preset in keymap.presets() else keymap.DEFAULT_PRESET, dict(user))
+        if state != self.state():
+            self._preset, self._user = state
+            self.preset.blockSignals(True)
+            self.preset.setCurrentIndex(max(0, self.preset.findData(self._preset)))
+            self.preset.blockSignals(False)
+            self.refresh()
         if emit:
             self._changed()
 

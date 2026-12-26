@@ -790,6 +790,13 @@ def build_input_tab(sheet, pages):
     return tab
 
 
+def _no_commands(sheet) -> bool:
+    info = sheet._doc.input_commands(sheet._index)
+    return not (info["touch"] or info["keys"])
+
+
+#: as access.py's, for an object without commands; the ones it stores are checked at every OK
+INERT_UNTOUCHED = _no_commands
 TAB_BUILDERS = {"Input": build_input_tab}
 BUILDERS: dict = {}
 SUBS: list = []

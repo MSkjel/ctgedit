@@ -1898,3 +1898,51 @@ def test_environment_is_edited_in_place_with_inline_checks(tmp_path, monkeypatch
     t.item(r, 0).setText("MyVar")
     assert dlg._revalidate() == ""
     assert dlg.apply() is True and doc.page_properties()["MyVar"] == "1"
+
+
+# ------------------------------------------------ the pages, built when first shown
+def test_a_page_is_built_when_its_tab_is_shown(tmp_path):
+    """Opening, the checks, OK and a change of the page underneath build no page: one not
+    shown changes nothing (its lists are not written over the page's)."""
+    doc, dlg = _sa_page_dialog(tmp_path)
+    doc.set_page_property("Pump", "1")
+    before, stored = doc.page_properties(), list(doc.parsed.attributes.list2.pairs)
+    assert before and stored
+    others = ["Appearance", "Keyboard Commands", "Events", "Environment", "Associations"]
+    dlg._check_timer.timeout.emit()
+    dlg.reload()
+    assert list(dlg._unbuilt) == others and not dlg.has_pending_edits()
+    dlg._title.setText("Edited")
+    dlg._chk_all_areas.toggle()
+    assert dlg.has_pending_edits() and dlg.apply() is True and not dlg.has_pending_edits()
+    assert list(dlg._unbuilt) == others
+    assert doc.page_record()["TITLE"] == "Edited" and doc.page_properties() == before
+    assert list(doc.parsed.attributes.list2.pairs) == stored
+    # a page shows the page as it is when its tab is shown
+    doc.set_page_property("Pump", "2")
+    for k, title in enumerate(dlg._TABS):
+        dlg._tabs.setCurrentIndex(k)
+        assert title not in dlg._unbuilt
+    assert dict(dlg._env_rows())["Pump"] == "2"
+    assert not dlg.has_pending_edits() and dlg.apply() is None
+
+
+def test_a_part_of_a_page_not_built_yet_is_there_by_its_name(tmp_path):
+    _doc, dlg = _sa_page_dialog(tmp_path)
+    assert dlg._unbuilt and dlg._sp_w.value() == 1920 and not dlg._unbuilt
+    with pytest.raises(AttributeError):
+        dlg._env_nothing  # noqa: B018
+
+
+def test_tab_goes_down_a_page_built_later(tmp_path):
+    from ctgedit.ui import tab_order
+
+    _doc, dlg = _sa_page_dialog(tmp_path)
+    dlg.show()
+    dlg._tabs.setCurrentIndex(1)
+    stops = tab_order.stops(dlg)
+    at = [stops.index(w) for w in (dlg._tabs.tabBar(), dlg._sp_w, dlg._sp_h, dlg._cb_quality, dlg._btn_ok)]
+    assert at == sorted(at)
+    dlg._cb_quality.setFocus()
+    assert dlg.focusNextPrevChild(True) and dlg.focusWidget() is dlg._btn_ok
+    dlg.close()

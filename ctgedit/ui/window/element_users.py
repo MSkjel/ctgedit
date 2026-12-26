@@ -389,7 +389,7 @@ class ElementUsers:
                 skip_pages=open_paths,
                 builder_open=in_builder,
                 progress=tick,
-                page_thumbnail=self._page_thumbnail_for,
+                page_thumbnail=headless_thumb.page_thumbnail,
                 tab_clean=self._tab_clean,
                 page_progress=page_tick,
                 on_record=lambda r: stats.add_records([r]),

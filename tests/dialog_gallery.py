@@ -332,7 +332,9 @@ def _builders() -> Dict[str, Callable]:
     def _(c):
         from ctgedit.ui.prefs.settings_dialog import SettingsDialog
 
-        return SettingsDialog(c.w)
+        dlg = SettingsDialog(c.w)
+        dlg._tabs.build(None)
+        return dlg
 
     @add("Export Settings")
     def _(c):

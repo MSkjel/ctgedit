@@ -440,7 +440,7 @@ OPEN_ZOOM_DEFAULT = "last"
 #: the helper processes at once (0 = Automatic) and the memory one helper of each job takes in
 #: MB (ui/jobs/helper_budget; the tool tip says it too; Check Project's with its simulator)
 HELPER_PROCESSES_RANGE = (0, 16)
-HELPER_MB = {"find": 400, "update": 400, "check": 600}
+HELPER_MB = {"find": 400, "update": 600, "check": 600}
 
 
 def helper_processes() -> int:

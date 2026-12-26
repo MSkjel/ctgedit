@@ -3260,13 +3260,6 @@ class LibraryEdits:
             pass
         return out
 
-    def composite_templates(self) -> dict:
-        """guid -> composites.CompositeTemplate of every Visual Template of
-        this page's project and the projects it includes."""
-        from ..format import composites
-
-        return composites.load_templates(self.path or "")
-
     def composite_link(self, index: int) -> Optional[Tuple[str, str, str]]:
         """(template guid, instance hash, library as the link spells it) of a
         placed composite genie ROOT; None for anything else."""
@@ -3295,7 +3288,7 @@ class LibraryEdits:
         if link is None:
             return None
         ref = "%s.%s.<ctm" % (link[2], link[1])
-        return composites.composite_info(self.path or "", ref, self.composite_templates())
+        return composites.composite_info(self.path or "", ref)
 
     def _compose_context(self):
         """The composer's view of this page's include chain."""
@@ -3326,7 +3319,8 @@ class LibraryEdits:
         from ..format import composer_store as CS
         from ..format import composites
 
-        tpl = self.composite_templates().get((guid or "").lower().strip("{}"))
+        guid = (guid or "").lower().strip("{}")
+        tpl = composites.load_templates(self.path or "", guid).get(guid)
         if tpl is None:
             raise ValueError(
                 "The composite genie template {%s} is not in the Composite Genies "

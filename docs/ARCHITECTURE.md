@@ -62,16 +62,17 @@ deliberate exceptions are listed in that test.
   asks `helper_budget.parts_for(pages, kind)` when it starts (as many helpers as fit in free
   memory: `settings.HELPER_MB`, a figure per kind of job) and shares its pages between that
   many helpers: by claims (`io/updatepages.claim`, `workers/genie_worker.pages_in_parts`), by
-  every n-th page (Find) or by bytes (Check Project, `check_worker.work_of`: whole projects
-  together where the shares stay even; a helper runs one simulator at a time and asks it each
-  question once).
+  every n-th page (Find, Find Out-of-Date Pages) or by bytes (Check Project,
+  `check_worker.work_of`: whole projects together where the shares stay even; a helper runs one
+  simulator at a time and asks it each question once).
 - Find in closed pages: the helper keeps the searchable fields of each page it reads on disk,
   with the files and library lookups its read depended on (`features/find_index.py`). The GUI
   process matches the kept fields of the pages that have not changed, a slice of the pages a
   turn of the event loop (`ui/dialog/find_index_read.py`; no record is parsed there), and
   sends only the others to the helper.
 - Threads may only read page summaries, thumbnails and library directories (the names Quick
-  Open lists) or build tag indexes. Garbage
+  Open lists), build tag indexes or look whether the project tables can be written
+  (`JobProgress.aside`). Garbage
   collection runs on the GUI thread (`infra/gcguard.py`); a worker thread calls
   `gcguard.before_worker()` first.
 

@@ -18,7 +18,7 @@ def write_json(path: str, obj) -> None:
     tmp = path + ".tmp"
     try:
         with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(obj, fh)
+            fh.write(json.dumps(obj))  # (dump has no C encoder)
         os.replace(tmp, path)
     except OSError:  # swallow-ok: see above
         try:

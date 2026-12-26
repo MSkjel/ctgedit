@@ -328,3 +328,70 @@ def test_the_library_panel_built_in_an_event_loop_lists_what_a_direct_build_does
     assert made_on == [False]  # (made on the thread, not again here)
     assert _lists(got) == _lists(want)
     assert got._loaded_stamp == want._loaded_stamp
+
+
+def test_an_open_asks_once_what_changed_in_the_page_s_genies(fx_page, monkeypatch):
+    from ctgedit import editing
+
+    asked = []
+    real = editing.EditableDocument.genie_changes
+    monkeypatch.setattr(
+        editing.EditableDocument, "genie_changes", lambda self: (asked.append(self), real(self))[1]
+    )
+    w = _window()
+    try:
+        w.open_document(fx_page("FxGenies"))
+        assert asked == [w.doc]
+        # (the answer is for the open's checks only: later ones look again)
+        w._update_stale_genies(w.doc)
+        assert len(asked) == 2
+        # an edit or a library saved since the open: the answer no longer holds
+        for change in ("edit", "library"):
+            w.doc.ui.genie_changes_read = (w.doc.edit_serial, editing.LIBRARY_GENERATION[0], {})
+            if change == "edit":
+                w.doc.move_objects([w.doc.page.roots()[0]], 1, 0)
+            else:
+                editing.LIBRARY_GENERATION[0] += 1
+            n = len(asked)
+            w._update_stale_genies(w.doc)
+            assert len(asked) == n + 1
+    finally:
+        _close(w)
+
+
+def test_an_open_runs_no_import_for_every_record(fx_install):
+    """An import inside a function that runs for each record costs PySide's import hook each
+    time (about 3 us)."""
+    import builtins
+    import sys
+    from collections import Counter
+
+    from ctgedit.diag import open_report
+    from ctgedit.editing import EditableDocument
+    from ctgedit.ui.panels.objects_dock import ObjectsDock
+
+    _app()
+    path = fx_install.page("FxLarge", "FxPerf")
+
+    def show():
+        doc = EditableDocument.open(path)
+        ObjectsDock().set_page(doc.page, [])
+        open_report.report_for(doc)
+        doc.genie_changes()
+        return doc
+
+    show()
+    n = Counter()
+    real = builtins.__import__
+
+    def counted(*a, **k):
+        n[sys._getframe(1).f_code.co_name] += 1
+        return real(*a, **k)
+
+    builtins.__import__ = counted
+    try:
+        records = len(show().page.objects)
+    finally:
+        builtins.__import__ = real
+    assert records > 1000
+    assert {k: c for k, c in n.items() if c >= records // 2} == {}

@@ -516,6 +516,38 @@ def test_the_background_chain_is_a_task_and_its_end_stays_in_the_messages(win, m
 
 
 # -- 10: Find and Replace All --------------------------------------------------------------
+def test_a_run_writes_its_lists_only_when_they_change(win, monkeypatch, tmp_path):
+    """The run looks at its helper several times a second: a list that says the same as the
+    last one written is not written again."""
+    from ctgedit.ui.jobs import helper_job
+    from ctgedit.ui.window import users_chain
+
+    writes = []
+    monkeypatch.setattr(users_chain, "write_text", lambda p, t: writes.append((os.path.basename(p), t)))
+    opened = []
+    monkeypatch.setattr(win, "_open_page_paths", lambda: list(opened), raising=False)
+    monkeypatch.setattr(win, "_element_tab_states", lambda: "", raising=False)
+    run = users_chain._ChainRun(win, "l.ctm", "g", "l.g", [])
+    run.files = {"skip_file": str(tmp_path / "skip"), "editor_file": str(tmp_path / "editors")}
+    for _ in range(3):
+        run.lists()
+    assert writes == [("skip", ""), ("editors", "")]
+    opened.append("a.ctg")
+    run.lists()
+    assert writes[2:] == [("skip", "a.ctg")]
+    # the other jobs' list too
+    job = helper_job.HelperJob(None, None, {}, str(tmp_path), skip_paths=lambda: opened)
+    skip = tmp_path / "job.skip"
+    job._files = {"skip_file": str(skip)}
+    job._write_skip()
+    skip.unlink()
+    job._write_skip()
+    assert not skip.exists()
+    opened.append("b.ctg")
+    job._write_skip()
+    assert skip.read_text() == "a.ctg\nb.ctg"
+
+
 def test_find_has_a_time_line(fx_page):
     _app()
     from ctgedit.editing import EditableDocument

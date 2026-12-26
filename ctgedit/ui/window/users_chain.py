@@ -998,6 +998,7 @@ class _ChainRun:
         self.inline = QtCore.QThread.currentThread().loopLevel() == 0
         self.proc = None
         self.files: dict = {}
+        self.written: dict = {}  # (its lists as last written)
         self.request: dict = {}
         self.req = self.ans = ""
         self.result = None  # (its answer, once it has ended)
@@ -1035,8 +1036,8 @@ class _ChainRun:
                 "cancel_file": base + ".cancel",
                 "editor_file": base + ".editors",
             }
-            write_text(files["skip_file"], "\n".join(win._open_page_paths()))
-            write_text(files["editor_file"], win._element_tab_states())
+            self.write_list("skip_file", "\n".join(win._open_page_paths()))
+            self.write_list("editor_file", win._element_tab_states())
             self.seen = page_mtimes(win._open_page_paths())
             self.request = {
                 "format": GW.FORMAT,
@@ -1147,9 +1148,15 @@ class _ChainRun:
         for p, t in page_mtimes(p for p in opened if p not in self.seen).items():
             self.seen[p] = t
         with contextlib.suppress(OSError):
-            write_text(self.files["skip_file"], "\n".join(opened))
+            self.write_list("skip_file", "\n".join(opened))
         with contextlib.suppress(OSError, RuntimeError):
-            write_text(self.files["editor_file"], self.win._element_tab_states())
+            self.write_list("editor_file", self.win._element_tab_states())
+
+    def write_list(self, name: str, text: str) -> None:
+        """The list ``name`` of :attr:`files`, when it says something else than before."""
+        if self.written.get(name) != text:
+            write_text(self.files[name], text)
+            self.written[name] = text
 
     def poll(self) -> None:
         """The timer's look at the helper: its progress while it runs, else its end."""

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ...infra import gcguard
 from ...infra.paths import path_key
 
 from ..main_window_base import (
@@ -598,6 +599,7 @@ class WindowPrefs:
                     self.doc_tabs.removeTab(self.doc_tabs.count() - 1)
         finally:
             self._switching = False
+        gcguard.page_closed()
         self.__dict__.pop("_mru_entries", None)
         self.__dict__.pop("_scene_order", None)
         self.doc = None

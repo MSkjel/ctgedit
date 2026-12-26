@@ -11,6 +11,7 @@ from .style.theme import dim_colour
 from .style.theme import sp as _sp
 
 import os
+from functools import partial
 from typing import Callable, Dict, List, Optional, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -232,6 +233,22 @@ def element_thumbnail(
 # ------------------------------------------------------------------ TemplatePicker
 #: an item's data: the template's (name, resolution) key, or TemplatePicker._MISSING
 _MISSING_KEY = "__missing__"
+
+
+class _TemplateCard(QtWidgets.QListWidgetItem):
+    """A template in the list: its picture is read from its library when it is first drawn."""
+
+    def __init__(self, picture: Callable[[], QtGui.QPixmap], text: str):
+        super().__init__(text)
+        self._picture = picture
+        self._icon: Optional[QtGui.QIcon] = None
+
+    def data(self, role):
+        if role != QtCore.Qt.DecorationRole:
+            return super().data(role)
+        if self._icon is None:
+            self._icon = QtGui.QIcon(self._picture())
+        return self._icon
 
 
 class TemplateCardDelegate(QtWidgets.QStyledItemDelegate):
@@ -498,7 +515,7 @@ class TemplatePicker(QtWidgets.QWidget):
         ):
             path, s = var.get(tb_now) or next(iter(var.values()))
             label = name if not r else "%s\n%s" % (name, r)
-            it = QtWidgets.QListWidgetItem(QtGui.QIcon(thumbnail_pixmap(s, card, self._background)), label)
+            it = _TemplateCard(partial(thumbnail_pixmap, s, card, self._background), label)
             it.setData(QtCore.Qt.UserRole, (name, r))
             it.setToolTip("\n".join("%s.%s" % (self.style_name(), v[1].name) for v in var.values()))
             self.list.addItem(it)

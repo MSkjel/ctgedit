@@ -560,12 +560,13 @@ class TagsDock(QtWidgets.QWidget):
             self._update_roots()
             self._show_count()
             return
-        self._dir = path
-        self._restore_root()
-        if self._loaded_key is not None and self._loaded_key == _tag_key(path) and self._current():
-            return
+        if path != self._dir:
+            self._dir = path
+            self._restore_root()
+        # (hidden: showEvent looks; whether the list is still current is asked after the page
+        # has shown: it looks at every tag table of the scope)
         if self.isVisible():
-            self._load_timer.start()  # after the page has shown
+            self._load_timer.start()
 
     def _restore_root(self) -> None:
         """The compiled project saved for this page's project (tags/scope/<project>)."""
@@ -609,15 +610,23 @@ class TagsDock(QtWidgets.QWidget):
             _note_exc("tags_dock.ensure_loaded")
             self._show_index(key, None, (), final=True)
 
+    #: the window's fn() -> True while a page just opened is still being shown: the read
+    #: starts after it (a thread reading tables slows every step of that)
+    wait_while = None
+    WAIT_MS = 50
+
     def _load_if_shown(self) -> None:
         if not self.isVisible() or self._dir is None:
             return
-        key = _tag_key(self._dir)
-        if self._loaded_key == key and self._current() and not self._loading:
+        if self.wait_while is not None and self.wait_while():
+            self._load_timer.start(self.WAIT_MS)
             return
+        key = _tag_key(self._dir)
         from ...io import project as PR
 
         cached = PR.cached_tag_index(self._dir)
+        if cached is not None and cached is self._index and self._loaded_key == key and not self._loading:
+            return
         if cached is not None:
             self._gen += 1
             self._loading = False

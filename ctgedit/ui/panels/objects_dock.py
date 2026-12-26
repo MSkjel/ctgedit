@@ -178,9 +178,12 @@ def picture_text(obj: GraphicObject) -> str:
 
 
 def picture_is_large(obj: GraphicObject) -> bool:
+    n = obj.raw.get("_pic_bytes")
+    if not n:
+        return False
     from ..dialog.picture_import import LARGE_BYTES
 
-    return (obj.raw.get("_pic_bytes") or 0) > LARGE_BYTES
+    return n > LARGE_BYTES
 
 
 def _kind_key(obj: GraphicObject) -> str:
@@ -674,6 +677,25 @@ class ObjectsFilter(FilterButton):
         return "%s on" % plural(n, "filter") if n else ""
 
 
+class _RowsToCome:
+    """A large page's rows still to be made (ObjectsDock.set_page)."""
+
+    def __init__(self, page: Page, units: list, selection: list, tops):
+        self.page = page
+        self.units = units  # [(root, its rows)], the next one last
+        self.selection = selection
+        self.tops = tops  # the rows made but not in the tree yet (None: they go in at once)
+
+    def take(self, rows: int) -> list:
+        """The next root units, of ``rows`` rows together."""
+        out = []
+        while self.units and rows > 0:
+            root, n = self.units.pop()
+            out.append(root)
+            rows -= n
+        return out
+
+
 def _rows_complete(fn):
     """A method that reads the rows: a large page's rows still being made in batches are
     all made first (ObjectsDock.set_page), and rows left behind while the panel was hidden
@@ -732,10 +754,8 @@ class ObjectsDock(QtWidgets.QWidget):
         #: (index) -> True when its unit can be selected (Ctrl+A, Select N): the window's
         #: lock rule; None = not locked and not from the template
         self.selectable = None
-        #: a large page's rows still to be made (set_page): (generation, page, roots,
-        #: selection); None when every row is made
+        #: a large page's rows still to be made (_RowsToCome), None when every row is made
         self._pending_rows = None
-        self._rows_gen = 0
         #: fn() -> a key that changes whenever ``selectable`` could answer differently (the
         #: window's units key: its objects first, compared by identity); None = asked always
         self.selectable_key = None
@@ -811,7 +831,7 @@ class ObjectsDock(QtWidgets.QWidget):
         lay.addWidget(self._count_row)
         lay.addWidget(self._tree, 1)
 
-        self._search.searchChanged.connect(self._apply_filter)
+        self._search.searchChanged.connect(self._on_search)
         # (Ctrl+F while the list has the focus; elsewhere in the window it is Edit > Find)
         self._search.attach(self._tree, self)
         # (after the search's filter: F frames the selection before typing goes to the search)
@@ -974,6 +994,10 @@ class ObjectsDock(QtWidgets.QWidget):
             self.set_page(None, [])  # (the page left goes)
         self._due = update
 
+    def rows_coming(self) -> bool:
+        """A large page's rows are still being made."""
+        return self._pending_rows is not None
+
     def catch_up(self) -> None:
         """Every row of the page shown, as the page is now."""
         due, self._due = self._due, None
@@ -1009,100 +1033,93 @@ class ObjectsDock(QtWidgets.QWidget):
             self._rank.clear()
             self._looks.clear()
             self._row_parent.clear()
-            self._rows_gen += 1
             self._pending_rows = None
             if page is not None:
                 # the rows are made outside the tree and added at once: a row made in it
                 # is a row inserted into the model and an itemChanged per text, tool tip
                 # and icon
                 roots = [r for r in page.roots() if not page.objects[r].raw.get("_non_drawable")]
-                if len(roots) > self.BATCH_FROM and not self._active():
+                if len(page.objects) > self.BATCH_FROM and self.isVisible():
                     # a large page: its first rows now, the rest on the next turns; whatever
                     # reads the rows meanwhile has them all made first (_rows_complete)
-                    self._add_rows(page, roots[: self.BATCH_ROWS])
-                    self._pending_rows = (self._rows_gen, page, roots[self.BATCH_ROWS :], list(selection))
-                    QtCore.QTimer.singleShot(0, self, lambda g=self._rows_gen: self._rows_step(g))
+                    units = [(r, len(self._unit_rows(page, r))) for r in reversed(roots)]
+                    # (a search or a filter: no row shows before it is known which ones do)
+                    self._pending_rows = _RowsToCome(
+                        page, units, list(selection), [] if self._active() else None
+                    )
+                    self._more_rows(self.BATCH_ROWS)
+                    self._show_count(None)
                     return
                 self._add_rows(page, roots)
-            if self._active():
-                self._apply_filter(self._search.text())
-            else:
-                # (new rows all show and none is expanded: an empty search changes nothing)
-                self._filtered = False
-                self._expanded_memo = None
-                self._show_count(None)
-            self._select_indices(selection)
+            self._rows_done(selection)
         finally:
             self._tree.setUpdatesEnabled(True)
             self._guard = False
 
-    #: from this many top-level rows the rows of a page are made in batches
+    #: a page of more records than this gets its rows in turns of the event loop
     BATCH_FROM = 1500
-    #: the rows of one batch (one turn of the event loop)
-    BATCH_ROWS = 500
+    #: the rows of one turn
+    BATCH_ROWS = 200
 
-    def _add_rows(self, page, roots) -> None:
-        tops = []
+    def _add_rows(self, page, roots, tops=None) -> None:
+        """The rows of the units ``roots``, into the tree or into the list ``tops``."""
+        made = []
         for r in roots:
             self._add_item(page, r, None)
-            item = self._items.get(r)
-            if item is not None:
-                tops.append(item)
-        self._tree.invisibleRootItem().addChildren(tops)
-
-    def _rows_step(self, gen: int) -> None:
-        """The next batch of a large page's rows (nothing when that page is no longer the
-        one shown: another set_page, a detach)."""
-        pend = self._pending_rows
-        if pend is None or pend[0] != gen:
-            return
-        _gen, page, rest, selection = pend
-        self._guard = True
-        self._tree.setUpdatesEnabled(False)
-        try:
-            self._add_rows(page, rest[: self.BATCH_ROWS])
-        finally:
-            self._tree.setUpdatesEnabled(True)
-            self._guard = False
-        rest = rest[self.BATCH_ROWS :]
-        if rest:
-            self._pending_rows = (gen, page, rest, selection)
-            QtCore.QTimer.singleShot(0, self, lambda: self._rows_step(gen))
+            made.append(self._items[r])
+        if tops is None:
+            self._tree.invisibleRootItem().addChildren(made)
         else:
-            self._rows_done(selection)
+            tops.extend(made)
+
+    def _more_rows(self, rows: int) -> None:
+        """The next ``rows`` rows of a large page, and a turn for the ones after them."""
+        pend = self._pending_rows
+        self._add_rows(pend.page, pend.take(rows), pend.tops)
+        QtCore.QTimer.singleShot(0, self, lambda: self._rows_step(pend))
+
+    def _rows_step(self, pend) -> None:
+        """A turn of a large page's rows (nothing when it is no longer the page shown:
+        another set_page, a detach)."""
+        if pend is not self._pending_rows:
+            return
+        if not pend.units:
+            self._finish_rows()
+            return
+        self._guard = True
+        try:
+            self._more_rows(self.BATCH_ROWS)
+        finally:
+            self._guard = False
 
     def _finish_rows(self) -> None:
-        """Every row of the page shown, now (a batch build still running is completed)."""
-        pend = self._pending_rows
+        """Every row of the page shown, now (its turns still to come are done here)."""
+        pend, self._pending_rows = self._pending_rows, None
         if pend is None:
             return
-        _gen, page, rest, selection = pend
         self._guard = True
         self._tree.setUpdatesEnabled(False)
         try:
-            self._add_rows(page, rest)
+            self._add_rows(pend.page, pend.take(len(pend.page.objects)), pend.tops)
+            if pend.tops is not None:
+                self._tree.invisibleRootItem().addChildren(pend.tops)
+            self._rows_done(pend.selection)
         finally:
             self._tree.setUpdatesEnabled(True)
             self._guard = False
-        self._rows_done(selection)
 
     def _rows_done(self, selection) -> None:
-        """The batch build's end: what set_page does after the rows (the filter, the
-        selection)."""
-        self._pending_rows = None
-        self._guard = True
-        self._tree.setUpdatesEnabled(False)
-        try:
-            if self._active():
-                self._apply_filter(self._search.text())
-            else:
-                self._filtered = False
-                self._expanded_memo = None
-                self._show_count(None)
-            self._select_indices(selection)
-        finally:
-            self._tree.setUpdatesEnabled(True)
-            self._guard = False
+        """Every row is in the tree: the filter and the selection."""
+        if self._active():
+            if "state:selected" in self._filter_keys:
+                self._select_indices(selection)
+            self._apply_filter(self._search.text())
+        else:
+            # (new rows all show and none is expanded: an empty search changes nothing)
+            self._filtered = False
+            self._expanded_memo = None
+            self._show_count(None)
+        self._select_indices(selection)
 
     def detach_rows(self):
         """The rows of the page shown, taken out of the tree (no item is destroyed):
@@ -1112,7 +1129,6 @@ class ObjectsDock(QtWidgets.QWidget):
         self._due = None  # (``shown`` says how far behind the rows are)
         if self._pending_rows is not None:
             self._pending_rows = None
-            self._rows_gen += 1
             self._guard = True
             try:
                 self._tree.clear()
@@ -1370,7 +1386,11 @@ class ObjectsDock(QtWidgets.QWidget):
         selected; the tree scrolls to them and opens the rows they are in."""
         if self._due is not None:
             return  # (the update to come selects what is selected then)
-        self.catch_up()
+        if self._pending_rows is not None:
+            # (selected with the last row: a click on a large page just opened does not
+            # wait for its rows)
+            self._pending_rows.selection = self._sel_order = list(indices or [])
+            return
         # (the order of a selection made elsewhere is the window's)
         self._sel_order = [i for i in (indices or []) if i in self._items]
         self._guard = True
@@ -1807,6 +1827,12 @@ class ObjectsDock(QtWidgets.QWidget):
             "is": tuple(states),
         }
 
+    def _on_search(self, text: str) -> None:
+        """The search was typed in (a large page's rows still to come: it applies to them
+        all at their end)."""
+        if self._pending_rows is None:
+            self._apply_filter(text)
+
     @_rows_complete
     def _apply_filter(self, text=None) -> None:
         """Show the rows the search and the filter let through (and the rows they are in).
@@ -1908,6 +1934,8 @@ class ObjectsDock(QtWidgets.QWidget):
         page = getattr(self, "_shown_page", None)
         if counts is None:
             total = len(self._looks)
+            if self._pending_rows is not None:
+                total += sum(n for _r, n in self._pending_rows.units)
             n = total
         else:
             n, total = counts
@@ -2255,6 +2283,8 @@ class ObjectsDock(QtWidgets.QWidget):
         if self._guard:
             return
         self._sel_order = self.selection_order()
+        if self._pending_rows is not None:
+            self._pending_rows.selection = list(self._sel_order)
         self.selectionChanged.emit(list(self._sel_order))
 
     def _on_double_click(self, item, _column) -> None:

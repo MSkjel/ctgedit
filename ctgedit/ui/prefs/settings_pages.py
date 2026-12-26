@@ -5,7 +5,7 @@ from ..style.theme import sp as _sp
 
 import html
 import re
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
@@ -418,6 +418,9 @@ class SettingsPages(QtWidgets.QWidget):
         from ..style import theme
 
         self.pages: List[Page] = []
+        #: builds the pages up to one (None: every page) before they are used; a page not
+        #: built yet is hidden (SettingsDialog._build_pages)
+        self.build: Callable[[Optional[int]], None] = lambda _last: None
         self._syncing = False
         outer = QtWidgets.QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -507,7 +510,13 @@ class SettingsPages(QtWidgets.QWidget):
         w = max([fm.horizontalAdvance(p.title + " (99)") for p in self.pages] + [80]) + 36
         self.list.setFixedWidth(w)
 
+    def settle(self) -> None:
+        """Pages were built: the column takes its new height before it is drawn or scrolled."""
+        self._fit_tail()
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.LayoutRequest.value)
+
     def rows(self) -> List[_Row]:
+        self.build(None)
         return [r for p in self.pages for r in p.rows()]
 
     # -- the tab widget's answers -------------------------------------------------------------
@@ -529,6 +538,7 @@ class SettingsPages(QtWidgets.QWidget):
         return self.pages[k] if 0 <= k < len(self.pages) else None
 
     def widget(self, k: int):
+        self.build(k)
         return self.pages[k] if 0 <= k < len(self.pages) else None
 
     def tabText(self, k: int) -> str:  # noqa: N802 -- Qt naming
@@ -554,6 +564,7 @@ class SettingsPages(QtWidgets.QWidget):
         self.currentChanged.emit(k)
 
     def _scroll_to(self, k: int) -> None:
+        self.build(k + 1)  # (with the page below it, there is room to scroll it to the top)
         p = self.pages[k]
         self._column.layout().activate()
         self._syncing = True
@@ -604,6 +615,7 @@ class SettingsPages(QtWidgets.QWidget):
         return text.strip(), token or self.act_modified_only.isChecked()
 
     def _filter(self, _text: str = "") -> None:
+        self.build(None)
         text, modified_only = self.query()
         m = self.search.matcher(text)
         searching = not m.empty or modified_only

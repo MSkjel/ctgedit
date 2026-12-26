@@ -620,3 +620,13 @@ def test_moves_of_one_step_each_give_the_bytes_of_one_move_of_their_sum(MIXER, t
                 d.move_objects(idx, 5, -3)
             outs.append(d.serialize())
         assert outs[0] == outs[1], sel[:3]
+
+
+def test_undo_takes_the_arrow_keys_readout_away(mixer):
+    w = mixer
+    _select(w, _genie(w))
+    _press(w, "Right")
+    _let_go(w, "Right")
+    assert w.view.key_pill()
+    w.undo()
+    assert w.view.key_pill() is None

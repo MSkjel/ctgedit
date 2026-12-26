@@ -10,6 +10,7 @@ from ..names import plural
 from ..main_window_base import (
     ALIGN_TO,
     CLIPBOARD_MIME,
+    PaintWatch,
     QtCore,
     QtWidgets,
     contextlib,
@@ -665,7 +666,7 @@ class CanvasEdits:
         ref = self._composite_ref(obj)
         if not ref:
             return None
-        return composites.composite_info(self.doc.path, ref, self._composite_templates())
+        return composites.composite_info(self.doc.path, ref)
 
     def _composite_completions(self) -> dict:
         """Completion for the composite parameters with naming rules: the
@@ -736,18 +737,6 @@ class CanvasEdits:
             else (bindings if bindings is not None else self.doc.genie_bindings(root))
         )
         reason = self._composite_read_only_reason(root, info)
-        notes = list(info.notes)
-        if not reason:
-            try:
-                status = self.doc.composite_status(root)
-            except Exception:  # noqa: BLE001 -- the status is advice only
-                _note_exc("canvas_edits._edit_composite")
-                status = "unknown"
-            if status in ("stale", "missing"):
-                notes.insert(
-                    0,
-                    "The template changed since this composite genie was made. OK makes it again.",
-                )
         from ..dialog.composite_dialogs import PresentationOptionsDialog
 
         comps = self._composite_completions()
@@ -759,21 +748,37 @@ class CanvasEdits:
             note=reason,
             instance=info.hash,
             cache_dir=info.cache_dir,
-            notes=notes,
+            notes=info.notes,
             completions=comps,
             advice=self._composite_advice(comps["Equipment"]),
             project_dir=self._doc_project_dir(),
             index=root,
             options_now=lambda: self._composite_options_now(dlg, root),
         )
-        self._show_modeless(
+        shown = self._show_modeless(
             dlg,
             ("genie", root),
             scope="object",
             title="Presentation Options",
             on_accept=lambda d, r=root: self._apply_composite_options(getattr(d, "_ctg_index", r), d),
         )
+        if shown is dlg and not reason:
+            # (the genie is composed again to know: after the options show)
+            PaintWatch(dlg, lambda: self._note_composite_status(dlg, root))
         return True
+
+    def _note_composite_status(self, dlg, fallback: int) -> None:
+        """The note of an open Presentation Options whose template changed."""
+        i = self._modeless_target_index(dlg, getattr(dlg, "index", fallback))
+        if i is None or self.doc is None or not dlg.isVisible():
+            return
+        try:
+            status = self.doc.composite_status(i)
+        except Exception:  # noqa: BLE001 -- the status is advice only
+            _note_exc("canvas_edits._note_composite_status")
+            return
+        if status in ("stale", "missing"):
+            dlg.panel.add_note("The template changed since this composite genie was made. OK makes it again.")
 
     def _composite_options_now(self, dlg, fallback: int):
         """The options the composite of an open Presentation Options has now

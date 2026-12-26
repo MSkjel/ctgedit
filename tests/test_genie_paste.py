@@ -491,3 +491,27 @@ def test_element_documents_keep_their_copies_as_copied(fx_install):
     assert not any(n.startswith("\\") for n in _names(el))
     el.undo()
     assert el.parsed.page.link_table_raw == lt0
+
+
+def test_a_copied_record_that_never_uses_the_an_is_not_decoded(fx_page, monkeypatch):
+    """The new AN reaches a record through the key AN or a %AN% token: a paste of a large genie
+    decodes no other record of it."""
+    from ctgedit.format import genie_place as GP
+
+    d = _open(fx_page(SOURCE))
+    recs = [d.objects[j] for j in d.subtree(_place_list(d))]
+    decoded = []
+    real = GP.decode
+    monkeypatch.setattr(GP, "decode", lambda po, *a, **k: (decoded.append(po), real(po, *a, **k))[1])
+    for po in recs:
+        del decoded[:]
+        GP.resubstitute_an([po], 1, 2)
+        if not decoded:
+            assert not GP._refs_an(real(po))
+    for name, uses in (("AN", 1), ("an", 1), ("=An=5", 1), ("AN=5", 1), ("Plan", 0), ("ANA", 0), ("B", 0)):
+        r = real(recs[0])
+        r.entries = [[GP.Bag([]), GP.Bag([]), GP.Bag([("CMD", "X(%" + name + "%)")])]] * 2
+        po = GP.to_po(GP.encode(r))
+        del decoded[:]
+        GP.resubstitute_an([po], 1, 2)
+        assert bool(decoded) == bool(uses) == GP._refs_an(real(po)), name

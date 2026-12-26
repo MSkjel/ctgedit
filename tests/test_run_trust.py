@@ -145,6 +145,32 @@ def test_update_pages_preview_runs_in_a_helper(fx_install):
         dlg.close()
 
 
+def test_update_pages_preview_shares_the_pages_between_helpers(fx_install, monkeypatch):
+    _app()
+    from ctgedit.ui.dialog.dialogs import UpdatePagesDialog
+    from ctgedit.ui.jobs import helper_budget, helper_job
+    from ctgedit.workers import genie_worker as GW
+
+    asked, parts = [], []
+    monkeypatch.setattr(helper_budget, "parts_for", lambda n, kind: asked.append((n, kind)) or 3)
+    monkeypatch.setattr(helper_job.HelperJob, "start", lambda job: parts.append(job._request) or True)
+    dlg = UpdatePagesDialog(fx_install.project("FxMain"), None)
+    try:
+        assert dlg.find_stale()
+        pages = parts[0]["pages"]
+        assert asked == [(len(pages), "update")] and [p["part"] for p in parts] == [[0, 3], [1, 3], [2, 3]]
+        # the parts together look at each page once
+        looked = []
+        monkeypatch.setattr("ctgedit.io.updatepages.stale_reason", lambda p, *a, **k: looked.append(p) or "x")
+        answers = [GW.stale_pages(p) for p in parts]
+        assert sorted(looked) == sorted(pages)
+        whole = GW.merge_stale(answers, pages)
+        assert whole["pages"] == [[p, "x"] for p in pages] and not whole["stopped"]
+        assert GW.merge_stale([answers[0], {"error": "boom"}], pages) == {"error": "boom"}
+    finally:
+        dlg.close()
+
+
 def test_the_run_leaves_the_pages_left_out(fx_install):
     from ctgedit.infra.paths import path_key
     from ctgedit.ui.jobs.update_run import UpdatePagesRun

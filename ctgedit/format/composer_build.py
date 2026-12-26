@@ -35,6 +35,8 @@ class ComposeContext:
         self.extra = lib_path_dirs()
         self.resolver = resolver if resolver is not None else SymbolResolver.for_page(page_path, self.extra)
         self._elements: Dict[tuple, Optional[GP.Element]] = {}
+        self._users: Optional[List[str]] = None
+        self._project_dirs: Dict[str, List[str]] = {}
         self._flags: Optional[List[Tuple[int, int]]] = None
 
     # -- content items ------------------------------------------------------
@@ -61,20 +63,29 @@ class ComposeContext:
         self._elements[key] = el
         return copy.copy(el) if el is not None else None
 
-    def _find(self, item: CP.ContentItemDef) -> Optional[str]:
-        from .symbols import SymbolReference
+    def _dirs_of(self, project: str) -> List[str]:
+        """The folders of the project ``project``, looked up once (as the elements are)."""
         from .projects import resolve_project_dirs, sibling_install_user_dirs
 
-        users: List[str] = []
-        for base in [self.project_dir] + self.extra:
-            user = os.path.dirname(os.path.abspath(base))
-            for u in [user] + sibling_install_user_dirs(user):
-                if u not in users:
-                    users.append(u)
-        dirs = resolve_project_dirs(item.project, users) if item.project else []
+        if not project:
+            return []
+        if self._users is None:
+            self._users = []
+            for base in [self.project_dir] + self.extra:
+                user = os.path.dirname(os.path.abspath(base))
+                for u in [user] + sibling_install_user_dirs(user):
+                    if u not in self._users:
+                        self._users.append(u)
+        dirs = self._project_dirs.get(project.lower())
+        if dirs is None:
+            dirs = self._project_dirs[project.lower()] = resolve_project_dirs(project, self._users)
+        return dirs
+
+    def _find(self, item: CP.ContentItemDef) -> Optional[str]:
+        from .symbols import SymbolReference
         from .fileio import find_ci
 
-        for d in dirs:
+        for d in self._dirs_of(item.project):
             path = find_ci(d, "%s.%s" % (item.library, item.ext))
             if path is None:
                 continue

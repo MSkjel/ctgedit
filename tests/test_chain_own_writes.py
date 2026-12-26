@@ -477,7 +477,6 @@ def test_automatic_steps_made_one_stay_automatic(fx_install, win):
 def test_a_page_reload_that_waits_lets_a_closed_window_go(fx_install, win2, monkeypatch):
     """A page the update wrote whose reload waits for the user, in a window that is closed:
     the window keeps nothing of it (a closed window lets its documents go)."""
-    import gc
     import weakref
     from ctgedit.editing import EditableDocument
     from ctgedit.ui.main_window import MainWindow
@@ -509,7 +508,9 @@ def test_a_page_reload_that_waits_lets_a_closed_window_go(fx_install, win2, monk
     tab = None
     win2.close()
     assert win2 not in MainWindow.instances
-    gc.collect()
+    from qtkit import collect
+
+    collect()
     assert ref() is None, "the closed window let its document go"
 
 

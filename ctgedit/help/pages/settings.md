@@ -178,7 +178,7 @@ See [Set Graphics Builder Options](aveva:1172083) in the AVEVA help.
 
 Long jobs run in helper processes, so the editor stays usable: Update Pages, Update Users, the
 update of pages after a library save, Find in closed pages and Check Project. More helpers
-finish sooner, but each uses 400 MB, or 600 MB for Check Project.
+finish sooner, but each uses 400 to 600 MB.
 
 Settings > General > **Helper processes at once** is the most that work at the same time, for all
 jobs together:

@@ -20,6 +20,15 @@ def lists_read(popup):
     app().processEvents()
 
 
+def collect():
+    """Every object nothing holds goes, those of a page the editor's collector set aside too
+    (ctgedit/infra/gcguard.py)."""
+    import gc
+
+    gc.unfreeze()
+    gc.collect()
+
+
 def heading(action):
     """The text of a menu's heading (ctgedit/ui/menu_heading.py), '' for any other action."""
     from PySide6 import QtWidgets

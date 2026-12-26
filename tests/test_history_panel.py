@@ -165,3 +165,51 @@ def test_the_help_has_the_sections():
     assert "Saved" in window and "[[Alt+F5]]" in window
     saving = open(os.path.join(here, "opening-and-saving.md"), encoding="utf-8").read()
     assert "## Earlier versions of a page" in saving and "**Restore**" in saving
+
+
+def test_a_step_builds_the_properties_form_once(win, monkeypatch):
+    """Undo, Redo and a step chosen in the panel: the objects the step changed are found
+    before the panels are told, so the form shown is theirs from the start."""
+    r = win.doc.page.roots()[1]
+    win._on_canvas_selection([r])
+    win.view.set_selection([r])
+    n = len(win.doc.page.objects)
+    win.delete_selected()
+    assert len(win.doc.page.objects) < n and win._sel == []
+    QtWidgets.QApplication.processEvents()
+    built = []
+    rebuild = win.props._rebuild
+    monkeypatch.setattr(
+        win.props, "_rebuild", lambda *a, **k: (built.append(list(win.props._indices)), rebuild(*a, **k))
+    )
+    win.undo()
+    assert built == [[r]] and win._sel == [r] == win.view.selection_roots()
+    assert win.objects_dock._selected_indices() == [r]
+    del built[:]
+    win.redo()
+    assert built == [[]] and win._sel == []
+    del built[:]
+    win.go_to_history(0)
+    assert built == [[r]] and win._sel == [r]
+
+
+def test_the_page_form_stays_through_an_edit_that_changes_nothing_it_shows(win):
+    def width():
+        fields = win.props.widget().findChildren(QtWidgets.QWidget)
+        return next(w for w in fields if w.property("propKey") == "page_w").value()
+
+    win._on_canvas_selection([])
+    form = win.props.widget()
+    assert win.props.section("Page") is not None
+    r = win.doc.page.roots()
+    _select_and_move(win, r[:1], 5, 0)
+    win._on_canvas_selection([])
+    assert win.props.widget() is form
+    size = win.doc.page.appearance.width
+    win.doc.set_page_size(size + 10, 700)
+    win._refresh()
+    assert win.props.widget() is not form
+    assert width() == size + 10
+    win.undo()
+    win._on_canvas_selection([])
+    assert width() == size

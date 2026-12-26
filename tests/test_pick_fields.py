@@ -363,3 +363,21 @@ def test_template_picker_shows_the_current_template_when_it_is_shown(fx_install)
     rect = p.list.visualItemRect(last)
     assert p.list.viewport().rect().intersects(rect)
     tabs.close()
+
+
+def test_a_templates_picture_is_read_when_its_card_is_drawn(fx_install, monkeypatch):
+    """A style can have hundreds of templates: those in view, and the chosen one, are read."""
+    _app()
+    from ctgedit.ui import pick_fields as PF
+
+    read = []
+    real = PF.thumbnail_pixmap
+    monkeypatch.setattr(PF, "thumbnail_pixmap", lambda s, *a: read.append(s.name) or real(s, *a))
+    p = PF.TemplatePicker(fx_install.project("FxMain"), style=BOTH)
+    p.set_background(0xFFFFFF)
+    assert p.list.count() > 1 and set(read) == {p.element_name()}
+    del read[:]
+    other = p.list.item((p.list.currentRow() + 1) % p.list.count())
+    icon = other.icon()
+    assert not icon.isNull() and len(read) == 1
+    assert other.icon().cacheKey() == icon.cacheKey() and len(read) == 1

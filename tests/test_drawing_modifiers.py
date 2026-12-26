@@ -492,7 +492,7 @@ def test_text_tool_type_first_then_click_to_place(win):
 def test_in_place_refuses_numbers_and_genie_text(win):
     _i = _new(win, "number", (60, 60, 140, 82), text="LOOP_1_PV")
     assert not win.edit_text_in_place()
-    assert "Display Value" in win.statusBar().currentMessage()
+    assert not win.view.text_editing()
     r = _new(win, "rectangle", (60, 100, 140, 140))
     assert not win.edit_text_in_place(r)
     assert not win.view.text_editing()

@@ -815,7 +815,8 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
         """Build the unshown pages that can still matter to Apply."""
         for group, slots in list(self._unbuilt.items()):
             modules = {p.module for slot in slots for p in self._slot_pages(slot)}
-            if not all(getattr(M.load(m), "INERT_UNTOUCHED", False) for m in modules):
+            inert = [getattr(M.load(m), "INERT_UNTOUCHED", False) for m in modules]
+            if not all(i(self) if callable(i) else i for i in inert):
                 self._build_group(group)
 
     def _build_group(self, group: str) -> None:

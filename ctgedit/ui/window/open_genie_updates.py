@@ -327,8 +327,12 @@ class OpenGenieUpdates:
         if getattr(doc, "read_only", False):
             return []
         changes, sources = {}, {}
+        read, doc.ui.genie_changes_read = doc.ui.genie_changes_read, None
         with contextlib.suppress(Exception):
-            changes = doc.genie_changes()
+            if read and read[:2] == (doc.edit_serial, editing_mod.LIBRARY_GENERATION[0]):
+                changes = read[2]
+            else:
+                changes = doc.genie_changes()
             if changes:
                 sources = doc.genie_sources(set(changes))
         # a genie whose nested genie changed stays 'out of date' until the genie that

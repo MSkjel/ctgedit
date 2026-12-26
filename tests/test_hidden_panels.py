@@ -1,11 +1,10 @@
 """The Objects and Properties panels: what an edit or a selection reads again, and nothing
 at all while the window hides them."""
 
-import gc
 import weakref
 
 import pytest
-from qtkit import app as _app
+from qtkit import app as _app, collect
 
 
 def _pump(n=6):
@@ -134,6 +133,9 @@ def test_the_hidden_properties_panel_builds_nothing_until_it_shows(win, monkeypa
 
 
 def test_hidden_panels_keep_no_closed_page(win, fx_page):
+    from ctgedit.infra import gcguard
+
+    gcguard.install()  # (as the program: the open page is set aside)
     win.dock_objects.hide()
     win.dock_props.hide()
     first = weakref.ref(win.doc)
@@ -143,5 +145,5 @@ def test_hidden_panels_keep_no_closed_page(win, fx_page):
     assert win.open_page(fx_page("FxShapes"))
     assert win._close_doc_tab(0)
     _pump()
-    gc.collect()
+    collect()
     assert first() is None

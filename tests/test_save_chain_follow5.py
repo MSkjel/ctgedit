@@ -1,7 +1,6 @@
 """What follows a library save."""
 
 from ctgedit.ui.window import open_genie_updates as open_genie_updates_mod
-import gc
 import hashlib
 import json
 import os
@@ -14,7 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
 from PySide6 import QtCore  # noqa: E402
-from qtkit import app as _app
+from qtkit import app as _app, collect
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -298,7 +297,7 @@ def test_a_closed_window_stops_its_timers_and_lets_its_pages_go(fx_install, win2
     assert not win2._docs and win2.doc is None and not win2._idle_docs
     assert win2._idle_tick() == [] and not d._undo, "nothing lands on the closed page"
     d = None
-    gc.collect()
+    collect()
     assert ref() is None, "the closed window let its document go"
 
 

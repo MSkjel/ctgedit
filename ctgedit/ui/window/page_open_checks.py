@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ...infra import gcguard
 from ...infra.logsetup import note_exception as _note_exc
 
 from ..prefs.settings import option
@@ -38,6 +39,7 @@ class PageOpenChecks:
 
     def _opened(self, doc, path: str, choice: str) -> None:
         """A page was opened and shown: run its checks."""
+        gcguard.page_opened()
         if doc.damage:
             self._damage_notice(doc)
         self._queue_post_open(doc, path, choice)

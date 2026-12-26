@@ -44,6 +44,7 @@ class HelperJob(QtCore.QObject):
         self.writes = writes
         self._command, self._request, self._folder = command, dict(request), folder
         self._skip = skip_paths or (lambda: [])
+        self._skip_written: Optional[str] = None
         self.label = label
         self._proc = None
         self._timer = None
@@ -140,9 +141,13 @@ class HelperJob(QtCore.QObject):
         self._poll()
 
     def _write_skip(self) -> None:
+        skip = "\n".join(self._skip())
+        if skip == self._skip_written:
+            return
         with contextlib.suppress(OSError):
             with open(self._files["skip_file"], "w", encoding="utf-8") as fh:
-                fh.write("\n".join(self._skip()))
+                fh.write(skip)
+            self._skip_written = skip
 
     def _poll(self) -> None:
         if self._proc is None:

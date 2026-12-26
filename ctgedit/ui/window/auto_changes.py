@@ -360,7 +360,9 @@ class AutoChanges:
             return False
         from ..jobs import genie_jobs
 
-        got = genie_jobs.preapply_answer(doc)
+        changes = doc.genie_changes()
+        doc.ui.genie_changes_read = (doc.edit_serial, editing_mod.LIBRARY_GENERATION[0], changes)
+        got = genie_jobs.preapply_answer(doc, changes)
         if got is None:
             return False
         names, step, changes, sources, n = got

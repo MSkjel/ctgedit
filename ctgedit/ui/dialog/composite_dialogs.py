@@ -511,6 +511,11 @@ class CompositeOptionsPanel(QtWidgets.QWidget):
             self._show_description(first)
         self._update_empty()
 
+    def add_note(self, note: str) -> None:
+        """A note found after the options were shown, above the others."""
+        self._notes.setText("\n\n".join(n for n in (note, self._notes.text()) if n))
+        self._notes.show()
+
     def _show_description(self, name: str) -> None:
         if self.form is None:
             return

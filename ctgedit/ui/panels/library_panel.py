@@ -1393,9 +1393,15 @@ class LibraryPanel(QtWidgets.QWidget):
 
     #: the longest a deferred build waits for the thread reading its library directories (s)
     WARM_WAIT_S = 3.0
+    #: the window's fn() -> True while a page just opened is still being shown: the lists
+    #: come after it
+    wait_while = None
 
     def _timed_load(self) -> None:
         """The deferred build of the library lists."""
+        if self.wait_while is not None and self.wait_while():
+            self._warm_timer.start()
+            return
         if (
             self._dirty
             and self._project_dir
@@ -1467,6 +1473,9 @@ class LibraryPanel(QtWidgets.QWidget):
             return None
         return d, stamp
 
+    #: the projects whose lists are kept (the last shown)
+    KEPT_PROJECTS = 8
+
     def ensure_loaded(self) -> None:
         """Build the element lists for the current kind now (no-op when current)."""
         self._load_timer.stop()
@@ -1480,7 +1489,7 @@ class LibraryPanel(QtWidgets.QWidget):
             if self._loaded_dir and self._loaded_stamp is not None:
                 kept[self._loaded_dir] = (self._loaded_stamp, self._chain, self._data, self._scores)
                 kept.move_to_end(self._loaded_dir)
-                while len(kept) > 3:
+                while len(kept) > self.KEPT_PROJECTS:
                     kept.popitem(last=False)
             hit = kept.get(self._project_dir)
             if hit is not None:

@@ -11,6 +11,7 @@ from ..main_window_base import (
     contextlib,
     os,
 )
+from ...render import headless_thumb
 from ..messages import inform, warn
 from ..notify import hint, say
 from ..names import plural
@@ -241,7 +242,7 @@ class SpecialObjects:
                 safe_default=False,
             ):
                 return
-            if doc.set_genie_attachments(idx, new, page_thumbnail=self._page_thumbnail_for):
+            if doc.set_genie_attachments(idx, new, page_thumbnail=headless_thumb.page_thumbnail):
                 self._after_library_write(target[0] if target else doc.path)
                 self._library_cache_notice(getattr(doc, "save_warning", ""))
                 say(self, "Saved %s attached to %s." % (plural(len(new), "super genie"), genie), "success")
@@ -287,11 +288,9 @@ class SpecialObjects:
                 )
                 thumb = self._render_region((box[0], box[1], w, h), size, set(sel))
         # (a copy the new element brings up to date is drawn from the element as stored)
-        from ...render.headless_thumb import element_thumbnail
-
         try:
             ok = self.doc.copy_to_library(
-                self._sel, lib, elem, thumbnail=thumb, thumbnail_for=element_thumbnail
+                self._sel, lib, elem, thumbnail=thumb, thumbnail_for=headless_thumb.element_thumbnail
             )
         except Exception as e:  # noqa: BLE001
             warn(self, "Copy to Library", str(e))

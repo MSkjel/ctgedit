@@ -308,21 +308,54 @@ def test_a_sheet_shown_page_by_page_writes_what_a_built_one_writes(page_of, tmp_
     assert out[0][1] == out[1][1]
 
 
-def test_ok_and_apply_build_the_input_tab(page_of, tmp_path):
+def test_ok_and_apply_build_the_input_tab_for_the_commands_an_object_stores(page_of, tmp_path):
     """The Input tab's own checks look at what the object stores (a keyboard command
     without a key sequence, commands an earlier version wrote): it is built for an
-    Apply / OK even when it was never shown."""
+    Apply / OK even when it was never shown, but not for an object without commands."""
     from ctgedit.ui.objprops import modules as M
 
-    assert not getattr(M.load("input"), "INERT_UNTOUCHED", False)
     assert not getattr(M.load("vertices"), "INERT_UNTOUCHED", False)
     doc = _doc(tmp_path, page_of(MIXER))
     b = doc.create_object("button", (10, 10, 90, 40), None, text="Go")
     dlg = _sheet(doc, b)
-    assert not dlg.is_page_built("touch")
-    dlg.apply()
-    assert dlg.is_page_built("touch") and dlg._input_tab is not None
-    assert not dlg.is_page_built("fill_color")  # (an inert page stays as it is)
+    before = _built(dlg)
+    assert not before["touch"]
+    dlg._ok()
+    assert _built(dlg) == before and dlg.result() == QtWidgets.QDialog.Accepted
+    _free(dlg)
+    r = doc.create_object("rectangle", (10, 60, 90, 90), None)
+    for i, change in (
+        (b, {"touch": {"CMD": "Beep()"}}),
+        (r, {"touch": {"CMD": "Beep()", "MSG_LOG": "up"}, "keys": [{"KEY_SEQ": "ENTER", "CMD": "A()"}]}),
+    ):
+        doc.set_input_commands(i, **change)
+        had, data, steps = doc.input_commands(i), doc.serialize(), len(doc._undo)
+        dlg = _sheet(doc, i)
+        assert not dlg.is_page_built("touch")
+        dlg.apply()
+        assert dlg.is_page_built("touch") and dlg._input_tab is not None
+        assert not dlg.is_page_built("fill_color")  # (an inert page stays as it is)
+        assert doc.input_commands(i) == had and doc.serialize() == data and len(doc._undo) == steps
+        _free(dlg)
+
+
+def test_ok_says_what_is_wrong_with_a_stored_command_on_a_tab_not_shown(page_of, tmp_path, monkeypatch):
+    doc = _doc(tmp_path, page_of(MIXER))
+    r = doc.create_object("rectangle", (10, 10, 100, 80), None)
+    doc.set_input_commands(r, keys=[{"KEY_SEQ": "ENTER", "CMD": "A()"}])
+    real = type(doc).input_commands
+
+    def without_a_sequence(self, i):
+        info = real(self, i)
+        info["keys"] = [dict(k, KEY_SEQ="") for k in info["keys"]]
+        return info
+
+    monkeypatch.setattr(type(doc), "input_commands", without_a_sequence)
+    dlg = _sheet(doc, r)
+    assert not dlg.is_page_built("keyboard")
+    dlg._ok()
+    assert dlg.result() != QtWidgets.QDialog.Accepted and dlg._error
+    _free(dlg)
 
 
 def test_a_read_only_sheet_shows_later_pages_read_only(page_of, tmp_path):

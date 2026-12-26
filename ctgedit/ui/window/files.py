@@ -20,6 +20,7 @@ from ..main_window_base import (
     os,
     ui_state,
 )
+from ...render import headless_thumb
 from ..notify import say
 from ..prefs.settings import element_save_pages
 from ..prefs.keymap import menu_path
@@ -261,37 +262,8 @@ class PageFiles:
         if geo is None:
             return None
         if self.doc.page is not self._page:
-            return self._scratch_region(self.doc, geo[0], geo[1])
+            return headless_thumb.element_thumbnail(self.doc)
         return self._render_region(geo[0], geo[1])
-
-    @staticmethod
-    def _scratch_region(doc, src: tuple, size: tuple):
-        """:meth:`_render_region` of a document that is not the one shown: its page in a
-        scratch scene (as _page_thumbnail_for draws another page's thumbnail)."""
-        from ...format import thumbnail as _thumb
-        from ...render.scene import PageScene
-
-        if doc.page is None:
-            return None
-        tw, th = size
-        scene = PageScene()
-        try:
-            scene.set_page(doc.page)
-            img = QtGui.QImage(tw, th, QtGui.QImage.Format_RGB32)
-            img.fill(QtCore.Qt.white)
-            painter = QtGui.QPainter(img)
-            painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
-            painter.setRenderHint(QtGui.QPainter.SmoothPixmapTransform, True)
-            try:
-                with scene.export_only(None):
-                    scene.render(painter, QtCore.QRectF(0, 0, tw, th), QtCore.QRectF(*src))
-            finally:
-                painter.end()
-            bits = bytes(memoryview(img.constBits()))[: tw * th * 4]
-            return _thumb.encode(bits, tw, th)
-        finally:
-            scene.clear()
-            scene.deleteLater()
 
     def _save_document(self, doc, errors) -> bool:
         """Save ``doc`` (a tab of this window) in place as :meth:`_save_to` does, without
@@ -345,7 +317,7 @@ class PageFiles:
             return
         if self.doc.page is not self._page:
             # (a page whose tab is not shown, Save All: drawn in a scratch scene)
-            thumb = self._page_thumbnail_for(self.doc)
+            thumb = headless_thumb.page_thumbnail(self.doc)
             if thumb is not None:
                 pb.thumbnail = thumb
             return
@@ -390,7 +362,6 @@ class PageFiles:
         with contextlib.suppress(Exception):
             thumb = self._element_thumbnail()
         # (a copy the save brings up to date is drawn from the element as stored)
-        from ...render.headless_thumb import element_thumbnail
         from ..dialog import element_save
 
         # (a large element is normalised in the window's helper while the window paints and
@@ -403,8 +374,8 @@ class PageFiles:
                     path,
                     name,
                     thumbnail=thumb,
-                    page_thumbnail=self._page_thumbnail_for,
-                    thumbnail_for=element_thumbnail,
+                    page_thumbnail=headless_thumb.page_thumbnail,
+                    thumbnail_for=headless_thumb.element_thumbnail,
                     prepare=element_save.prepare_for(self),
                 )
         except Exception as e:  # noqa: BLE001 -- a refused save must never escape

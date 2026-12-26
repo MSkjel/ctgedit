@@ -27,7 +27,9 @@ from ctgedit.format.symbols import (
     library_version,
     note_lookup,
     open_library,
+    reference_from_body,
     reference_from_object,
+    reference_from_symbol_value,
 )
 from ctgedit.format.textcodec import CODEC, MULTIBYTE
 from ctgedit.infra.logsetup import note_exception as _note_exc  # swallowed-error log
@@ -5626,6 +5628,10 @@ def instance_roots(records) -> List[int]:
     return [k for k, po in enumerate(records) if po.class_flag and (po.subtype_size & 0x201) == 0x201]
 
 
+#: the key 'AN', or a token of that name (_token_name): a record without either never uses the AN
+_NAMES_AN = re.compile(rb"\x02\x00an|%=*an[=%]", re.I)
+
+
 def _refs_an(r: Rec) -> bool:
     """The record declares the implicit AN parameter or a template uses %AN%."""
     for e in r.entries or ():
@@ -5650,7 +5656,11 @@ def resubstitute_an(
     uses = False
     for po in records:
         r = None
-        if po.subtype_size & 0x8 and getattr(po, "raw_payload", None) is None:
+        if (
+            po.subtype_size & 0x8
+            and getattr(po, "raw_payload", None) is None
+            and _NAMES_AN.search(po.body_raw)
+        ):
             try:
                 r = decode(po)
             except Exception:  # noqa: BLE001 -- an undecodable record is kept as is
@@ -6354,8 +6364,6 @@ def placeholder_record(root: PageObject, handle: int, link: str) -> PageObject:
 
 def placeholder_genie(po: PageObject):
     """(reference, Local) of a placeholder genie record."""
-    from ctgedit.format.symbols import reference_from_body, reference_from_symbol_value
-
     if po.type_code != 0xFFFF or po.class_flag:
         return None
     props = po.raw_properties()

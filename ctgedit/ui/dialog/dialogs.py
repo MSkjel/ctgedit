@@ -1551,12 +1551,13 @@ class UpdatePagesDialog(QtWidgets.QDialog):
         return box
 
     def find_stale(self) -> bool:
-        """Find Out-of-Date Pages: the ticked projects' pages checked in a helper process.
-        False when it did not start."""
+        """Find Out-of-Date Pages: the ticked projects' pages checked in helper processes, as
+        many as the run takes. False when they did not start."""
         from ...infra.paths import data_dir
         from ...io import updatepages
         from ...workers import genie_worker as GW
-        from ..jobs.helper_job import HelperJob
+        from ..jobs import helper_budget
+        from ..jobs.helper_job import HelperJobs
 
         if self._stale_job.running():
             return False
@@ -1565,8 +1566,15 @@ class UpdatePagesDialog(QtWidgets.QDialog):
             self._stale_job.say("No pages to check.")
             return False
         req = {"format": GW.FORMAT, "mode": "stale", "pages": pages}
-        job = HelperJob(
-            self, GW.users_command, req, data_dir("updatepages-preview"), label="Find Out-of-Date Pages"
+        job = HelperJobs(
+            self,
+            GW.users_command,
+            req,
+            data_dir("updatepages-preview"),
+            helper_budget.parts_for(len(pages), "update"),
+            len(pages),
+            lambda answers: GW.merge_stale(answers, pages),
+            label="Find Out-of-Date Pages",
         )
         self._clear_preview()
         self._find_stale.setEnabled(False)

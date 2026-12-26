@@ -18,6 +18,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from ...infra import logsetup
 from ..editor.canvas_look import HANDLE_PX, OUTLINE_PX
 from ..style import theme
+from .. import tab_order
 from .setting_rows import ROWS, PAGE_NOTES, SettingRow, resolve
 from .settings import OPTION_DEFAULTS, SETTINGS_KEYS, VIEW_DEFAULTS, SettingsFileError, app_settings
 from ..messages import warn
@@ -288,10 +289,26 @@ class SettingsDialog(QtWidgets.QDialog):
 
         #: the page list and the pages (it answers as a tab widget: F1, the tests)
         self._tabs = SettingsPages(self)
-        self._row_widgets: Dict[str, QtWidgets.QWidget] = {}
-        self._row_specs: Dict[str, SettingRow] = {}
-        self._make_rows()
-        self._defaults = {k: self._default(s) for k, s in self._row_specs.items()}
+        self._row_specs: Dict[str, SettingRow] = {s.key: s for s in self.ROWS if s.kind != "action"}
+        #: of the pages built so far: the field and the default of each row, and its value when
+        #: the window opened
+        self._built_widgets: Dict[str, QtWidgets.QWidget] = {}
+        self._built_defaults: dict = {}
+        self._opening: dict = {}
+        #: the states applied in this window, the opening one first (Undo Last Change)
+        self._applied = [self._opening]
+        #: the rows of the pages not built yet, by page, in order
+        self._unbuilt: Dict[str, List[SettingRow]] = {}
+        for spec in self.ROWS:
+            self._unbuilt.setdefault(spec.page, []).append(spec)
+        for title in self._unbuilt:
+            self._tabs.add_page(title, help_topic=HELP_TOPICS.get(title, "")).hide()
+        self._tabs.build = self._build_pages
+        self._in_build = False
+        self._build_timer = QtCore.QTimer(self)
+        self._build_timer.setSingleShot(True)
+        self._build_timer.setInterval(0)
+        self._build_timer.timeout.connect(self._build_next)
 
         lay = QtWidgets.QVBoxLayout(self)
         lay.addWidget(self._tabs, 1)
@@ -327,7 +344,6 @@ class SettingsDialog(QtWidgets.QDialog):
         ):
             b.setAutoDefault(False)
             b.clicked.connect(slot)
-        self._btn_undo_reset.setVisible(False)
         self._btn_undo_last.setEnabled(False)
         self._btn_undo.setEnabled(False)
         self._before_reset = None
@@ -339,6 +355,7 @@ class SettingsDialog(QtWidgets.QDialog):
             close=self.close_live,
             extra=(self._btn_manage, self._btn_undo_reset, self._btn_undo_last, self._btn_undo),
         )
+        self._btn_undo_reset.hide()  # (the box shows every button it takes)
         lay.addWidget(self._buttons)
         self.resize(theme.px(900), theme.px(640))
         self._first_page = page or ""
@@ -352,53 +369,98 @@ class SettingsDialog(QtWidgets.QDialog):
         self._live_timer.setInterval(LIVE_DELAY_MS)
         self._live_timer.timeout.connect(self._live_apply)
         self._armed = False
-        self._bind_rows()
-        self._opening = self._values()
-        #: the states applied in this window, the opening one first (Undo Last Change)
-        self._applied = [self._opening]
         self._building = False
-        self._update_marks()
+        self._build_pages(0)
 
-    # -- building the rows ------------------------------------------------------------------
-    def _make_rows(self) -> None:
-        """A field per row, on its page and in its section, in the order of ROWS."""
-        pages, sections = {}, {}
-        for spec in self.ROWS:
-            w = self._field(spec)
-            if spec.tip and not (spec.kind == "widget" and w.toolTip()):
-                w.setToolTip(spec.tip)  # (a field with a tip of its own keeps it: citect.ini's path)
-            if spec.kind != "action":
-                self._row_widgets[spec.key] = w
-                self._row_specs[spec.key] = spec
-            page = pages.get(spec.page)
-            if page is None:
-                page = pages[spec.page] = self._tabs.add_page(
-                    spec.page, help_topic=HELP_TOPICS.get(spec.page, "")
-                )
-                if spec.page == "Appearance":
-                    self._preview = AppearancePreview(self)
-                    page.insert_widget(self._preview)
-                if spec.page in PAGE_NOTES:
-                    page.note(PAGE_NOTES[spec.page])
-            sec = sections.get((spec.page, spec.section))
-            if sec is None:
-                sec = sections[(spec.page, spec.section)] = page.section(spec.section)
-            label = str(resolve(spec.label, self.editor) or "")
-            if isinstance(w, QtWidgets.QCheckBox) and spec.kind in ("bool", "widget"):
-                if label:
-                    w.setText(label)
-                (sec.sub if spec.sub else sec.check)(w, spec.extra, key=spec.key)
-            elif not label:
-                sec.check(w, spec.extra, key=spec.key)
-            elif spec.sub:
-                sec.sub(w, spec.extra, key=spec.key, label=label)
-            else:
-                sec.row(label, w, spec.extra, key=spec.key if spec.kind != "action" else "")
-        for key, spec in self._row_specs.items():
-            self._set_row_value(key, self._row_stored(spec))
-        for spec in self._row_specs.values():
-            if spec.enable_with:
-                self._enable_with(spec.key, self._row_widgets.get(spec.enable_with))
+    # -- building the pages ---------------------------------------------------------------------
+    def _build_pages(self, last: Optional[int] = None) -> None:
+        """Build the pages up to number ``last`` (None: every page) not built yet."""
+        if self._in_build:
+            return
+        had = len(self._unbuilt)
+        while self._unbuilt and (last is None or self._tabs.count() - len(self._unbuilt) <= last):
+            self._build_page()
+        if len(self._unbuilt) < had:
+            self._tabs.settle()
+
+    def paintEvent(self, e):  # noqa: N802 -- Qt naming
+        super().paintEvent(e)
+        if self._unbuilt:  # (the others follow, one by one, once the first is on the screen)
+            self._build_timer.start()
+
+    def _build_next(self) -> None:
+        self._build_pages(self._tabs.count() - len(self._unbuilt))
+        if self._unbuilt and self.isVisible():
+            self._build_timer.start()
+
+    def _build_page(self) -> None:
+        """The first page not built yet: a field per row, in its section, with its value."""
+        page = self._tabs.pages[self._tabs.count() - len(self._unbuilt)]
+        specs = self._unbuilt.pop(page.title)
+        was, self._building, self._in_build = self._building, True, True
+        try:
+            if page.title == "Appearance":
+                self._preview = AppearancePreview(self)
+                page.insert_widget(self._preview)
+            if page.title in PAGE_NOTES:
+                page.note(PAGE_NOTES[page.title])
+            sections: dict = {}
+            for spec in specs:
+                if spec.section not in sections:
+                    sections[spec.section] = page.section(spec.section)
+                self._add_row(sections[spec.section], spec)
+            rows = [s for s in specs if s.kind != "action"]
+            for spec in rows:
+                self._set_row_value(spec.key, self._row_stored(spec))
+                self._built_defaults[spec.key] = self._default(spec)
+            for spec in rows:
+                if spec.enable_with:
+                    self._enable_with(spec.key, self._built_widgets.get(spec.enable_with))
+            self._bind_rows(page.rows())
+            self._opening.update({s.key: self.row_value(s.key) for s in rows})
+            for r in page.rows():
+                r.set_modified(self.row_modified(r))
+        finally:
+            self._building, self._in_build = was, False
+        page.show()
+
+    def _add_row(self, sec, spec: SettingRow) -> None:
+        w = self._field(spec)
+        if spec.tip and not (spec.kind == "widget" and w.toolTip()):
+            w.setToolTip(spec.tip)  # (a field with a tip of its own keeps it: citect.ini's path)
+        if spec.kind != "action":
+            self._built_widgets[spec.key] = w
+        label = str(resolve(spec.label, self.editor) or "")
+        if isinstance(w, QtWidgets.QCheckBox) and spec.kind in ("bool", "widget"):
+            if label:
+                w.setText(label)
+            (sec.sub if spec.sub else sec.check)(w, spec.extra, key=spec.key)
+        elif not label:
+            sec.check(w, spec.extra, key=spec.key)
+        elif spec.sub:
+            sec.sub(w, spec.extra, key=spec.key, label=label)
+        else:
+            sec.row(label, w, spec.extra, key=spec.key if spec.kind != "action" else "")
+
+    @property
+    def _row_widgets(self) -> Dict[str, QtWidgets.QWidget]:
+        """The field of each row (every page is built first)."""
+        self._build_pages()
+        return self._built_widgets
+
+    @property
+    def _defaults(self) -> dict:
+        """The default of each row (every page is built first)."""
+        self._build_pages()
+        return self._built_defaults
+
+    def _widget(self, key: str) -> Optional[QtWidgets.QWidget]:
+        """The field of the row of ``key`` (None: no such row)."""
+        w = self._built_widgets.get(key)
+        return w if w is not None else self._row_widgets.get(key)
+
+    def focusNextPrevChild(self, forward: bool) -> bool:  # noqa: N802 -- Qt naming
+        return tab_order.step(self, forward)
 
     def _field(self, spec: SettingRow) -> QtWidgets.QWidget:
         kind = spec.kind
@@ -448,7 +510,7 @@ class SettingsDialog(QtWidgets.QDialog):
 
     def _enable_with(self, key: str, box) -> None:
         """The row of ``key`` is enabled while the check box ``box`` is ticked."""
-        w = self._row_widgets.get(key)
+        w = self._widget(key)
         if w is None or not isinstance(box, QtWidgets.QAbstractButton):
             return
         w.setEnabled(box.isChecked())
@@ -482,7 +544,7 @@ class SettingsDialog(QtWidgets.QDialog):
 
     def _row_stored(self, spec: SettingRow):
         """The value the row shows when nothing is changed: as stored and read."""
-        w = self._row_widgets.get(spec.key)
+        w = self._widget(spec.key)
         if w is not None and hasattr(w, "stored_value"):
             return w.stored_value()
         act = self._action(spec)
@@ -493,7 +555,7 @@ class SettingsDialog(QtWidgets.QDialog):
         return self._stored_one(spec.key, spec.default)
 
     def _default(self, spec: SettingRow):
-        w = self._row_widgets.get(spec.key)
+        w = self._widget(spec.key)
         if w is not None and hasattr(w, "default_value"):
             return w.default_value()
         if spec.keys:
@@ -507,7 +569,7 @@ class SettingsDialog(QtWidgets.QDialog):
 
     def row_value(self, key: str):
         """The value the row of ``key`` shows (None: no such row)."""
-        w = self._row_widgets.get(key)
+        w = self._widget(key)
         if w is None:
             return None
         kind = self._row_specs[key].kind
@@ -526,7 +588,7 @@ class SettingsDialog(QtWidgets.QDialog):
     _row_value = row_value
 
     def _set_row_value(self, key: str, value) -> None:
-        w = self._row_widgets.get(key)
+        w = self._widget(key)
         if w is None:
             return
         kind = self._row_specs[key].kind
@@ -574,7 +636,7 @@ class SettingsDialog(QtWidgets.QDialog):
 
     def value_text(self, key: str, value) -> str:
         """``value`` as the row of ``key`` shows it (its 'Default:')."""
-        w, spec = self._row_widgets[key], self._row_specs[key]
+        w, spec = self._widget(key), self._row_specs[key]
         if hasattr(w, "value_text"):
             return w.value_text(value)
         if spec.kind == "bool":
@@ -593,15 +655,15 @@ class SettingsDialog(QtWidgets.QDialog):
         return str(value or "") or "None"
 
     # -- rows: marks, reset, live apply -----------------------------------------------------
-    def _bind_rows(self) -> None:
-        for r in self._tabs.rows():
+    def _bind_rows(self, rows) -> None:
+        for r in rows:
             if not r.key or r.key not in self._row_specs:
                 continue
-            r.bind(r.key, self.value_text(r.key, self._defaults[r.key]))
+            r.bind(r.key, self.value_text(r.key, self._built_defaults[r.key]))
             r.changed.connect(self._row_changed)
             r.edited.connect(self._row_edited)
             r.resetRequested.connect(self.reset_row)
-            w = self._row_widgets[r.key]
+            w = self._built_widgets[r.key]
             if w.property("ctgNoState"):
                 w.changed.connect(r.changed.emit)
             if hasattr(w, "presetChanged"):
@@ -610,7 +672,7 @@ class SettingsDialog(QtWidgets.QDialog):
     def default_now(self, key: str):
         """The default of the row of ``key`` now (a field's own default can follow what it
         shows: the allowed DLLs stay the user's)."""
-        w = self._row_widgets[key]
+        w = self._widget(key)
         return w.default_value() if hasattr(w, "default_value") else self._defaults[key]
 
     def row_modified(self, row) -> bool:
@@ -655,8 +717,9 @@ class SettingsDialog(QtWidgets.QDialog):
         fw = QtWidgets.QApplication.focusWidget()
         if isinstance(fw, QtWidgets.QAbstractSpinBox) and self.isAncestorOf(fw):
             fw.interpretText()
-        for r in self._tabs.rows():
-            r.finish_typing()
+        for p in self._tabs.pages:
+            for r in p.rows():
+                r.finish_typing()
 
     def reset_row(self, row) -> None:
         """Reset to Default of one row (applied like any change)."""
@@ -697,6 +760,7 @@ class SettingsDialog(QtWidgets.QDialog):
 
     def _restore(self, values: dict) -> None:
         self._live_timer.stop()
+        self._build_pages()
         self._building = True
         try:
             self._set_values(values)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ...infra import gcguard
 from ...infra.logsetup import note_exception as _note_exc
 
 
@@ -332,13 +333,15 @@ class DocumentTabs:
         if toast is not None:
             toast.sync_actions()
 
-    #: the tabs that keep their scene (the most recently shown): switching back to one
-    #: shows its items as they were; the others build theirs again when shown
-    TAB_SCENES = 3
+    #: the tabs that keep their scene and Objects rows (the most recently shown), and how many
+    #: records those pages have together: switching back to one shows its items as they were;
+    #: the others build theirs again when shown
+    TAB_SCENES = 8
+    TAB_SCENE_RECORDS = 40_000
 
     def _use_tab_scene(self, entry: dict) -> None:
         """Show ``entry``'s own scene (made when it is first shown); keep the scenes of the
-        TAB_SCENES tabs shown last."""
+        tabs shown last (TAB_SCENES, TAB_SCENE_RECORDS)."""
         sc = entry.get("scene")
         if sc is None:
             in_use = any(e.get("scene") is self.scene for e in self._docs if e is not entry)
@@ -355,9 +358,14 @@ class DocumentTabs:
         if entry in order:
             order.remove(entry)
         order.insert(0, entry)
-        for old in order[self.TAB_SCENES :]:
+        records, keep = 0, 1
+        for e in order[: self.TAB_SCENES]:
+            page = e["doc"].page
+            records += len(page.objects) if page is not None else 0
+            if e is not entry and records <= self.TAB_SCENE_RECORDS:
+                keep += 1
+        for old in order[keep:]:
             self._drop_tab_scene(old)
-        del order[self.TAB_SCENES :]
 
     def _drop_tab_scene(self, entry: dict) -> None:
         entry.pop("rows", None)  # (its kept Objects tree rows too)
@@ -600,6 +608,7 @@ class DocumentTabs:
         with contextlib.suppress(Exception):
             if not isinstance(doc, PendingPage):
                 doc.stop_ctf_precheck()
+        gcguard.page_closed()
         self._after_tab_removed(k, show)
         return True
 

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import threading
 import time
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 from PySide6 import QtCore, QtWidgets
 
@@ -220,6 +221,30 @@ class JobProgress:
         self.set(head if head is not None else self.head)
         self._events()
         return not self.cancelled
+
+    def aside(self, fn: Callable):
+        """``fn()`` on a thread while the window paints: work that opens files and parses
+        nothing. Its value, or its error raised."""
+        from ...infra import gcguard
+
+        got: list = []
+
+        def run():
+            try:
+                got.append((fn(), None))
+            except Exception as e:  # noqa: BLE001 -- swallow-ok: raised below
+                got.append((None, e))
+
+        gcguard.before_worker()
+        t = threading.Thread(target=run, name="job-aside", daemon=True)
+        t.start()
+        while t.is_alive():
+            t.join(0.02)
+            self.pulse()
+        value, error = got[0]
+        if error is not None:
+            raise error
+        return value
 
     def wait(self, ms: int) -> bool:
         """Run the event loop for ``ms`` (the window stays alive, Cancel is read), then

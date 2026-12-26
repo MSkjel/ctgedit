@@ -1008,9 +1008,7 @@ class PageObject:
         value bag, what CtDraw composed and the compiler and the runtime read. A genie
         member's later levels are the parameter history of the genies around it, never
         its own. A record the strict walk cannot frame: what the bag scanner found."""
-        from .writer import value_bag
-
-        vb = value_bag(self)
+        vb = _writer.value_bag(self)
         if vb is not None:
             return dict(vb)
         out: Dict[str, str] = {}
@@ -1629,6 +1627,10 @@ def _summarise(path: str, max_objects: int = 0) -> None:
                     print("            ... (%d more)" % (len(props) - 6))
         if max_objects > 0 and len(page.objects) > max_objects:
             print("   ... (%d more objects)" % (len(page.objects) - max_objects))
+
+
+# (at the end: writer takes this module's classes)
+from . import writer as _writer  # noqa: E402
 
 
 def main(argv: Optional[List[str]] = None) -> int:

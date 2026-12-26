@@ -526,17 +526,22 @@ class UpdateRuns:
 
     def _update_pages_free_projects(self, dirs):
         """(the projects of ``dirs`` whose project database another program holds open, the
-        others to run), else None: all of them are, or the user would not run the others
-        (said, asked)."""
+        others to run), else None: stopped, all of them are, or the user would not run the
+        others (said, asked)."""
         from ...io import pgregister
+        from ..jobs.job_progress import JobProgress
 
         # a project database another program holds open: its pages cannot be saved now
         busy = []
-        for d in dirs:
-            try:
-                pgregister.probe_writable(d)
-            except pgregister.ProjectDatabaseInUse:
-                busy.append(d)
+        head = "Looking at the project databases…"
+        with JobProgress(self, "Update Pages", head, show_after_ms=300) as prog:
+            for k, d in enumerate(dirs):
+                if not prog.tick(k, len(dirs), "%s (%d of %d)" % (head, k + 1, len(dirs))):
+                    return None
+                try:
+                    prog.aside(lambda d=d: pgregister.probe_writable(d))
+                except pgregister.ProjectDatabaseInUse:
+                    busy.append(d)
         if not busy:
             return busy, dirs
         names = ", ".join(os.path.basename(os.path.normpath(d)) for d in busy)
@@ -901,7 +906,7 @@ class UpdateRuns:
         )
         if in_tabs:
             count += " (%d in %s, not saved yet)" % (in_tabs, "its tab" if in_tabs == 1 else "their tabs")
-        lines.append(count)
+        lines.insert(0, count)  # (the first line is what the messages show)
         if rep.stopped:
             lines.append("Stopped before the end.")
         if getattr(rep, "left_out", None):
@@ -1057,7 +1062,7 @@ class UpdateRuns:
                     backup=backup,
                     open_element=self._open_element_doc,
                     progress=ticker("Saving %s… (%d of %d)", "genies"),
-                    page_thumbnail=self._page_thumbnail_for,
+                    page_thumbnail=headless_thumb.page_thumbnail,
                     backup_kind="update-pages",
                     tab_clean=self._tab_clean,
                     element_thumbnail=headless_thumb.element_thumbnail,

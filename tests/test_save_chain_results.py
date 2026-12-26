@@ -524,3 +524,22 @@ def test_the_headless_thumbnail_leaves_the_editor_environment(fx_install, fx_pag
     monkeypatch.delenv("QT_QPA_PLATFORM", raising=False)
     assert headless_thumb.page_thumbnail(EditableDocument.open(fx_page("FxGenies")))
     assert "QT_QPA_PLATFORM" not in os.environ
+
+
+def test_a_headless_thumbnail_keeps_nothing_of_its_page(fx_install, fx_page, monkeypatch):
+    """A helper has no event loop: what a deleteLater there leaves stays until its end."""
+    _qt()
+    import shiboken6
+    from ctgedit.editing import EditableDocument
+    from ctgedit.render import headless_thumb, scene
+
+    made = []
+
+    class Scene(scene.PageScene):
+        def __init__(self):
+            super().__init__()
+            made.append(self)
+
+    monkeypatch.setattr(scene, "PageScene", Scene)
+    assert headless_thumb.page_thumbnail(EditableDocument.open(fx_page("FxGenies")))
+    assert len(made) == 1 and made[0]._page is None and not shiboken6.isValid(made[0])

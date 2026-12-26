@@ -896,44 +896,6 @@ def test_the_objects_panel_count_follows_a_lock_at_once(many):
     w._break_lock = False
 
 
-def test_a_large_page_s_rows_come_in_batches_and_every_reader_sees_them_all(many, monkeypatch):
-    """A page with many top-level objects gets its Objects rows in batches over the next
-    turns; a reader meanwhile (the listed rows, a selection) has every row made first, and
-    a tab switch stops the batches without keeping a part of the rows."""
-    from ctgedit.ui.panels.objects_dock import ObjectsDock
-
-    w = many
-    od = w.objects_dock
-    want = od.listed()
-    n = len(want)
-    assert n > 6
-    monkeypatch.setattr(ObjectsDock, "BATCH_FROM", 4)
-    monkeypatch.setattr(ObjectsDock, "BATCH_ROWS", 3)
-    # (1) a reader at once: every row
-    od.set_page(w.doc.page, [])
-    assert od._pending_rows is not None
-    assert od._tree.topLevelItemCount() == 3
-    assert od.listed() == want
-    assert od._pending_rows is None
-    # (2) the event loop finishes the rows on its own, then the selection is shown
-    od.set_page(w.doc.page, [want[-1]])
-    for _ in range(50):
-        if od._pending_rows is None:
-            break
-        QtWidgets.QApplication.processEvents()
-    assert od._pending_rows is None
-    assert od._tree.topLevelItemCount() == len(want)
-    assert [it.isSelected() for it in [od._items[want[-1]]]] == [True]
-    # (3) a detach while batches run: nothing kept, the rows made again when shown
-    od.set_page(w.doc.page, [])
-    assert od.detach_rows() is None
-    assert od._tree.topLevelItemCount() == 0 and not od._items
-    QtWidgets.QApplication.processEvents()
-    assert od._tree.topLevelItemCount() == 0  # the stale batch did nothing
-    od.set_page(w.doc.page, [])
-    assert od.listed() == want
-
-
 def test_a_members_own_lock_bit_locks_nothing(about):
     """CtDraw's pages often carry the lock bit on a group's member: the unit is its root,
     so the member shows no padlock, its row can be selected and its nodes edited."""

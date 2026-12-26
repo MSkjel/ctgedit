@@ -467,6 +467,7 @@ class MainWindow(
         self.objects_dock.genieRequested.connect(self._edit_genie_at)
         # (its other requests and its menu: _wire_objects_dock, once the commands exist)
         self._hidden_roots: set[int] = set()
+        self.library_dock.wait_while = self.tags_dock.wait_while = self._page_opening
         self.library_dock.placeRequested.connect(self._arm_symbol_placement)
         self.library_dock.editRequested.connect(lambda path, el: self._open_element(path, el))
         self.library_dock.deleteRequested.connect(self._delete_library_element)

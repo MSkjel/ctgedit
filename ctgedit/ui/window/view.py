@@ -57,8 +57,10 @@ class ViewState:
                     moves.pop(page.root_of(i), None)
         return moves
 
-    def _refresh(self, keep_sel: bool = True, rebuild_tree: bool = True, units=()) -> None:
-        """Show the document's current model, rebuilding only what changed."""
+    def _refresh(self, keep_sel: bool = True, rebuild_tree: bool = True, units=(), select=None) -> None:
+        """Show the document's current model, rebuilding only what changed. ``select()``: the
+        objects to select on the page as it is now (None: the selection stays), asked before
+        the panels are told, so they are built once."""
         if self.doc is None:
             return
         hold = self.__dict__.get("_refresh_hold")
@@ -102,6 +104,9 @@ class ViewState:
         self.scene.set_element_mode(is_elem, self.doc.hotspot if is_elem else None)
         # the hidden objects follow their objects through a delete, a paste, a reorder
         self._resolve_hidden()
+        if select is not None:
+            chosen = select()
+            sel = sel if chosen is None else chosen
         self.scene.set_hidden(self._hidden_roots)
         self._update_hidden_chip()
         # The Objects tree shows the object HIERARCHY (names/kinds), not geometry, so a
@@ -188,12 +193,26 @@ class ViewState:
         return True
 
     def _panels_painted(self) -> None:
-        """The page painted: its Objects tree and Properties form now."""
+        """The page painted: its Objects tree now, its Properties form in the next turn."""
         doc = self.__dict__.pop("_panels_after_paint", None)
         if doc is None or doc is not self.doc:
             return
         self._panels_painted_doc = doc
-        self._refresh()
+        self.objects_dock.follow(doc, self._update_object_rows)
+        QtCore.QTimer.singleShot(0, self, lambda: self._panels_props(doc))
+
+    def _page_opening(self) -> bool:
+        """The page just opened still gets its open checks, its Properties form or its
+        Objects rows (the Library and Tags panels fill after them)."""
+        return bool(
+            self.__dict__.get("_post_open_pending")
+            or self.__dict__.get("_panels_after_paint") is not None
+            or self.objects_dock.rows_coming()
+        )
+
+    def _panels_props(self, doc) -> None:
+        if doc is self.doc:
+            self.props.set_target(doc, self._sel)
 
     def _shift_scene(self) -> bool:
         """When everything since the scene last drew this document is pure moves (a move, its
