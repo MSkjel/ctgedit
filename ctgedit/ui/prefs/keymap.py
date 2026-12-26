@@ -30,6 +30,8 @@ TOOL_PROP = "ctg_tool"
 LABEL_PROP = "ctg_label"
 #: an action property: more words a search finds the command by (list of str)
 KEYWORDS_PROP = "ctg_keywords"
+#: an action property: the Graphics Builder's names of the command (list of str)
+BUILDER_NAMES_PROP = "ctg_builder_names"
 #: an action property: those of its built-in keys that work on the canvas only (list of str),
 #: while its other keys keep the command's scope (Edit > Delete: '-' and the keypad minus)
 CANVAS_KEYS_PROP = "ctg_canvas_keys"
@@ -104,8 +106,7 @@ REPEAT_IDS = (
     "act_bwd",
     "act_group",
     "act_ungroup",
-    "act_lock",
-    "act_unlock",
+    "act_lock_toggle",
 )
 
 
@@ -278,7 +279,7 @@ def assign_command_ids(win) -> None:
             name(dock.toggleViewAction(), "panel." + attr[len("dock_") :])
     for size, a in list(getattr(win, "_grid_actions", {}).items()):
         name(a, "grid.size.%d" % size)
-    # Window > Go to Page > Page 1 to 9 (Alt+Shift+1 ... the n-th tab)
+    # Page 1 to 9 (Alt+Shift+1 ... the n-th tab)
     for k, a in enumerate(list(getattr(win, "goto_tab_actions", ()) or ())):
         name(a, "tab.goto.%d" % (k + 1))
     # any list of commands a later change adds without ids: an id from its label
@@ -391,6 +392,10 @@ def commands(win, fixed: bool = False) -> List[Command]:
             continue
         seen.add(cid)
         out.append(Command(cid, a, label_of(a), crumb, scope_of(a)))
+    # (Page 1 to 9: the Window menu's page rows, which show their keys)
+    for a in getattr(win, "goto_tab_actions", ()):
+        seen.add(a.objectName())
+        out.append(Command(a.objectName(), a, label_of(a), "Window", scope_of(a)))
     extra = list(getattr(win, "tool_actions", {}).values()) + list(getattr(win, "canvas_commands", ()) or ())
     for a in extra:
         cid = a.objectName()
@@ -671,7 +676,7 @@ def _overlaps(command_scope: str, key_scope: str) -> bool:
 def scope_for(action, keys) -> str:
     """Where ``action`` works with ``keys``: a tool's letter (no Ctrl or Alt) on the canvas;
     a command that keeps one of its built-in keys keeps the scope it had (Edit > Delete works
-    from the Objects panel too, View > Previous View on the canvas only); any other bare key
+    from the Objects panel too, View > Zoom > Previous View on the canvas only); any other bare key
     a preset or the user gives a command on the canvas, any other key in the window."""
     keys = list(keys)
     try:

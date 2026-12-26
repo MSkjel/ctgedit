@@ -1,4 +1,4 @@
-"""Edit > Insert ActiveX Control."""
+"""Objects > Insert > ActiveX Control."""
 
 from __future__ import annotations
 

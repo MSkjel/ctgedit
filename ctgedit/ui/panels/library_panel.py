@@ -1334,7 +1334,7 @@ class LibraryPanel(QtWidgets.QWidget):
         self._act_linked.setChecked(bool(on))
 
     def sync_linked(self) -> None:
-        """Follow the setting (changed from Edit > Library)."""
+        """Follow the setting (changed from the Objects menu)."""
         on = paste_linked()
         if self._act_linked.isChecked() != on:
             self._act_linked.blockSignals(True)
@@ -1905,7 +1905,7 @@ class LibraryPanel(QtWidgets.QWidget):
         if kind == "genie":
             # super genies ('<name>@SUPER') are pages attached to a genie, not
             # something to place: CtDraw's Paste Genie list leaves them out
-            # (they are placed with Edit > Paste Super Genie)
+            # (they are placed with Objects > Super Genie)
             supers = {os.path.normcase(e.path) for e in entries if is_super_genie(e.name)}
             entries = [e for e in entries if not is_super_genie(e.name)]
             keep = {os.path.normcase(e.path) for e in entries}

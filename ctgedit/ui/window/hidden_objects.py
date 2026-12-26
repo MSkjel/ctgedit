@@ -195,7 +195,7 @@ class HiddenObjects:
         self._update_actions()
 
     def isolate_selection(self) -> None:
-        """View > Isolate Selection: every root but the selected units' hides (the Objects
+        """Edit > Hide > Isolate Selection: every root but the selected units' hides (the Objects
         tree's eyes), so a unit is edited alone; the same command again, Show All or the
         hidden chip brings the rest back."""
         if self.doc is None or not self._sel:

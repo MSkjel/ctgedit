@@ -11,7 +11,7 @@ from PySide6 import QtGui, QtWidgets  # noqa: E402
 from qtkit import app as _app
 
 #: the menus that are rebuilt as they open (their rows get 'menu:' ids)
-DYNAMIC = ("File > Recent Pages", "File > Import Recent", "Edit > Styles", "View > Labels")
+DYNAMIC = ("File > Recent Pages", "Objects > Picture > Import Recent", "Edit > Styles", "View > Labels")
 
 
 @pytest.fixture()

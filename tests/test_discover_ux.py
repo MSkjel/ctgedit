@@ -12,7 +12,7 @@ os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
 import pytest  # noqa: E402
 from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
-from qtkit import app as _app
+from qtkit import app as _app, heading
 
 #: a content page of the fake install (on a template, with genies)
 PAGE = ("FxSaContent", "FxSa")
@@ -180,7 +180,7 @@ def test_the_update_pages_summary_says_registered_not_rows():
 
 def test_the_pack_result_names_the_backup_and_offers_it(tmp_path):
     """Pack Libraries' lines (its results window gets Open Backup Folder from the folder)
-    name the backup folder and Tools > Restore Backup, and the files left as they were."""
+    name the backup folder and Project > Restore Backup, and the files left as they were."""
     from ctgedit.ui.main_window import MainWindow
 
     folder = str(tmp_path / "pack-1")
@@ -326,7 +326,7 @@ def _menu_actions(bar):
         if with_show is not None:
             with_show.emit()
         for a in menu.actions():
-            if a.isSeparator():
+            if a.isSeparator() or heading(a):
                 continue
             name = a.text().replace("&", "")
             if a.menu() is not None:
@@ -357,7 +357,7 @@ def test_a_greyed_menu_command_says_what_it_needs_in_the_status_bar(win):
     # the rich tip's sentence is the description alone: the need has a line of its own
     assert "Open a page first" not in tips.description(win.act_goto)
     assert tips.rich_tip(win.act_goto).count("Open a page first.") == 1
-    assert win.act_edit_template.statusTip().endswith("Open a page with a template.")
+    assert win.act_edit_template.statusTip().endswith("Open a page with a template first.")
     _open(win)
     assert win.act_goto.isEnabled()
     assert not win.act_goto.statusTip().endswith("Open a page first.")
@@ -395,29 +395,32 @@ def test_cursor_keys_slow_speed_says_what_it_does(win):
 def test_the_tags_panel_command_is_named_for_what_it_is(win):
     from ctgedit.ui.prefs.keymap import KEYWORDS_PROP
 
-    a = win.act_var_tags
-    assert a.text() == "Tags Panel" and a.shortcut().toString() == "Ctrl+T"
-    assert "variable tags" in list(a.property(KEYWORDS_PROP))
+    a = win.act_go_tags
+    assert a.text() == "Go to Tags" and "Ctrl+T" in [k.toString() for k in a.shortcuts()]
+    assert "tag list" in list(a.property(KEYWORDS_PROP))
     assert "Tags panel" in a.statusTip()
 
 
 # ------------------------------------------------------------------ 8: the magnifier's one name
 def test_the_magnifier_has_one_name(win):
     from ctgedit.ui.editor import navbar
-    from ctgedit.ui.dialog import palette
-    from ctgedit.ui.prefs.keymap import KEYWORDS_PROP
+    from ctgedit.ui.prefs.keymap import BUILDER_NAMES_PROP
 
     a = win.act_zoom_window
     assert a.text() == "Magnifier" and a.shortcut().toString() == "F10"
     assert "magnifier" in a.statusTip().lower()
-    assert "show zoom" in list(a.property(KEYWORDS_PROP))
+    assert "Show Zoom" in list(a.property(BUILDER_NAMES_PROP))
     assert [b for b in navbar.BUTTONS if b[1] == "act_zoom_window"][0][2] == "Magnifier"
     a.setChecked(True)
     win._toggle_zoom_window()
     assert win._zoom_win.windowTitle() == "Magnifier"
     a.setChecked(False)
     win._toggle_zoom_window()
-    assert palette._alias_rank("show zoom", "Magnifier") >= 0
+    p = win.palette_popup
+    p.open_at()
+    p._edit.setText("show zoom")
+    assert p.current_row().cid == "act_zoom_window"
+    p.hide()
 
 
 # ---------------------------------------------------- 10: Page History says where and offers Settings

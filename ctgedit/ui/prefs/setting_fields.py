@@ -313,7 +313,7 @@ class FastDisplayField(QtWidgets.QCheckBox):
     changed = QtCore.Signal()
 
     def __init__(self, parent=None):
-        super().__init__("Write fast display files (.ctF)", parent)
+        super().__init__(parent)
         from ...infra import install
         from ...io import citect_config
 

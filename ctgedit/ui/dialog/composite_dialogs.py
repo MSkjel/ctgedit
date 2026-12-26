@@ -657,7 +657,7 @@ class PresentationOptionsDialog(QtWidgets.QDialog):
 
 
 class PasteCompositeGenieDialog(QtWidgets.QDialog):
-    """Edit > Paste Composite Genie."""
+    """Objects > Composite Genie."""
 
     # the lists take the extra room
     RESIZE = "both"
@@ -674,7 +674,7 @@ class PasteCompositeGenieDialog(QtWidgets.QDialog):
         project_dir: str = "",
     ):
         super().__init__(parent)
-        self.setWindowTitle("Paste Composite Genie")
+        self.setWindowTitle("Composite Genie")
         self._templates = templates
         self._donors = donors or {}
         self._values: Dict[str, Dict[str, object]] = {}

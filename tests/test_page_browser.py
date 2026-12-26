@@ -3,6 +3,8 @@
 import os
 import shutil
 import struct
+import threading
+import time
 
 import pytest
 from qtkit import app as _app
@@ -985,6 +987,78 @@ def test_active_install_row_lists_every_project(catalog):
         e = dlg.model.entry(0)
         assert dlg.model.subtitle(e).startswith(e.project + " · ") or dlg.model.subtitle(e) == e.project
         assert dlg.scope_lbl.text().startswith("All projects in ")
+    finally:
+        dlg.deleteLater()
+
+
+def _found(dlg, text):
+    """The dialog with ``text`` searched, the other projects' lists read when it needs them."""
+    from PySide6 import QtWidgets
+
+    dlg.search.setText(text)
+    dlg._apply_search()
+    said = dlg.empty_text()
+    end = time.monotonic() + 20
+    while dlg._looking and time.monotonic() < end:
+        QtWidgets.QApplication.processEvents()
+        time.sleep(0.002)
+    return said
+
+
+def test_a_search_with_no_match_here_shows_the_other_projects(catalog, monkeypatch):
+    from ctgedit.io.catalog import ProjectCatalog
+    from ctgedit.ui.browser import PageBrowserDialog
+
+    on_gui = []
+    real = ProjectCatalog.pages
+    counting = [False]
+
+    def pages(self, p):
+        if counting[0] and threading.current_thread() is threading.main_thread():
+            on_gui.append(p)
+        return real(self, p)
+
+    monkeypatch.setattr(ProjectCatalog, "pages", pages)
+    dlg = _dlg(PageBrowserDialog.OPEN, catalog, start_path=START)
+    try:
+        own = dlg.model.total
+        counting[0] = True
+        dlg.search.setText("fxother")
+        dlg._apply_search()
+        # (their lists are read by a thread, never by the letter)
+        assert dlg.empty_text() == "Searching the other projects…" and not on_gui
+        counting[0] = False
+        _found(dlg, "fxother")
+        (e,) = dlg.model.entries()
+        assert e.project == "FxOther" and dlg.current_entry() is e and dlg.empty_text() == ""
+        assert dlg.model.subtitle(e).startswith("FxOther")
+        assert dlg.scope_lbl.text() == "None in %s · 1 in other projects" % PROJECT
+        # a match here again: only this project's; none anywhere: said so
+        _found(dlg, "thumb")
+        assert dlg.model.total == own and {x.project for x in dlg.model.entries()} == {PROJECT}
+        assert _found(dlg, "zzqqx") == "No pages match 'zzqqx'." == dlg.empty_text()
+        assert dlg.model.total == own and dlg.scope_lbl.text().startswith(PROJECT + " · ")
+        # Enter opens what is found; the project chosen stays the chosen one
+        _found(dlg, "fxother")
+        assert dlg.accept_current() and dlg.result_value.path == e.path
+        assert dlg.current_scope().anchor.name == PROJECT
+    finally:
+        dlg.deleteLater()
+
+
+def test_letters_in_order_give_way_to_the_word_in_another_project(catalog):
+    from ctgedit.ui.browser import PageBrowserDialog
+
+    dlg = _dlg(PageBrowserDialog.OPEN, catalog, start_path=START)
+    try:
+        _found(dlg, "fxthb")
+        assert dlg.model.fuzzy_used and {e.project for e in dlg.model.entries()} == {PROJECT}
+    finally:
+        dlg.deleteLater()
+    # Save As lists the project it saves in
+    dlg = _dlg(PageBrowserDialog.SAVE_AS, catalog, start_path=START)
+    try:
+        assert _found(dlg, "fxother") == "No pages match 'fxother'."
     finally:
         dlg.deleteLater()
 

@@ -1,4 +1,4 @@
-"""Tools > Bitmap Editor: edit an embedded bitmap's pixels."""
+"""Tools > Pictures > Bitmap Editor: edit an embedded bitmap's pixels."""
 
 from __future__ import annotations
 
@@ -452,7 +452,7 @@ class BitmapSizeDialog(QtWidgets.QDialog):
 
 
 class BitmapEditorDialog(QtWidgets.QDialog):
-    """Tools > Bitmap Editor."""
+    """Tools > Pictures > Bitmap Editor."""
 
     #: Save: put the picture into the page (the window answers saved() /
     #: show_problem())

@@ -46,7 +46,7 @@ class ArrangeCommands:
             self._refresh()
 
     def set_surround_mode(self, mode: str, store: bool = True) -> None:
-        """View > Outside the Page (also Settings > Canvas): what the canvas
+        """View > Canvas > Outside the Page (also Settings > Canvas): what the canvas
         paints around the page -- 'desk' (the page as a card), 'shaded', 'page' (the
         Graphics Builder) or 'workspace'. Editor-only; saved in the settings
         (view/surround). Every tab's scene follows."""
@@ -91,10 +91,7 @@ class ArrangeCommands:
         self._sync_selection_windows()
 
     def _align_to_chosen(self, key: str) -> None:
-        """The Align window's Align to box: kept in opt/align_to."""
-        from ..prefs.settings import app_settings
-
-        app_settings().setValue("opt/align_to", key)
+        """The Align window's Align to box, and Arrange > Align To: until ctgedit closes."""
         self.use_align_to(key)
         self._sync_selection_windows()
 
@@ -333,7 +330,7 @@ class ArrangeCommands:
         self._sync_adjust_dialog(force=True)
 
     def _goto_dialog(self) -> None:
-        """Tools > Goto Object."""
+        """Edit > Go to Object."""
         if self.doc is None:
             return
         existing = self._dialogs.get("goto")
@@ -353,7 +350,7 @@ class ArrangeCommands:
         self._show_modeless(dlg, "goto", scope="window")
 
     def _goto_index(self, index):
-        """The object a Goto Object row names now."""
+        """The object a Go to Object row names now."""
         dlg = self._dialogs.get("goto")
         if dlg is None or self.doc is None or not isinstance(index, int) or index < 0:
             return index
@@ -374,7 +371,7 @@ class ArrangeCommands:
         return found
 
     def _sync_goto_dialog(self) -> None:
-        """An open Goto Object window shows the object selected on the page (a click on
+        """An open Go to Object window shows the object selected on the page (a click on
         another object moves its current row there)."""
         dlg = getattr(self, "_dialogs", {}).get("goto")
         if dlg is None or self.doc is None or len(self._sel) != 1:
@@ -393,13 +390,13 @@ class ArrangeCommands:
             dlg.set_document(self.doc)
 
     def _goto_highlight(self, index: int) -> None:
-        """A row picked in Goto Object: its object selected on the page."""
+        """A row picked in Go to Object: its object selected on the page."""
         i = self._goto_index(index)
         if i is not None:
             self._goto_preview(i)
 
     def _goto_properties(self, index: int) -> None:
-        """Properties… in Goto Object."""
+        """Properties… in Go to Object."""
         if self.doc is None:
             return
         index = self._goto_index(index)
@@ -413,7 +410,7 @@ class ArrangeCommands:
             self._open_sheet_of(index)
 
     def _goto_frame(self, index: int) -> None:
-        """Go To in Goto Object: the object selected and framed (a small one
+        """Go To in Go to Object: the object selected and framed (a small one
         at a readable zoom); the page row shows the whole page."""
         if self.doc is None:
             return
@@ -493,7 +490,7 @@ class ArrangeCommands:
 
     def _find_goto(self, doc, index: int) -> None:
         """Show a Find hit: its page (switching tabs), its object selected
-        exactly (a genie member too, as Goto Object does)."""
+        exactly (a genie member too, as Go to Object does)."""
         if doc is not self.doc:
             # (documents compare by identity: a dataclass == compares fields;
             # the tabs as they are -- a hit's page is open, the restored tabs
@@ -575,7 +572,7 @@ class ArrangeCommands:
         self._update_title()
 
     def _lock_toggle(self) -> None:
-        """Edit > Lock or Unlock Selection (Ctrl+L): lock the selection, or unlock it when
+        """Edit > Lock > Lock Object (Ctrl+L): lock the selection, or unlock it when
         every selected object is locked (in Break Lock Mode); with nothing selected, unlock
         the locked object under the pointer. One undo step."""
         if self.doc is None:
@@ -587,12 +584,18 @@ class ArrangeCommands:
             else:
                 say(self, "Select the objects to lock, or point at a locked object to unlock it.", "warning")
             return
-        n = len(self.doc.page.objects)
-        roots = sorted({self.doc.root_of(i) for i in self._sel if 0 <= i < n})
-        if roots and all(r in self._locked or self._ct_locked(r) for r in roots):
+        if self.selection_locked():
             self._unlock_selection()
         else:
             self._lock_selection()
+
+    def selection_locked(self) -> bool:
+        """Every selected object is locked."""
+        if self.doc is None:
+            return False
+        n = len(self.doc.page.objects)
+        roots = {self.doc.root_of(i) for i in self._sel if 0 <= i < n}
+        return bool(roots) and all(r in self._locked or self._ct_locked(r) for r in roots)
 
     def _unlock_root(self, root: int) -> None:
         """Unlock one locked unit (its right-click 'Unlock' entry, Ctrl+L over it)."""
@@ -607,7 +610,7 @@ class ArrangeCommands:
             say(self, "Unlocked %s." % label, "success", undo=True)
 
     def _unlock_all(self) -> None:
-        """Edit > Unlock All Objects (Ctrl+Alt+L): every locked object of the page (not the
+        """Edit > Lock > Unlock All Objects (Ctrl+Alt+L): every locked object of the page (not the
         template's), one undo step."""
         if self.doc is None:
             return

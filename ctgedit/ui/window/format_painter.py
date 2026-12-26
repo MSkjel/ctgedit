@@ -282,7 +282,7 @@ class FormatPainter:
         self._refresh()
 
     def _sync_grid_dialog(self) -> None:
-        """The open Grid Setup follows View > Show Grid and Snap to Grid (F8), and the grid
+        """The open Grid Setup follows View > Grid > Show Grid and Snap to Grid (F8), and the grid
         itself while nothing is typed."""
         dlg = self._dialogs.get("grid")
         if dlg is None:
@@ -332,7 +332,7 @@ class FormatPainter:
             self._zoom_win.hide()
 
     def _toggle_toolbox(self) -> None:
-        """View > Show Tools (F3): CtDraw's floating drawing toolbox."""
+        """View > Layout > Show Tools (F3): CtDraw's floating drawing toolbox."""
         if getattr(self, "_toolbox", None) is None:
             from ..editor.toolbox import ToolboxWindow
 

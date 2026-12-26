@@ -203,6 +203,52 @@ def test_the_picture_leaves_the_saved_bytes_alone(mixer, tmp_path):
 
 
 # ================================================================== the right-click menu
+def _menu(w, roots):
+    """The rows of the canvas's right-click menu for the selected ``roots`` (- = a line)."""
+    from ctgedit.ui.window import context_menu as CM
+
+    w._set_selection(roots)
+    menu = CM.build_canvas_menu(w, QtCore.QPoint(-50, -50), roots)
+    return ["-" if a.isSeparator() else a for a in menu.actions()]
+
+
+def test_the_right_click_menu_is_short_with_the_properties_first(mixer):
+    w = mixer
+    a, b = _rect(w, 300, 300, 340, 330), _rect(w, 400, 300, 440, 330)
+    clipboard = [w.act_cut, w.act_copy, w.act_paste, w.act_dup, w.act_del]
+    named = lambda rows: [r if isinstance(r, str) or not r.menu() else r.text() for r in rows]  # noqa: E731
+    tail = ["-", "Select Same", "Rotate and Flip"]
+    assert named(_menu(w, [a])) == [w.act_obj_props, "-", *clipboard, "-", "Order", w.act_lock_toggle, *tail]
+    # Group or Ungroup, whichever can run
+    assert named(_menu(w, [a, b]))[-6:] == ["Order", w.act_group, w.act_lock_toggle, *tail]
+    group = w.doc.group_objects([a, b])
+    w._refresh()
+    assert named(_menu(w, [group]))[-6:] == ["Order", w.act_ungroup, w.act_lock_toggle, *tail]
+    # a genie: its parameters and its definition
+    objs = w.doc.page.objects
+    genie = next(i for i in w.doc.page.roots() if objs[i].is_genie)
+    rows = named(_menu(w, [genie]))
+    assert rows[:4] == [w.act_obj_props, w.act_genie_params, w.act_edit_definition, "-"]
+    assert len([r for r in rows if r != "-"]) <= 14
+    # no object: the page's commands
+    rows = named(_menu(w, []))
+    assert rows[:4] == [w.act_paste, "-", w.act_zoom_fit, w.act_zoom_all] and w.act_page_props in rows
+
+
+def test_what_left_the_right_click_menu_is_in_the_menu_bar(about):
+    w = about
+    listed, menus = set(), [w.menuBar()]
+    while menus:
+        for a in menus.pop().actions():
+            listed.add(id(a))
+            menus += [a.menu()] if a.menu() is not None else []
+    left = (
+        "front fwd bwd back replace_genie update_composite font_dialog replace_picture export_picture"
+        " resample_picture lock_background zoom_fit zoom_all page_props simulate edit_template"
+    )
+    assert [n for n in left.split() if id(getattr(w, "act_" + n)) not in listed] == []
+
+
 def test_the_right_click_menu_has_select_same(about):
     from ctgedit.ui.window import context_menu as CM
 

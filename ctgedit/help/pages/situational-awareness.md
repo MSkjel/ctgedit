@@ -10,7 +10,7 @@ Content types, menus, equipment and colour themes are configured in Plant SCADA 
 
 When you save a page with SA panes, ctgedit checks the workspace and opens the
 [Findings panel](troubleshooting.md#the-findings-panel) on **Workspace** if it finds problems. Saves
-are never blocked. Tools > Check Workspace (or **Check Again**) checks without saving; **Check when
+are never blocked. Project > Check Workspace (or **Check Again**) checks without saving; **Check when
 saving** turns the automatic check off.
 
 It checks for:
@@ -26,8 +26,8 @@ Double-click a row (or press Enter) to select the pane; page problems open Page 
 
 ## Pane labels
 
-View > Show Pane Labels shows each pane's name, fill mode, default status, tabs and default page on
-the canvas. The labels are never saved or printed.
+View > Canvas > Show Pane Labels shows each pane's name, fill mode, default status, tabs and
+default page on the canvas. The labels are never saved or printed.
 
 ## Pane and SA genie parameters
 

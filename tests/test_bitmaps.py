@@ -733,14 +733,8 @@ def test_import_of_a_wmf_file_places_a_metafile_object(win, tmp_path):
 
 def test_flashing_commands_are_in_file_and_edit(win):
     menus = {m.title().replace("&", ""): m for m in win.menuBar().findChildren(QtWidgets.QMenu)}
-    file_acts = menus["File"].actions()
-    i = file_acts.index(win.act_import)
-    assert file_acts[i + 1] is win.act_import_flash
-    edit = menus["Edit"].actions()
-    # CtDraw's Edit menu (docs/ctdraw_inventory.json): ... Paste Special, ...,
-    # Paste Symbol (F6), Paste Symbol As Flashing, Paste Genie (F11)
-    assert edit.index(win.act_paste_special) < edit.index(win.act_paste_flash)
-    assert edit.index(win.act_paste_flash) == edit.index(win.act_paste_symbol) + 1
+    picture = [a for a in menus["Picture"].actions() if not a.isSeparator() and a.menu() is None]
+    assert picture == [win.act_import, win.act_import_flash, win.act_paste_flash]
     assert win.act_import_flash not in menus["Advanced"].actions()
     assert win.act_paste_flash not in menus["Advanced"].actions()
     assert win.act_transparent_paste in menus["Colours"].actions()

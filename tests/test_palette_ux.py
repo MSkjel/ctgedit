@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
 from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
-from qtkit import app as _app
+from qtkit import app as _app, lists_read
 
 #: the tag FxFill and four other objects of FxAnim name in their expressions
 TAG = "FX_LEVEL1"
@@ -55,11 +55,13 @@ def _an_of(win, name):
 
 def _rows(p, text):
     p._edit.setText(text)
+    lists_read(p)
     return p._list.rows()
 
 
 def _texts(p, text):
     p._edit.setText(text)
+    lists_read(p)
     return [p._list.item(i).text() for i in range(p._list.count())]
 
 
@@ -125,11 +127,11 @@ def test_dh_finds_distribute_horizontally(win):
 def test_level_does_not_list_tile_vertically_but_finds_by_keywords(win):
     p = win.palette_popup
     p.open_at()
-    names = [r.text for r in _commands(_rows(p, "level"))]
-    assert "Tile Vertically" not in names
-    assert any(n.startswith("Object Properties") for n in names)
-    r = next(r for r in _commands(p._list.rows()) if r.text.startswith("Object Properties"))
-    assert r.alias.startswith("Also:")
+    rows = _rows(p, "level")
+    assert "Tile Vertically" not in [r.text for r in rows]
+    assert "Object Properties > Fill > Level" in [r.text for r in rows if r.kind == "property"]
+    r = next(r for r in _commands(rows) if r.cid == "act_paste_genie")
+    assert r.alias == "Also: level bar"
 
 
 def test_a_graphics_builder_word_shows_dim_beside_the_command(win):
@@ -446,6 +448,28 @@ def test_show_setting_opens_settings_on_the_row(win):
         dlg.deleteLater()
 
 
+def test_the_settings_are_listed_without_building_their_window(win, monkeypatch):
+    from ctgedit.ui.dialog import palette
+    from ctgedit.ui.prefs import settings_dialog as SD
+
+    dlg = SD.SettingsDialog(win)
+    try:
+        rows = [
+            (p.title, s.title, palette._row_label(r))
+            for p in dlg._tabs.pages
+            for s in p.sections
+            for r in s.rows
+        ]
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+    monkeypatch.setattr(SD.SettingsDialog, "__init__", lambda *a, **k: pytest.fail("the window was built"))
+    listed = [(e.page, e.section, e.label) for e in palette.settings_index(win)]
+    assert listed == [r for r in rows if r[2]]
+    theme_row = next(e for e in palette.settings_index(win) if e.key == "ui/style/theme")
+    assert palette.setting_state(theme_row) in ("Dark", "Light", "Match Windows")
+
+
 def test_question_mark_smart_opens_the_smart_guides_help(win, monkeypatch):
     from ctgedit.ui import help as UH
 
@@ -557,26 +581,3 @@ def test_pin_and_unpin_a_command(win):
     tm.actions()[0].trigger()
     assert "tool.line" not in palette.pins()
     palette.set_pins(palette.DRAWING_TOOLS)
-
-
-def test_a_selection_row_made_for_another_page_does_nothing(mixer, tmp_path):
-    """The palette's Selection rows act on the page and records of the moment it opened: one
-    run after the page changed says so and does nothing."""
-    w = mixer
-    doc = w.doc
-    w._definition_of = lambda i: ("lib.ctm", "elem")  # (a row: Edit Definition)
-    w._set_selection([doc.page.roots()[1]])
-    acts = w.palette_context_actions()
-    assert acts
-    doc.duplicate_objects([doc.page.roots()[1]], offset=10)  # (the records changed)
-    w._refresh()
-    calls = []
-    monkey = w._open_element
-    w._open_element = lambda *a, **k: calls.append(a)
-    try:
-        for a, _crumb, _label in acts:
-            a.trigger()
-    finally:
-        w._open_element = monkey
-    assert calls == [] and "Search again" in w.statusBar().currentMessage()
-    doc.dirty = False

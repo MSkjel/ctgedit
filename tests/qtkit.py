@@ -8,6 +8,26 @@ def app():
     return QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
 
+def lists_read(popup):
+    """The search ``popup`` (the command search, Quick Open) with all its lists read: its
+    thread done and their rows shown."""
+    import time
+
+    end = time.monotonic() + 20
+    while popup._sources.reading() and time.monotonic() < end:
+        app().processEvents()
+        time.sleep(0.002)
+    app().processEvents()
+
+
+def heading(action):
+    """The text of a menu's heading (ctgedit/ui/menu_heading.py), '' for any other action."""
+    from PySide6 import QtWidgets
+
+    label = action.defaultWidget() if isinstance(action, QtWidgets.QWidgetAction) else None
+    return label.text() if isinstance(label, QtWidgets.QLabel) else ""
+
+
 def canvas_picture(view):
     """``view``'s page as the canvas draws it, without the widgets laid over the canvas (the
     scroll bars, shown by a scroll; the navigation bar). A test comparing two pictures of a

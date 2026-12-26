@@ -239,7 +239,7 @@ class CanvasPainting:
                 outline = self._unit_outline([i])
                 if outline is not None:
                     painter.drawRect(outline.boundingRect())
-        # the objects changed since the save (View > Mark Changes Since Save)
+        # the objects changed since the save (View > Changes > Mark Changes Since Save)
         changed = self._changed
         if changed:
             pen = QtGui.QPen(fixed("changed_edge"))

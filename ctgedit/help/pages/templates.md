@@ -56,7 +56,7 @@ them.
 After a template is saved, the pages that use it are out of date:
 
 - **Opening** such a page applies the template again (you can undo). Settings > Pages can turn
-  this off; Tools > Update Template on This Page then does it by hand.
+  this off; Tools > Page Template > Update Template on This Page then does it by hand.
 - **Saving a template** updates open pages linked to it at once. Closed pages follow Settings >
   Libraries > Closed pages that use a saved symbol, genie or template: ask, update in the
   background, or leave them (see
@@ -68,8 +68,8 @@ properties, unless `[Animator] TemplateUpdate` is 1.
 
 ## Edit a template
 
-Tools > Edit Page Template (or right-click the empty page) opens the current page's template.
-File > Open's Templates tab opens any template; File > New… > Template creates one.
+Tools > Page Template > Edit Page Template (or right-click the empty page) opens the current page's
+template. File > Open's Templates tab opens any template; File > New… > Template creates one.
 
 > **Warning:** templates that ship with Plant SCADA are overwritten on upgrade and shared by every
 > project. ctgedit warns before saving into one. Save a copy into your own library instead.
@@ -84,7 +84,7 @@ A template can't hold a copy of itself, directly or through other templates.
 
 ## Cut the link to the template
 
-Edit > Library > Cut Link to Template… turns the template's objects into ordinary objects. A
+Tools > Page Template > Cut Link to Template… turns the template's objects into ordinary objects. A
 changed template is applied first, so you keep what you see. It can only be undone while the page
 is open.
 

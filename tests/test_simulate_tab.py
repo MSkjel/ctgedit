@@ -436,7 +436,7 @@ def test_hover_never_deletes_items_while_states_apply(big):
         gc.collect()
 
 
-def test_editor_tools_simulate_page_opens_the_page(big):
+def test_editor_project_simulate_page_opens_the_page(big):
     _app()
     from PySide6 import QtWidgets
     from ctgedit.ui.main_window import MainWindow
@@ -446,8 +446,8 @@ def test_editor_tools_simulate_page_opens_the_page(big):
     try:
         w.open_document(big)
         assert w.act_simulate.isEnabled()
-        tools = next(m for m in w.menuBar().findChildren(QtWidgets.QMenu) if m.title() == "&Tools")
-        assert w.act_simulate in tools.actions()
+        project = next(m for m in w.menuBar().findChildren(QtWidgets.QMenu) if m.title() == "&Project")
+        assert w.act_simulate in project.actions()
         w.act_simulate.trigger()
         sw = SW.simulate_window(create=False)
         assert sw is not None and sw.find(big) is not None

@@ -6,14 +6,15 @@ from ..style.theme import sp as _sp
 
 import os
 import re
+from functools import partial
 from typing import Dict, List, Optional, Sequence
 
 from PySide6 import QtCore, QtGui, QtWidgets
 from ..elide import elided
 
-from ...infra import caches as _caches
 from ...infra import logsetup
 from .. import search_rows as SR
+from ..style import tips
 
 
 def harvest_actions(menubar) -> list:
@@ -104,54 +105,18 @@ def menu_chain(menubar, action) -> list:
     return []
 
 
-#: the Graphics Builder's words for ctgedit's commands (a palette search for one finds these)
-ALIASES = {
-    "options": ("Settings",),
-    "preferences": ("Settings",),
-    "setup": ("Settings",),
-    "properties": ("Object Properties", "Page Properties"),
-    "attributes": ("Object Properties",),
-    "goto": ("Goto Object",),
-    "go to": ("Goto Object",),
-    "definition": ("Edit Definition",),
-    "edit genie": ("Edit Definition", "Genie Parameters"),
-    "genie": ("Genie Parameters", "Edit Definition", "Paste Genie"),
-    "parameters": ("Genie Parameters",),
-    "substitution": ("Genie Parameters",),
-    "simulate": ("Simulate Page",),
-    "runtime": ("Run",),
-    "compile": ("Compile",),
-    "turn": ("Rotate",),
-    "mirror": ("Flip",),
-    "zoom": ("Magnifier", "Fit"),
-    "show zoom": ("Magnifier",),
-    "zoom window": ("Magnifier",),
-    "library": ("Copy to Library", "Paste Symbol", "Paste Genie"),
-    "symbol": ("Paste Symbol",),
-    "super genie": ("Paste Super Genie", "Attach Super Genies"),
-}
+#: the choices of a submenu, by the start of their ids: a row says its menu first ('Select
+#: Only: Buttons') and comes after the commands
+CHOICE_MENUS = (
+    ("sel.filter.", "Select Only"),
+    ("sel.box.", "Selection Box"),
+    ("act_select_same_", "Select Same"),
+    ("surround.", "Outside the Page"),
+)
 
-#: more words the palette finds a command by (its id -> words), besides an action's own
-#: ``ctg_keywords`` (ui/prefs/keymap.KEYWORDS_PROP)
-KEYWORDS = {
-    "act_paste_genie": ("insert genie", "add genie", "tank", "pump", "valve", "motor", "level bar"),
-    "act_paste_symbol": ("insert symbol", "add symbol", "picture", "image"),
-    "act_obj_props": ("animation", "fill level", "level", "dynamics", "colour"),
-    "act_page_props": ("page settings", "title", "template"),
-    "act_simulate": ("test", "preview", "simulator"),
-    "act_preview_states": ("debug", "test", "hidden when", "colour state", "what if"),
-    "act_click_map": ("debug", "touch", "button", "hit test", "click"),
-    "act_run": ("start runtime",),
-    "act_compile": ("build",),
-    "act_goto": ("an", "animation number", "jump"),
-    "act_snap": ("magnet",),
-    "tool.text": ("label", "caption", "write"),
-    "tool.number": ("value", "display value"),
-    "tool.ellipse": ("circle", "oval"),
-    "tool.rectangle": ("box", "square"),
-    "tool.button": ("push button", "command button"),
-    "tool.symbol": ("insert symbol", "place symbol"),
-}
+#: the commands that show or hide a panel (besides 'panel.<name>') -> its dock: from the
+#: palette they go to it
+PANEL_COMMANDS = {"act_preview_states": "dock_preview_states"}
 
 #: the drawing tools (the tool box's tiles by default; Suggested)
 DRAWING_TOOLS = (
@@ -181,51 +146,6 @@ PINS_SETTING = "ui/palette_pins"
 MRU_SHOWN = 8
 #: the tiles of a tool box row
 TILES_PER_ROW = 6
-#: what a command needs when it cannot run (its ViewState.ENABLE_WHEN rule)
-ENABLE_REASONS = {
-    "doc": "Open a page first.",
-    "sel": "Select objects first.",
-    "multi": "Select two or more objects first.",
-    "three": "Select three or more objects first.",
-    "page": "Open a page first. A library element cannot do this.",
-    "project": "Open a page of a project first.",
-    "tab": "Open a page first.",
-}
-#: the commands with a rule of their own (ViewState.CUSTOM_ENABLE)
-CUSTOM_REASONS = {
-    "act_undo": "There is nothing to undo.",
-    "act_redo": "There is nothing to redo.",
-    "act_genie_params": "Select a genie first.",
-    "act_attach_super": "Select one genie first.",
-    "act_genie_form": "Select one genie first.",
-    "act_paste_appearance": "Copy an appearance first (Edit > Styles > Copy Appearance).",
-    "act_paste_animation": "Copy an animation first (Edit > Styles > Copy Animation).",
-    "act_ungroup": "Select a group or a genie first.",
-    "act_cut_link": "Select one object, or open a page with a template.",
-    "act_cut_template_link": "The page has no template.",
-    "act_edit_template": "The page has no template.",
-    "act_update_page_template": "The page has no template.",
-    "act_prev_view": "There is no view to go back to.",
-    "act_next_view": "There is no view to go forward to.",
-    "act_revert": "The page has no saved copy to go back to.",
-    "act_reopen_closed": "No page was closed.",
-    "act_next_page": "Open two or more pages first.",
-    "act_prev_page": "Open two or more pages first.",
-    "act_new_from_last": "Create a page with File > New first.",
-    "act_repeat": "Run an align, order, rotate, flip, group, lock or text command first.",
-    "act_hotspot": "Open a symbol or genie for editing first.",
-    "act_used_by": "Select one placed symbol or genie, or open one for editing.",
-    "act_font_dialog": "Select a text, number or button first.",
-    "act_edit_text": "Select a text, number or button first.",
-    "act_bitmap_editor": "Select a picture first.",
-    "act_replace_picture": "Select a picture first.",
-    "act_export_picture": "Select a picture first.",
-    "act_resample_picture": "Select a stretched picture first.",
-    "act_paste_composite": "A composite genie goes only into a page, a template or a super genie.",
-}
-#: what Align and Align... need (needs_text): one object with
-#: the Align window's Align to at The page, else two
-ALIGN_REASONS = {"page": "Select an object first.", "": "Select two or more objects first."}
 #: the prefixes listed under the empty field: (what to type, what it finds)
 PREFIX_HINTS = (
     (">", "commands"),
@@ -245,86 +165,124 @@ MAX_COMMANDS = 40
 MIXED_SETTINGS = 3
 MIXED_HELP = 3
 MIXED_FIND = 3
+#: the pages of Object Properties a query lists at most
+MAX_PROPERTIES = 4
+#: the lists a query without a prefix searches
+MIXED_KINDS = ("page", "symbol", "genie", "tag")
 
 
 # --------------------------------------------------------------------------- matching
-def command_rank(query: str, label: str, crumb: str) -> int:
-    """Lower = better, -1 = no match: the label starting with the words (0), a word of it
-    starting with them (10 +), each word starting a word of it (20 +), the label holding
-    them (30 +, from four letters on), its letters in order from word starts (100 +), a word
-    of the menu path starting with them (300 +)."""
-    q = " ".join(query.lower().split())
-    if not q:
-        return 0
-    m = SR.match(q, label, substring_min=4)
+#: a row's rank for a query (lower = better); a word inside the label is 10 +, letters
+#: in order 100 +, the menu path 300 + (search_rows.match)
+R_SELECTION, R_EXACT, R_BUILDER, R_WORD, R_START, R_BUILDER_PART, R_PROPERTY, R_KEYWORD, R_MIXED = range(
+    -1, 8
+)
+#: a search word begun, or whole of a command that cannot run now: after the labels' words
+R_KEYWORD_PART = 15
+#: every word typed starts a word of the label, the other names and the search words
+R_WORDS = 250
+#: a choice of CHOICE_MENUS or a menu's own name ('Grid: 1 px'): this much after the rest
+CHOICE_PENALTY = 40
+
+
+def _bare(label: str) -> str:
+    return label.rstrip("….").strip()
+
+
+def _label_rank(q: str, label: str) -> Optional[tuple]:
+    """(rank, hits) of ``q`` in a label: the label itself, its first words whole or its one
+    word begun, its start, then search_rows.match (letters in order only for a single word:
+    'dh')."""
+    name = _bare(label)
+    m = SR.match(q, name, substring_min=4, loose=" " not in q)
+    if m is None or m[0]:
+        return m
+    if SR.same(q, name):
+        return R_EXACT, m[1]
+    whole = " " not in name or SR.same(q, " ".join(name.split()[: len(q.split())]))
+    return R_WORD if whole else R_START, m[1]
+
+
+def _name_rank(q: str, label: str, name: str) -> Optional[int]:
+    """How well ``q`` is another ``name`` of the command ``label``, None = not. Words beside
+    the name must be the label's: 'mirror vertical' is Flip Vertical (Mirror)."""
+    if SR.same(q, name):
+        return R_BUILDER
+    m = SR.match(q, name, substring_min=99, loose=False)
     if m is not None:
-        return m[0]
-    c = SR.match(q, crumb, substring_min=99, loose=False) if crumb else None
-    if c is not None and c[0] < 100:
-        return 300 + c[0]
-    return -1
+        return m[0] or R_BUILDER_PART
+    if " " in q and SR.match(q, "%s %s" % (name, label), substring_min=99, loose=False) is not None:
+        return R_MIXED
+    return None
 
 
-def _alias_rank(query: str, label: str) -> int:
-    q = " ".join(query.lower().split())
-    best = -1
-    for word, targets in ALIASES.items():
-        if not word.startswith(q) and not q.startswith(word):
+def rank_command(q: str, c: "Command") -> Optional[tuple]:
+    """(rank, hits, alias) of the command for a query, None = no match; ``alias``: the other
+    name it was found by."""
+    if c.choice:
+        found = [
+            (m[0] + CHOICE_PENALTY, [p + off for p in m[1]])
+            for m, off in ((_label_rank(q, c.bare), len(c.name) - len(c.bare)), (_label_rank(q, c.name), 0))
+            if m is not None
+        ]
+        best = min(found, default=None)
+        return None if best is None else (best[0], best[1], "")
+    rank, hits, alias = None, (), ""
+    m = _label_rank(q, c.bare)
+    if m is not None:
+        off = len(c.name) - len(c.bare)
+        rank, hits = m[0], [p + off for p in m[1]]
+    elif c.name != c.bare:
+        m = _label_rank(q, c.name)
+        if m is not None:
+            rank, hits = m[0] + CHOICE_PENALTY, m[1]
+    in_label = rank is not None and rank < 100
+    for name in c.builder_names:
+        r = _name_rank(q, c.bare, name)
+        if r is None or (r >= R_MIXED and in_label):
             continue
-        for k, target in enumerate(targets):
-            if label.lower().startswith(target.lower()):
-                r = 5 + k
-                best = r if best < 0 else min(best, r)
-    return best
-
-
-def _alias_word(query: str, label: str) -> str:
-    """The Graphics Builder word of ALIASES the query matched for ``label`` ('' = none)."""
-    q = " ".join(query.lower().split())
-    for word, targets in ALIASES.items():
-        if (word.startswith(q) or q.startswith(word)) and any(
-            label.lower().startswith(t.lower()) for t in targets
-        ):
-            return word
-    return ""
-
-
-def _fuzzy(query: str, text: str) -> int:
-    """The letters of ``query`` in order in ``text`` by the word rule (ui/search_rows): -1 =
-    no match; lower = better."""
-    q = (query or "").lower().replace(" ", "")
-    if not q:
-        return 0
-    m = SR.match(q, text, substring_min=1)
-    return -1 if m is None else m[0]
-
-
-def keywords_of(action, cid: str) -> tuple:
-    try:
-        own = action.property("ctg_keywords") or ()
-    except RuntimeError:  # swallow-ok: a deleted action has no words
-        own = ()
-    return tuple(str(w) for w in own) + tuple(KEYWORDS.get(cid, ()))
-
-
-def _keyword_hit(action, cid: str, query: str) -> str:
-    """The search word of the command ``query`` starts ('' = none)."""
-    q = " ".join(query.lower().split())
-    if not q:
-        return ""
-    for w in keywords_of(action, cid):
-        if str(w).lower().startswith(q):
-            return str(w)
-    return ""
+        if r < R_MIXED and c.cid == "act_obj_props" and len(q) > 2 and c.enabled():
+            r = R_SELECTION  # (Properties with an object selected: before the panel's row)
+        if rank is None or r < rank:
+            rank, hits, alias = r, (), "Graphics Builder: %s" % name
+    if rank is None or rank > R_KEYWORD:
+        for word in c.keywords:
+            r = _name_rank(q, c.bare, word)
+            if r is None or r > R_MIXED or (r == R_MIXED and in_label):
+                continue
+            r = R_KEYWORD if r == R_BUILDER and c.enabled() else R_KEYWORD_PART
+            if rank is None or r < rank:
+                rank, hits, alias = r, (), "Also: %s" % word
+    if rank is None and " " in q and SR.starts_words(q, c.words):
+        rank = R_WORDS
+    if rank is None and c.crumb:
+        m = SR.match(q, c.crumb, substring_min=99, loose=False)
+        if m is not None:
+            rank = 300 + m[0]
+    return None if rank is None else (rank, hits, alias)
 
 
 # --------------------------------------------------------------------------- commands
 class Command:
     """A menu command as the palette shows it: ``name`` (its label, or 'Menu: label' for a
-    row of a menu built as it opens and a number such as '1 px'), ``bare`` (its own label),
-    ``crumb`` (its menu path) and ``cid`` (its id)."""
+    row of a menu built as it opens, a number such as '1 px' and a ``choice`` of
+    CHOICE_MENUS), ``bare`` (its own label), ``crumb`` (its menu path), ``cid`` (its id),
+    ``builder_names`` and ``keywords`` (what else it is found by) and ``words`` (all of these)."""
 
-    __slots__ = ("action", "crumb", "label", "name", "bare", "extra", "cid", "order")
+    __slots__ = (
+        "action",
+        "crumb",
+        "label",
+        "name",
+        "bare",
+        "extra",
+        "cid",
+        "order",
+        "choice",
+        "builder_names",
+        "keywords",
+        "words",
+    )
 
     def __init__(self, action, crumb: str, label: str, order: int = 0, ids: bool = True):
         from ..prefs import keymap
@@ -335,6 +293,26 @@ class Command:
         self.order = order
         self.cid = keymap.command_id(action, crumb)
         self.name, self.bare, self.extra = display_name(action, crumb, label, ids)
+        menu = next((t for start, t in CHOICE_MENUS if self.cid.startswith(start)), "")
+        self.choice = bool(menu)
+        if menu:
+            self.name = "%s: %s" % (menu, self.bare)
+        self.builder_names = tuple(action.property(keymap.BUILDER_NAMES_PROP) or ())
+        self.keywords = tuple(action.property(keymap.KEYWORDS_PROP) or ())
+        self.words = " ".join((self.name, crumb, *self.builder_names, *self.keywords))
+
+    def enabled(self) -> bool:
+        try:
+            return self.action.isEnabled()
+        except RuntimeError:  # swallow-ok: a dynamic menu deleted it
+            return False
+
+    @property
+    def dock(self) -> str:
+        """The dock of the panel the command shows ('' = it is no panel's)."""
+        if self.cid.startswith("panel."):
+            return "dock_" + self.cid[len("panel.") :]
+        return PANEL_COMMANDS.get(self.cid, "")
 
 
 def display_name(action, crumb: str, label: str, ids: bool = True) -> tuple:
@@ -354,29 +332,12 @@ def display_name(action, crumb: str, label: str, ids: bool = True) -> tuple:
     return text, text, extra.strip()
 
 
-def needs_text(window, action, cid: str) -> str:
-    """What a command that cannot run now needs (its ENABLE_WHEN rule), '' when it can."""
+def needs_text(action) -> str:
+    """What a command that cannot run now needs (style/tips.NEEDS), '' when it can."""
     try:
-        if action.isEnabled():
-            return ""
+        return "" if action.isEnabled() else tips.needs(action) or "Not available now."
     except RuntimeError:  # swallow-ok: a deleted action
-        return ""
-    if cid == "act_align_dialog" or cid.startswith("align."):
-        # (one object is enough with Align to: The page)
-        page = getattr(window, "_align_to", "") == "page"
-        return ALIGN_REASONS["page" if page else ""]
-    if cid in CUSTOM_REASONS:
-        return CUSTOM_REASONS[cid]
-    for rule, names in (getattr(window, "ENABLE_WHEN", None) or {}).items():
-        if cid in names:
-            return ENABLE_REASONS.get(rule, "")
-    if cid.startswith(("tool.", "insert.", "v34.")):
-        return ENABLE_REASONS["doc"]
-    if cid.startswith(("textflag.", "justify.", "effect.")):
-        return "Select a text, number or button first."
-    if getattr(window, "doc", "") is None:
-        return ENABLE_REASONS["doc"]
-    return "Not available now."
+        return "Not available now."
 
 
 def _keys(action) -> list:
@@ -398,13 +359,15 @@ def command_row(window, c: Command, hits=(), alias: str = "") -> SR.Row:
         tip = a.statusTip() or ""
     except RuntimeError:  # swallow-ok: deleted by a dynamic menu
         enabled, check, ic, tip = False, None, None, ""
-    reason = "" if enabled else needs_text(window, a, c.cid)
+    reason = "" if enabled else needs_text(a)
+    if c.dock:  # (it goes to the panel: no switch)
+        check, tip = None, "Go to the %s panel." % getattr(window, c.dock).windowTitle()
     detail = c.crumb + ("  %s" % c.extra if c.extra else "")
     return SR.Row(
         "command",
         c.name,
         detail,
-        (a, c.label),
+        c,
         hits=hits,
         alias=alias,
         keys=_keys(a)[:1],
@@ -415,6 +378,23 @@ def command_row(window, c: Command, hits=(), alias: str = "") -> SR.Row:
         icon=ic,
         tip=reason or tip,
     )
+
+
+# --------------------------------------------------------------------------- properties
+def rank_property(q: str, page, enabled: bool) -> Optional[tuple]:
+    """(rank, the word it was found by) of a page of Object Properties, None = no match."""
+    title = (page.sub, page.tab, "%s %s" % (page.tab, page.sub), "%s %s" % (page.sub, page.tab))
+    if any(SR.same(q, t) for t in title):
+        return R_PROPERTY if enabled else R_KEYWORD_PART, ""
+    word = next((w for w in page.words if SR.same(q, w)), "")
+    if word:
+        return R_PROPERTY if enabled else R_KEYWORD_PART, word
+    for name in title + page.words:
+        if SR.match(q, name, substring_min=99, loose=False) is not None:
+            return R_KEYWORD_PART + (not enabled), "" if name in title else name
+    if SR.starts_words(q, " ".join(title[:2] + page.words)):
+        return R_WORDS, ""
+    return None
 
 
 # --------------------------------------------------------------------------- settings
@@ -434,77 +414,31 @@ class SettingEntry:
         return " > ".join(x for x in ("Settings", self.page, self.section) if x)
 
 
-_SETTINGS: Dict[str, list] = {}
-_caches.register("palette.settings", _SETTINGS, on=("tests",))
-
-
 def _clean(text: str) -> str:
     t = (text or "").replace("&&", "\x00").replace("&", "").replace("\x00", "&")
     return " ".join(t.split()).rstrip(":").strip()
 
 
 def settings_index(window) -> List[SettingEntry]:
-    """Every row of the Settings window (built once, hidden, and read: its pages are made in
-    code, not declared), as :class:`SettingEntry`."""
-    hit = _SETTINGS.get("rows")
-    if hit is not None:
-        return hit
-    out: List[SettingEntry] = []
-    dlg = None
-    try:
-        from ..prefs.settings_dialog import SettingsDialog
+    """Every row of the Settings window with a name (prefs/setting_rows.ROWS)."""
+    from ..prefs.setting_rows import ROWS
 
-        dlg = SettingsDialog(window)
-        for p in dlg._tabs.pages:
-            for s in p.sections:
-                for r in s.rows:
-                    out.append(_entry_of(p.title, s.title, r))
-    except Exception:  # noqa: BLE001 -- no settings rows then; the commands still show
-        logsetup.note_exception("palette.settings_index")
-    finally:
-        if dlg is not None:
-            try:
-                import shiboken6
-
-                dlg.hide()
-                dlg.setParent(None)
-                shiboken6.delete(dlg)
-            except RuntimeError:  # swallow-ok: already gone
-                pass
-    out = [e for e in out if e.label and e.label.lower() != "none"]
-    _SETTINGS["rows"] = out
-    return out
+    return [e for e in (_entry_of(r, window) for r in ROWS) if e.label]
 
 
-def _entry_of(page: str, section: str, r) -> SettingEntry:
-    field = r.field
-    label = r.label_text or (field.property("ctgText") if isinstance(field, QtWidgets.QWidget) else "") or ""
-    if not label and isinstance(field, QtWidgets.QAbstractButton):
-        label = field.text()
-    # (a row of its own kind without a name, the Keyboard page's table, is not an option)
-    kind, choices, suffix = "", [], ""
-    w = field
-    if isinstance(w, QtWidgets.QWidget) and not isinstance(
-        w, (QtWidgets.QAbstractButton, QtWidgets.QComboBox, QtWidgets.QAbstractSpinBox)
-    ):
-        inner = [
-            c
-            for c in w.findChildren(QtWidgets.QWidget)
-            if isinstance(c, (QtWidgets.QComboBox, QtWidgets.QAbstractSpinBox))
-        ]
-        w = inner[0] if len(inner) == 1 else w
-    if isinstance(w, QtWidgets.QAbstractButton) and w.isCheckable():
-        kind = "bool"
-    elif isinstance(w, QtWidgets.QComboBox):
-        kind = "choice"
-        choices = [(w.itemData(k), w.itemText(k)) for k in range(w.count())]
-    elif isinstance(w, QtWidgets.QAbstractSpinBox):
-        kind = "number"
-        suffix = w.suffix() if hasattr(w, "suffix") else ""
-    elif getattr(w, "CHOICES", None):
-        kind = "choice"  # (the theme tiles answer as a combo box)
-        choices = [tuple(c[:2]) for c in w.CHOICES]
-    return SettingEntry(page, section, _clean(label), r.key or "", kind, choices, suffix, r.search_text or "")
+#: what a setting's value reads as, by the kind of its row
+_VALUE_KINDS = {"bool": "bool", "int": "number", "float": "number"}
+
+
+def _entry_of(row, window) -> SettingEntry:
+    from ..prefs.setting_rows import resolve
+
+    choices = resolve(row.choices, window)
+    label = _clean(str(resolve(row.label, window) or ""))
+    kind = "choice" if choices else _VALUE_KINDS.get(row.kind, "")
+    words = " ".join((label, row.section, row.extra, row.tip, *(text for _value, text in choices)))
+    key = "" if row.kind == "action" else row.key
+    return SettingEntry(row.page, row.section, label, key, kind, choices, row.suffix, words)
 
 
 def setting_state(e: SettingEntry) -> str:
@@ -780,6 +714,7 @@ def parse(text: str):
 #: the footer under the list, by the kind of the current row
 FOOTERS = {
     "command": "Enter runs · Shift+Enter runs and stays open · Alt+Enter assigns a key",
+    "property": "Enter opens it in Object Properties",
     "setting": "Enter opens it in Settings",
     "help": "Enter opens the help",
 }
@@ -849,12 +784,14 @@ class CommandPalette(QtWidgets.QFrame):
         self._list.selectionModel().currentChanged.connect(self._current_changed)
         self._actions: list = []
         self._commands: List[Command] = []
+        self._properties: list = []
         self._built_from = None
         self._toolbox_mode = False
         self._reason_shown = False
         from . import quick_open as QO
 
-        self._sources = QO.Sources()
+        self._sources = QO.Sources(self)
+        self._sources.ready.connect(self._more_read)
         self._objects = QO.ObjectSource()
         self._sources_dir = None
         self._apply_qss()
@@ -956,16 +893,12 @@ class CommandPalette(QtWidgets.QFrame):
         if self.toolbox.pick(number):
             self.hide()
             return
-        from ..prefs import keymap
-
         try:
-            cid = keymap.command_id(a)
             label = _command_label(a)
         except RuntimeError:  # swallow-ok: the action went
             return
         self._show_footer(
-            "%s: %s"
-            % (label.rstrip("…").rstrip("."), needs_text(self._window, a, cid) or "Not available now."),
+            "%s: %s" % (label.rstrip("…").rstrip("."), needs_text(a)),
             "warn",
         )
         self._reason_shown = True
@@ -1004,6 +937,9 @@ class CommandPalette(QtWidgets.QFrame):
             global_pos = QtCore.QPoint(g.center().x() - self.width() // 2, g.top() + 120)
         self.move(self._on_screen(global_pos))
         self.show()
+        if self._is_editor():
+            self._ensure_sources()
+            self._sources.warm(("page", "help", "symbol", "genie", "tag"))
         self._edit.setFocus()
         self._edit.end(False)
 
@@ -1020,15 +956,20 @@ class CommandPalette(QtWidgets.QFrame):
                 except Exception:  # noqa: BLE001 -- the menu's rows are left out then
                     logsetup.note_exception("palette.fill_menu")
         self._actions = harvest_actions(self._window.menuBar())
-        # the commands the selection's context menu offers that no menu has (Edit
-        # Definition, Edit Composite Genie ...): the window lists them
-        extra = getattr(self._window, "palette_context_actions", None)
-        if extra is not None:
-            try:
-                self._actions = list(extra()) + self._actions
-            except Exception:  # noqa: BLE001 -- the menu commands still show
-                logsetup.note_exception("palette.context_actions")
         self._build_commands()
+        self._properties = self._property_pages()
+
+    def _property_pages(self) -> list:
+        """The pages of Object Properties: the selected object's, every page while nothing
+        is selected."""
+        w = self._window
+        if getattr(w, "act_obj_props", None) is None:
+            return []
+        from ..objprops import registry
+
+        if w.doc is None or not w._sel:
+            return registry.every_page()
+        return registry.pages_for(registry.SheetContext.for_object(w.doc, w._sel[0]))
 
     def _build_commands(self) -> None:
         """The :class:`Command` of every harvested row (each action once)."""
@@ -1049,7 +990,7 @@ class CommandPalette(QtWidgets.QFrame):
                 if key in seen:
                     continue
                 seen.add(key)
-                if ids and not a.objectName() and not a.isEnabled():
+                if ids and not a.objectName() and not a.isEnabled() and not tips.needs(a):
                     continue  # (a placeholder: 'No recent pages')
                 cmds.append(Command(a, crumb, label, k, ids))
             except RuntimeError:
@@ -1088,7 +1029,14 @@ class CommandPalette(QtWidgets.QFrame):
             self.adjustSize()
 
     # -- the rows -----------------------------------------------------------------------
-    def _refill(self) -> None:
+    def _more_read(self) -> None:
+        """A list was read: what it adds to the rows shown."""
+        if self._reason_shown or not self.isVisible():
+            return
+        if parse(self._edit.text())[0] in ("all", "find", "help"):
+            self._refill(renew=True)
+
+    def _refill(self, _text: str = "", renew: bool = False) -> None:
         if self._built_from is not self._actions:
             self._build_commands()  # (the rows were given, not harvested)
         text = self._edit.text()
@@ -1099,8 +1047,9 @@ class CommandPalette(QtWidgets.QFrame):
             if not q and mode == "all":
                 rows = self._empty_rows()
             else:
-                rows = self._command_rows(q, rx)
-                if mode == "all" and len(q) >= 2 and rx is None and self._is_editor():
+                more = mode == "all" and len(q) >= 2 and self._is_editor()
+                rows = self._command_rows(q, rx, properties=more)
+                if more and rx is None:
                     rows += self._mixed_rows(q)
         elif mode == "settings":
             rows = self._setting_rows(q, rx, limit=200)
@@ -1115,7 +1064,7 @@ class CommandPalette(QtWidgets.QFrame):
         if not any(r.selectable for r in rows):
             rows = [SR.note(self._nothing_text(mode, q, rx))]
         self._hints.setVisible(not text.strip() and not self._toolbox_mode)
-        self._list.set_rows(rows)
+        (self._list.renew_rows if renew else self._list.set_rows)(rows)
         self._fit_list()
         self._reason_shown = False
         self._current_changed()
@@ -1132,6 +1081,9 @@ class CommandPalette(QtWidgets.QFrame):
             from . import quick_open as QO
 
             return QO.goto_note(self._window, q)
+        waits = {"all": MIXED_KINDS + ("help",), "help": ("help",), "find": parse(self._edit.text())[2]}
+        if (q or mode == "find") and self._sources.reading(waits.get(mode, ())):
+            return "Searching…"
         if mode == "help":
             return 'No help section matches "%s"' % q if q else "Type what to look up"
         if mode == "settings":
@@ -1148,7 +1100,9 @@ class CommandPalette(QtWidgets.QFrame):
             return 'No object matches "%s"' % q
         return 'No command matches "%s"' % q if q else "No commands"
 
-    def _command_rows(self, q: str, rx=None) -> List[SR.Row]:
+    def _command_rows(self, q: str, rx=None, properties: bool = False) -> List[SR.Row]:
+        """The commands ``q`` finds, best first, among them (``properties``) the pages of
+        Object Properties."""
         from ..prefs import keymap
 
         mru = keymap.palette_mru(self._window)
@@ -1162,39 +1116,52 @@ class CommandPalette(QtWidgets.QFrame):
                 continue  # deleted by a dynamic menu
             if not q:
                 if enabled:
-                    scored.append(((0, 0, 0, c.order), c, (), ""))
+                    scored.append(((0, 0, 0, c.order), partial(command_row, self._window, c)))
                 continue
-            alias = ""
-            hits: Sequence[int] = ()
             if rx is not None:
-                s = 0 if rx(c.name, c.bare, c.crumb) else -1
+                found = (0, (), "") if rx(c.name, c.bare, c.crumb) else None
             else:
-                m = SR.match(q, c.bare, substring_min=4)
-                if m is not None:
-                    off = len(c.name) - len(c.bare)
-                    s, hits = m[0], [p + off for p in m[1]]
-                else:
-                    m = SR.match(q, c.name, substring_min=4)
-                    s, hits = (m[0] + 40, m[1]) if m is not None else (-1, ())
-                if s < 0 and c.crumb:
-                    cm = SR.match(q, c.crumb, substring_min=99, loose=False)
-                    if cm is not None and cm[0] < 100:
-                        s = 300 + cm[0]
-                a_r = _alias_rank(q, c.bare)
-                if a_r >= 0 and (s < 0 or a_r < s):
-                    s, hits = a_r, ()
-                    word = _alias_word(q, c.bare)
-                    alias = "Graphics Builder: %s" % word.title() if word else ""
-                if s < 0 or s > 5:
-                    kw = _keyword_hit(a, c.cid, q)
-                    if kw and (s < 0 or 5 < s):
-                        s, hits, alias = 5, (), "Also: %s" % kw
-            if s < 0:
+                found = rank_command(q, c)
+            if found is None:
                 continue
+            s, hits, alias = found
             boost = pos_of.get(c.cid, len(mru) + 1)
-            scored.append(((s, 0 if enabled else 1, boost, c.order), c, hits, alias))
+            row = partial(command_row, self._window, c, hits, alias)
+            scored.append(((s, 0 if enabled else 1, boost, c.order), row))
+        if properties and self._properties:
+            scored += self._ranked_properties(q, rx, len(mru) + 1)
         scored.sort(key=lambda t: t[0])
-        return [command_row(self._window, c, hits, alias) for _k, c, hits, alias in scored[:MAX_COMMANDS]]
+        return [row() for _k, row in scored[:MAX_COMMANDS]]
+
+    def _ranked_properties(self, q: str, rx, after: int) -> list:
+        enabled = self._window.act_obj_props.isEnabled()
+        found = []
+        for k, page in enumerate(self._properties):
+            if rx is None:
+                hit = rank_property(q, page, enabled)
+            else:
+                hit = (0, "") if rx("Object Properties > %s" % page.title, *page.words) else None
+            if hit is not None:
+                key = (hit[0], 0 if enabled else 1, after, len(self._commands) + k)
+                found.append((key, partial(self._property_row, page, q, hit[1])))
+        return sorted(found, key=lambda t: t[0])[:MAX_PROPERTIES]
+
+    def _property_row(self, page, q: str, word: str) -> SR.Row:
+        a = self._window.act_obj_props
+        text = "Object Properties > %s" % page.title
+        m = None if word else SR.match(q, text, substring_min=99, loose=False)
+        reason = needs_text(a)
+        return SR.Row(
+            "property",
+            text,
+            word[:1].upper() + word[1:],
+            page,
+            hits=m[1] if m else (),
+            enabled=not reason,
+            reason=reason,
+            icon=a.icon(),
+            tip=reason,
+        )
 
     def _empty_rows(self) -> List[SR.Row]:
         """Nothing typed: Recently used, For the selection, Suggested, then every other
@@ -1270,8 +1237,7 @@ class CommandPalette(QtWidgets.QFrame):
         return next((c for c in self._commands if c.action is a), None)
 
     def _selection_actions(self) -> list:
-        """The commands of what is selected (window.selection_commands), then the selection's
-        context-menu commands."""
+        """The commands of what is selected (window.selection_commands), then its definition's."""
         w = self._window
         out = []
         try:
@@ -1280,7 +1246,8 @@ class CommandPalette(QtWidgets.QFrame):
             out += w.selection_commands()
         except Exception:  # noqa: BLE001 -- the other sections still show
             logsetup.note_exception("palette.selection_actions")
-        out += [a for a, crumb, _l in self._actions if crumb == "Selection"]
+        definition = (getattr(w, "act_edit_definition", None), getattr(w, "act_update_composite", None))
+        out += [a for a in definition if a is not None and a.isEnabled()]
         return list(dict.fromkeys(out))
 
     def _mixed_rows(self, q: str) -> List[SR.Row]:
@@ -1293,7 +1260,7 @@ class CommandPalette(QtWidgets.QFrame):
         if h:
             rows.append(SR.header("Help"))
             rows += h
-        f = self._find_rows(q, None, limit=MIXED_FIND * 4, per_kind=MIXED_FIND, tags_built_only=True)
+        f = self._find_rows(q, MIXED_KINDS, MIXED_FIND, words=True)
         if f:
             rows.append(SR.header("Pages, symbols, genies and tags"))
             rows += f
@@ -1314,7 +1281,7 @@ class CommandPalette(QtWidgets.QFrame):
                 # (no loose letters: 'rot' is not 'Ask before closing ... recording or tags')
                 m = SR.match(q, e.label, substring_min=3, loose=False)
                 if m is None or m[0] >= 100:
-                    w = SR.match(q, e.words.replace("\n", " "), substring_min=99, loose=False)
+                    w = SR.match(q, e.words, substring_min=99, loose=False)
                     if w is None or w[0] >= 100:
                         continue
                     s, hits = 200 + w[0], ()
@@ -1342,7 +1309,7 @@ class CommandPalette(QtWidgets.QFrame):
         return out
 
     def _help_rows(self, q: str, limit: int) -> List[SR.Row]:
-        if not q:
+        if not q or self._sources.reading(("help",)):
             return []
         from ... import help as H
         from ..style.theme import icon
@@ -1366,8 +1333,6 @@ class CommandPalette(QtWidgets.QFrame):
         w = self._window
         pdir = ""
         doc = getattr(w, "doc", None)
-        import os
-
         if doc is not None and getattr(doc, "path", ""):
             pdir = os.path.dirname(os.path.abspath(doc.path))
         else:
@@ -1381,9 +1346,8 @@ class CommandPalette(QtWidgets.QFrame):
             self._sources.set_project_dir(pdir)
             self._sources_dir = pdir
 
-    def _find_rows(
-        self, q: str, kinds, limit: int, per_kind: int = 0, tags_built_only: bool = False
-    ) -> List[SR.Row]:
+    def _find_rows(self, q: str, kinds, limit: int, words: bool = False) -> List[SR.Row]:
+        """At most ``limit`` rows of each kind (``words``: Sources.hits), the best first."""
         if not self._is_editor():
             return []
         from . import quick_open as QO
@@ -1391,24 +1355,9 @@ class CommandPalette(QtWidgets.QFrame):
         self._ensure_sources()
         if not self._sources.project_dir:
             return []
-        kinds = kinds or ("page", "symbol", "genie", "tag")
-        if not q and kinds:
-            ranked = self._sources.hits("", kinds, limit=limit)
-        else:
-            ranked = self._sources.hits(q, kinds, limit=limit * 3, tags_built_only=tags_built_only)
-        out = []
-        count: Dict[str, int] = {}
-        for _s, h, pos in ranked:
-            if per_kind:
-                if count.get(h.kind, 0) >= per_kind:
-                    continue
-                if _s >= 30:
-                    continue  # (a part of a word among the commands: noise)
-            count[h.kind] = count.get(h.kind, 0) + 1
-            out.append(QO.hit_row(self._window, h, pos, q))
-            if len(out) >= limit:
-                break
-        return out
+        ranked = [t for kind in kinds for t in self._sources.hits(q, (kind,), limit, words)]
+        ranked.sort(key=lambda t: t[0])
+        return [QO.hit_row(self._window, h, pos, q) for _r, h, pos in ranked]
 
     def _object_rows(self, q: str) -> List[SR.Row]:
         from . import quick_open as QO
@@ -1485,26 +1434,27 @@ class CommandPalette(QtWidgets.QFrame):
         self._run_other(r)
 
     def _run_command(self, r: SR.Row, stay: bool) -> None:
-        action, label = r.data
-        try:
-            enabled = action.isEnabled()
-        except RuntimeError:
-            enabled = False
-        if not enabled:
-            # (the palette stays open and says what the command needs)
-            self._show_footer(
-                "%s: %s" % (r.text.rstrip("…").rstrip("."), r.reason or "Not available now."), "warn"
-            )
-            self._reason_shown = True
+        c = r.data
+        if not c.enabled():
+            self._say_need(r)
             return
         from ..prefs import keymap
 
-        keymap.push_palette_mru(self._window, r.cid or label)
-        if stay:
+        keymap.push_palette_mru(self._window, r.cid or c.label)
+
+        def fire():
+            if c.dock:
+                from ..panels import panel_nav
+
+                panel_nav.show_panel(self._window, c.dock, focus=not stay)
+                return
             try:
-                action.trigger()
+                c.action.trigger()
             except RuntimeError:  # swallow-ok: the action went
                 pass
+
+        if stay:
+            fire()
             k = self._list.currentRow()
             self._harvest()
             self._refill()
@@ -1512,21 +1462,38 @@ class CommandPalette(QtWidgets.QFrame):
             self._edit.setFocus()
             return
         self.hide()
-
-        def fire():
-            try:
-                action.trigger()
-            except RuntimeError:
-                pass
-
         QtCore.QTimer.singleShot(0, fire)
 
+    def _say_need(self, r: SR.Row) -> None:
+        """Enter on a greyed row: the palette stays open and says what it needs."""
+        self._show_footer(
+            "%s: %s" % (r.text.rstrip("…").rstrip("."), r.reason or "Not available now."), "warn"
+        )
+        self._reason_shown = True
+
+    def _open_property(self, q: str, page) -> None:
+        """Object Properties of the selection on ``page``, at the field ``q`` names."""
+        from ..objprops.sheet import sheet_target
+        from ..panels.properties_search import field_found
+
+        key = field_found(page, lambda t: SR.match(q, t, substring_min=99, loose=False) is not None)
+        if self._window._sel:
+            self._window.edit_object_page(self._window._sel[0], sheet_target(page.id, key))
+
     def _run_other(self, r: SR.Row) -> None:
+        q = parse(self._edit.text())[1]
         if r.kind == "setting":
             e = r.data
             self.hide()
             w = self._window
             QtCore.QTimer.singleShot(0, self, lambda: show_setting(w, e.page, e.label, e.key))
+            return
+        if r.kind == "property":
+            if not r.enabled:
+                self._say_need(r)
+                return
+            self.hide()
+            QtCore.QTimer.singleShot(0, self, lambda: self._open_property(q, r.data))
             return
         if r.kind == "help":
             h = r.data
@@ -1643,7 +1610,6 @@ class HeaderSearch(QtWidgets.QWidget):
         lay = QtWidgets.QHBoxLayout(self)
         lay.setContentsMargins(0, 0, _sp(1), 0)
         lay.setSpacing(0)
-        from ..style import tips
         from ..style.theme import icon, search_field
 
         self.field = search_field("Search")
@@ -1704,7 +1670,6 @@ class HeaderSearch(QtWidgets.QWidget):
         return keymap.native(keys[0]) if keys else ""
 
     def _apply_look(self) -> None:
-        from ..style import tips
         from ..style.theme import COLORS, font, px, radius_qss, type_qss
 
         key = self._key_text()

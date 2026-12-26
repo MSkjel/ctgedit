@@ -284,7 +284,7 @@ def test_a_held_notice_waits_for_the_outermost_run(app, monkeypatch):
 
 
 def _update_pages(app, monkeypatch, tmp_path, stopped=False):
-    """Tools > Update Pages with its chain (faked as test_update_pages_chain does): the chain
+    """Project > Update Pages with its chain (faked as test_update_pages_chain does): the chain
     saves a library genie and says CtDraw's warning. The events in order."""
     from ctgedit.io import genieusage as GU
     from ctgedit.io import pgregister

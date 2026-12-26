@@ -287,7 +287,7 @@ class PageOpenChecks:
 
     def _template_message(self, doc, link: str, applied: bool) -> None:
         """The open's message about a template that changed since the page was saved (applied
-        again, or not: Tools > Update Template on This Page does it). The template is named
+        again, or not: Tools > Page Template > Update Template on This Page does it). The template is named
         as its library spells it, ``link`` being its link-table reference."""
         from ..names import template_name
         from ..notify import notify

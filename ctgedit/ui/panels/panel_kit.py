@@ -179,11 +179,13 @@ class FilterButton(QtWidgets.QToolButton):
             pass
 
     def _fill(self) -> None:
+        from ..menu_heading import add_heading
+
         m = self.menu_
         m.clear()
         for title, entries in self.sections():
             if title:
-                m.addSection(title)
+                add_heading(m, title)
             for key, text, checked, enabled, tip in entries:
                 a = m.addAction(text)
                 a.setCheckable(True)

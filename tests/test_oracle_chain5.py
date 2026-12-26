@@ -442,7 +442,7 @@ def test_the_save_template_warning_only_points_to_update_pages():
 
 
 def test_update_pages_composes_and_saves_the_outer_template_and_updates_its_page():
-    """Tools > Update Pages (ProjectUpdatePages on FxMain): the outer template is composed
+    """Project > Update Pages (ProjectUpdatePages on FxMain): the outer template is composed
     (the rectangle its copy's last member, an '10') and saved with normal@XGA's new stamp,
     and the page linked to it gets the rectangle (its an the page handle) and the outer's new
     stamp."""

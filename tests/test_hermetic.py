@@ -2,6 +2,7 @@
 
 import glob
 import os
+import re
 import subprocess
 import sys
 import textwrap
@@ -280,3 +281,130 @@ def test_no_control_is_registered_without_the_real_install(monkeypatch):
     finally:
         AX._control_info.cache_clear()
         AX._control_members.cache_clear()
+
+
+# -- the user's own settings and data folder -------------------------------------------------
+def test_the_users_own_store_is_refused(monkeypatch):
+    """Without its variables ctgedit would open the user's settings and data folder: refused."""
+    import winreg
+
+    from ctgedit.infra.paths import data_dir
+    from ctgedit.ui.prefs.settings import app_settings
+
+    monkeypatch.delenv("CTG_SETTINGS_INI")
+    monkeypatch.delenv("CTG_DATA_DIR")
+    with hermetic.guarding() as seen:
+        for call in (
+            app_settings,
+            lambda: data_dir("logs"),
+            lambda: os.listdir(hermetic.USER_DATA),
+            lambda: open(os.path.join(hermetic.USER_DATA, "logs", "fx.log"), "a"),
+            lambda: winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\ctgedit\editor"),
+        ):
+            with pytest.raises(hermetic.HermeticViolation):
+                call()
+    assert len(seen) == 5 and all("the user's own" in s for s in seen), seen
+    assert not hermetic.user_path(hermetic.USER_DATA + "-fx")
+
+
+def test_a_tests_undo_keeps_the_isolation(monkeypatch, fx_install, tmp_path):
+    """monkeypatch.undo() takes back what the test set, not what the shared fixtures did."""
+    monkeypatch.setenv("CTG_DATA_DIR", str(tmp_path / "mine"))
+    monkeypatch.undo()
+    assert os.environ["CTG_DATA_DIR"] == str(tmp_path / "ctgedit_data")
+    assert os.environ["CTG_SETTINGS_INI"] == str(tmp_path / "ctgedit_settings.ini")
+    assert os.environ["CTG_SCADA_ROOT"] == fx_install.root
+    assert os.environ["CTG_NO_MODAL_QUESTIONS"] == "1"
+
+
+def _run_scratch(tmp_path, source, hermetic_run):
+    """Run ``source`` as a test file outside tests/, in a pytest that inherits no isolation."""
+    (tmp_path / "test_fx_scratch.py").write_text(textwrap.dedent(source))
+    here = os.path.dirname(os.path.abspath(__file__))
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([here, os.path.dirname(here)]))
+    for k in ("CTG_SETTINGS_INI", "CTG_DATA_DIR", "CTG_HERMETIC"):
+        env.pop(k)
+    if hermetic_run:
+        env["CTG_HERMETIC"] = "1"
+    r = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "hermetic", "-p", "no:cacheprovider", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=str(tmp_path),
+        timeout=120,
+    )
+    return r.returncode, r.stdout + r.stderr
+
+
+def test_a_scratch_file_takes_the_isolation_from_conftest(tmp_path):
+    """``from conftest import *`` gives each test its own settings, and the run's own to a
+    module's fixture, to the code after a test and to a child process."""
+    code, out = _run_scratch(
+        tmp_path,
+        """
+        import os
+        import subprocess
+        import sys
+
+        import hermetic
+        import pytest
+        from conftest import *
+
+        RUN = os.path.join(hermetic._S.run_dir, "settings.ini")
+
+        @pytest.fixture(scope="module")
+        def early():
+            assert os.environ["CTG_SETTINGS_INI"] == RUN
+            yield
+            assert os.environ["CTG_SETTINGS_INI"] == RUN
+            code = "from ctgedit.infra.paths import data_dir; print(data_dir())"
+            r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+            assert r.stdout.strip() == os.path.join(hermetic._S.run_dir, "data")
+
+        def test_own(early, tmp_path):
+            assert os.environ["CTG_SETTINGS_INI"] == str(tmp_path / "ctgedit_settings.ini")
+            assert os.environ["CTG_DATA_DIR"] == str(tmp_path / "ctgedit_data")
+        """,
+        True,
+    )
+    assert code == 0 and "1 passed" in out, out
+
+
+def test_a_run_without_the_install_guard_fails_on_the_users_store(tmp_path):
+    """tests_corpus/ and tests_live/ run without CTG_HERMETIC: the user's store is closed to
+    them too, and a swallowed refusal fails the test."""
+    code, out = _run_scratch(
+        tmp_path,
+        """
+        import os
+
+        from shared_fixtures import *
+        from shared_fixtures import __all__
+
+        def test_reaches(monkeypatch):
+            from ctgedit.infra.paths import data_dir
+
+            monkeypatch.delenv("CTG_DATA_DIR")
+            try:
+                data_dir("logs")
+            except Exception:
+                pass
+        """,
+        False,
+    )
+    assert code == 1 and "1 failed" in out and "the user's own data folder" in out, out
+
+
+def test_only_app_settings_opens_the_users_settings():
+    """The refusal sits in ui/prefs/settings.app_settings: no other code makes a QSettings
+    that is not a file's."""
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    found = []
+    for folder in ("ctgedit", "tests", "tests_corpus", "tests_live", "tools"):
+        for path in glob.glob(os.path.join(repo, folder, "**", "*.py"), recursive=True):
+            text = open(path, encoding="utf-8").read()
+            for m in re.finditer(r"QSettings\((?!\))([^\n]*)", text):
+                if "IniFormat" not in m.group(1) or "else" in m.group(1):
+                    found.append(os.path.relpath(path, repo).replace("\\", "/"))
+    assert found == ["ctgedit/ui/prefs/settings.py"]

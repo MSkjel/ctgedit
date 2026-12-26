@@ -316,18 +316,18 @@ def test_align_greyed_out_says_what_it_needs(win):
     left, dlg = w.align_actions[0], w.act_align_dialog
     assert not left.isEnabled() and not dlg.isEnabled()
     for a in (left, dlg):
-        assert tips.needs(a) == "Select two or more objects."
-    assert palette.needs_text(w, left, "align.left") == "Select two or more objects first."
-    assert palette.needs_text(w, dlg, "act_align_dialog") == "Select two or more objects first."
+        assert tips.needs(a) == "Select two or more objects first."
+    assert palette.needs_text(left) == "Select two or more objects first."
+    assert palette.needs_text(dlg) == "Select two or more objects first."
     w._align_to_chosen("page")
     assert not left.isEnabled() and not dlg.isEnabled()
     for a in (left, dlg):
-        assert tips.needs(a) == "Select an object."
-    assert palette.needs_text(w, left, "align.left") == "Select an object first."
-    assert palette.needs_text(w, dlg, "act_align_dialog") == "Select an object first."
+        assert tips.needs(a) == "Select an object first."
+    assert palette.needs_text(left) == "Select an object first."
+    assert palette.needs_text(dlg) == "Select an object first."
     w._align_to_chosen("selection")
-    assert tips.needs(left) == "Select two or more objects."
-    assert palette.needs_text(w, dlg, "act_align_dialog") == "Select two or more objects first."
+    assert tips.needs(left) == "Select two or more objects first."
+    assert palette.needs_text(dlg) == "Select two or more objects first."
 
 
 def test_the_design_keymap_says_what_shift_does():

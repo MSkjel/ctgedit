@@ -10,17 +10,18 @@ maps its commands, lists what works differently, and what isn't supported yet.
 | File > New, Open, Save, Save As, Save All | the same (Open and Save As use the [page browser](opening-and-saving.md#the-page-browser)) |
 | File > Close ([[Ctrl+F4]]) | File > Close Page ([[Ctrl+W]] or [[Ctrl+F4]]) |
 | File > Find | the search box of File > Open |
-| File > Import, Import As Flashing | the same |
+| File > Import, Import As Flashing | Objects > Picture |
 | File > Properties, Defaults | File > Page Properties…, File > Page Defaults… |
-| File > Compile ([[Alt+F10]]), Run ([[F5]]) | File > Compile Project, File > Run in Plant SCADA (the same keys) |
+| File > Compile ([[Alt+F10]]), Run ([[F5]]) | Project > Compile Project, Project > Run in Plant SCADA (the same keys) |
 | File > Print, Print Setup | the same |
 | Edit > Insert ActiveX Control, Process Analyst | Objects > Insert |
-| Edit > Paste Symbol ([[F6]]), Paste Symbol As Flashing, Paste Genie ([[F11]]), Paste Super Genie ([[Ctrl+F11]]) | the same, in Edit |
-| Edit > Cut Link, Copy to Library, Paste Composite Genie, Attach Super Genies | Edit > Library |
+| Edit > Paste Symbol ([[F6]]), Paste Genie ([[F11]]), Paste Super Genie ([[Ctrl+F11]]), Paste Composite Genie | Objects > Symbol, Genie…, Super Genie…, Composite Genie… |
+| Edit > Paste Symbol As Flashing | Objects > Picture > Symbol As Flashing… |
+| Edit > Cut Link, Copy to Library, Attach Super Genies | Tools > Genies and Symbols |
 | Edit > Lock object, Unlock Object, Break Lock Mode | Edit > Lock |
 | Edit > Properties, Genie Parameters | Edit > Object Properties…, Edit > Genie Parameters… |
-| Edit > Edit Composite Genie | right-click the composite genie > Edit Composite Genie… |
-| View > Refresh, Show Tools ([[F3]]), Cross Hair Cursor | the same, in View |
+| Edit > Edit Composite Genie | the same, for the genie selected |
+| View > Refresh, Show Tools ([[F3]]), Cross Hair Cursor | View > Refresh, View > Layout > Show Tools, View > Cross Hair Cursor |
 | View > Show Status Bar | View > Layout > Show Status Bar |
 | View > Show Zoom ([[F10]]) | View > Zoom > Magnifier ([[F10]]) |
 | View > Grid Setup, Snap to Grid ([[F8]]) | View > Grid |
@@ -28,19 +29,19 @@ maps its commands, lists what works differently, and what isn't supported yet.
 | View > Show Tool Bar, Show Scroll Bars | always there (View > Layout > Focus Mode hides the menu bar) |
 | View > Cursor Keys Slow Speed | Tools > Advanced > Cursor Keys Slow Speed |
 | Objects menu (the drawing tools) | the same, the tool row, the toolbox ([[F3]]) |
-| Objects > Trend, Cicode Object, Web Content, Scheduler | Objects and Objects > Insert (and More tools in the tool row) |
+| Objects > Trend, Cicode Object, Web Content, Scheduler | Objects and Objects > Insert (and Insert in the tool row) |
 | Text menu | the same |
 | Arrange > Adjust Position and Size, Align | the same, with the same keys |
 | Arrange > Rotate… ([[Ctrl+Shift+R]]), Mirror… ([[Ctrl+Shift+M]]) | Rotate 90° Clockwise / Anticlockwise, Flip Horizontal / Vertical (no dialog) |
 | Arrange > Group, Ungroup, Bring to Front, Send to Back, Bring Forwards, Send Backwards | the same |
-| Tools > Goto Object ([[Ctrl+G]]) | Edit > Goto Object… |
+| Tools > Goto Object ([[Ctrl+G]]) | Edit > Go to Object… |
 | Tools > Swap Colors, Adjust Colors, Edit Favorite Colors | Tools > Colours |
-| Tools > Convert to Bitmap, Bitmap Editor ([[F9]]) | the same |
+| Tools > Convert to Bitmap, Bitmap Editor ([[F9]]) | Tools > Pictures |
 | Tools > Update Pages in Active and Included Projects | Project > Update Pages… |
 | Tools > Pack Libraries in Active (and Included) Projects | Project > Pack Libraries… |
 | Tools > Plant SCADA Studio ([[F12]]), Cicode Editor, Computer Setup Wizard / Editor, Runtime Manager | Tools > External Tools |
 | Tools > Options | Tools > Settings… ([[Ctrl+,]]): search for the option's name |
-| Variable Tags ([[Ctrl+T]]) | Tools > Tags Panel |
+| Variable Tags ([[Ctrl+T]]) | View > Panels > Go to Tags |
 | Window > Cascade, Tile | the same; pages are tabs, Window > New Window opens another window |
 | Window > Arrange Icons | none: pages are tabs |
 | Help > Cicode Functions | Help > Cicode Function Reference (AVEVA) |
@@ -53,7 +54,7 @@ maps its commands, lists what works differently, and what isn't supported yet.
   [Working alongside the Graphics Builder](graphics-builder.md).
 - **Properties**: property windows stay open, the Properties panel edits the selection directly,
   and several objects can be edited at once.
-- **Windows stay open**: Goto Object, Align, Font, Grid Setup, Guidelines Setup, the colour tools,
+- **Windows stay open**: Go to Object, Align, Font, Grid Setup, Guidelines Setup, the colour tools,
   the bitmap editor and Used By.
 - **Undo** covers everything, including page properties, template changes and genie parameters.
 - **Finding things**: the page browser searches every project, the Library panel the whole
@@ -86,8 +87,10 @@ maps its commands, lists what works differently, and what isn't supported yet.
 
 - **ActiveX controls** are drawn from a picture of each one, not run on the page. A control
   that isn't registered on this computer shows as a box. <!-- limit:WP26 -->
-- **Database Exchange and Pelco camera controls** already used in the project can be placed from Objects > Insert > ActiveX Control…. <!-- limit:WP26 -->
+- **Database Exchange and Pelco camera controls** already used in the project can be placed from
+  Objects > Insert > ActiveX Control…. <!-- limit:WP26 -->
 - **Industrial Graphics symbols** are edited in the Industrial Graphics Editor. Display a published
-  Industrial Graphics page in a [Web Content object](special-objects.md#web-content). <!-- limit:WP31 -->
+  Industrial Graphics page in a [Web Content object](special-objects.md#web-content). <!--
+  limit:WP31 -->
 
 See [Troubleshooting](troubleshooting.md) when something doesn't work as described.

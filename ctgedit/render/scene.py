@@ -458,7 +458,7 @@ _ANCHOR_BRUSH = QtGui.QBrush(_QT_NO_BRUSH)
 #: draws, drops or moves to stay inside it.
 COORD_LIMIT = 32000
 
-#: View > Outside the Page (setting 'view/surround'): 'desk' = the window theme's desk
+#: View > Canvas > Outside the Page (setting 'view/surround'): 'desk' = the window theme's desk
 #: colour with the page on it as a card (a soft shadow, the grid on the page only: the
 #: default), 'shaded' = the page colour mixed 15 % toward the window's workspace colour
 #: (off-page objects stay legible, the page still reads as the page), 'page' = the page
@@ -630,7 +630,7 @@ class PageScene(QtWidgets.QGraphicsScene):
         self._pane_labels: list = []
         self._pane_labels_on = True
         self._work = QtCore.QRectF()  # the work area (the scene rect)
-        self._surround = "desk"  # View > Outside the Page
+        self._surround = "desk"  # View > Canvas > Outside the Page
         self._look = dict(EDITOR_LOOK)  # the editor look (set_look)
         self._chrome = 0  # > 0 while a canvas paints (editor_chrome)
         self._hidden_applied = False  # some item may be editor-hidden
@@ -697,7 +697,7 @@ class PageScene(QtWidgets.QGraphicsScene):
 
     # -- the editor look ------------------------------------------------------
     def set_surround(self, mode: str) -> None:
-        """View > Outside the Page: 'desk' / 'shaded' / 'page' / 'workspace'
+        """View > Canvas > Outside the Page: 'desk' / 'shaded' / 'page' / 'workspace'
         (SURROUND_MODES)."""
         mode = mode if mode in SURROUND_MODES else "desk"
         if mode != self._surround:
@@ -1164,7 +1164,7 @@ class PageScene(QtWidgets.QGraphicsScene):
 
     # -- Situational Awareness pane labels (editor chrome) ---------------------
     def set_pane_labels_visible(self, on: bool) -> None:
-        """View > Pane Labels: name the SA workspace panes on the canvas."""
+        """View > Canvas > Show Pane Labels: name the SA workspace panes on the canvas."""
         self._pane_labels_on = bool(on)
         self.update()
 

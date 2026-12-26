@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
 from PySide6 import QtWidgets  # noqa: E402
-from qtkit import app as _app
+from qtkit import app as _app, heading
 
 #: the host page of FxMain
 HOST = "FxShapes"
@@ -69,26 +69,20 @@ def _rect(w, colour=0x808080, box=(300, 100, 380, 160)):
     return i
 
 
-# ------------------------------------------------------------------ the swatch pair
-def test_the_swatch_pair_replaces_the_drawing_colour(win):
+# ------------------------------------------------------------------ the colour squares
+def test_the_squares_show_the_colours_of_new_objects(win):
     from ctgedit.ui.editor import draw_styles as DS
-    from ctgedit.ui.swatch_pair import SwatchPair
+    from ctgedit.ui.colour_swatches import ColourSwatches
 
     pair = win.new_colours
-    assert isinstance(pair, SwatchPair)
-    assert pair in win.tool_row.findChildren(SwatchPair)
+    assert pair in win.tool_row.findChildren(ColourSwatches)
     st = pair.state()
     assert (st["fill"], st["line"], st["text"]) == (0xC0C0C0, 0x202020, 0x202020)
     assert st["auto"] and not st["no_fill"]
-    reg = pair._layout()
-    assert pair.part_at(reg["swap"].center()) == "swap"
-    assert pair.part_at(reg["no_fill"].center()) == "no_fill"
-    assert pair.part_at(reg["fill"].center()) == "fill"
-    assert pair.part_at(reg["text"].center()) == "text"
-    # the parts
-    win._on_swatch_part("swap")
+    assert all(pair.part_at(pair.part_rect(p).center()) == p for p in ("fill", "line", "text"))
+    win.act_new_colours_swap.trigger()
     assert DS.colours(win.doc.page)["fill"] == 0x202020 and DS.colour_mode() == "fixed"
-    win._on_swatch_part("no_fill")
+    win.act_new_no_fill.trigger()
     assert DS.no_fill() and win.act_new_no_fill.isChecked()
     win._set_new_colours_auto(True)
     assert DS.colour_mode() == "auto" and win.act_new_colours_auto.isChecked()
@@ -96,21 +90,21 @@ def test_the_swatch_pair_replaces_the_drawing_colour(win):
 
 def test_the_colour_popover_says_what_it_sets(win, monkeypatch):
     from ctgedit.ui.editor import draw_styles as DS
-    from ctgedit.ui import swatch_pair as SP
+    from ctgedit.ui import colour_swatches as CS
 
     shown = []
-    real = SP.NewColourPopover.open_under
+    real = CS.PartColourPicker.open_under
 
     def spy(self, widget, focus_entry=False):
         shown.append(self)
         real(self, widget, focus_entry)
 
-    monkeypatch.setattr(SP.NewColourPopover, "open_under", spy)
+    monkeypatch.setattr(CS.PartColourPicker, "open_under", spy)
     win._on_swatch_part("line")
     pop = shown[-1]
-    assert pop.target() == "line" and pop.head.text() == SP.TITLES["line"]
+    assert pop.target() == "line" and pop.head.text() == CS.NEW["line"]
     pop.set_target("text")
-    assert pop.head.text() == SP.TITLES["text"] and pop.no_fill.isHidden()
+    assert pop.head.text() == CS.NEW["text"] and pop.no_fill.isHidden()
     pop.pick_pair(0x3A7BD5)
     assert DS.colours(win.doc.page)["text"] == 0x3A7BD5
     assert "New text is #3A7BD5" in win.statusBar().currentMessage()
@@ -127,9 +121,8 @@ def test_colours_of_new_objects_are_menu_commands(win):
         win.act_new_no_fill,
         win.act_new_colours_auto,
     ]
-    tools = next(a.menu() for a in win.menuBar().actions() if a.text() == "&Tools")
-    colours = next(a.menu() for a in tools.actions() if a.text() == "Colours")
-    sub = next(a.menu() for a in colours.actions() if a.text() == "Colours of New Objects")
+    objects = next(a.menu() for a in win.menuBar().actions() if a.text() == "&Objects")
+    sub = next(a.menu() for a in objects.actions() if a.text() == "Colours of New Objects")
     assert [a for a in sub.actions() if not a.isSeparator()] == acts
     for a in acts:
         assert a.objectName().startswith("act_new_") and not a.icon().isNull()
@@ -287,7 +280,7 @@ def test_a_shared_styles_file_is_listed_read_only_and_read_again(win, tmp_path):
     shared = store().shared_styles()
     assert [s.name for s in shared] == ["Alarm red"] and shared[0].shared
     win._rebuild_styles_menu()
-    assert any(a.isSeparator() and "Shared" in a.text() for a in win.styles_menu.actions())
+    assert any("Shared" in heading(a) for a in win.styles_menu.actions())
     assert "shared:Alarm red" in win.style_actions()
     # read-only: no Update / Rename for it
     m = QtWidgets.QMenu()

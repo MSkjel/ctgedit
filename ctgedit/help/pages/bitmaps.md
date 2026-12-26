@@ -5,9 +5,9 @@ runtime shows in turn. A metafile is a drawing that stays sharp at any size.
 
 ## Import pictures
 
-- File > Import… places PNG, BMP, JPEG, GIF and other images as bitmaps, SVG as a bitmap at the
-  placed size, and `.wmf` and `.emf` files as metafiles.
-- File > Import Recent lists favourite and recent pictures.
+- Objects > Picture > Import… places PNG, BMP, JPEG, GIF and other images as bitmaps, SVG as a
+  bitmap at the placed size, and `.wmf` and `.emf` files as metafiles.
+- Objects > Picture > Import Recent lists favourite and recent pictures.
 - Drag picture files from Explorer onto the page.
 - [[Ctrl+V]] pastes a picture or picture files.
 - Edit > Paste Special… chooses **Device Independent Bitmap**, **Enhanced Metafile**, or
@@ -22,7 +22,7 @@ Before a picture is placed:
 - **Pixels**: store the picture at its size on the page, which is smaller and sharper.
 - **Transparency**: none, the picture's own, or a colour you **Pick** from the preview, with a
   **Tolerance**.
-- Keep it in File > Import Recent as a favourite.
+- Keep it in Objects > Picture > Import Recent as a favourite.
 
 ## Replace, export and resample a picture
 
@@ -30,7 +30,7 @@ Select one bitmap or metafile:
 
 - Tools > Pictures > Replace Picture… swaps in another file, keeping position, size, animations,
   commands, name and AN.
-- File > Export Picture… saves a bitmap as PNG, BMP or JPEG (two files if flashing), or a
+- Tools > Pictures > Export Picture… saves a bitmap as PNG, BMP or JPEG (two files if flashing), or a
   metafile as `.wmf` or PNG.
 - Tools > Pictures > Resample Picture to Its Size stores a stretched bitmap at its displayed size,
   which is sharper and often smaller.
@@ -48,8 +48,8 @@ Pages are backed up first. Pages open in the Graphics Builder are skipped.
 
 ## Flashing bitmaps
 
-- File > Import As Flashing… asks for the primary picture, then the flashing one.
-- Edit > Paste Symbol As Flashing… does the same with two bitmap symbols from the libraries.
+- Objects > Picture > Import As Flashing… asks for the primary picture, then the flashing one.
+- Objects > Picture > Symbol As Flashing… does the same with two bitmap symbols from the libraries.
 
 ## Transparent paste colour
 
@@ -58,12 +58,12 @@ that becomes transparent in pasted and imported pictures.
 
 ## Convert to bitmap
 
-Tools > Convert to Bitmap turns the selected objects into one bitmap of how they look. The bitmap
-has no animation, so use it for decoration only.
+Tools > Pictures > Convert to Bitmap turns the selected objects into one bitmap of how they look.
+The bitmap has no animation, so use it for decoration only.
 
 ## The bitmap editor
 
-Select a bitmap and choose Tools > Bitmap Editor ([[F9]]):
+Select a bitmap and choose Tools > Pictures > Bitmap Editor ([[F9]]):
 
 - **Pen** draws pixels; the right button draws transparent ones.
 - **Eraser** makes pixels transparent.

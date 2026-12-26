@@ -769,7 +769,7 @@ class SelectFilterChip(ModeChip):
 
 
 class BreakLockChip(ModeChip):
-    """'Break Lock Mode  [off]' while Edit > Break Lock Mode is on."""
+    """'Break Lock Mode  [off]' while Edit > Lock > Break Lock Mode is on."""
 
     def __init__(self, window):
         super().__init__(window, "break_lock")
@@ -794,7 +794,7 @@ class BreakLockChip(ModeChip):
 
 
 def _changes_factory(window):
-    """'5 changed' while View > Mark Changes Since Save is on (ui/panels/changes_dock: the chip
+    """'5 changed' while View > Changes > Mark Changes Since Save is on (ui/panels/changes_dock: the chip
     shows itself while the marks show; a click goes to the next change)."""
     chip = window._make_changes_chip()
     window._changes_chip = chip

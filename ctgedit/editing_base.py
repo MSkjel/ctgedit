@@ -219,7 +219,7 @@ def forget_derived() -> None:
 #: what a library save says while the Graphics Builder runs (ctdraw_cache_warning)
 CTDRAW_CACHE_WARNING = (
     "The Graphics Builder is running and still has the old version of this element in memory. "
-    "Close it (Tools > Close Graphics Builder) before you edit or place the element there, "
+    "Close it (Tools > External Tools > Close Graphics Builder) before you edit or place the element there, "
     "or it saves the old version back."
 )
 
@@ -999,7 +999,7 @@ class DocumentUiState:
     shipped_ok: bool = False
     #: the SA workspace check report shown for it
     sa_report: Any = None
-    #: the Tools > Check Page report shown for it, and the token of its engine phase
+    #: the Project > Check Page report shown for it, and the token of its engine phase
     page_report: Any = None
     page_check_token: Any = None
     #: diagnostics of the open (diag_ui / diag/open_report) and the display check
@@ -1046,7 +1046,7 @@ class DocumentUiState:
     #: an earlier version of a page shown read-only in a tab (File > Page History > Open
     #: Read-only): the infra.history.Version it shows
     version_view: Any = None
-    #: View > Mark Changes compares with this earlier version (an infra.history.Version)
+    #: View > Changes > Mark Changes compares with this earlier version (an infra.history.Version)
     #: instead of the saved file (File > Page History > Compare); None = the saved file
     changes_base: Any = None
     #: when the document was opened (the History panel's first row)

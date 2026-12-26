@@ -208,8 +208,10 @@ DENSITY = {
         "tab_pad": (3, 10),
         "button_pad": (2, 10),
         "field_h": 22,
-        "tool_row_h": 38,
-        "tool_icon": 18,
+        "tool_h": 26,
+        "tool_icon": 16,
+        "tool_icon_big": 24,
+        "arrow_w": 16,
         "dock_title_pad": 1,
     },
     "comfortable": {
@@ -219,8 +221,10 @@ DENSITY = {
         "tab_pad": (5, 12),
         "button_pad": (4, 12),
         "field_h": 24,
-        "tool_row_h": 46,
-        "tool_icon": 20,
+        "tool_h": 32,
+        "tool_icon": 18,
+        "tool_icon_big": 28,
+        "arrow_w": 20,
         "dock_title_pad": 2,
     },
     "touch": {
@@ -230,8 +234,10 @@ DENSITY = {
         "tab_pad": (8, 16),
         "button_pad": (8, 16),
         "field_h": 34,
-        "tool_row_h": 60,
-        "tool_icon": 24,
+        "tool_h": 44,
+        "tool_icon": 22,
+        "tool_icon_big": 32,
+        "arrow_w": 28,
         "dock_title_pad": 6,
     },
 }
@@ -591,7 +597,7 @@ FIXED = {
     "edit_box": (255, 255, 255, 235),  # the in-place text editor over the page
     "edit_text": (17, 17, 17, 255),
     "guide": (95, 200, 240, 255),  # a guideline (its mark on a ruler)
-    # View > Mark Changes Since Save over the page (and their dots in the Changes panel)
+    # View > Changes > Mark Changes Since Save over the page (and their dots in the Changes panel)
     "change_new": (60, 190, 90, 255),  # new since the save: a green wash
     "change_edit": (232, 160, 40, 255),  # changed: an amber outline
     "change_gone": (228, 80, 70, 255),  # removed: a dashed red ghost
@@ -603,7 +609,7 @@ FIXED = {
     "handle_fill": (255, 255, 255, 255),  # a sizing handle, a node, the rotation grip
     "marquee_touch": (80, 200, 120, 255),  # a Touch selection box (Enclose: the selection)
     "pending_wash": (255, 176, 32, 46),  # a genie a background update composes again
-    "changed_edge": (60, 190, 90, 200),  # View > Mark Changes Since Save
+    "changed_edge": (60, 190, 90, 200),  # View > Changes > Mark Changes Since Save
     "changed_wash": (60, 190, 90, 36),
     "halo_dark": (0, 0, 0, 150),  # the cross hairs' halo on a light accent
     "halo_light": (255, 255, 255, 170),  # ... on a dark accent
@@ -670,7 +676,9 @@ def current_density() -> str:
 def density(key: str, name: Optional[str] = None):
     """A value of the density table (:data:`DENSITY`) for the active density (or
     ``name``): row_pad, menu_pad, menubar_pad, tab_pad, button_pad, field_h (the height of a
-    line edit, a combo or a spin box), tool_row_h, tool_icon, dock_title_pad."""
+    line edit, a combo or a spin box), tool_h (a small button of the tool
+    row), tool_icon, tool_icon_big, arrow_w (a split
+    button's arrow), dock_title_pad."""
     table = DENSITY.get(name or current_density()) or DENSITY["comfortable"]
     return table[key]
 
@@ -902,13 +910,15 @@ QToolBar::separator { background: %(border)s; width: 1px; margin: 3px 3px; }
 QToolButton { background: transparent; border: 1px solid transparent;
               border-radius: %(r_control)dpx; padding: 2px; }
 QToolButton:hover { background: %(hover)s; border-color: %(border)s; }
-QToolButton[ctgMenu="true"], QToolButton[popupMode="2"] { padding-right: 14px; }
+QToolButton[ctgMenu="true"], QToolButton[popupMode="2"] { padding-right: %(menu_arrow_pad)dpx; }
 QToolButton[ctgMenu="true"]::menu-indicator, QToolButton[popupMode="2"]::menu-indicator {
     subcontrol-origin: padding; subcontrol-position: center right; right: 3px;
-    width: 9px; height: 5px; }
-QToolButton[popupMode="1"]::menu-button { width: 12px; border: none; background: transparent; }
-QToolButton[popupMode="1"]::menu-button:hover { border-left: 1px solid %(border)s;
-    background: %(hover)s; }
+    width: %(menu_arrow_w)dpx; height: %(menu_arrow_h)dpx; }
+QToolButton[popupMode="1"]::menu-button { width: %(arrow_w)dpx; border: none; margin: 4px 0px;
+    border-left: 1px solid %(border)s; background: transparent; }
+QToolButton[popupMode="1"]::menu-button:hover { background: %(hover)s; }
+QToolButton[popupMode="1"]::menu-button:checked:hover { background: transparent; }
+QToolButton[popupMode="1"]::menu-arrow { width: %(menu_arrow_w)dpx; height: %(menu_arrow_h)dpx; }
 QToolButton:pressed { background: %(selection)s; }
 QToolButton:checked { background: %(checked)s; border-color: %(accent)s; }
 QToolButton:disabled { color: %(disabled)s; }
@@ -916,8 +926,8 @@ QToolButton[kbdFocus="true"] { border: 2px solid %(accent)s; padding: 1px; }
 QToolBar[rowBar="true"] { background: %(panel)s; border-bottom: 1px solid %(border)s; padding: 0px; spacing: 0px; }
 QToolButton[rowButton="true"] { padding: 2px 5px; }
 QToolButton[rowButton="true"][kbdFocus="true"] { padding: 1px 4px; }
-QToolButton[rowButton="true"][ctgMenu="true"], QToolButton[rowButton="true"][popupMode="1"] {
-    padding-right: 15px; }
+QToolButton[rowButton="true"][ctgMenu="true"] { padding-right: %(menu_arrow_pad)dpx; }
+QToolButton[rowButton="true"][popupMode="1"] { padding-right: %(split_pad)dpx; }
 
 QDockWidget { color: %(text)s; }
 QDockWidget::title { background: %(panel)s; padding: %(dock_pad)dpx 8px;
@@ -1350,6 +1360,11 @@ def _tokens(c: Dict[str, str], scheme: str, scale: float) -> dict:
         row_pad=d["row_pad"],
         menu_pad=d["menu_pad"],
         menubar_pad=d["menubar_pad"],
+        arrow_w=px(d["arrow_w"]),
+        split_pad=px(d["arrow_w"]) + 3,
+        menu_arrow_w=px(9),
+        menu_arrow_h=px(5),
+        menu_arrow_pad=px(9) + 6,
         # (inside the border and the 2 px padding; like a button, a larger text adds only the
         # height of its line)
         field_in=field_in,

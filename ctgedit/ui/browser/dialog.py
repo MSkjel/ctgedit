@@ -19,7 +19,7 @@ import os
 import threading
 import weakref
 from dataclasses import dataclass
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
@@ -30,7 +30,7 @@ from .delegates import CARD_MAX, CARD_MIN, CardDelegate, card_size, cell_size
 from .model import COL_SORT, COL_NAME, COL_TEMPLATE, CatalogModel
 from .preview import PreviewPane
 from .new_mode import NEW_KIND_LABELS, NewMode
-from .project_tree import FLAT, TREE, ProjectTree, Scope
+from .project_tree import FLAT, TREE, ProjectTree, Scope, install_scope
 from ..segmented import SegmentedControl
 from .thumbs import CARD_SIZE, ROW_SIZE, ThumbnailService
 
@@ -174,6 +174,9 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
     PICK_TEMPLATE = MODE_PICK_TEMPLATE
     PICK_ELEMENT = MODE_PICK_ELEMENT
 
+    #: a thread has read the lists of the install's projects (:meth:`_look_elsewhere`)
+    _allRead = QtCore.Signal(tuple)
+
     def __init__(
         self,
         mode: str = MODE_OPEN,
@@ -239,6 +242,13 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         self._verdict: Optional[naming.Verdict] = None
         self._name_touched = False
         self._last_key: Optional[str] = None
+        #: what the scope lists; the model has the other projects' entries while
+        #: ``_others`` (a search with no match here)
+        self._own: List[Entry] = []
+        self._others = self._looking = False
+        #: (scope id, kind) -> whether the thread has read it
+        self._read: Dict[tuple, bool] = {}
+        self._allRead.connect(self._on_all_read)
         self._start_scope_id: Optional[str] = None
         self._includes_user: Optional[bool] = None  # the check box as the user left it
         # the pickers list only what the page can place: its project and its
@@ -865,6 +875,9 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         if self.is_picker() and self._chain_anchor is not None:
             with contextlib.suppress(Exception):
                 projects = list(self.catalog.closure(self._chain_anchor)) + projects
+        self._read_on_thread(projects, kinds)
+
+    def _read_on_thread(self, projects, kinds, done=None) -> None:
         cat = self.catalog
 
         def run() -> None:
@@ -874,9 +887,12 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
             for p in projects:
                 for k in kinds:
                     try:
-                        cat.libraries(p, k)
+                        cat.pages(p) if k == "page" else cat.libraries(p, k)
                     except Exception:  # noqa: BLE001  # swallow-ok: the GUI reads it itself then
                         pass
+            if done is not None:
+                with contextlib.suppress(RuntimeError):  # (the dialog is gone)
+                    done()
 
         threading.Thread(target=run, name="browser-libraries", daemon=True).start()
 
@@ -936,7 +952,7 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
             or s is None
             or s.kind != "project"
             or s.anchor is None
-            or self.model.total
+            or self._own
             or s.anchor.is_folder
             or self.mode == MODE_NEW
         ):
@@ -1031,14 +1047,49 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         from ..busy import wait_cursor
 
         with wait_cursor():
-            entries = self._entries_for(self._scope, self._kind)
+            self._own = self._entries_for(self._scope, self._kind)
             self.thumbs.cancel_pending()
-            self.model.set_entries(
-                entries, self._kind, keep_order=self._scope is not None and self._scope.kind == "recent"
-            )
+            self._list(self._own)
             self._maybe_prefetch()
-        self._update_scope_label()
+        self._look_elsewhere()
         self._update_placeholder()
+
+    def _list(self, entries: List[Entry], elsewhere: bool = False) -> None:
+        self._others = elsewhere
+        recent = not elsewhere and self._scope is not None and self._scope.kind == "recent"
+        self.model.set_entries(entries, self._kind, keep_order=recent)
+
+    def _look_elsewhere(self) -> None:
+        """A search in File > Open with no match in what is listed (letters in order are none
+        while another project has the word): the matches of the other projects of the install,
+        once a thread has read their lists."""
+        m, s = self.model, self._scope
+        self._looking = False
+        install = None
+        if self.mode == MODE_OPEN and s is not None and s.kind != "install":
+            if m.query and (m.fuzzy_used or not m.rowCount()) and not m.hidden_unregistered:
+                install = (s.anchor.install if s.anchor is not None else None) or self.catalog.live_install
+        if install is not None:
+            everything = install_scope(self.catalog, install)
+            key = (everything.id, self._kind)
+            if self._read.get(key):
+                close = m.fuzzy_used
+                self._list(self._entries_for(everything, self._kind), elsewhere=True)
+                if not m.rowCount() or (close and m.fuzzy_used):
+                    self._list(self._own)
+            else:
+                self._looking = True
+                self._on_counts(m.rowCount(), m.total, 0)
+                if key not in self._read:
+                    self._read[key] = False
+                    kind = "genie" if self._kind == "supergenie" else self._kind
+                    self._read_on_thread(everything.projects, [kind], lambda: self._allRead.emit(key))
+        self._update_scope_label()
+
+    def _on_all_read(self, key: tuple) -> None:
+        self._read[key] = True
+        if self._looking:
+            self._look_elsewhere()
 
     def rescan(self) -> None:
         """F5: re-read everything (MASTER.DBF / include.dbf, folder listings,
@@ -1047,6 +1098,7 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         base = self.tree.current_base_scope()
         sid = base.id if base is not None else None
         self.catalog.reload()
+        self._read.clear()
         if self._chain_anchor is not None:
             self._chain_keys = {p.key for p in self.catalog.closure(self._chain_anchor)}
         self.tree.rebuild()
@@ -1060,6 +1112,10 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
         s = self._scope
         if s is None:
             self.scope_lbl.setText("No project")
+            return
+        if self._others:
+            self.scope_lbl.setText("None in %s · %d in other projects" % (s.label, self.model.rowCount()))
+            self.scope_lbl.setToolTip("")
             return
         n = self.model.total
         where = s.label
@@ -1078,8 +1134,11 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
 
     # ------------------------------------------------------------------ filter / sort / view
     def _apply_search(self) -> None:
+        if self._others:
+            self._list(self._own)
         self.model.set_query(self.search.text(), regex=self.search_regex.on)
         self._maybe_prefetch()
+        self._look_elsewhere()
 
     def _on_facets(self, *_a) -> None:
         self.model.set_facets(popups=self.cb_popups.currentData())
@@ -1164,6 +1223,8 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
             )
         if total == 0:
             return "No %s in %s." % (noun, s.label), kind_icon
+        if self._looking:
+            return "Searching the other projects…", "search"
         if self.model.query:
             return "No %s match '%s'." % (noun, self.model.query), "search"
         return "The filters below hide every %s here." % self._kind_noun(1), "search"
@@ -1511,12 +1572,7 @@ class PageBrowserDialog(NewMode, QtWidgets.QDialog):
             return tuple(out)
 
         try:
-            deps = cat.dependents(info)
-            group = list(cat.closure(info)) + list(deps)
-            for d in deps:
-                if d.is_root:
-                    group += cat.closure(d)
-            stamps = tuple(sorted({(p.key,) + stamp(p.dir) for p in group}))
+            stamps = tuple(sorted((p.key,) + stamp(p.dir) for p in cat.compiled_with(info)))
         except Exception:  # noqa: BLE001  # swallow-ok: no stamps, the names are read again
             stamps = None
         kept = _ELSEWHERE.setdefault(cat, {})

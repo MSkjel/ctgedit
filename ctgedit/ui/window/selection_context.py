@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from ..main_window_base import QtCore, QtGui, QtWidgets, os
-from ..notify import say
+from ..main_window_base import QtCore, QtWidgets
 
 #: the selection toolbar comes back this long after the last scroll, zoom or edit
 HUD_DELAY_MS = 250
@@ -86,55 +85,11 @@ class SelectionContext:
         self.hud.show_for_rect(QtCore.QRectF(l, t, r - l, b - t), skip)
 
     def _toggle_selection_hud(self, on: bool) -> None:
-        """View > Show Selection Toolbar."""
+        """View > Canvas > Show Selection Toolbar."""
         if on:
             self._schedule_hud()
         elif getattr(self, "hud", None) is not None:
             self.hud.hide()
-
-    def palette_context_actions(self) -> list:
-        """The command palette's extra rows: the selection's context-menu commands no menu
-        has, as (action, breadcrumb, label). The actions live on the window and are made
-        anew for each palette (they act on the selection of that moment)."""
-        out = []
-        if self.doc is None or not self._sel:
-            return out
-        roots = {self.doc.root_of(i) for i in self._sel}
-        if len(roots) != 1:
-            return out
-        i = self._sel[0]
-        holder = self.__dict__.setdefault("_palette_ctx", [])
-        for a in holder:
-            a.deleteLater()
-        holder.clear()
-
-        doc, n = self.doc, len(self.doc.page.objects)
-
-        def run(fn):
-            # (made for this page as it was: another page shown, or an edit since that
-            # changed its records, and the row's object is not that one any more)
-            if self.doc is not doc or len(self.doc.page.objects) != n:
-                say(self, "The page changed since the search opened. Search again.", "warning")
-                return
-            fn()
-
-        def make(label, fn):
-            a = QtGui.QAction(label, self)
-            a.triggered.connect(lambda _=False: run(fn))
-            holder.append(a)
-            out.append((a, "Selection", label))
-
-        defn = self._definition_of(i)
-        if defn is not None:
-            make(
-                "Edit Definition (%s.%s)" % (os.path.splitext(os.path.basename(defn[0]))[0], defn[1]),
-                lambda d=defn: self._open_element(*d),
-            )
-        comp = self._composite_root(i)
-        if comp is not None:
-            make("Edit Composite Genie…", lambda r=comp: self._edit_genie(r, self.doc.page.objects[r]))
-            make("Update Composite Genie", lambda r=comp: self._update_composite(r))
-        return out
 
     def _context_menu(self, global_pos: QtCore.QPoint, indices: list) -> None:
         """The canvas's right-click menu: its sections (window/context_menu.py)."""

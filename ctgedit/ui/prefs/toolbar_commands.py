@@ -1,4 +1,4 @@
-"""The commands of the right-click menu's quick row and of the selection toolbar."""
+"""The commands of the selection toolbar."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import List
 from .settings import SETTINGS_KEYS, app_settings
 
 #: the command list settings (:func:`command_ids`)
-LIST_KEYS = ("ui/menu_quick_row", "ui/hud_buttons")
+LIST_KEYS = ("ui/hud_buttons",)
 
 
 def _ids(key: str) -> List[str]:
@@ -45,10 +45,6 @@ def command_ids(win, key: str) -> List[str]:
     if ids and all(keymap.find_action(win, cid) is None for cid in ids):
         return list(SETTINGS_KEYS[key])
     return ids
-
-
-def menu_quick_actions(win) -> list:
-    return actions_of(win, command_ids(win, "ui/menu_quick_row"))
 
 
 def hud_actions(win) -> list:

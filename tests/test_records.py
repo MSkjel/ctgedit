@@ -402,7 +402,7 @@ _APP_SLIDER = (
 
 
 def test_a_new_slider_has_the_include_thumb():
-    """Tools > V3/V4 Objects > Slider: the Include pointer as its THUMB (no field sets it),
+    """Objects > V3/V4 Objects > Slider: the Include pointer as its THUMB (no field sets it),
     while the bare builder stays neutral."""
     from ctgedit.format import factory as F
 

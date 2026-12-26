@@ -75,15 +75,13 @@ class ObjectsPanelSync:
             "back": self.act_back,
             "group": self.act_group,
             "ungroup": self.act_ungroup,
-            "lock": self.act_lock,
-            "unlock": self.act_unlock,
+            "lock_toggle": self.act_lock_toggle,
             "isolate": self.act_isolate,
             "show_all": self.act_show_all_roots,
             "zoom_sel": self.act_zoom_sel,
         }
         # (the commands other parts of the window add, when they are there)
         for name, texts in (
-            ("lock_toggle", ("Lock or Unlock Selection",)),
             ("hide_toggle", ("Hide or Show Selection",)),
             ("select_parent", ("Select Parent",)),
             ("select_same", ("Select Same Element", "Select Same Library Element")),

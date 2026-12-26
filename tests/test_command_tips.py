@@ -69,7 +69,7 @@ def test_a_greyed_command_says_what_it_needs(win):
 
     a = win.align_actions[0]
     assert not a.isEnabled()
-    assert "Select two or more objects." in tips.rich_tip(a)
+    assert "Select two or more objects first." in tips.rich_tip(a)
     assert "Open a page first." in tips.rich_tip(win.act_goto)
     assert "Select an object first." in tips.rich_tip(win.act_dup)
     assert "nothing to undo" in tips.rich_tip(win.act_undo)
@@ -103,12 +103,11 @@ def test_every_command_button_has_the_rich_tip(win):
         if b.defaultAction() is not None:
             assert b.property("ctgRichTip"), b.defaultAction().text()
     # the sentences pass the UI text rules (no dashes)
-    from ctgedit.ui.main_window_base import DESCRIPTIONS, NEEDS_CUSTOM
+    from ctgedit.ui.main_window_base import DESCRIPTIONS
 
-    for text in list(DESCRIPTIONS.values()) + list(NEEDS_CUSTOM.values()):
+    for text in list(DESCRIPTIONS.values()) + list(tips.NEEDS.values()):
         assert "\u2014" not in text and "\u2013" not in text and " -- " not in text
         assert text.endswith("."), text
-    assert tips.NEEDS["multi"] == "Select two or more objects."
 
 
 def test_the_accessible_description_names_the_key(win):
@@ -162,6 +161,7 @@ def test_menu_arrows_never_sit_on_their_icon_or_text(win, monkeypatch):
     arrow_png.save(magenta)
     checked = with_arrow = 0
     win._set_selection(win.doc.page.roots()[-3:])
+    win.tool_actions["text"].trigger()  # (Select not lit: its border is no label)
     _pump()
     for b in win.tool_row.findChildren(QtWidgets.QToolButton):
         if b.menu() is None or not b.isVisible() or b.property("bareMenu"):
@@ -173,8 +173,12 @@ def test_menu_arrows_never_sit_on_their_icon_or_text(win, monkeypatch):
             menu = st.subControlRect(
                 QtWidgets.QStyle.CC_ToolButton, opt, QtWidgets.QStyle.SC_ToolButtonMenu, b
             )
-            # the arrow's own 12 px part at the right edge, beside the icon and the text
-            assert menu.width() <= 14 and menu.right() >= b.width() - 2, (b.defaultAction().text(), menu)
+            # the arrow's own part at the right edge, beside the icon and the text: wide enough
+            # to hit (20 px and its line)
+            assert 20 <= menu.width() <= 22 and menu.right() >= b.width() - 2, (
+                b.defaultAction().text(),
+                menu,
+            )
             label = QtCore.QRect(0, 0, b.width() - menu.width(), b.height())
             icon_w = b.iconSize().width()
             if b.toolButtonStyle() != QtCore.Qt.ToolButtonTextBesideIcon:
@@ -307,7 +311,7 @@ def test_f1_while_pointing_at_a_command_button_opens_its_topic(win, monkeypatch,
     win.tool_actions["select"].trigger()
     assert _f1_over(win, _button(win, win.tool_actions["rectangle"]), monkeypatch) == ["drawing#rectangles"]
     assert _f1_over(win, _button(win, win.tool_actions["text"]), monkeypatch) == ["drawing#text"]
-    assert _f1_over(win, _button(win, win.act_paste_genie), monkeypatch) == ["the-window#the-tool-row"]
+    assert _f1_over(win, _button(win, win.act_undo), monkeypatch) == ["the-window#the-tool-row"]
     # the toolbox's buttons too, while the editor window is the active one
     win.act_show_tools.setChecked(True)
     win._toggle_toolbox()

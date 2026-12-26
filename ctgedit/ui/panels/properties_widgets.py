@@ -349,17 +349,16 @@ _caches.register("properties.icons", ICON_CACHE, on=("tests",))
 class ArrangeStrip(QtWidgets.QWidget):
     """The several-objects Arrange strip: a tool button for each of ``direct`` (the align
     commands) and an 'Arrange' menu button with ``more`` (distribute, space equally, make
-    same size) and the ``align_to`` menu. Always one line: the direct buttons that do not
+    same size). Always one line: the direct buttons that do not
     fit the panel's width (a narrow panel, large text) go into the Arrange menu, first in
     it. The buttons and the menu host the window's own QActions: their state, shortcuts
     and tool tips."""
 
-    def __init__(self, direct, more=(), align_to=None, parent=None):
+    def __init__(self, direct, more=(), parent=None):
         super().__init__(parent)
         self.setObjectName("arrangeRow")
         self._direct = list(direct)
         self._more = list(more)
-        self._align_to = align_to
         self.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed)
         h = QtWidgets.QHBoxLayout(self)
         h.setContentsMargins(0, _sp(0), 0, _sp(1))
@@ -376,7 +375,7 @@ class ArrangeStrip(QtWidgets.QWidget):
             self.buttons.append(b)
         self.menu_button = None
         self.menu = None
-        if self._more or align_to is not None or self._direct:
+        if self._more or self._direct:
             # (the menu shows each command's shortcut, and its tool tip on hover; Space or
             # Enter on the button opens it, the arrow keys go through it)
             menu = QtWidgets.QMenu("Arrange", self)
@@ -403,7 +402,7 @@ class ArrangeStrip(QtWidgets.QWidget):
         return [b.defaultAction() for b in self.buttons if b.isHidden()]
 
     def menu_actions(self) -> list:
-        """The commands the Arrange menu holds now (its 'Align to' as its menu action)."""
+        """The commands the Arrange menu holds now."""
         return [a for a in self.menu.actions() if not a.isSeparator()] if self.menu is not None else []
 
     def _fill_menu(self) -> None:
@@ -418,10 +417,6 @@ class ArrangeStrip(QtWidgets.QWidget):
             menu.addSeparator()
         for a in self._more:
             menu.addAction(a)
-        if self._align_to is not None:
-            if spill or self._more:
-                menu.addSeparator()
-            menu.addMenu(self._align_to)
         if self.menu_button is not None:
             self.menu_button.setVisible(bool(menu.actions()))
 

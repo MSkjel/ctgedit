@@ -1,4 +1,4 @@
-"""View > Rulers."""
+"""View > Show Rulers."""
 
 from __future__ import annotations
 

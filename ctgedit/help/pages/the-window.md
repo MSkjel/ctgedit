@@ -4,43 +4,54 @@ Every command is in the menus; the tool row, panels and context menus are shortc
 
 ## The menu bar
 
-[Search](#search) ([[Ctrl+K]]), **Compile**, **Simulate** and **Run** are at the right of the menus. In a
-narrow window the search field shrinks to its icon, and the buttons lose their names.
+[Search](#search) ([[Ctrl+K]]), **Compile**, **Simulate** and **Run** are at the right of the
+menus. In a narrow window the search field shrinks to its icon, and the buttons lose their names.
 
 ## The tool row
 
-Under the menus, from the left:
+Under the menus. Every button has its own place; one that cannot run now is grey. From the left:
 
 - **Undo** and **Redo**.
-- The [drawing tools](drawing.md#drawing-tools). The arrow of **Line** and **Shape** lists the tools of
-  that kind; the button keeps the one used last.
-- **Genie** places a genie. **Library** places a symbol; its arrow has Symbol Set, Import and the
-  other paste commands.
-- The [colours of new objects](drawing.md#the-look-of-new-objects).
-- **More tools** (the dots): trends, Cicode objects, web content and other controls.
+- **Select**. Its arrow has [Select only and Selection box](selecting-and-arranging.md#select-objects);
+  a funnel on the button says that only one kind of object can be selected.
+- **Find**; its arrow has Replace and Go to Object.
+- **Lock** locks the selection. For a locked one it is an open padlock, and unlocks it. Its arrow
+  has Lock as Background, Unlock All Objects and Break Lock Mode.
+- The [drawing tools](drawing.md#drawing-tools). The arrow of **Line**, **Rectangle** and **Ellipse**
+  has the other tool of that kind; the button keeps the one used last.
+- **Genie** places a genie; its arrow has Super Genie and Composite Genie. **Symbol** places a
+  symbol; its arrow has Symbol Set, Symbol As Flashing and Import. **Insert** has trends, Cicode
+  objects, web content and other controls.
+- **Fill**, **Line** and **Text**: the [colours](drawing.md#the-look-of-new-objects) of the
+  selection, or of new objects when nothing is selected.
 
-At the right are the commands for what is selected:
+Then the commands for what is selected:
 
 | Selected | Commands |
 |---|---|
-| Anything | Order, Rotate, Duplicate, Delete |
+| Anything | Properties, Styles, Duplicate, Delete, the order, rotate and flip |
+| A genie or symbol | Parameters (a genie), Edit Definition |
 | Two or more objects | Align, Distribute, Group |
 | A group or genie | Ungroup |
-| A genie | Parameters |
-| Text, numbers and buttons | Edit Text, Font, Bold, Italic, Underline, Justify |
+| Text, numbers and buttons | Edit Text, Font, bold, italic, underline, strikeout, justify, Effect |
+
+**Align To** says what the objects are aligned to; a dot on the button says that it is not the
+selection. **Spacing** has Space Equally, Arrange in Grid, Make Same Size and the exact position.
+**Styles** has the [named styles](colours.md#named-styles) and Copy / Paste Appearance. Point at a
+style to see it on the page.
 
 With no page open there is no tool row, and the panels about a page are hidden. They come back
 when a page opens.
 
 ### When the window is narrow
 
-The buttons lose their names first. What still has no room goes into the menu at the end of its
-side (the dots), so every command stays in reach.
+The small buttons lose their names first. Then a group becomes one button with a menu: Text Style
+first, the drawing tools last. What still has no room goes into the menu at the end (the dots).
 
 ### Use it with the keyboard
 
-[[Tab]] reaches the row. [[Left]] and [[Right]] go from button to button, [[Down]] opens a button's
-menu, and [[Esc]] goes back to the page.
+[[Tab]] reaches the row. [[Left]] and [[Right]] go along a line, [[Up]] and [[Down]] change the line.
+[[Down]] on a big button, or [[Alt+Down]] on any, opens its menu. [[Esc]] goes back to the page.
 
 ### Tool tips
 
@@ -89,8 +100,8 @@ corner for Fit Page.
 
 ## The navigator
 
-View > Show Navigator ([[Ctrl+Shift+N]]) shows a small map of the page with the visible part framed.
-Click to jump, drag the frame to pan. View > Panels > Navigator shows it as a panel.
+View > Show Navigator on the Canvas ([[Ctrl+Shift+N]]) shows a small map of the page with the visible
+part framed. Click to jump, drag the frame to pan. View > Panels > Navigator shows it as a panel.
 
 ## Around the page
 
@@ -102,7 +113,7 @@ You can draw and move objects outside the page too, within -32000 to 32000.
 - View > Zoom > Zoom to Selection ([[Ctrl+2]]) centres the selection.
 - View > Zoom > Zoom 100% ([[Ctrl+1]]).
 
-View > Outside the Page chooses what surrounds the page.
+View > Canvas > Outside the Page chooses what surrounds the page.
 
 Animation points (old records that reserve an AN) show as a small cross with their AN.
 
@@ -182,14 +193,14 @@ Right-click the status bar to choose its fields.
 
 ## Messages and tasks
 
-Click the bell (or View > Messages) for every message. A red badge counts new errors. The tasks
-button shows what's running, with **Cancel**.
+Click the bell (or View > Panels > Messages) for every message. A red badge counts new errors. The
+tasks button shows what's running, with **Cancel**.
 
 For a bug report, use **Copy Details** in the error box; **Open Log** opens the activity log.
 
 ## The drawing toolbox
 
-View > Show Tools ([[F3]]) opens a floating window with the drawing tools.
+View > Layout > Show Tools ([[F3]]) opens a floating window with the drawing tools.
 
 ## The magnifier
 
@@ -198,10 +209,14 @@ changes it.
 
 ## Search
 
-Search finds commands, pages, symbols, genies, tags, objects, settings and manual sections.
-Press [[Ctrl+K]], or [[S]] over the page to open it at the pointer with the tool box. Type part
-of a name, word starts ("dist h") or initials ("dh"). The Graphics Builder's command names work
-too.
+Search finds commands, object properties, pages, symbols, genies, tags, objects, settings and manual
+sections. Press [[Ctrl+K]], or [[S]] over the page to open it at the pointer with the tool box. Type
+part of a name, its words in any order, word starts ("dist h") or initials ("dh"). The Graphics
+Builder's command names work too ("Straight Line", "Mirror"), in US or UK spelling.
+
+A command that cannot run now is greyed; [[Enter]] on it says what it needs. A panel's name shows
+the panel and puts the keyboard in it. With an object selected, "Properties" is **Object
+Properties…** first, and the name of a property opens Object Properties on it.
 
 | Keys | What they do |
 |---|---|
@@ -248,7 +263,7 @@ Keys that work everywhere:
 
 File > Quick Open ([[Ctrl+Shift+O]]) finds pages, symbols, genies, templates, super genies,
 tags and Cicode functions of the project and its includes. Initials work ("pl2" finds
-Pump_Line2). The [Search](#search) prefixes work here too.
+Pump_Line2). A page is found by its title too. The [Search](#search) prefixes work here too.
 
 - [[Tab]] switches between **This project** and **All projects**.
 - [[Enter]] opens or places the item; [[Shift+Enter]] edits a library element; [[Ctrl+Enter]]
@@ -262,7 +277,7 @@ use `\1` or `\g<name>`.
 
 ## Isolate Selection
 
-View > Isolate Selection ([[Ctrl+Alt+I]]) hides everything but the selection while you edit. Run
+Edit > Hide > Isolate Selection ([[Ctrl+Alt+I]]) hides everything but the selection while you edit. Run
 it again to bring the rest back.
 
 ## Undo and the saved state
@@ -280,9 +295,9 @@ Double-click a row to go to that state; Redo brings later steps back.
 ## Mark Changes Since Save
 
 View > Changes > Mark Changes Since Save marks what differs from the saved file: new objects in green,
-changed ones in amber, removed ones as a red dashed outline. View > Changes > Next Change ([[Alt+F5]]) and
-Previous Change ([[Alt+Shift+F5]]) step through them. To compare with an older version, see
-[Earlier versions of a page](opening-and-saving.md#earlier-versions-of-a-page).
+changed ones in amber, removed ones as a red dashed outline. View > Changes > Next Change
+([[Alt+F5]]) and Previous Change ([[Alt+Shift+F5]]) step through them. To compare with an older
+version, see [Earlier versions of a page](opening-and-saving.md#earlier-versions-of-a-page).
 
 ## Changes panel
 
@@ -302,5 +317,5 @@ View > Layout > Focus Mode hides the menu bar ([[Alt]] shows it). View > Layout 
 restores the default panels. View > Refresh rereads the page's libraries and redraws.
 
 > **Coming from the Graphics Builder:** the toolbox is the tool row (the floating one
-> is on [[F3]]); Tools > Options is Tools > Settings. For its look, set Outside the Page to Page
-> colour, turn on Grid outside the page, and turn off Page shadow.
+> is on [[F3]]); Tools > Settings is Tools > Settings. For its look, set Outside the page to Page
+> colour in Settings > Canvas.

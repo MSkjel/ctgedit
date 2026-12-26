@@ -142,7 +142,7 @@ def _ctdraw_table(w):
         "Ctrl+A": w.act_sel_all,
         "Ctrl+F": w.act_find,
         "Ctrl+H": w.act_replace,
-        "F6": w.act_paste_symbol,
+        "F6": w.tool_actions["symbol"],
         "F11": w.act_paste_genie,
         "Ctrl+F11": w.act_paste_super,
         "F8": w.act_snap,
@@ -161,7 +161,7 @@ def _ctdraw_table(w):
         "Ctrl+G": w.act_goto,
         "F9": w.act_bitmap_editor,
         "F12": w.external_actions[0],
-        "Ctrl+T": w.act_var_tags,
+        "Ctrl+T": w.act_go_tags,
     }
 
 
@@ -227,7 +227,7 @@ def test_align_dialog_is_in_the_arrange_menu_next_to_the_direct_commands(bare):
     assert bare.act_align_dialog in acts
     for a in bare.align_actions:
         assert a in acts  # the six direct commands stay
-    assert acts.index(bare.act_align_dialog) == acts.index(bare.act_adjust) + 1
+    assert acts.index(bare.act_align_dialog) == acts.index(bare.align_actions[-1]) + 1
 
 
 # ------------------------------------------------------------------ Align dialog
@@ -719,9 +719,8 @@ def test_adjust_bakes_polygon_vertices_like_ctdraw(host):
 
 
 def test_the_align_window_shows_what_it_aligns_to_and_changes_it(bare):
-    """Align to is in the window: it shows the setting, and a choice there is the setting."""
-    from ctgedit.ui.prefs.settings import app_settings
-
+    """Align to is in the window: it shows the choice in force, and a choice there is taken
+    everywhere."""
     bare._align_to = "page"
     from ctgedit.ui.dialog.arrange_dialogs import AlignDialog
 
@@ -732,7 +731,7 @@ def test_the_align_window_shows_what_it_aligns_to_and_changes_it(bare):
         assert dlg.align_to.currentData() == "page" and dlg.reference() == "page"
         dlg.align_to.setCurrentIndex(dlg.align_to.findData("last"))
         assert dlg.reference() == "last" and bare._align_to == "last"
-        assert app_settings().value("opt/align_to") == "last"
+        assert bare.align_to.currentText() == "Align to the Object Selected Last"
         left = next(b for b in dlg._groups["h"].buttons() if b.property("mode") == "left")
         assert "the object selected last" in left.toolTip()
         even = next(b for b in dlg._groups["h"].buttons() if b.property("mode") == "even")

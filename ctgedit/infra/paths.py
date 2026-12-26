@@ -3,6 +3,7 @@ r"""ctgedit's data folder, ``%LOCALAPPDATA%\ctgedit`` (``CTG_DATA_DIR`` override
 from __future__ import annotations
 
 import os
+import sys
 
 
 def path_key(path: str) -> str:
@@ -26,6 +27,7 @@ def data_dir(*sub: str) -> str:
     """``<data folder>\\<sub...>`` (not created)."""
     base = os.environ.get("CTG_DATA_DIR")
     if not base:
+        sys.audit("ctgedit.user_store", "data folder")  # (a test run refuses it: tests/hermetic.py)
         local = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".ctgedit")
         base = os.path.join(local, "ctgedit")
     return os.path.join(base, *sub)

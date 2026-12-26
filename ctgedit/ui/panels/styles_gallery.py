@@ -1130,7 +1130,9 @@ class StyleCommands:
                         m.addAction(a)
             shared = [s for s in styles if s.shared]
             if shared:
-                m.addSection("Shared: %s" % os.path.basename(store().shared_path()))
+                from ..menu_heading import add_heading
+
+                add_heading(m, "Shared: %s" % os.path.basename(store().shared_path()))
                 for s in shared:
                     a = acts.get("shared:" + s.name)
                     if a is not None:

@@ -48,7 +48,8 @@ def _row(dlg, key):
 
 def test_settings_opens_with_ctrl_comma_and_has_a_gear(win):
     assert win.act_options.shortcut().toString() == "Ctrl+,"
-    assert set(win.act_options.property("ctg_keywords")) >= {"preferences", "options", "configure"}
+    assert set(win.act_options.property("ctg_keywords")) >= {"preferences", "configure"}
+    assert "Options" in win.act_options.property("ctg_builder_names")
     from ctgedit.ui.style import theme
 
     assert "settings" in theme._GLYPHS

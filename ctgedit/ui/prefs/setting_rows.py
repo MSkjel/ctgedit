@@ -12,7 +12,8 @@ kind and what applies a change. The window lays the pages and sections out in th
   ``widget(dialog, row)`` (setting_fields: one value, or a dict of ``keys``), 'action': a
   widget that is no setting (Clear…).
 - ``choices``, ``span`` and ``label`` may be a function of the editor window (None: no
-  editor window is open), read when the window opens.
+  editor window is open), read when the window opens. A 'widget' row's ``choices`` say how
+  its values read: the search (dialog/palette.settings_index) lists the rows from here.
 - ``sub`` indents the row under the one before it; ``enable_with`` names the check box it
   needs.
 - ``apply``: what a change needs, one name or a tuple of them: 'action:<act>' (a View menu
@@ -93,6 +94,16 @@ def _theme():
 # -- choices and labels read when the window opens -------------------------------------------
 def _accents(_window=None):
     return _theme().ACCENT_CHOICES
+
+
+def _themes(_window=None):
+    return _fields().ThemeTiles.CHOICES
+
+
+def _access_modes(_window=None):
+    from ..simulate.outside_access import MODES
+
+    return tuple((value, label) for label, value in MODES)
 
 
 def _surrounds(_window=None):
@@ -212,6 +223,7 @@ ROWS: List[SettingRow] = [
         "Theme:",
         kind="widget",
         widget=_theme_tiles,
+        choices=_themes,
         tip="Dark, Light or as Windows is. Pages keep their own colours",
         apply="dialog:apply_appearance",
     ),
@@ -262,15 +274,7 @@ ROWS: List[SettingRow] = [
         "ui/hud_buttons",
         "Toolbar beside the selection:",
         kind="list",
-        tip="View > Show Selection Toolbar turns it off",
-    ),
-    SettingRow(
-        "Appearance",
-        "Toolbars",
-        "ui/menu_quick_row",
-        "Icons at the top of the right-click menu:",
-        kind="list",
-        tip="On a selection. Empty: no icons",
+        tip="View > Canvas > Show Selection Toolbar turns it off",
     ),
     # -------------------- General
     SettingRow(
@@ -591,7 +595,7 @@ ROWS: List[SettingRow] = [
         "Libraries",
         "After saving",
         "citect/fast_display",
-        "",
+        "Write fast display files (.ctF)",
         kind="widget",
         widget=_fast_display,
         tip="Stored in citect.ini, not with the other settings",
@@ -710,6 +714,7 @@ ROWS: List[SettingRow] = [
         "DLLs:",
         kind="widget",
         widget=_access_dll,
+        choices=_access_modes,
         keys=("sim/dll_access", "sim/dll_allowed", "sim/dll_timeout"),
         tip="Whether the page's Cicode may load DLLs",
         apply="dialog:apply_simulate",
@@ -721,6 +726,7 @@ ROWS: List[SettingRow] = [
         "SQL databases:",
         kind="widget",
         widget=_access_sql,
+        choices=_access_modes,
         keys=("sim/sql_access", "sim/sql_allowed"),
         tip="Whether the page's Cicode may reach SQL databases",
         apply="dialog:apply_simulate",

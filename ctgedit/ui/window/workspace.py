@@ -510,7 +510,7 @@ class WorkspaceTools:
 
     def _compile_target(self):
         """(project folder, page path or '') that Compile and Run act on: the open page's
-        folder (File > Compile is enabled only for a page in a project), or with no page open
+        folder (Project > Compile is enabled only for a page in a project), or with no page open
         the project of the most recent page; None when there is none."""
         doc = self.doc
         if doc is not None:
@@ -534,7 +534,7 @@ class WorkspaceTools:
         return target
 
     def compile_project_command(self) -> None:
-        """File > Compile (Alt+F10, its buttons and palette row): the Findings panel opens
+        """Project > Compile (Alt+F10, its buttons and palette row): the Findings panel opens
         when it ended with errors or did not finish."""
         self.compile_project()
 

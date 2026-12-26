@@ -1,4 +1,4 @@
-"""How Goto Object and Find name an object."""
+"""How Go to Object and Find name an object."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ LINK_LABELS = {"ctl": "Symbol", "ctm": "Genie", "ctt": "Template"}
 
 
 def object_label(doc, i: int) -> str:
-    """'<class> AN<n> "<name>"' of record ``i`` of ``doc``, as Goto Object labels it."""
+    """'<class> AN<n> "<name>"' of record ``i`` of ``doc``, as Go to Object labels it."""
     try:
         o = doc.page.objects[i]
         po = doc.parsed.page.objects[i]

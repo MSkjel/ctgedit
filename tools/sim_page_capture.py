@@ -1170,7 +1170,9 @@ def runtime_version() -> dict:
 
 # --------------------------------------------------------------------------- the session
 def state_dir() -> str:
-    d = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "ctgedit", "simcap")
+    from ctgedit.infra.paths import data_dir
+
+    d = data_dir("simcap")
     os.makedirs(d, exist_ok=True)
     return d
 

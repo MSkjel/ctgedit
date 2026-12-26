@@ -1,4 +1,4 @@
-"""Settings map to the Graphics Builder's Tools > Options."""
+"""Settings map to the Graphics Builder's Tools > Settings."""
 
 from ctgedit.ui.prefs import settings_transfer
 from ctgedit.format.fileio import find_ci

@@ -1,4 +1,4 @@
-"""Project > Retarget Page: the page's tags, genie inputs and labels with their new texts, filled
+"""Tools > Retarget Page: the page's tags, genie inputs and labels with their new texts, filled
 by a find and replace pattern or typed, applied as one undo step."""
 
 from __future__ import annotations

@@ -125,12 +125,12 @@ def test_lean_surface_and_optional_tools():
 def test_the_colour_popover_sets_the_colour_it_opened_for():
     w = _win()
     try:
-        # the colours of new objects: the swatch pair's popover sets the one it was
-        # opened for (ui/swatch_pair, ui/editor/draw_styles)
+        # the colours of new objects: the picker sets the one it was opened for
+        # (ui/colour_swatches, ui/editor/draw_styles)
         from ctgedit.ui.editor import draw_styles as DS
-        from ctgedit.ui.swatch_pair import NewColourPopover
+        from ctgedit.ui.colour_swatches import PartColourPicker
 
-        pop = NewColourPopover("fill", w.new_object_colours(), w)
+        pop = PartColourPicker("fill", w.new_object_colours(), w)
         got = []
         pop.chosen.connect(lambda which, c: got.append((which, c)))
         pop.pick_pair(0x123456)
@@ -205,7 +205,7 @@ def test_browser_eyes_isolate_frame_and_save_integrity(mixer, tmp_path):
         # (each Save As copy gets its own page identity + stamps -- masked)
         assert _without_identity(out1) == _without_identity(out2)
         assert not w._hidden_chip.isVisible()
-        # isolate hides every other root (the Objects panel's menu runs View > Isolate
+        # isolate hides every other root (the Objects panel's menu runs Edit > Hide > Isolate
         # Selection on the selection: w2-tree)
         w._on_canvas_selection([target])
         w.isolate_selection()
@@ -387,7 +387,7 @@ def test_selection_modes(mixer):
 def test_command_palette():
     w = _win()
     try:
-        from ctgedit.ui.dialog.palette import harvest_actions, _fuzzy
+        from ctgedit.ui.dialog.palette import harvest_actions
 
         acts = harvest_actions(w.menuBar())
         assert len(acts) > 100
@@ -396,9 +396,6 @@ def test_command_palette():
         # breadcrumbs name the menu path
         crumb = next(c for _a, c, label in acts if label == "Flip Horizontal")
         assert "Arrange" in crumb
-        # fuzzy: subsequence matches, non-matches rejected
-        assert _fuzzy("flip", "Flip Horizontal") >= 0
-        assert _fuzzy("zzz", "Flip Horizontal") < 0
         # typing filters and Enter triggers the action
         w.palette_popup.open_at()
         w.palette_popup._edit.setText("flip h")
@@ -409,7 +406,7 @@ def test_command_palette():
         fired = []
         from PySide6 import QtCore as _qc
 
-        act, _label = w.palette_popup._list.item(0).data(_qc.Qt.UserRole)
+        act = w.palette_popup._list.item(0).data(_qc.Qt.UserRole).action
         act.triggered.connect(lambda *_: fired.append(1))
         w.palette_popup._run_current()
         from PySide6 import QtWidgets as _qw
@@ -435,7 +432,7 @@ def test_tags_dock_and_drop_bind(fx_page):
         assert w.tags_dock._model.rowCount() > 0
         # Ctrl+T raises the dock (not the modal) when tags exist
         w.show()
-        w._variable_tags()
+        w.act_go_tags.trigger()
         assert w.dock_tags.isVisible()
         # the canvas accepts the tag mime
 
@@ -583,7 +580,7 @@ def test_the_palette_knows_ctdraws_words_and_ranks_by_word_start():
 
 def test_selection_toolbar_turns_off_and_opens_genie_parameters_for_a_genie(mixer):
     """The selection toolbar's first button is what a double-click does, it sits where it
-    covers the fewest other objects, and View > Show Selection Toolbar turns it off."""
+    covers the fewest other objects, and View > Canvas > Show Selection Toolbar turns it off."""
     from PySide6 import QtWidgets
 
     w = _win()

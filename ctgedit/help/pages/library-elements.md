@@ -7,7 +7,7 @@ of library files. ctgedit edits an element in its own tab, like a page.
 
 - File > Open…, then the Templates, Symbols, Genies or Super Genies tab.
 - Right-click a placed genie, symbol or template > **Edit Definition (library.element)**, or
-  Tools > Edit Page Template for the current page's template.
+  Tools > Page Template > Edit Page Template for the current page's template.
 - Right-click a card in the Library panel > **Edit Element**.
 
 The tab is named `library.element`, with a mark for its kind: ◇ symbol, ◆ genie or super genie,
@@ -26,8 +26,8 @@ File > Save writes the element back into its library. Then:
 File > Save As… saves it into another library or under another name (at most 31 characters).
 
 > **Warning:** the Graphics Builder keeps loaded elements in memory and writes its own copy back
-> the next time it saves them. Close it after changing a library in ctgedit (Tools > Close
-> Graphics Builder).
+> the next time it saves them. Close it after changing a library in ctgedit (Tools >
+> External Tools > Close Graphics Builder).
 
 > **Warning:** libraries that ship with Plant SCADA (Include, the style projects, SA_Library …)
 > are replaced on upgrade and shared by every project. ctgedit warns before saving into one.
@@ -35,15 +35,16 @@ File > Save As… saves it into another library or under another name (at most 3
 
 ## Hot spot
 
-In a symbol's or genie's tab, drag the hot spot marker, or double-click it (Edit > Library > Hot
-Spot Location…) to type a position or snap it to **Top left**, **Centre** or **Bottom left**.
+In a symbol's or genie's tab, drag the hot spot marker, or double-click it (Tools > Genies and
+Symbols > Hot Spot Location…) to type a position or snap it to **Top left**, **Centre** or **Bottom
+left**.
 
 After Update Pages, copies already placed shift by the opposite of the move. Templates have no
 hot spot.
 
 ## Copy to library
 
-Select objects and choose Edit > Library > Copy to Library…:
+Select objects and choose Tools > Genies and Symbols > Copy to Library…:
 
 1. **Project**: this project or one it includes.
 2. **Library**: pick one, type a new name, or **New Library…**.
@@ -58,12 +59,12 @@ The objects become one element with its hot spot at their centre.
 
 ## Cut link
 
-Edit > Library > Cut Link turns a placed symbol into a plain group that no longer follows its
-library. It keeps its position, size, AN, name, properties and commands.
+Tools > Genies and Symbols > Cut Link turns a placed symbol into a plain group that no longer
+follows its library. It keeps its position, size, AN, name, properties and commands.
 
 It is refused for genies, symbol set states, symbols inside genies, symbols turned by a
-non-quarter angle, and symbols whose library isn't installed. For the page template use Edit >
-Library > Cut Link to Template… (see
+non-quarter angle, and symbols whose library isn't installed. For the page template use
+Tools > Page Template > Cut Link to Template… (see
 [Page templates](templates.md#cut-the-link-to-the-template)).
 
 <!-- limit:WP31 -->
@@ -79,8 +80,8 @@ is broken.
 
 ## Used by
 
-Edit > Library > Used By… (or right-click a card or a Page Browser element > Used By…) lists
-everything that uses the element, in its project and every project that includes it:
+Tools > Genies and Symbols > Used By… (or right-click a card or a Page Browser element > Used By…)
+lists everything that uses the element, in its project and every project that includes it:
 
 - **Uses it directly**: pages and elements that place it.
 - **Uses it through other genies**, with **Through** naming the genies in between.
@@ -94,8 +95,9 @@ everything that uses the element, in its project and every project that includes
 
 ## Update users
 
-**Update Out of Date…** in Used By, or Edit > Library > Update Users…, brings everything that uses
-the element up to date: first the genies, templates and symbols that place it, then the pages.
+**Update Out of Date…** in Used By, or Tools > Genies and Symbols > Update Users…, brings
+everything that uses the element up to date: first the genies, templates and symbols that place it,
+then the pages.
 
 Pages open in a tab are updated there, and saved when you have no changes on them; save the
 others yourself. A genie open with unsaved changes is skipped. Libraries that ship with Plant
@@ -104,9 +106,9 @@ SCADA aren't changed. Every file is backed up first. See
 
 ## Compose nested genies again
 
-A genie placed inside an element is kept as a copy, which each save brings up to date. Edit >
-Library > **Compose Nested Genies Again** rebuilds every copy as one undo step. Use it when a
-nested genie looks out of date though Used By says it is current.
+A genie placed inside an element is kept as a copy, which each save brings up to date.
+Tools > Genies and Symbols > **Compose Nested Genies Again** rebuilds every copy as one undo step.
+Use it when a nested genie looks out of date though Used By says it is current.
 
 If a copy can't be composed, the message names it and the copy stays as it was.
 
@@ -117,8 +119,8 @@ Pages and genies that use the genie pick up the new version without Update Users
 - **Open pages** and **genies open in a tab** update right after the save. Your unsaved edits
   stay. The update is one undo step.
 - **Library genies and closed pages** follow Settings > Libraries > Closed pages
-  that use a saved symbol, genie or template: ask, update in the background, or leave them. Every file is
-  backed up first. The result stays in the bell, with what was skipped under Details.
+  that use a saved symbol, genie or template: ask, update in the background, or leave them. Every
+  file is backed up first. The result stays in the bell, with what was skipped under Details.
 - **Pages left out of date** show in the status bar until they are updated. Click there to update
   them.
 - **Pages that aren't registered** in their project are left alone, here and in Update Users.

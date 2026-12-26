@@ -1,6 +1,6 @@
 # The Tags panel
 
-The Tags panel (on the left; View > Panels > Tags, or Tools > Tags Panel [[Ctrl+T]]) lists
+The Tags panel (on the left; View > Panels > Go to Tags, [[Ctrl+T]]) lists
 the variable tags the current page can use.
 
 ## Which tags are listed

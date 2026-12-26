@@ -1059,7 +1059,7 @@ class PageBar(RowBar):
         # to 100 % after a wheel zoom or a pan)
         self.act_zoom_fit = self._command("zoom_fit", "Fit Page", "Fit Page", 6, 5)
         self.act_zoom_fit.setShortcut(QtGui.QKeySequence("Ctrl+0"))
-        _set_tip(self.act_zoom_fit, "Show the whole page, as View > Fit Page does")
+        _set_tip(self.act_zoom_fit, "Show the whole page, as View > Zoom > Fit Page does")
         self.act_zoom_100 = self._command("zoom_100", "Zoom 100%", "Zoom 100%", 9, 5)
         self.act_zoom_100.setShortcut(QtGui.QKeySequence("Ctrl+1"))
         _set_tip(self.act_zoom_100, "Show the page at its own size, as the runtime does")
@@ -2111,7 +2111,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
     def _key_scope(self) -> None:
         """In the editor's dock (floating or not) the keys of Run, Pause, Step and the panels
         work only while the focus is in this window: the editor's commands keep the same keys
-        in the editor (Ctrl+1 is View > Zoom 100% there, F5 is File > Run); Qt would find
+        in the editor (Ctrl+1 is View > Zoom 100% there, F5 is Project > Run); Qt would find
         both and run neither. In a window of its own they work in all of it."""
         ctx = QtCore.Qt.WidgetWithChildrenShortcut if self._dock is not None else QtCore.Qt.WindowShortcut
         for a in self._docked_scope_actions():
@@ -3832,7 +3832,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
             return
         self._save_layout()
         self.shut_down()
-        # the window stays in _WINDOWS, hidden: Tools > Simulate Page shows it again (removing
+        # the window stays in _WINDOWS, hidden: Project > Simulate Page shows it again (removing
         # the last Python reference here would delete the window while Qt is closing it, and
         # its signal lambdas keep it alive anyway)
         super().closeEvent(ev)
@@ -3902,7 +3902,7 @@ def user_setting() -> str:
 
 
 def open_simulation(page_path: str, page=None, sim=None, parsed=None, doc=None, host=None) -> SimulatedPage:
-    """Simulate a page in the Simulate window (Tools > Simulate Page); ``doc`` = the editor's
+    """Simulate a page in the Simulate window (Project > Simulate Page); ``doc`` = the editor's
     document (the engine simulates it as it is, unsaved edits included); ``host`` = the editor
     window that asks (the window docks there when it was docked last, setting 'sim/docked')."""
     if sim is None and options.get("run_startup"):

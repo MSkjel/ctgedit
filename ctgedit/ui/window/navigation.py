@@ -126,7 +126,7 @@ class NavigationCommands:
         self._sync_rulers()
 
     def _sync_rulers(self) -> None:
-        """The rulers show while View > Rulers is on and a page is open (not around the
+        """The rulers show while View > Show Rulers is on and a page is open (not around the
         start page)."""
         r = getattr(self, "rulers", None)
         if r is None:

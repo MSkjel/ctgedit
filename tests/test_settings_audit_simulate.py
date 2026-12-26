@@ -217,7 +217,7 @@ def test_the_simulate_windows_keys_are_rows_of_settings_keyboard(env):
     finally:
         dlg.close_live()
         dlg.deleteLater()
-    # the editor's own commands kept their keys (File > Run is still F5)
+    # the editor's own commands kept their keys (Project > Run is still F5)
     assert {c.id: _keys(c.action) for c in keymap.commands(editor)} == editor_keys
     assert _keys(editor.act_run) == ["F5"]
     # the key runs the command in the Simulate window (focus outside the page)
@@ -271,7 +271,7 @@ def test_open_page_without_a_key_lets_the_page_have_ctrl_o(env):
 @pytest.fixture()
 def docked():
     """An editor window, shown, with the Simulate window docked in it (not floating). No key
-    of these tests reaches File > Run or File > Open (never a compile, a run or a dialog)."""
+    of these tests reaches Project > Run or File > Open (never a compile, a run or a dialog)."""
     _app()
     from ctgedit.ui.main_window import MainWindow
     from ctgedit.ui.prefs.settings import app_settings

@@ -288,11 +288,14 @@ def test_the_select_list_of_what_is_under_the_pointer(mixer):
     assert at is not None, "FxStackA .. C are not in view"
     units = v.units_under(at)
     menu = CM.build_canvas_menu(w, v.viewport().mapToGlobal(at), [])
-    assert menu.actions()[0].text() == "Select"
     sub = next(m for m in menu.findChildren(QtWidgets.QMenu) if m.title() == "Select")
     rows = sub.actions()
     assert len(rows) == len(units)
-    assert rows[0].text().startswith(w._unit_label(min(units[0])))
+    # each by the name the Objects panel has for it, with its AN beside it
+    top = min(units[0])
+    name, an = rows[0].text().split("\t")
+    obj = w.doc.page.objects[top]
+    assert (name, an) == (w.objects_dock._row_look(w.doc.page, top, obj).primary, "AN %d" % obj.an)
     rows[1].hovered.emit()
     assert v._highlight == list(units[1])
     rows[1].trigger()

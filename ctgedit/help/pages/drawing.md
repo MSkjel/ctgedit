@@ -25,8 +25,8 @@ its key over the canvas:
 
 The tool stays chosen, so you can draw several in a row; [[Esc]] goes back to selecting.
 Settings > Editing can return to Select after each object, and can open the properties of each
-new object. Trends, Cicode objects, Web Content and ActiveX controls are under **More tools**
-(the dots in the tool row; see [Trends, Cicode objects, web content and ActiveX](special-objects.md)).
+new object. Trends, Cicode objects, Web Content and ActiveX controls are under **Insert**
+in the tool row (see [Trends, Cicode objects, web content and ActiveX](special-objects.md)).
 
 Modifier keys while drawing:
 
@@ -39,9 +39,11 @@ Modifier keys while drawing:
 
 ## The look of new objects
 
-**Colours.** The colour squares in the tool row set the fill, line and text colours for new
-objects. [[Shift+X]] swaps fill and line. Until you pick colours, new objects contrast with
-the page.
+**Colours.** With nothing selected, the three colour squares in the tool row set the fill, line
+and text colours of new objects. [[Shift+X]] swaps fill and line. Until you pick colours, new
+objects contrast with the page. With objects selected, the squares show and set their colours; a
+square is dim when nothing selected has that colour. Objects > Colours of New Objects always sets
+those of new objects.
 
 **Style per tool.** With a drawing tool armed and nothing selected, the Properties panel shows
 **New Rectangle**, **New Text** and so on: set each tool's look there. **Style for new objects**
@@ -96,11 +98,11 @@ properties (Appearance > General and Input > Touch).
 
 ## Symbols and genies
 
-With the Symbol tool, click the page and pick a symbol. Drag a box to size it. Genies are placed
-at their own size. While you place one, its outline follows the pointer.
+Choose Objects > Symbol ([[F6]]), Genie… ([[F11]]) or Super Genie… ([[Ctrl+F11]]), pick one, then
+click where it goes. Drag a box to size a symbol; genies are placed at their own size. Its outline
+follows the pointer.
 
-Quicker: drag from the [Library panel](library-panel.md), or use Edit > Paste Symbol… ([[F6]]),
-Paste Genie… ([[F11]]) or Paste Super Genie… ([[Ctrl+F11]]). See [Genies](genies.md).
+You can also drag from the [Library panel](library-panel.md). See [Genies](genies.md).
 
 ## Symbol sets
 
@@ -145,7 +147,7 @@ page, with a dashed line showing what it lined up with. Hold [[Alt]] to drag fre
 ## Cross hairs and slow speeds
 
 - View > Cross Hair Cursor draws lines through the pointer.
-- View > Text Without Smoothing draws text as the runtime does.
+- View > Canvas > Text Without Smoothing draws text as the runtime does.
 - Tools > Advanced > Mouse Slow Speed slows drags for fine placement.
 - Tools > Advanced > Cursor Keys Slow Speed makes arrow keys move 1 pixel instead of Settings >
   Keyboard > "An arrow key moves the selection by".

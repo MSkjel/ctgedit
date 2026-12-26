@@ -318,8 +318,8 @@ def test_density_changes_rows_and_menus_live(theme):
         heights[name] = (tree.visualItemRect(tree.topLevelItem(1)).height(), menu.sizeHint().height())
     assert heights["compact"][0] < heights["comfortable"][0] < heights["touch"][0]
     assert heights["compact"][1] < heights["comfortable"][1] < heights["touch"][1]
-    assert [T.density("tool_row_h", d) for d in ("compact", "comfortable", "touch")] == [38, 46, 60]
-    assert [T.density("tool_icon", d) for d in ("compact", "comfortable", "touch")] == [18, 20, 24]
+    assert [T.density("tool_h", d) for d in ("compact", "comfortable", "touch")] == [26, 32, 44]
+    assert [T.density("tool_icon", d) for d in ("compact", "comfortable", "touch")] == [16, 18, 22]
     _set("ui/density", "comfortable")
     T.apply_theme(app, "dark", 1.0)
     tree.deleteLater()

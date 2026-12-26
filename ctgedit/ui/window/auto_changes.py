@@ -761,7 +761,7 @@ class AutoChanges:
         box.show()
 
     def _close_graphics_builder(self) -> None:
-        """Tools > Close Graphics Builder (ui/builder_close)."""
+        """Tools > External Tools > Close Graphics Builder (ui/builder_close)."""
         from ..builder_close import close_builder
 
         close_builder(self)

@@ -557,23 +557,26 @@ class ProjectCatalog:
                     out.append((tgt, INCLUDE_IMPLICIT))
         return out
 
+    def compiled_with(self, project: ProjectLike) -> List[ProjectInfo]:
+        """``project`` and every project compiled with it: its include chain, the projects
+        that include it and what those include."""
+        info = self._as_project(project)
+        if info is None:
+            return []
+        deps = self.dependents(info)
+        group = self.closure(info) + deps
+        for d in deps:
+            if d.is_root:
+                group += self.closure(d)
+        return list({p.key: p for p in [info] + group}.values())
+
     def pages_elsewhere(self, project: ProjectLike) -> Dict[str, str]:
         """Page name -> project for pages of other projects compiled with ``project``."""
         info = self._as_project(project)
         if info is None or info.is_folder:
             return {}
-        group: List[ProjectInfo] = self.closure(info)[1:]
-        deps = self.dependents(info)
-        group += deps
-        for d in deps:
-            if d.is_root:
-                group += self.closure(d)
         out: Dict[str, str] = {}
-        seen = {info.key}
-        for p in group:
-            if p.key in seen:
-                continue
-            seen.add(p.key)
+        for p in self.compiled_with(info)[1:]:
             for e in self.pages(p):
                 if e.registered is not False:
                     out.setdefault(e.name.lower()[:NAME_LEN], p.name)

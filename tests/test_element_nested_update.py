@@ -862,7 +862,7 @@ def _stale_but_current(fx) -> None:
 
 
 def test_compose_nested_genies_again_composes_every_copy(window, fx_install):
-    """Edit > Library > Compose Nested Genies Again: the copies composed again whatever the
+    """Tools > Genies and Symbols > Compose Nested Genies Again: the copies composed again whatever the
     stamps say (the remedy for a copy that stayed as stored through a save), one undo step,
     Save keeps it; nothing to do when every copy matches."""
     from ctgedit.editing import ElementDocument

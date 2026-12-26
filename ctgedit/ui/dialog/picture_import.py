@@ -151,7 +151,7 @@ class PictureImportDialog(QtWidgets.QDialog):
         self._build_pixels(right, st)
         self._build_transparency(right)
         # -- favourite
-        self.favourite = QtWidgets.QCheckBox("Keep in File > Import Recent as a favourite")
+        self.favourite = QtWidgets.QCheckBox("Keep in Objects > Picture > Import Recent as a favourite")
         self.favourite.setVisible(len(self.sources) == 1 and bool(src.path))
         self.favourite.setChecked(bool(src.path) and B.is_favourite(src.path))
         right.addWidget(self.favourite)

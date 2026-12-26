@@ -19,7 +19,7 @@ def _window(where):
 
 
 def command(where, command_id: str, name: str) -> str:
-    """The menu path of the editor window's command ``command_id`` ('Tools > Restore
+    """The menu path of the editor window's command ``command_id`` ('Project > Restore
     Backup'), for a text in ``where`` (a dialog or a widget of one); its plain ``name``
     ('Restore Backup') when no editor window has it."""
     from ..prefs.keymap import menu_path

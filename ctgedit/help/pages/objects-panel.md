@@ -43,7 +43,7 @@ shows its eye or padlock.
 - Drag down over several eyes to set them all the same way.
 - Click the **padlock** of a top-level row to lock or unlock it (saved in the page).
 
-View > Show All Hidden Objects shows everything again.
+Edit > Hide > Show All Hidden Objects shows everything again.
 
 ## Search and filter
 
@@ -81,5 +81,5 @@ The `.*` button switches to regular expressions. **Filter**, beside the search b
 
 The same commands as on the canvas. For genie members, order, Cut and Delete are off.
 
-> **Coming from the Graphics Builder:** this panel replaces Goto Object's tree for everyday work
-> (Goto Object is still on [[Ctrl+G]]). Hiding objects never changes the page.
+> **Coming from the Graphics Builder:** this panel replaces Go to Object's tree for everyday work
+> (Go to Object is still on [[Ctrl+G]]). Hiding objects never changes the page.

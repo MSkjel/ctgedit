@@ -511,7 +511,7 @@ def test_the_same_picker_opens_from_tool_row_panel_and_sheet(fx_install, tmp_pat
     _app()
     from ctgedit.ui import colour_picker as C
     from ctgedit.ui.main_window import MainWindow
-    from ctgedit.ui.swatch_pair import NewColourPopover
+    from ctgedit.ui.colour_swatches import PartColourPicker
     from ctgedit.ui.panels.properties import PropertyPanel
     from ctgedit.ui.objprops.colour_field import ColourPairField
 
@@ -524,11 +524,11 @@ def test_the_same_picker_opens_from_tool_row_panel_and_sheet(fx_install, tmp_pat
 
     monkeypatch.setattr(C, "choose_colour", fake)
     # the tool row's colours: the picker itself
-    assert issubclass(NewColourPopover, C.ColourPicker)
+    assert issubclass(PartColourPicker, C.ColourPicker)
     w = MainWindow()
     try:
         w.open_page(page)
-        pop = NewColourPopover("fill", w.new_object_colours(), w)
+        pop = PartColourPicker("fill", w.new_object_colours(), w)
         assert pop.palette_().source == "project"  # the page's project palette
         # the Properties panel
         doc = w.doc

@@ -10,3 +10,6 @@ os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ.get("WINDIR", r"
 # (shared_fixtures sets the fixtures' text conditions and imports the hermetic guard before
 # anything imports ctgedit)
 from shared_fixtures import *  # noqa: E402,F401,F403
+
+# (for `from conftest import *` in a scratch script: the isolation's names start with '_')
+from shared_fixtures import __all__  # noqa: E402,F401

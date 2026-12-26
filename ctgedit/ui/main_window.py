@@ -8,6 +8,8 @@ import array
 import bisect
 
 from .main_window_base import (
+    BUILDER_NAMES,
+    COMMAND_WORDS,
     WindowState,
     app_settings,
     CanvasView,
@@ -18,7 +20,6 @@ from .main_window_base import (
     LibraryPanel,
     ModelessMixin,
     ModelessWindows,
-    NEEDS_CUSTOM,
     ObjectsDock,
     Page,
     PageScene,
@@ -33,6 +34,7 @@ from .main_window_base import (
 )
 from .main_window_base import (  # noqa: F401  (the private names, re-exported)
     ALIGN,
+    ALIGN_TO,
     AppEventFilter,
     AutoChangesBar,
     INPUT_EVENTS,
@@ -240,6 +242,7 @@ class MainWindow(
         self._sel: list[int] = []
         self._locked: set[int] = set()  # session lock mode (CtDraw Edit > Lock)
         self._break_lock = False  # Break Lock Mode: ignore ALL locks
+        self._align_to = "selection"  # what Align lines up with (ALIGN_TO), until ctgedit closes
         # open modeless windows, keyed (one per target; ui/modeless.py)
         self._dialogs = ModelessWindows(lambda: self.doc)
         self._show_grid = True
@@ -595,7 +598,7 @@ class MainWindow(
         self.act_rulers = self._act("Show Rulers", self._toggle_rulers, "Ctrl+R", checkable=True)
         self.act_rulers.setChecked(st_nav.value("view/rulers", True, type=bool))
         self.act_navigator = self._act(
-            "Show Navigator", self._toggle_navigator, "Ctrl+Shift+N", checkable=True
+            "Show Navigator on the Canvas", self._toggle_navigator, "Ctrl+Shift+N", checkable=True
         )
         self.act_navigator.setChecked(st_nav.value("view/navigator", True, type=bool))
         self.act_navigator.setToolTip("A small map of the page at the bottom right of the canvas")
@@ -603,7 +606,7 @@ class MainWindow(
         self.act_save_view.setStatusTip("Name the zoom and position shown, to come back to them")
         self.act_manage_views = self._act("Manage Saved Views…", self._manage_saved_views)
         self.act_clear_guides = self._act("Clear All Guidelines", self._clear_guidelines)
-        # View > Outside the Page: what the canvas shows around the page
+        # View > Canvas > Outside the Page: what the canvas shows around the page
         from .prefs.settings import SURROUND_LABELS, surround_mode
 
         self._surround_group = QtGui.QActionGroup(self)
@@ -635,6 +638,13 @@ class MainWindow(
         select."""
         from .choice_menu import ChoiceMenu
 
+        self.align_to = ChoiceMenu(
+            "Align To",
+            ["Align to the Selection", "Align to the Object Selected Last", "Align to the Page"],
+            "arrange.alignto",
+            self,
+        )
+        self.align_to.currentIndexChanged.connect(lambda k: self._align_to_chosen(ALIGN_TO[k]))
         self.sel_filter = ChoiceMenu(
             "Select Only",
             [
@@ -712,7 +722,6 @@ class MainWindow(
         self.act_drawing_room = self._act(
             "More Room for Drawing", self._toggle_drawing_room, "Ctrl+Shift+F1", checkable=True
         )
-        self.act_drawing_room.setProperty(_keymap.KEYWORDS_PROP, ["focus", "space", "hide panels", "canvas"])
 
         self.act_front = self._act("Bring to Front", lambda: self._reorder(self._sel, "front"), None, "front")
         self.act_back = self._act("Send to Back", lambda: self._reorder(self._sel, "back"), None, "back")
@@ -752,7 +761,7 @@ class MainWindow(
         )
         self.act_same_size = self._act("Make Same Size", self._same_size, None, "same_size")
         # CtDraw's exact bindings: Group Ctrl+Shift+G, Ungroup Ctrl+Shift+U
-        # (Ctrl+G is Goto Object)
+        # (Ctrl+G is Go to Object)
         self.act_group = self._act("Group Objects", self._group_selection, "Ctrl+Shift+G", "group")
         self.act_ungroup = self._act("Ungroup Objects", self._ungroup_selection, "Ctrl+Shift+U", "ungroup")
         # direct actions, not CtDraw's Rotate / Mirror radio dialogs; CtDraw's keys kept,
@@ -773,18 +782,15 @@ class MainWindow(
         self.act_arrange_grid = self._act("Arrange in Grid…", self._arrange_grid_dialog, None, "arrange_grid")
         self.act_arrange_grid.setToolTip("Lay the selected objects out in columns and rows")
         self.act_align_dialog.setToolTip("Align the selection vertically and horizontally in one step")
-        self.act_goto = self._act("Goto Object…", self._goto_dialog, "Ctrl+G")
+        self.act_goto = self._act("Go to Object…", self._goto_dialog, "Ctrl+G")
         # the object's name (Access > General > Name): one in the Objects panel (F2 there),
         # several by a pattern (window/view.py)
-        self.act_rename = self._act("Rename…", self.rename_selection, None, "rename")
-        self.act_rename_objects = self._act(
-            "Rename Objects…", self.rename_objects_dialog, "Ctrl+Alt+N", "rename"
-        )
+        self.act_rename = self._act("Rename…", self.rename_selection, "Ctrl+Alt+N", "rename")
         self.act_find = self._act("Find…", lambda: self._find_dialog(False), "Ctrl+F")
         self.act_replace = self._act("Replace…", lambda: self._find_dialog(True), "Ctrl+H")
-        self.act_lock = self._act("Lock Object", self._lock_selection)
-        self.act_unlock = self._act("Unlock Object", self._unlock_selection)
-        self.act_lock_toggle = self._act("Lock or Unlock Selection", self._lock_toggle, "Ctrl+L")
+        # (its text and icon say what it does to the selection: ViewState._label_lock)
+        self.act_lock_toggle = self._act("Lock Object", self._lock_toggle, "Ctrl+L")
+        self.act_lock_background = self._act("Lock as Background", self._lock_as_background)
         self.act_unlock_all = self._act("Unlock All Objects", self._unlock_all, "Ctrl+Alt+L")
         self.act_hide_toggle = self._act(
             "Hide or Show Selection", self._toggle_hidden_selection, "Ctrl+Shift+H"
@@ -793,26 +799,21 @@ class MainWindow(
         self.act_break_lock.setCheckable(True)
 
     def _build_file_and_drawing_actions(self) -> None:
-        from .prefs import keymap as _keymap
 
         self.act_print = self._act("Print…", self._print_page, "Ctrl+P")
         self.act_export_page = self._act("Export Page…", self._export_page)
         self.act_export_page.setStatusTip("Save a picture of the page as a PNG, SVG or PDF file")
         self.act_print_setup = self._act("Print Setup…", self._print_setup)
         self.act_grid_setup = self._act("Grid Setup…", self._grid_setup_dialog)
-        # one name for the magnifier (the Graphics Builder's 'Show Zoom': a
-        # palette keyword)
         self.act_zoom_window = self._act("Magnifier", self._toggle_zoom_window, "F10", checkable=True)
-        self.act_zoom_window.setProperty(_keymap.KEYWORDS_PROP, ["show zoom", "zoom window", "loupe"])
         self.act_import = self._act("Import…", self._import_image)
         self.act_import_flash = self._act("Import As Flashing…", self._import_flashing)
-        self.act_paste_flash = self._act("Paste Symbol As Flashing…", self._paste_symbol_flashing)
-        # CtDraw's Edit > Paste Symbol / Paste Genie / Paste Super Genie: pick
-        # the element from the include chain, then click where it goes
-        self.act_paste_symbol = self._act("Paste Symbol…", lambda: self._paste_library_dialog("symbol"), "F6")
-        self.act_paste_genie = self._act("Paste Genie…", lambda: self._paste_library_dialog("genie"), "F11")
+        self.act_paste_flash = self._act("Symbol As Flashing…", self._paste_symbol_flashing)
+        # CtDraw's Paste Genie / Paste Super Genie (Paste Symbol is the Symbol tool): pick the
+        # element from the include chain, then click where it goes
+        self.act_paste_genie = self._act("Genie…", lambda: self._paste_library_dialog("genie"), "F11")
         self.act_paste_super = self._act(
-            "Paste Super Genie…", lambda: self._paste_library_dialog("supergenie"), "Ctrl+F11"
+            "Super Genie…", lambda: self._paste_library_dialog("supergenie"), "Ctrl+F11"
         )
         self.act_paste_special = self._act("Paste Special…", self._paste_special)
         # the format painter and the named styles (window/commands.py)
@@ -842,8 +843,6 @@ class MainWindow(
         self._animation: dict = {}
         self.act_to_bitmap = self._act("Convert to Bitmap", self._convert_to_bitmap)
         self.act_options = self._act("Settings…", self._options_dialog, "Ctrl+,")
-        # (the command palette finds it by these words too)
-        self.act_options.setProperty(_keymap.KEYWORDS_PROP, ["preferences", "options", "configure"])
         self.act_crosshair = self._act("Cross Hair Cursor", self._toggle_crosshair, checkable=True)
         self.act_crosshair.setToolTip("Lines through the pointer across the whole drawing area")
         self.act_selection_hud = self._act(
@@ -910,7 +909,7 @@ class MainWindow(
         self.act_adjust_colors = self._act("Adjust Colours…", self._adjust_colors)
         self.act_fav_colors = self._act("Edit Favourite Colours…", self._favorite_colors)
         self.act_transparent_paste = self._act("Transparent Paste Colour…", self._transparent_paste_dialog)
-        # Tools > Colours > Colours of New Objects (the tool row's swatches: ui/editor/draw_styles)
+        # Objects > Colours of New Objects (the tool row's swatches: ui/editor/draw_styles)
         self.act_new_fill_colour = self._act(
             "Fill Colour…", lambda: self._colour_popover("fill"), None, "fill_colour"
         )
@@ -925,7 +924,6 @@ class MainWindow(
         )
 
     def _build_picture_and_library_actions(self) -> None:
-        from .prefs import keymap as _keymap
 
         # (a capital letter: on the page only, never in a field)
         self.act_new_colours_swap.setShortcutContext(QtCore.Qt.WidgetWithChildrenShortcut)
@@ -977,11 +975,7 @@ class MainWindow(
         self.act_genie_form = self._act("Genie Form…", self._edit_genie_form)
         self.act_replace_genie = self._act("Replace Genie…", self._replace_genie)
         self.act_genie_form.setToolTip("Design the genie's form: the dialog its parameters are entered in")
-        self.act_paste_composite = self._act("Paste Composite Genie…", self._paste_composite_genie)
-        # named for what it is (the Graphics Builder's 'Variable Tags': a palette
-        # keyword)
-        self.act_var_tags = self._act("Tags Panel", self._variable_tags, "Ctrl+T")
-        self.act_var_tags.setProperty(_keymap.KEYWORDS_PROP, ["variable tags", "tag list"])
+        self.act_paste_composite = self._act("Composite Genie…", self._paste_composite_genie)
         self.act_pack_libs = self._act("Pack Libraries…", self._pack_libraries_dialog)
         self.act_pack_db = self._act("Pack Database…", self._pack_database_dialog)
         self.act_update_pages = self._act("Update Pages…", self._update_pages)
@@ -989,7 +983,6 @@ class MainWindow(
             "Check Project", lambda: self._check_project_command(), None, "problems"
         )
         self.act_retarget_page = self._act("Retarget Page…", self._retarget_page_dialog)
-        self.act_retarget_page.setProperty(_keymap.KEYWORDS_PROP, ["replace tags", "change tags"])
         self.act_rename_pages = self._act(
             "Rename Pages…", lambda: self._rename_pages_dialog(), None, "rename"
         )
@@ -1096,8 +1089,11 @@ class MainWindow(
         self.special_tool_actions["activex"] = self.act_activex_tool
         # thin launchers onto existing flows
         self.act_genie_params = self._act("Genie Parameters…", self._genie_params_selected)
-        self.act_obj_props = self._act("Object Properties…", lambda: self.object_properties())
-        # F12 = CtDraw's Tools > Plant SCADA Studio
+        self.act_obj_props = self._act("Object Properties…", lambda: self.object_properties(), "Alt+Return")
+        # (a composite genie: Edit Composite Genie…, ViewState._label_definition)
+        self.act_edit_definition = self._act("Edit Definition", self.edit_definition)
+        self.act_update_composite = self._act("Update Composite Genie", self.update_composite)
+        # F12 = CtDraw's Tools > External Tools > Plant SCADA Studio
         self.external_actions = [
             self._act(label, lambda _=False, x=exe: self._launch_external(x), key)
             for label, exe, key in (
@@ -1150,9 +1146,11 @@ class MainWindow(
         self.tool_group = QtGui.QActionGroup(self)
         self.tool_actions: dict[str, QtGui.QAction] = {}
         for tool, label, ic, key in TOOLS:
-            a = self._act(label, lambda _=False, t=tool: self._set_tool(t), key, ic, checkable=True)
+            a = self._act(label, lambda _=False, t=tool: self._choose_tool(t), key, ic, checkable=True)
             self.tool_group.addAction(a)
             self.tool_actions[tool] = a
+        # (F6: the Graphics Builder's Paste Symbol)
+        self.tool_actions["symbol"].setShortcuts([QtGui.QKeySequence("S"), QtGui.QKeySequence("F6")])
         for tool, a in self.special_tool_actions.items():
             self.tool_group.addAction(a)
             self.tool_actions[tool] = a
@@ -1179,7 +1177,6 @@ class MainWindow(
     def _build_window_commands(self) -> None:
         """The commands of the File / Window / Help menus, the command palette and the
         panel keys (thin launchers: each one also sits in a menu)."""
-        from .prefs import keymap as _keymap
         from .panels import panel_nav
 
         self.act_exit = self._act("E&xit", self.close, None, "exit")
@@ -1218,7 +1215,6 @@ class MainWindow(
         # the command palette: Ctrl+K anywhere; at the pointer with
         # Shift+S (and S in the ctgedit keymap: Symbol is then A) on the canvas
         self.act_palette = self._act("Command Palette…", lambda: self.palette_popup.open_at(), "Ctrl+K")
-        self.act_palette.setProperty(_keymap.KEYWORDS_PROP, ["commands", "search", "find"])
         self.act_palette_here = self._act(
             "Command Palette at the Pointer",
             lambda: self.palette_popup.open_at(QtGui.QCursor.pos(), toolbox=True),
@@ -1232,6 +1228,8 @@ class MainWindow(
             a = self._act(label, lambda _=False, n=name: panel_nav.go_to(self, n), "Alt+%d" % k)
             setattr(self, "act_go_" + name, a)
             self.panel_go_actions.append(a)
+        # (Ctrl+T: the Graphics Builder's Variable Tags)
+        self.act_go_tags.setShortcuts([QtGui.QKeySequence("Alt+3"), QtGui.QKeySequence("Ctrl+T")])
         self.act_next_panel = self._act("Next Panel", lambda: panel_nav.cycle(self, 1), "Ctrl+F6")
         self.act_prev_panel = self._act("Previous Panel", lambda: panel_nav.cycle(self, -1), "Ctrl+Shift+F6")
         self.act_next_panel.setStatusTip("Move the keyboard focus to the next part of the window")
@@ -1271,7 +1269,7 @@ class MainWindow(
     def _command_actions(self):
         """(command name, QAction) of every command with a name in DESCRIPTIONS' scheme:
         'act_x', 'tool.<id>', 'align.<mode>', 'textflag.<key>', 'justify.<mode>',
-        'effect.<n>', 'external.<n>', 'insert.<kind>', 'v34.<kind>'."""
+        'effect.<n>', 'external.<n>', 'insert.<kind>', 'v34.<kind>', 'goto_tab.<n>'."""
         for key, value in vars(self).items():
             if key.startswith("act_") and isinstance(value, QtGui.QAction):
                 yield key, value
@@ -1299,13 +1297,17 @@ class MainWindow(
         for (kind, _label), a in zip(V34_KINDS, self.v34_actions):
             if id(a) not in tools:
                 yield "v34." + kind, a
+        for n, a in enumerate(self.goto_tab_actions, 1):
+            yield "goto_tab.%d" % n, a
 
     def _describe_actions(self) -> None:
-        """Each command's sentence (DESCRIPTIONS: its tool tip and status bar line), what it
-        needs while greyed (ViewState.ENABLE_WHEN, NEEDS_CUSTOM) and the help topic of each
-        drawing tool and Insert entry (F1 over its button)."""
+        """Each command's sentence (DESCRIPTIONS: its tool tip and status bar line), the words
+        the search finds it by (BUILDER_NAMES, COMMAND_WORDS), what it needs while greyed
+        (tips.NEEDS) and the help topic of each drawing tool and Insert entry (F1 over its
+        button)."""
         from . import help as _help
         from .style import tips
+        from .prefs.keymap import BUILDER_NAMES_PROP, KEYWORDS_PROP
         from .style.tips import DESCRIPTION_PROP, NEEDS_PROP
 
         rule_of = {n: rule for rule, names in self.ENABLE_WHEN.items() for n in names}
@@ -1321,8 +1323,11 @@ class MainWindow(
                 own = tips.own_tip(a)
                 if own:
                     a.setStatusTip(own)
+            for prop, table in ((BUILDER_NAMES_PROP, BUILDER_NAMES), (KEYWORDS_PROP, COMMAND_WORDS)):
+                if name in table:
+                    a.setProperty(prop, list(table[name]))
             family = name.split(".", 1)[0]
-            need = NEEDS_CUSTOM.get(name) or rule_of.get(name) or NEEDS_CUSTOM.get(family)
+            need = tips.need_of(name, rule_of.get(name, ""))
             if need:
                 a.setProperty(NEEDS_PROP, need)
                 tips.show_need_in_status_tip(a)  # (a greyed menu item says why)
@@ -1366,10 +1371,9 @@ class MainWindow(
             )
 
     def _build_menus(self) -> None:
-        """The lean default surface: every command once, grouped by task. The Graphics
-        Builder's Objects and Arrange menus; the project jobs in Project; checking and
-        testing in Tools; V3/V4 creation tools only with 'Show version 3.xx/4.xx tools';
-        diagnostics only with 'Developer / diagnostic tools'."""
+        """Every command once, grouped by task: Objects puts things on the page, Arrange and
+        Text change them, Project checks, tries, compiles and runs; V3/V4 creation tools only
+        with 'Show version 3.xx/4.xx tools'."""
         self._build_file_menu()
         self._build_edit_menu()
         self._build_view_menu()
@@ -1402,173 +1406,118 @@ class MainWindow(
         ):
             m.addAction(a)
         m.addSeparator()
-        page = m.addMenu("Page")
-        for a in (
+        m.addAction(self.act_page_props)
+        m.addAction(self.act_page_defaults)
+        page = m.addMenu("Page File")
+        self._add_all(
+            page,
             self.act_copy_page_path,
             self.act_copy_page_name,
             self.act_reveal_page,
             self.act_show_in_browser,
-        ):
-            page.addAction(a)
-        m.addAction(self.act_page_props)
-        m.addAction(self.act_page_defaults)
+        )
         m.addSeparator()
-        m.addAction(self.act_import)
-        m.addAction(self.act_import_flash)  # CtDraw: File > Import As Flashing
-        self._import_recent_menu = m.addMenu("Import Recent")
-        self._import_recent_menu.aboutToShow.connect(self._fill_import_recent)
-        m.addAction(self.act_export_picture)
-        m.addAction(self.act_export_page)
-        m.addSeparator()
-        m.addAction(self.act_compile)
-        m.addAction(self.act_run)
-        m.addSeparator()
-        m.addAction(self.act_print)
-        m.addAction(self.act_print_setup)
+        self._add_all(m, self.act_export_page, self.act_print, self.act_print_setup)
         m.addSeparator()
         m.addAction(self.act_exit)
 
+    @staticmethod
+    def _add_all(menu, *actions) -> None:
+        """``actions`` into ``menu``, a line where one is None."""
+        for a in actions:
+            if a is None:
+                menu.addSeparator()
+            else:
+                menu.addAction(a)
+
     def _build_edit_menu(self) -> None:
         e = self.menuBar().addMenu("&Edit")
-        for a in (self.act_undo, self.act_redo, self.act_repeat):
-            e.addAction(a)
-        e.addSeparator()
-        for a in (
-            self.act_cut,
-            self.act_copy,
-            self.act_paste,
-            self.act_paste_special,
-            self.act_paste_symbol,
-            self.act_paste_flash,
-            self.act_paste_genie,
-            self.act_paste_super,
-            self.act_dup,
-            self.act_del,
-            self.act_sel_all,
-        ):
-            e.addAction(a)
+        self._add_all(e, self.act_undo, self.act_redo, self.act_repeat, None)
+        self._add_all(e, self.act_cut, self.act_copy, self.act_paste, self.act_paste_special)
+        self._add_all(e, self.act_dup, self.act_del, None, self.act_sel_all)
         sel = e.addMenu("Select")
-        for a in (self.act_deselect, self.act_invert_sel):
-            sel.addAction(a)
-        sel.addSeparator()
-        same = sel.addMenu("Select Same")
-        for a in self.select_same_actions:
-            same.addAction(a)
-        sel.addAction(self.act_select_tag)
-        sel.addAction(self.act_select_previous)
-        sel.addSeparator()
+        self._add_all(sel, self.act_deselect, self.act_invert_sel, self.act_select_previous)
+        self._add_all(sel, self.act_select_tag, None)
         for choice in (self.sel_filter, self.sel_marquee):
             # (a child of the menu bar's menus: the palette and the keymap walk those)
             choice.menu.setParent(sel, choice.menu.windowFlags())
             sel.addMenu(choice.menu)
+        self._add_all(e.addMenu("Select Same"), *self.select_same_actions)
+        e.addSeparator()
+        self._add_all(e, self.act_find, self.act_replace, self.act_goto, None)
         self.styles_menu = e.addMenu("Styles")
         self.styles_menu.aboutToShow.connect(self._rebuild_styles_menu)
         self._rebuild_styles_menu()
-        e.addSeparator()
-        for a in (self.act_find, self.act_replace, self.act_goto):
-            e.addAction(a)
-        e.addSeparator()
         e.addAction(self.act_rename)
-        e.addAction(self.act_rename_objects)
-        lock = e.addMenu("Lock")
-        for a in (
+        self._add_all(
+            e.addMenu("Lock"),
             self.act_lock_toggle,
-            self.act_lock,
-            self.act_unlock,
+            self.act_lock_background,
             self.act_unlock_all,
+            None,
             self.act_break_lock,
-        ):
-            lock.addAction(a)
+        )
+        self._add_all(e.addMenu("Hide"), self.act_hide_toggle, self.act_isolate, self.act_show_all_roots)
         e.addSeparator()
-        e.addAction(self.act_genie_params)
-        e.addAction(self.act_obj_props)
-        lib = e.addMenu("Library")
-        for a in (
-            self.act_copy_to_lib,
-            self.act_cut_link,
-            self.act_cut_template_link,
-            self.act_paste_composite,
-            self.act_attach_super,
-            self.act_genie_form,
-            self.act_replace_genie,
-        ):
-            lib.addAction(a)
-        lib.addSeparator()
-        for a in (
-            self.act_paste_linked,
-            self.act_hotspot,
-            self.act_used_by,
-            self.act_update_users,
-            self.act_compose_nested,
-        ):
-            lib.addAction(a)
+        self._add_all(e, self.act_obj_props, self.act_genie_params, self.act_edit_definition)
 
     def _build_view_menu(self) -> None:
         v = self.menuBar().addMenu("&View")
-        v.addAction(self.act_palette)
-        v.addAction(self.act_palette_here)
-        v.addSeparator()
-        zoom = v.addMenu("Zoom")
-        for a in (
+        self._add_all(v, self.act_palette, self.act_palette_here, None)
+        self._add_all(
+            v.addMenu("Zoom"),
             self.act_zoom_in,
             self.act_zoom_out,
             self.act_zoom_fit,
             self.act_zoom_all,
             self.act_zoom_100,
             self.act_zoom_sel,
+            None,
             self.tool_actions["zoom"],
             self.tool_actions["pan"],
+            self.act_zoom_window,
+            None,
             self.act_prev_view,
             self.act_next_view,
-            self.act_zoom_window,
-        ):
-            zoom.addAction(a)
+        )
         self.saved_views_menu = v.addMenu("Saved Views")
-        self.saved_views_menu.addAction(self.act_save_view)
-        self.saved_views_menu.addSeparator()
-        self.saved_views_menu.addAction(self.act_manage_views)
+        self._add_all(self.saved_views_menu, self.act_save_view, None, self.act_manage_views)
         self.saved_views_menu.aboutToShow.connect(self._sync_saved_views_menu)
-        outside = v.addMenu("Outside the Page")
-        for a in self.surround_actions.values():
-            outside.addAction(a)
         v.addSeparator()
         self._build_grid_menu(v)
-        guides = v.addMenu("Guidelines")
-        guides.addAction(self.act_guidelines)
-        guides.addAction(self.act_show_guides)
-        guides.addAction(self.act_snap_guides)
-        guides.addAction(self.act_clear_guides)
-        v.addAction(self.act_smart_guides)
+        self._add_all(
+            v.addMenu("Guidelines"),
+            self.act_guidelines,
+            self.act_show_guides,
+            self.act_snap_guides,
+            self.act_clear_guides,
+        )
+        self._add_all(v, self.act_smart_guides, self.act_rulers, self.act_crosshair, self.act_navigator, None)
         self._build_underlay_menu(v)
-        v.addSeparator()
-        v.addAction(self.act_rulers)
-        v.addAction(self.act_navigator)
-        v.addAction(self.act_crosshair)
-        v.addAction(self.act_selection_hud)
-        v.addAction(self.act_pane_labels)
-        v.addAction(self.act_aliased_text)
-        v.addSeparator()
         self.labels_menu = v.addMenu("Labels")
         self._rebuild_labels_menu()
+        self._add_all(
+            v.addMenu("Changes"),
+            self.act_mark_changes,
+            self.act_next_change,
+            self.act_prev_change,
+            self.act_select_changed,
+        )
+        look = v.addMenu("Canvas")
+        self._add_all(look.addMenu("Outside the Page"), *self.surround_actions.values())
+        self._add_all(look, self.act_aliased_text, self.act_pane_labels, self.act_selection_hud)
+        v.addSeparator()
+        self._add_all(v, self.act_preview_states, self.act_click_map, None)
         self._build_panels_menu(v)
-        v.addAction(self.act_show_tools)
-        v.addAction(self.act_messages)
-        v.addSeparator()
-        v.addAction(self.act_hide_toggle)
-        v.addAction(self.act_isolate)
-        v.addAction(self.act_show_all_roots)
-        changes = v.addMenu("Changes")
-        for a in (self.act_mark_changes, self.act_next_change, self.act_prev_change, self.act_select_changed):
-            changes.addAction(a)
-        v.addSeparator()
-        layout = v.addMenu("Layout")
-        for a in (
+        self._add_all(
+            v.addMenu("Layout"),
             self.act_drawing_room,
             self.act_focus_mode,
+            self.act_show_tools,
             self.act_status_bar,
+            None,
             self.act_reset_ui,
-        ):
-            layout.addAction(a)
+        )
         v.addAction(self.act_refresh)
 
     def _build_grid_menu(self, v) -> None:
@@ -1602,12 +1551,12 @@ class MainWindow(
             self.dock_history,
             self.dock_changes,
             self.dock_findings,
-            self.dock_preview_states,
             self.dock_navigator,
         ):
             _ta = dock.toggleViewAction()
             _ta.setStatusTip("Show or hide the %s panel." % dock.windowTitle())
             panels.addAction(_ta)
+        panels.addAction(self.act_messages)
         panels.addSeparator()
         for a in self.panel_go_actions:
             panels.addAction(a)
@@ -1631,128 +1580,110 @@ class MainWindow(
 
     def _build_arrange_menu(self) -> None:
         ar = self.menuBar().addMenu("&Arrange")
-        ar.addAction(self.act_adjust)
-        ar.addAction(self.act_align_dialog)
+        self._add_all(ar, *self.align_actions, self.act_align_dialog)
+        self._add_all(ar.addMenu("Align To"), *self.align_to.actions)
         ar.addSeparator()
-        for a in (self.act_rot_cw, self.act_rot_ccw, self.act_flip_h, self.act_flip_v):
-            ar.addAction(a)
-        ar.addSeparator()
-        ar.addAction(self.act_group)
-        ar.addAction(self.act_ungroup)
-        ar.addSeparator()
-        for a in (self.act_front, self.act_fwd, self.act_bwd, self.act_back):
-            ar.addAction(a)
-        ar.addSeparator()
-        for a in self.align_actions:
-            ar.addAction(a)
-        ar.addSeparator()
-        ar.addAction(self.act_dist_h)
-        ar.addAction(self.act_dist_v)
-        ar.addAction(self.act_space_equally)
-        ar.addAction(self.act_arrange_grid)
-        ar.addAction(self.act_same_size)
+        self._add_all(
+            ar, self.act_dist_h, self.act_dist_v, self.act_space_equally, self.act_arrange_grid, None
+        )
+        self._add_all(ar, self.act_adjust, self.act_same_size, None)
+        self._add_all(ar, self.act_front, self.act_fwd, self.act_bwd, self.act_back, None)
+        self._add_all(ar, self.act_rot_cw, self.act_rot_ccw, self.act_flip_h, self.act_flip_v, None)
+        self._add_all(ar, self.act_group, self.act_ungroup)
 
     def _build_objects_menu(self) -> None:
-        """Objects (the Graphics Builder's menu): the drawing tools, the objects to insert
-        and, with the setting, the V3/V4 objects."""
+        """Objects: everything that is put on a page. The drawing tools, the library elements,
+        pictures, the objects to insert and, with the setting, the V3/V4 objects."""
         o = self.menuBar().addMenu("&Objects")
         for tool, _label, _ic, _key in TOOLS:
-            if tool not in ("measure", "zoom", "pan"):  # (the view tools: View > Zoom)
+            if tool not in ("measure", "zoom", "pan", "symbol", "symbol_set"):
                 o.addAction(self.tool_actions[tool])
         o.addSeparator()
-        for a in self.modern_v34_actions:  # Trend, Cicode Object
-            o.addAction(a)
-        ins = o.addMenu("Insert")
-        for a in self.insert_actions:
-            ins.addAction(a)
+        self._add_all(o, self.act_paste_genie, self.act_paste_super, self.act_paste_composite)
+        self._add_all(o, self.tool_actions["symbol"], self.tool_actions["symbol_set"], self.act_paste_linked)
+        pictures = o.addMenu("Picture")
+        self._add_all(pictures, self.act_import)
+        self._import_recent_menu = pictures.addMenu("Import Recent")
+        self._import_recent_menu.aboutToShow.connect(self._fill_import_recent)
+        self._add_all(pictures, None, self.act_import_flash, self.act_paste_flash)
+        o.addSeparator()
+        self._add_all(o, *self.modern_v34_actions)  # Trend, Cicode Object
+        self._add_all(o.addMenu("Insert"), *self.insert_actions)
         # CtDraw shows these only with 'Show version 3.xx/4.xx tools'
         self._legacy_menu = o.addMenu("V3/V4 Objects")
-        for a in self.legacy_actions:
-            self._legacy_menu.addAction(a)
-
-    def _build_project_menu(self) -> None:
-        """Project: the jobs over a whole project."""
-        p = self.menuBar().addMenu("&Project")
-        p.addAction(self.act_check_project)
-        p.addAction(self.act_retarget_page)
-        p.addSeparator()
-        for a in (self.act_update_pages, self.act_rename_pages, self.act_pack_libs, self.act_pack_db):
-            p.addAction(a)
-        p.addSeparator()
-        p.addAction(self.act_restore_backup)
-
-    def _build_tools_menu(self) -> None:
-        t = self.menuBar().addMenu("&Tools")
-        t.addAction(self.tool_actions["measure"])
-        t.addSeparator()
-        colours = t.addMenu("Colours")
-        for a in (
-            self.act_swap_colors,
-            self.act_adjust_colors,
-            self.act_fav_colors,
-            self.act_transparent_paste,
-        ):
-            colours.addAction(a)
-        colours.addSeparator()
-        new_colours = colours.addMenu("Colours of New Objects")
-        for a in (
+        self._add_all(self._legacy_menu, *self.legacy_actions)
+        o.addSeparator()
+        self._add_all(
+            o.addMenu("Colours of New Objects"),
             self.act_new_fill_colour,
             self.act_new_line_colour,
             self.act_new_text_colour,
             self.act_new_colours_swap,
-        ):
-            new_colours.addAction(a)
-        new_colours.addSeparator()
-        new_colours.addAction(self.act_new_no_fill)
-        new_colours.addAction(self.act_new_colours_auto)
-        t.addAction(self.act_to_bitmap)
+            None,
+            self.act_new_no_fill,
+            self.act_new_colours_auto,
+        )
 
-        t.addAction(self.act_bitmap_editor)
-        pictures = t.addMenu("Pictures")
-        for a in (
+    def _build_project_menu(self) -> None:
+        """Project: check it, try it, compile it, run it; then the jobs over all its pages."""
+        p = self.menuBar().addMenu("&Project")
+        self._add_all(p, self.act_check_page, self.act_check_workspace, self.act_check_project)
+        self._add_all(p, self.act_next_finding, self.act_prev_finding, None)
+        self._add_all(p, self.act_simulate, self.act_compile, self.act_run, None)
+        self._add_all(p, self.act_update_pages, self.act_rename_pages, self.act_pack_libs, self.act_pack_db)
+        self._add_all(p, None, self.act_restore_backup)
+
+    def _build_tools_menu(self) -> None:
+        t = self.menuBar().addMenu("&Tools")
+        self._add_all(t, self.tool_actions["measure"], self.act_retarget_page, None)
+        self._add_all(
+            t.addMenu("Genies and Symbols"),
+            self.act_replace_genie,
+            self.act_genie_form,
+            self.act_attach_super,
+            self.act_update_composite,
+            self.act_compose_nested,
+            None,
+            self.act_copy_to_lib,
+            self.act_cut_link,
+            self.act_hotspot,
+            None,
+            self.act_used_by,
+            self.act_update_users,
+        )
+        self._add_all(
+            t.addMenu("Page Template"),
+            self.act_edit_template,
+            self.act_update_page_template,
+            self.act_cut_template_link,
+        )
+        self._add_all(
+            t.addMenu("Pictures"),
+            self.act_bitmap_editor,
             self.act_replace_picture,
             self.act_export_picture,
             self.act_resample_picture,
+            None,
+            self.act_to_bitmap,
             self.act_dup_pictures,
-        ):
-            pictures.addAction(a)
-        t.addSeparator()
-        t.addAction(self.act_var_tags)
-        t.addSeparator()
-        # check and test a page without running it, then in the simulator
-        for a in (
-            self.act_check_page,
-            self.act_check_workspace,
-            self.act_check_display,
-            self.act_next_finding,
-            self.act_prev_finding,
-            self.act_preview_states,
-            self.act_click_map,
-            self.act_simulate,
-        ):
-            t.addAction(a)
-        t.addSeparator()
-        t.addAction(self.act_edit_template)
-        t.addAction(self.act_update_page_template)
+        )
+        self._add_all(
+            t.addMenu("Colours"),
+            self.act_swap_colors,
+            self.act_adjust_colors,
+            self.act_fav_colors,
+            self.act_transparent_paste,
+        )
         t.addSeparator()
         ext = t.addMenu("External Tools")
-        for a in self.external_actions:
-            ext.addAction(a)
-        t.addAction(self.act_close_builder)
-        adv = t.addMenu("Advanced")
-        for a in (self.act_slow_keys, self.act_slow_mouse):
-            adv.addAction(a)
-        t.addSeparator()
-        t.addAction(self.act_options)
+        self._add_all(ext, *self.external_actions, None, self.act_close_builder)
+        self._add_all(t.addMenu("Advanced"), self.act_slow_keys, self.act_slow_mouse)
+        self._add_all(t, None, self.act_options)
 
     def _build_window_menu(self) -> None:
         w = self.menuBar().addMenu("&Window")
         w.addAction(self.act_next_page)
         w.addAction(self.act_prev_page)
-        self._goto_tab_menu = w.addMenu("Go to Page")
-        for a in self.goto_tab_actions:
-            self._goto_tab_menu.addAction(a)
-        self._goto_tab_menu.aboutToShow.connect(self._fill_goto_tab_menu)
         w.addSeparator()
         w.addAction(self.act_pin_tab)
         for a in (self.act_close_others, self.act_close_right, self.act_close_saved, self.act_reopen_closed):
@@ -1782,8 +1713,7 @@ class MainWindow(
         h.addSeparator()
         h.addAction(self.act_cicode_ref)
         h.addSeparator()
-        h.addAction(self.act_open_logs)
-        h.addAction(self.act_copy_diag)
+        self._add_all(h, self.act_check_display, self.act_open_logs, self.act_copy_diag)
         h.addSeparator()
         h.addAction(self.act_check_updates)
         h.addAction(self.act_about)
@@ -1805,7 +1735,7 @@ class MainWindow(
 
     def apply_canvas_look(self, scene=None) -> None:
         """The grid's look (Grid Setup, View > Grid: settings.canvas_look) and
-        View > Outside the Page on ``scene``, or on every scene of the window's tabs (a tab's
+        View > Canvas > Outside the Page on ``scene``, or on every scene of the window's tabs (a tab's
         own scene is made with it: _use_tab_scene). Editor-only: never saved or printed."""
         from .prefs.settings import canvas_look, surround_mode
 
@@ -1872,7 +1802,7 @@ class MainWindow(
         _keymap.install_repeat(self)
 
     def _replace_genie(self) -> None:
-        """Edit > Library > Replace Genie: another genie in place of placed ones."""
+        """Tools > Genies and Symbols > Replace Genie: another genie in place of placed ones."""
         from .dialog.replace_genie import replace_genie
 
         replace_genie(self)
@@ -1894,7 +1824,7 @@ class MainWindow(
             self._on_object_activated(self._sel[0])
 
     def _show_messages(self) -> None:
-        """View > Messages: the bell's list of this window's messages."""
+        """View > Panels > Messages: the bell's list of this window's messages."""
         from .notify import show_messages
 
         show_messages(self)

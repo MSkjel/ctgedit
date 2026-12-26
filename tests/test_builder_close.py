@@ -1,4 +1,4 @@
-"""Tools > Close Graphics Builder and its setting (ui/builder_close.py,
+"""Tools > External Tools > Close Graphics Builder and its setting (ui/builder_close.py,
 backend/graphics_builder.py): a builder with nothing open is ended at once; one with a page
 open is closed only after a warning, as its Close button closes it, and ended on request
 when it stays open. No real process is touched."""

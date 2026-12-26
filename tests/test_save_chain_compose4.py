@@ -364,7 +364,7 @@ def test_a_genie_that_holds_the_host_cannot_be_placed_into_it(fx, bounded):
 
 
 def test_the_window_says_why_before_it_asks_for_the_parameters(fx, bounded, monkeypatch):
-    """Edit > Paste Genie of n2 in n0's window: the message names the chain, and the
+    """Objects > Genie of n2 in n0's window: the message names the chain, and the
     parameters are not asked for first (nothing is placed)."""
     from PySide6 import QtWidgets
 

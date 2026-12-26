@@ -1,4 +1,4 @@
-"""A nested genie tree in Goto Object and the Objects panel: each genie copy named by the
+"""A nested genie tree in Go to Object and the Objects panel: each genie copy named by the
 element it places, and the values each level gets as the Graphics Builder composes them."""
 
 import os

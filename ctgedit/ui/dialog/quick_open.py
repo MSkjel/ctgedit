@@ -10,10 +10,13 @@ from ..notify import hint, say
 from ...format.cnum import is_digits
 from ..style.theme import sp as _sp
 
+import contextlib
 import dataclasses
+import heapq
 import os
 import threading
-from typing import Callable, List, Optional
+from functools import cached_property, partial
+from typing import Callable, Dict, List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
@@ -101,6 +104,7 @@ class Hit:
     detail: str
     data: object
     entry: object = None
+    title: str = ""  # (a page's, searched after the names)
 
 
 def _rank(query: str, name: str) -> int:
@@ -162,7 +166,8 @@ def page_hits(project_dir: str, scope: str = "project") -> list:
         cat = catalog_for()
         for p in _chain(project_dir, scope):
             for e in cat.pages(p):
-                out.append(Hit("page", e.name, "%s  %s" % (p.name, e.title or ""), e.path, e))
+                title = e.title or ""
+                out.append(Hit("page", e.name, "%s  %s" % (p.name, title), e.path, e, title))
     except Exception:  # noqa: BLE001 -- a source that fails leaves the rest listed
         logsetup.note_exception("quick_open.page_hits")
     return out
@@ -254,120 +259,203 @@ def function_hits(project_dir: str) -> list:
     return out
 
 
-class Sources:
-    """The lists one search reads (``set_project_dir`` reads them; ``hits`` ranks them): the
-    pages, the elements and the functions of a scope."""
+class Names:
+    """The hits of one kind, ready to search. ``stamp``: what they were made from."""
 
-    def __init__(self):
+    def __init__(self, stamp, hits):
+        self.stamp = stamp
+        self.hits = hits
+        self._names = SR.NameList(h.name for h in hits)
+        self._titles = SR.NameList(h.title for h in hits) if any(h.title for h in hits) else None
+
+    def find(self, q: str, most: int, words: bool) -> list:
+        """(rank, Hit, positions) of ``q``; a title's rank is after the names' that hold the
+        words. ``words``: only what a word of the name or the title starts with."""
+        low = 99 if words else 1
+        found = self._names.find(q, most, low, loose=not words)
+        if self._titles is not None and q:
+            named = {k for r, k, _pos in found if r < 100}
+            titled = self._titles.find(q, 0, max(3, low), loose=False)
+            titled = {k: min(99, 90 + r // 10) for r, k, _pos in titled if k not in named}
+            found = [f for f in found if f[1] not in titled] + [(r, k, []) for k, r in titled.items()]
+        return [(r, self.hits[k], pos) for r, k, pos in found]
+
+
+#: the lists the last searches read, by (kind, project folder, scope)
+_KEPT: Dict[tuple, Names] = {}
+_caches.register("quick_open.names", _KEPT, on=("refresh", "tests"))
+MAX_KEPT = 24
+#: the kinds whose names are in libraries -> the libraries they are in
+_LIBRARY_OF = {"symbol": "symbol", "genie": "genie", "template": "template", "supergenie": "genie"}
+
+
+def _stamp_of(kind: str, project_dir: str, scope: str) -> list:
+    from ...io.catalog import catalog_for
+
+    if kind == "function":
+        return function_hits(project_dir)
+    cat = catalog_for()
+    chain = _chain(project_dir, scope)
+    if kind == "page":
+        return [cat.pages(p) for p in chain]
+    return [cat.libraries(p, _LIBRARY_OF[kind]) for p in chain]
+
+
+def read_names(kind: str, project_dir: str, scope: str) -> Names:
+    """The names of ``kind``: the last ones while the files they came from are the same."""
+    key = (kind, path_key(project_dir), scope)
+    had = _KEPT.get(key)
+    try:
+        stamp = _stamp_of(kind, project_dir, scope)
+    except Exception:  # noqa: BLE001 -- a source that fails leaves the rest listed
+        logsetup.note_exception("quick_open.read_names", kind=kind)
+        return Names(None, [])
+    if had is not None and had.stamp == stamp:
+        return had
+    if kind == "function":
+        hits = stamp
+    elif kind == "page":
+        hits = page_hits(project_dir, scope)
+    else:
+        hits = element_hits(project_dir, kind, scope)
+    names = _KEPT[key] = Names(stamp, hits)
+    for old in list(_KEPT)[:-MAX_KEPT]:
+        _KEPT.pop(old, None)
+    return names
+
+
+def _read_manual(*_a) -> bool:
+    from ... import help as H
+
+    H.search_sections("a", limit=1)  # (it keeps its index)
+    return True
+
+
+def _read_tags(project_dir: str, _scope: str) -> bool:
+    from ...io import project as PR
+
+    PR.tag_index(project_dir).search("\x00", limit=1)  # (a first search builds what the next ones read)
+    return True
+
+
+class Sources(QtCore.QObject):
+    """The lists one search reads, of a project and its includes or of the install. A list
+    is read when a search needs it; after :meth:`warm` a thread reads them, a search lists
+    what is read so far and ``ready`` says that there is more."""
+
+    ready = QtCore.Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
         self.project_dir = ""
         self.scope = "project"
-        self._pages: Optional[list] = None  # (None: not read)
-        self._elements: list = []
-        self._functions: list = []
-        self._read = False
-        self._warming: Optional[threading.Thread] = None
+        self._lists: Dict[str, object] = {}
+        self._asked: Optional[set] = None  # (the kinds the thread was given; None: no thread)
 
     def set_project_dir(self, project_dir: str, scope: Optional[str] = None) -> None:
+        if (project_dir or "", scope or self.scope) == (self.project_dir, self.scope) and self.reading():
+            return  # (its thread reads on)
         self.project_dir = project_dir or ""
         if scope in SCOPES:
             self.scope = scope
-        self._read = False
-        self._warming = None
-        self._pages, self._elements, self._functions = None, [], []
+        self._lists, self._asked = {}, None
 
-    def warm(self) -> None:
-        """Read the libraries and the functions into their caches on a thread, so the first
-        search after the popup shows finds them read."""
-        d, scope = self.project_dir, self.scope
-        if self._read or self._warming is not None or not d:
+    def warm(self, kinds=tuple(KIND_ORDER)) -> None:
+        """Read ``kinds`` ('help': the manual's index) on a thread. The lists of the last
+        search are searched until then."""
+        if self._asked is None:
+            self._asked = set()
+        asked, d, scope = self._asked, self.project_dir, self.scope
+        kinds = [k for k in kinds if k not in asked and (d or k == "help")]
+        if not kinds:
             return
+        asked.update(kinds)
+        for k in kinds:
+            had = _KEPT.get((k, path_key(d), scope))
+            if had is not None:
+                self._lists.setdefault(k, had)
 
         def run() -> None:
-            from ...io.catalog import catalog_for
-
-            try:
-                cat = catalog_for()
-                for p in _chain(d, scope):
-                    for kind in ("symbol", "genie", "template"):
-                        cat.libraries(p, kind)
-            except Exception:  # noqa: BLE001  # swallow-ok: the search reads them itself then
-                pass
-            function_hits(d)
+            for k in kinds:
+                if self._asked is not asked:
+                    return  # (another project since)
+                try:
+                    got = {"help": _read_manual, "tag": _read_tags}.get(k, partial(read_names, k))(d, scope)
+                except Exception:  # noqa: BLE001
+                    logsetup.note_exception("quick_open.warm", kind=k)
+                    got = True
+                if self._asked is asked and self._lists.get(k) is not got:
+                    self._lists[k] = got
+                    with contextlib.suppress(RuntimeError):  # (the window went)
+                        self.ready.emit()
 
         from ...infra import gcguard
 
         gcguard.before_worker()
-        self._warming = threading.Thread(target=run, name="quick-open-warm", daemon=True)
-        self._warming.start()
+        threading.Thread(target=run, name="search-lists", daemon=True).start()
 
-    def _ensure(self) -> None:
-        if self._read or not self.project_dir:
-            return
-        self._read = True
-        if self._warming is not None:
-            self._warming.join()
-        d, s = self.project_dir, self.scope
-        self._elements = (
-            element_hits(d, "symbol", s)
-            + element_hits(d, "genie", s)
-            + element_hits(d, "template", s)
-            + element_hits(d, "supergenie", s)
-        )
-        self._functions = function_hits(d)
+    def reading(self, kinds=None) -> bool:
+        """Whether a list (of ``kinds``) is still being read."""
+        asked = self._asked or ()
+        return any(k in asked and k not in self._lists for k in (asked if kinds is None else kinds))
+
+    def names(self, kind: str, now: bool = False) -> Optional[Names]:
+        """The names of ``kind``; None while the thread reads them (``now``: read here)."""
+        got = self._lists.get(kind)
+        if got is None and self.project_dir:
+            if self._asked is not None and not now:
+                self.warm((kind,))
+                return None
+            got = self._lists[kind] = read_names(kind, self.project_dir, self.scope)
+        return got
 
     @property
     def pages(self) -> list:
         """The pages alone: the popup shows them before anything is typed."""
-        if self._pages is None:
-            self._pages = page_hits(self.project_dir, self.scope) if self.project_dir else []
-        return self._pages
+        got = self.names("page", now=True)
+        return got.hits if got is not None else []
+
+    def _tags(self, q: str, limit: int, regex: bool = False) -> list:
+        """The tags of ``q``: none while the thread reads them."""
+        if self._asked is not None and "tag" not in self._lists:
+            self.warm(("tag",))
+            return []
+        return tag_hits(self.project_dir, q, limit, built_only=self._asked is not None, regex=regex)
 
     def hits(
-        self, q: str, kinds=tuple(KIND_ORDER), limit: Optional[int] = None, tags_built_only: bool = False
+        self, q: str, kinds=tuple(KIND_ORDER), limit: int = MAX_ROWS, words: bool = False
     ) -> List[tuple]:
         """``(rank, Hit, positions)`` best first (pages before symbols, genies, templates,
-        super genies, tags and functions among equal matches), at most ``limit`` (None: the
-        setting's rows)."""
-        self._ensure()
-        if limit is None:
-            limit = MAX_ROWS
+        super genies, tags and functions among equal matches), at most ``limit``. ``words``:
+        only the names and titles a word of which starts with ``q``."""
         scored = []
-        pool = []
-        if "page" in kinds:
-            pool += self.pages
-        pool += [h for h in self._elements if h.kind in kinds]
-        if "function" in kinds:
-            pool += self._functions
-        for h in pool:
-            m = SR.match(q, h.name, 1, True) if q else (0, [])
-            if m is not None:
-                scored.append((m[0], KIND_ORDER[h.kind], h.name.lower(), h, m[1]))
-        if "tag" in kinds and q:
-            for h in tag_hits(self.project_dir, q, built_only=tags_built_only):
-                m = SR.match(q, h.name, 1, True) or (90, [])
-                scored.append((m[0], KIND_ORDER["tag"], h.name.lower(), h, m[1]))
-        scored.sort(key=lambda t: t[:3])
-        return [(t[0], t[3], t[4]) for t in scored[:limit]]
+        for kind in kinds:
+            if kind == "tag":
+                for h in self._tags(q, MAX_TAGS) if q else ():
+                    m = SR.match(q, h.name, 99 if words else 1, True, loose=not words)
+                    if m is not None or not words:
+                        scored.append((*(m or (90, [])), h))
+                continue
+            names = self.names(kind)
+            if names is not None:
+                scored += [(r, pos, h) for r, h, pos in names.find(q, limit, words)]
+        best = heapq.nsmallest(limit, scored, key=lambda t: (t[0], KIND_ORDER[t[2].kind], t[2].name.lower()))
+        return [(r, h, pos) for r, pos, h in best]
 
-    def matching(
-        self, m, kinds=tuple(KIND_ORDER), limit: Optional[int] = None, tags_built_only: bool = False
-    ) -> list:
-        """The Hits whose name the matcher ``m`` (a regular expression) finds, by kind then
-        name, at most ``limit`` (None: the setting's rows). The tags come from the tag index
+    def matching(self, m, kinds=tuple(KIND_ORDER), limit: int = MAX_ROWS) -> list:
+        """The Hits whose name, or a page's title, the matcher ``m`` (a regular expression)
+        finds, by kind, the names first, at most ``limit``. The tags come from the tag index
         (an empty query would skip them)."""
-        self._ensure()
-        if limit is None:
-            limit = MAX_ROWS
-        pool = []
-        if "page" in kinds:
-            pool += self.pages
-        pool += [h for h in self._elements if h.kind in kinds]
-        if "function" in kinds:
-            pool += self._functions
-        out = [h for h in pool if m(h.name)]
-        if "tag" in kinds and m.text:
-            out += tag_hits(self.project_dir, m.text, limit=limit, built_only=tags_built_only, regex=True)
-        out.sort(key=lambda h: (KIND_ORDER[h.kind], h.name.lower()))
+        out = []
+        for kind in kinds:
+            if kind == "tag":
+                out += self._tags(m.text, limit, regex=True) if m.text else []
+                continue
+            names = self.names(kind)
+            out += [
+                h for h in (names.hits if names is not None else ()) if m(h.name) or (h.title and m(h.title))
+            ]
+        out.sort(key=lambda h: (KIND_ORDER[h.kind], not m(h.name), h.name.lower()))
         return out[:limit]
 
 
@@ -387,8 +475,9 @@ def _strings(value, depth: int = 0, out: Optional[list] = None) -> list:
         for v in list(value.values())[:50]:
             _strings(v, depth + 1, out)
     elif dataclasses.is_dataclass(value):
-        for f in dataclasses.fields(value):
-            _strings(getattr(value, f.name, None), depth + 1, out)
+        for v in vars(value).values():
+            if v is not None and not isinstance(v, (int, float)):
+                _strings(v, depth + 1, out)
     return out
 
 
@@ -403,7 +492,14 @@ class PageObject:
     kind_id: str  # ObjectKind value ('genie')
     element: str  # lib.element
     caption: str
-    fields: tuple  # its tags and expressions
+    source: object  # the model's object
+
+    @cached_property
+    def fields(self) -> tuple:
+        """Its tags and expressions (read when no name was found)."""
+        o = self.source
+        out = [str(v) for v in (*o.substitutions.values(), *o.genie_params.values()) if str(v).strip()]
+        return tuple(dict.fromkeys(out + _strings(o.animations)))
 
 
 def object_index(doc) -> List[PageObject]:
@@ -428,10 +524,6 @@ def object_index(doc) -> List[PageObject]:
             for ext in (".<ctm", ".<ctl", ".<ctt"):
                 if ref.lower().endswith(ext):
                     ref = ref[: -len(ext)]
-            fields = []
-            fields += [str(v) for v in o.substitutions.values() if str(v).strip()]
-            fields += [str(v) for v in o.genie_params.values() if str(v).strip()]
-            fields += _strings(o.animations)
             name = ""
             if qualified is not None:
                 try:
@@ -447,7 +539,7 @@ def object_index(doc) -> List[PageObject]:
                     getattr(o.kind, "value", "unknown"),
                     ref,
                     " ".join((o.style.text or "").split()),
-                    tuple(dict.fromkeys(fields)),
+                    o,
                 )
             )
         except Exception:  # noqa: BLE001 -- one odd object leaves the rest listed
@@ -596,11 +688,7 @@ def run_hit(window, h, mode: str = "default", listed=()) -> None:
     w = window
     try:
         if h.kind == "page":
-            if mode == "new_window" and hasattr(w, "_new_window"):
-                nw = w._new_window()
-                nw.open_document(h.data)
-            else:
-                w.open_document(h.data)
+            (w.open_in_new_window if mode == "new_window" else w.open_document)(h.data)
         elif h.kind == "tab":
             k = next((i for i, e in enumerate(getattr(w, "_docs", ())) if e["doc"] is h.data), -1)
             if k >= 0:
@@ -724,7 +812,8 @@ class QuickOpen(QtWidgets.QFrame):
         self.setObjectName("QuickOpen")
         self._window = window
         self._opener = opener
-        self._sources = Sources()
+        self._sources = Sources(self)
+        self._sources.ready.connect(self._more_read)
         self._objects = ObjectSource()
         self._hits: list = []
         self._project_dir = ""
@@ -871,6 +960,7 @@ class QuickOpen(QtWidgets.QFrame):
         """Tab: this project and its includes, or every project of the install."""
         new = "install" if self._sources.scope == "project" else "project"
         self._sources.set_project_dir(self._project_dir, new)
+        self._sources.warm()
         self._show_scope()
         self._refill()
 
@@ -881,6 +971,7 @@ class QuickOpen(QtWidgets.QFrame):
             self._sources.set_project_dir(self._project_dir, scope)
             self._show_scope()
             if self.isVisible():
+                self._sources.warm()
                 self._refill()
 
     def _show_scope(self, mode: str = "") -> None:
@@ -969,7 +1060,12 @@ class QuickOpen(QtWidgets.QFrame):
     # -- showing ----------------------------------------------------------------------
     def open_at(self, project_dir: str, global_pos=None, prefill: str = "") -> None:
         self.set_project_dir(project_dir)
+        self._edit.blockSignals(True)
         self._edit.setText(prefill)
+        self._edit.blockSignals(False)
+        self._sources.names("page", now=True)  # (the first list to show)
+        if prefill:
+            self._sources.warm()
         self._refill()
         w = self._window.width() if self._window is not None else 0
         show_pv = w <= 0 or w >= 900
@@ -1019,7 +1115,12 @@ class QuickOpen(QtWidgets.QFrame):
             y = max(a.top(), min(f.top(), a.bottom() + 1 - f.height()))
             self.move(x, y)
 
-    def _refill(self) -> None:
+    def _more_read(self) -> None:
+        """A list was read: what it adds to the rows shown."""
+        if self.isVisible() and query_mode(self._edit.text()) == "find":
+            self._refill(renew=True)
+
+    def _refill(self, _text: str = "", renew: bool = False) -> None:
         q = self._edit.text()
         mode = query_mode(q)
         self._show_scope(mode)
@@ -1047,7 +1148,7 @@ class QuickOpen(QtWidgets.QFrame):
                 self._hits.append(h)
         if not self._hits:
             rows = [SR.note(self._empty_text(q, mode, kinds, words))]
-        self._list.set_rows(rows)
+        (self._list.renew_rows if renew else self._list.set_rows)(rows)
         self._fit_list()
         if self.isVisible():
             self._fit_screen()
@@ -1066,6 +1167,8 @@ class QuickOpen(QtWidgets.QFrame):
             return goto_note(self._window, q.lstrip()[1:].strip())
         if self._edit.regex and words and not self._edit.matcher(words).ok:
             return "Not a regular expression: %s" % self._edit.matcher(words).error
+        if self._sources.reading(kinds):
+            return "Searching…"
         if q.strip():
             what = "page, symbol, genie, tag or function" if len(kinds) > 1 else KIND_LABEL[kinds[0]]
             if self._sources.scope == "project":

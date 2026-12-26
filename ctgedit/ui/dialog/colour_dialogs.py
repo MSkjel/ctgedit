@@ -226,7 +226,7 @@ class _Strip(QtWidgets.QWidget):
 
 # --------------------------------------------------------------------------- Edit Favorite Colors
 class FavoriteColorsDialog(QtWidgets.QDialog):
-    """Tools > Edit Favorite Colors... (help 1172092) on
+    """Tools > Colours > Edit Favourite Colours... (help 1172092) on
     a COPY of the project palette (format.colourpalette.Palette): the caller
     saves :meth:`palette_` when :meth:`palette_changed`, and uses
     :meth:`result_pair` -- the colour the dialog shows at OK."""
@@ -756,7 +756,7 @@ def _dialog_qss() -> str:
 
 
 class SwapColorsDialog(QtWidgets.QDialog):
-    """Tools > Swap Colors."""
+    """Tools > Colours > Swap Colours."""
 
     #: Apply / OK: swap the colours of what 'Apply to' names
     applyRequested = QtCore.Signal()
@@ -1234,7 +1234,7 @@ class _BeforeAfter(QtWidgets.QWidget):
 
 
 class AdjustColorsDialog(QtWidgets.QDialog):
-    """Tools > Adjust Colors."""
+    """Tools > Colours > Adjust Colours."""
 
     #: Apply / OK: adjust the colours of what 'Apply to' names
     applyRequested = QtCore.Signal()

@@ -140,7 +140,7 @@ class PictureTools:
             say(self, "No colour is in the selected hue range. Nothing was changed.")
 
     def _favorite_colors(self) -> None:
-        """Tools > Edit Favorite Colors: the favourites of this project's
+        """Tools > Colours > Edit Favourite Colours: the favourites of this project's
         palette (its citect.pal, shared with the Graphics Builder)."""
         from .. import colour_picker
 
@@ -153,7 +153,7 @@ class PictureTools:
 
     # ------------------------------------------------------ bitmap editor
     def _bitmap_target(self, quiet: bool = False):
-        """The embedded bitmap Tools > Bitmap Editor edits: the selected one,
+        """The embedded bitmap Tools > Pictures > Bitmap Editor edits: the selected one,
         or the only one inside a selected small plain group (a logo symbol
         holds one bitmap). ``(index, None)`` or ``(None, reason)``;
         ``quiet`` = a state query (no status message)."""
@@ -186,7 +186,7 @@ class PictureTools:
         return i, None
 
     def _bitmap_editor(self) -> None:
-        """Tools > Bitmap Editor (F9): edit the selected bitmap's pixels (both
+        """Tools > Pictures > Bitmap Editor (F9): edit the selected bitmap's pixels (both
         flash states) and put them back into the same record (a modeless
         window; one per bitmap)."""
         i, why = self._bitmap_target()
@@ -439,7 +439,7 @@ class PictureTools:
         )
 
     def _export_picture(self) -> None:
-        """File > Export Picture…: save the selected picture as a file (a bitmap as PNG,
+        """Tools > Pictures > Export Picture…: save the selected picture as a file (a bitmap as PNG,
         BMP or JPEG, both states of a flashing one; a drawing as .wmf or as PNG)."""
         i, kind = self._picture_target(quiet=True)
         if i is None:
@@ -546,7 +546,7 @@ class PictureTools:
         return QtGui.QImage(bytes(rgba), w, h, w * 4, QtGui.QImage.Format_RGBA8888).copy()
 
     def _resample_picture(self) -> None:
-        """Tools > Resample Picture to Its Size: a stretched bitmap's pixels made the
+        """Tools > Pictures > Resample Picture to Its Size: a stretched bitmap's pixels made the
         size it has on the page, scaled smoothly (the runtime stretches a bitmap
         coarsely). One undo step."""
         i, kind = self._picture_target()

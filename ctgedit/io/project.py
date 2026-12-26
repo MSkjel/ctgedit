@@ -806,10 +806,11 @@ def _find_item_row(t, low: str) -> Optional[int]:
     return None
 
 
-def _text_hits(text: str, starts, q, rows) -> List[int]:
+def _text_hits(text: str, starts, q, rows, most: int = 0) -> List[int]:
     """The rows (``rows[k]`` for each line k of ``text``) whose line contains ``q`` (a text,
     or a compiled regular expression: ^ and $ anchor each line, re.M; a match is checked
-    on its own line, so one that ran over a line break does not count)."""
+    on its own line, so one that ran over a line break does not count), the first ``most``
+    of a text (0 = all)."""
     out = []
     n = len(starts)
     if not isinstance(q, str):
@@ -822,13 +823,15 @@ def _text_hits(text: str, starts, q, rows) -> List[int]:
                 out.append(rows[k])
             m = q.search(text, nxt) if nxt <= len(text) else None
         return out
-    if len(q) <= 2:
+    if len(q) <= 2 and not most:
         # a short text hits most lines: one substring test per line instead
         return [rows[k] for k, line in enumerate(text.split("\n")) if q in line]
     pos = text.find(q)
     while pos >= 0:
         k = bisect.bisect_right(starts, pos) - 1
         out.append(rows[k])
+        if len(out) == most:
+            break
         nxt = starts[k + 1] if k + 1 < n else len(text)
         pos = text.find(q, nxt)
     return out
@@ -1256,10 +1259,10 @@ class TagIndex:
                 continue
             if s.kind in kinds:
                 text_, starts = _name_text(s.table)
-                for r in _text_hits(text_, starts, low, _named_rows(s.table)):
+                for r in _text_hits(
+                    text_, starts, low, _named_rows(s.table), max(1, 4 * limit + 1 - len(more))
+                ):
                     more.append((s.name[r].lower(), 2 * k, self.code(k, r)))
-                    if len(more) > 4 * limit:
-                        break
             # (an Equip.Item text is built for a big table only when a filter asked for it;
             # the names that start with the text were found above)
             if (
@@ -1269,10 +1272,8 @@ class TagIndex:
                 and (len(s.name) <= _ITEM_TEXT_ROWS or "item_text" in s.table._derived)
             ):
                 text_, starts = _item_text(s.table)
-                for r in _text_hits(text_, starts, low, _item_rows(s.table)):
+                for r in _text_hits(text_, starts, low, _item_rows(s.table), 4 * limit + 1 - len(more)):
                     more.append((_item_key(s.equip[r], s.item[r]), 2 * k + 1, self.code(k, r, True)))
-                    if len(more) > 4 * limit:
-                        break
         more.sort()
         for kl, _rank, c in more:
             if kl not in seen:

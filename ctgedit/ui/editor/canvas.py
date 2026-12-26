@@ -570,7 +570,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._hover_unit: list[int] = []
         self._highlight: list[int] = []
         self._pending: list[int] = []
-        self._changed: list[int] = []  # View > Mark Changes Since Save
+        self._changed: list[int] = []  # View > Changes > Mark Changes Since Save
         self._space_pan = False
 
         # node editing (reshape): the object whose nodes are selected, the
@@ -1466,7 +1466,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             self.zoomChanged.emit(self.zoom())
 
     def fit_all(self) -> None:
-        """View > Fit All Objects (Ctrl+3): frame the page and everything
+        """View > Zoom > Fit All Objects (Ctrl+3): frame the page and everything
         drawn around it (off-page objects, a genie's far members) with a 3 %
         margin."""
         sc = self.scene()
@@ -1858,7 +1858,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._apply_fit()
 
     def fit_page(self) -> None:
-        """View > Fit Page: :meth:`fit`, gliding there; Previous View comes back."""
+        """View > Zoom > Fit Page: :meth:`fit`, gliding there; Previous View comes back."""
         with self.view_change():
             self.fit()
 

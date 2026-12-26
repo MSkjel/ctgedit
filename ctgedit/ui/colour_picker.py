@@ -894,7 +894,7 @@ def edit_favourites(
     flash: bool = True,
     transparent: bool = True,
 ) -> Optional[Pair]:
-    """Tools > Edit Favorite Colors (and the picker's Edit...): edit the
+    """Tools > Colours > Edit Favourite Colours (and the picker's Edit...): edit the
     project palette's favourites; OK saves them (the project's citect.pal)
     and returns the colour the dialog shows. None = cancelled."""
     from .dialog.colour_dialogs import FavoriteColorsDialog

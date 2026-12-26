@@ -14,7 +14,7 @@ from __future__ import annotations
 import contextlib
 import traceback
 import types
-from typing import Iterable, Optional
+from typing import Callable, Iterable, Optional
 
 from PySide6 import QtCore, QtWidgets
 
@@ -247,12 +247,14 @@ def choose(
     warning: bool = False,
     destructive: str = "",
     details: str = "",
+    made: Optional[Callable] = None,
 ) -> Optional[str]:
     """A question answered by buttons named for what they do (``actions``: 'Replace All 3',
     'Only the Selected One'), never Yes / No, and Cancel. ``default``: the action Enter
     picks (None: Cancel; never the ``destructive`` one); ``detail``: a second paragraph;
     ``warning``: its icon is the warning's; ``destructive``: the action that deletes or
-    overwrites (its button's role says so); ``details``: a long list behind Show Details.
+    overwrites (its button's role says so); ``details``: a long list behind Show Details;
+    ``made(box)``: called before the box shows, for a part that is filled in while it does.
     The action clicked, None for Cancel. A seam: tests replace it."""
     if _unanswered():
         # (the tests: a question they did not answer fails at once, never waits)
@@ -273,6 +275,8 @@ def choose(
         set_primary(act)
     box.setDefaultButton(act or cancel)
     box.setEscapeButton(cancel)
+    if made is not None:
+        made(box)
     box.exec()
     return buttons.get(box.clickedButton())
 

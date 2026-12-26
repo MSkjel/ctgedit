@@ -414,7 +414,7 @@ class HelpWindow(QtWidgets.QMainWindow):
     def _command_rows(self, q: str) -> list:
         """Up to three menu commands that match (as the palette matches them)."""
         from .. import help as UH
-        from .palette import Command, command_rank, command_row, harvest_actions
+        from .palette import Command, command_row, harvest_actions, rank_command
 
         main = UH.action_target()
         if main is None or len(q) < 2:
@@ -423,16 +423,16 @@ class HelpWindow(QtWidgets.QMainWindow):
         try:
             for k, (a, crumb, label) in enumerate(harvest_actions(main.menuBar())):
                 c = Command(a, crumb, label, k)
-                s = command_rank(q, c.bare, "")
-                if 0 <= s < 100:
-                    scored.append((s, k, c))
+                found = rank_command(q, c)
+                if found is not None and found[0] < 100:
+                    scored.append((found[0], k, c))
         except RuntimeError:  # swallow-ok: the editor window went
             return []
         scored.sort(key=lambda t: (t[0], t[1]))
         out = []
         for _s, _k, c in scored[:MAX_COMMANDS]:
             r = command_row(main, c)
-            r.text = "Command: %s > %s" % (c.crumb, c.name) if c.crumb else "Command: %s" % c.name
+            r.text = "Command: %s > %s" % (c.crumb, c.bare) if c.crumb else "Command: %s" % c.name
             r.detail = "Shows it in the menu. Shift+click runs it"
             m = SR.match(q, r.text, substring_min=3)
             r.hits = tuple(m[1]) if m else ()
@@ -493,7 +493,7 @@ class HelpWindow(QtWidgets.QMainWindow):
 
             main = UH.action_target()
             if main is not None:
-                UH.show_command(main, r.data[0], run=False)
+                UH.show_command(main, r.data.action, run=False)
             return
         self.open_result(r)
 
@@ -529,7 +529,7 @@ class HelpWindow(QtWidgets.QMainWindow):
             if last == key and ((now - when) * 1000 < QtWidgets.QApplication.doubleClickInterval()):
                 return
             self._last_run = (key, now)
-            action = r.data[0]
+            action = r.data.action
             from .. import help as UH
 
             main = UH.action_target()

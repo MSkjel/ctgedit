@@ -16,6 +16,7 @@ for _p in (TESTS, HERE):  # (this folder first)
     sys.path.insert(0, _p)
 
 from shared_fixtures import *  # noqa: E402,F401,F403
+from shared_fixtures import __all__  # noqa: E402,F401  (the isolation's names start with '_')
 import corpus  # noqa: E402
 import hermetic  # noqa: E402
 

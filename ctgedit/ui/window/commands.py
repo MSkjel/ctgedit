@@ -282,8 +282,8 @@ class Commands:
         return "compile" if got == comp else ("run" if got == run else "cancel")
 
     def _run_project(self) -> None:
-        """File > Run: save, compile and start the runtime."""
-        # (no page open: the project of the most recent page, as File > Compile)
+        """Project > Run: save, compile and start the runtime."""
+        # (no page open: the project of the most recent page, as Project > Compile)
         target = None if isinstance(self.doc, ElementDocument) else self._compile_target()
         if target is None:
             self._launch_external("RuntimeManager.exe")
@@ -311,7 +311,7 @@ class Commands:
         self._run_compiled(target, project, False)
 
     def _run_compiled(self, target, project: str, compiled: bool) -> None:
-        """File > Run once ``project`` is compiled (``compiled`` False: as it is): a runtime
+        """Project > Run once ``project`` is compiled (``compiled`` False: as it is): a runtime
         that runs it shows the page again; another one stops only when the user says so."""
         from ...backend import ctapi, runtime
 

@@ -83,11 +83,13 @@ State the mixins share is declared once on `ui/main_window_base.WindowState`;
 `tests/test_window_state.py` checks that no mixin reads window state that is not declared.
 `ViewState.ENABLE_WHEN` lists when each command is enabled.
 
-The tool row (`ui/window/tool_row.py`) is an `OverflowRow` (`ui/overflow_row.py`, also the
-Simulate window's toolbar): each button says when it loses its name and when it goes into the
-'…' menu, and one of the selection's buttons shows while one of its commands is enabled. A new
-command needs a place in the menus first; a button in the row is extra. With no page open
-`ui/window/start_layout.py` hides the row and the page panels, and puts them back.
+The tool row (`ui/window/tool_row.py`) is a `ToolBand` (`ui/tool_band.py`): groups of big buttons
+and stacks of two. Nothing comes or moves with the selection; what cannot run is grey. In a narrow
+window names go first, then groups fold into one button with a menu (`tool_band.fit`). It shares
+`ButtonRow` (the keyboard, the '…' menu) with `OverflowRow` (`ui/overflow_row.py`), the one line of
+the Simulate window. A new command needs a place in the menus first; a button in the row is extra.
+With no page open `ui/window/start_layout.py` hides the row and the page panels, and puts them
+back.
 
 ## Caches, settings and logs
 

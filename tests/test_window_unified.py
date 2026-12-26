@@ -187,11 +187,11 @@ def test_the_menus_have_the_submenus_the_help_names(win):
         m for m in win.menuBar().findChildren(QtWidgets.QMenu) if m.title().replace("&", "") == "Tools"
     )
     subs = {a.text() for a in tools.actions() if a.menu() is not None}
-    assert {"Colours", "Pictures", "External Tools"} <= subs
+    assert {"Genies and Symbols", "Page Template", "Colours", "Pictures", "External Tools"} <= subs
     edit = next(
         m for m in win.menuBar().findChildren(QtWidgets.QMenu) if m.title().replace("&", "") == "Edit"
     )
-    assert "Library" in {a.text() for a in edit.actions() if a.menu() is not None}
+    assert {"Select", "Lock", "Hide"} <= {a.text() for a in edit.actions() if a.menu() is not None}
 
 
 def test_a_disabled_view_history_command_follows_one_rule(win):

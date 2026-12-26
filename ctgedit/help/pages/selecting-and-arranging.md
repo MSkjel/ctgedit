@@ -6,19 +6,19 @@ With the Select tool ([[V]]):
 
 - Click an object to select it. Groups, genies and symbols select as one unit.
 - [[Shift]]+click or [[Ctrl]]+click adds or removes an object.
-- Drag on empty space for a selection box. Edit > Select > Selection Box
-  sets what it takes: Enclose (fully inside), Touch (anything it crosses) or
+- Drag on empty space for a selection box. The arrow of **Select** in the tool row (or Edit >
+  Select > Selection Box) sets what it takes: Enclose (fully inside), Touch (anything it crosses) or
   Auto (right-to-left touches, left-to-right encloses).
 - [[Shift]]+drag adds to the selection, [[Ctrl]]+drag toggles.
 - Drag starting on a large background panel also makes a box. To move the panel, click it
-  first; right-click > **Lock as Background** keeps it out of the way.
+  first; Edit > Lock > **Lock as Background** keeps it out of the way.
 - [[Shift]]+drag starting on any unselected object makes a box that adds to the selection.
 - Click one of several selected objects to select only it. Dragging it moves them all.
 - [[Alt]]+click cycles through overlapping objects under the pointer. Right-click where objects
   overlap for a **Select** list.
 - Edit > Select All ([[Ctrl+A]]) selects everything editable; [[Esc]] deselects.
-- Edit > Select > Select Only limits clicks to one kind of object. The status bar then says so;
-  click that to select everything again.
+- **Select only**, under the same arrow, limits clicks to one kind of object. The status bar then
+  says so; click that to select everything again.
 
 To work inside a group, double-click it: the object under the pointer is selected, and clicks pick
 the group's objects until you click outside it. Duplicate, [[Ctrl]]+drag and Group work on them
@@ -45,14 +45,15 @@ These skip locked, template and hidden objects.
 
 - [[Tab]] and [[Shift+Tab]] step through objects in reading order. [[Ctrl+F6]] goes to the panels.
 - [[Ctrl+Alt]] + an arrow selects the nearest object in that direction.
-- [[Enter]] opens the properties (a genie's parameters). [[Shift+Enter]] selects the parent group or genie,
+- [[Enter]] opens the properties (a genie's parameters). [[Shift+Enter]] selects the parent group
+  or genie,
   [[Ctrl+Enter]] the first object inside it.
 - [[Shift+F10]] or the Menu key opens the context menu.
 
 ### The selection toolbar
 
 A small toolbar next to the selection has common commands. Settings > Appearance changes them;
-**View > Show Selection Toolbar** turns it off.
+**View > Canvas > Show Selection Toolbar** turns it off.
 
 ## Move
 
@@ -122,9 +123,9 @@ Paste Special… asks which to paste.
 Edit > Styles > Copy Appearance ([[Ctrl+Alt+C]]) copies an object's look; Paste Appearance
 ([[Ctrl+Alt+V]]) applies it to the selection.
 
-Edit > Styles > Copy Animation ([[Ctrl+Alt+Shift+C]]) copies what moves, fills, shows, disables or commands
-an object. Paste Animation ([[Ctrl+Alt+Shift+V]]) gives it to the selection. It replaces their
-animations of the same kinds, keeps the others, and leaves out what an object can't have.
+Edit > Styles > Copy Animation ([[Ctrl+Alt+Shift+C]]) copies what moves, fills, shows, disables or
+commands an object. Paste Animation ([[Ctrl+Alt+Shift+V]]) gives it to the selection. It replaces
+their animations of the same kinds, keeps the others, and leaves out what an object can't have.
 
 Edit > Styles keeps named looks: see [Named styles](colours.md#named-styles).
 
@@ -134,8 +135,8 @@ Locked objects can't be selected by clicking, moved or changed. Template objects
 Objects you lock stay selected, with a padlock instead of handles; a padlock also shows on a locked
 object under the pointer.
 
-- Edit > Lock > Lock or Unlock Selection ([[Ctrl+L]]) toggles. With nothing selected it unlocks the
-  object under the pointer.
+- Edit > Lock > Lock Object ([[Ctrl+L]]) locks the selection. When it is locked the command is
+  Unlock Object. With nothing selected the key unlocks the object under the pointer.
 - Edit > Lock > Unlock All Objects ([[Ctrl+Alt+L]]), or right-click a locked object.
 - Edit > Lock > Break Lock Mode ignores locks while it's on. The status bar shows it; click
   there to turn it off.
@@ -153,8 +154,8 @@ An object's name is how Cicode finds it. Edit > Rename… renames one in the Obj
 
 Invalid or clashing names show in red.
 
-View > Hide or Show Selection ([[Ctrl+Shift+H]]) hides objects in the editor only. View > Show All
-Hidden Objects or [[Ctrl+Z]] brings them back.
+Edit > Hide > Hide or Show Selection ([[Ctrl+Shift+H]]) hides objects in the editor only. Edit >
+Hide > Show All Hidden Objects or [[Ctrl+Z]] brings them back.
 
 ## Group and ungroup
 
@@ -174,8 +175,10 @@ Forward (`Ctrl+]` or [[Alt+PgUp]]), Send Backward (`Ctrl+[` or [[Alt+PgDown]]) a
   Right ([[Alt+Shift+Right]]), Align Top ([[Alt+Shift+Up]]), Align Vertical Centres
   ([[Alt+Shift+M]]) and Align Bottom ([[Alt+Shift+Down]]). 
 - Arrange > Align… ([[Ctrl+Shift+A]]) does both directions at once, with **Even (centres)**
-  spacing for three or more objects. **Align to** chooses the selection, the object selected
-  last, or the page. The page previews the result; **Apply** moves the objects.
+  spacing for three or more objects. The page previews the result; **Apply** moves the objects.
+- **Align to** chooses the selection, the object selected last, or the page: in Arrange > Align To,
+  **Align To** in the tool row and the Align window. It is the selection again the next time ctgedit
+  starts.
 - **Use genie hot spots** lines up genies by their placement points, whatever their labels'
   widths.
 - Arrange > Distribute Horizontally ([[Alt+Shift+H]]) / Vertically ([[Alt+Shift+V]]) spaces
@@ -197,7 +200,7 @@ percentage or in pixels. The window follows the selection.
 
 ## Go to an object
 
-Edit > Goto Object… ([[Ctrl+G]]) shows the page's objects as a tree. Type an AN or the start of a
+Edit > Go to Object… ([[Ctrl+G]]) shows the page's objects as a tree. Type an AN or the start of a
 name in **Object AN** (use `Group.Name` for names inside groups). **Go To** selects and zooms to
 the object; **Properties…** opens it. **Columns** adds more detail, such as position, element and
 genie parameters, and makes it searchable.
@@ -235,7 +238,7 @@ saved so far; Undo Replace All puts them back.
 
 ## Retarget a page
 
-Project > Retarget Page… changes the tags, genie inputs, labels and object names of a page in one
+Tools > Retarget Page… changes the tags, genie inputs, labels and object names of a page in one
 table, to reuse a page for other equipment.
 
 1. To change only some objects, select them first.
@@ -268,7 +271,7 @@ when you close the window during the run. Names in genie parameters are listed, 
 Compile the project to use the new names.
 
 > **Coming from the Graphics Builder:** Find and Replace is ctgedit's own, not Studio's. Align
-> moves nothing until Apply. Goto Object stays open after Go To.
+> moves nothing until Apply. Go to Object stays open after Go To.
 >
 > A copied genie that refers to its own AN is bound to the copy's AN in ctgedit; the Graphics
 > Builder's copy keeps driving the original. <!-- limit:WP22 -->

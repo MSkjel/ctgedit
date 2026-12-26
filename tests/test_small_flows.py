@@ -10,6 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
 from PySide6 import QtCore, QtTest, QtWidgets  # noqa: E402
+from qtkit import lists_read  # noqa: E402
 from test_canvas_select_ux import _close, _open, _pump  # noqa: E402
 
 BLUE = 0x3366CC
@@ -162,6 +163,7 @@ def test_quick_open_says_where_it_looked(win):
         text = q._empty_text("p:zzqq", "find", ("page",), "zzqq")
         assert text == 'No page in this project matches "zzqq". Tab searches all projects'
         q.set_scope("install")
+        lists_read(q)
         assert q._empty_text("p:zzqq", "find", ("page",), "zzqq") == 'No page matches "zzqq"'
     finally:
         q.hide()

@@ -1,4 +1,4 @@
-"""Tools > Check Page and its findings in the Findings panel."""
+"""Project > Check Page and its findings in the Findings panel."""
 
 import os
 import shutil

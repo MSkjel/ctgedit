@@ -502,6 +502,12 @@ def g_paste_genie(p, fg):
     plus(p, 15.4, 15.4)
 
 
+def g_edit_definition(p, fg):
+    p.drawPath(puzzle_path(2.4, 5.0, 12.2))
+    punch(p, R(9.6, 1.4, 8.6, 9.6))
+    pencil(p, 10.6, 10.2, 17.4, 2.6, 2.8)
+
+
 def g_composite_genie(p, fg):
     p.drawPath(puzzle_path(2.4, 2.4, 10.0))
     path = puzzle_path(7.6, 7.2, 10.4)
@@ -531,13 +537,6 @@ def g_paste_special(p, fg):
     filled(p, fg, "rect", 6.2, 2.8, 5.2, 2.8)
     punch_ellipse(p, R(10.0, 9.0, 9.0, 9.0))
     star(p, 14.5, 13.5, 3.8, accent())
-
-
-def g_paste_symbol(p, fg):
-    width(p, 1.4)
-    for x, y in ((3.0, 3.0), (9.6, 3.0), (3.0, 9.6)):
-        p.drawRect(R(x, y, 4.6, 4.6))
-    plus(p, 14.6, 14.6, 3.0)
 
 
 def g_flashing(p, fg):
@@ -1940,8 +1939,6 @@ ACTION_ICONS = {
     "act_goto": "goto",
     "act_find": "find",
     "act_replace": "replace",
-    "act_lock": "lock",
-    "act_unlock": "unlock",
     "act_break_lock": "lock_mode",
     "act_print": "print",
     "act_export_page": "export_page",
@@ -1951,7 +1948,6 @@ ACTION_ICONS = {
     "act_import": "import",
     "act_import_flash": "flashing",
     "act_paste_flash": "paste_flashing",
-    "act_paste_symbol": "paste_symbol",
     "act_paste_genie": "paste_genie",
     "act_paste_super": "super_genie",
     "act_paste_special": "paste_special",
@@ -2006,7 +2002,6 @@ ACTION_ICONS = {
     "act_paste_composite": "paste_composite",
     "act_replace_genie": "puzzle",
     "act_retarget_page": "retarget",
-    "act_var_tags": "variable_tags",
     "act_pack_libs": "pack_libraries",
     "act_pack_db": "db_exchange",
     "act_update_pages": "update_pages",
@@ -2069,6 +2064,9 @@ ACTION_ICONS = {
     "act_select_tag": "variable_tags",
     "act_select_previous": "select_previous",
     "act_lock_toggle": "lock",
+    "act_lock_background": "lock",
+    "act_edit_definition": "edit_definition",
+    "act_update_composite": "sync",
     "act_unlock_all": "unlock",
     "act_hide_toggle": "hide_selection",
 }

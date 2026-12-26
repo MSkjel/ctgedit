@@ -1847,7 +1847,7 @@ def _nests_any(sub: Optional["Element"], keys, resolver=None, _depth: int = 0, _
 def nested_keys(records) -> frozenset:
     """(library, element), lower case, of every genie nested in ``records`` (an element's
     records) whose copy carries its link: the ``merge_only`` of :func:`refresh_nested` that
-    composes every copy again, the structurally changed ones too (Edit > Library > Compose
+    composes every copy again, the structurally changed ones too (Tools > Genies and Symbols > Compose
     Nested Genies Again; ``merge_only=None`` merges only the copies that still line up)."""
     out = set()
     for po in records:

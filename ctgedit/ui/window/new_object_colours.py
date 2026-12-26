@@ -23,7 +23,8 @@ from ..main_window_base import (
 )
 
 from ...infra import caches as _caches
-from ..names import plural_word
+from ...features import object_colours as OC
+from ..names import plural, plural_word
 from ..notify import hint, say
 from .texts import OPEN_PAGE_FIRST
 
@@ -112,7 +113,7 @@ class NewObjectColours:
 
     def _install_new_colours(self) -> None:
         """The colours of new objects follow the page shown (its colour, a tab switch, an
-        undo): the swatch pair is painted again (MainWindow construction)."""
+        undo): the squares are painted again (MainWindow construction)."""
         self.props.changed.connect(self._update_colour_button)
         self.doc_tabs.currentChanged.connect(self._update_colour_button)
         for a in (self.act_undo, self.act_redo):
@@ -123,9 +124,28 @@ class NewObjectColours:
         doc = getattr(self, "doc", None)
         return getattr(doc, "page", None) if doc is not None else None
 
+    def shown_colours(self) -> dict:
+        """What the tool row's colours show: the selection's with the Select tool, else
+        those of new objects."""
+        view = getattr(self, "view", None)
+        if not getattr(self, "_sel", None) or view is None or view.tool() != "select":
+            return self.new_object_colours()
+        objects = self.doc.page.objects
+        got = OC.common(objects[i] for i in self._coloured_selection())
+        hollow = got.get(OC.FILL) == OC.HOLLOW
+        out: dict = {p: got.get(p, 0xC0C0C0) for p in (OC.FILL, OC.LINE, OC.TEXT)}
+        if hollow:
+            out[OC.FILL] = 0
+        return dict(out, no_fill=hollow, auto=False, selection=True, can=tuple(got))
+
+    def _coloured_selection(self) -> list:
+        """The selected objects whose colours can be set."""
+        n = len(self.doc.page.objects)
+        return self._filter_template([i for i in self._sel if 0 <= i < n], "colour", quiet=True)
+
     def new_object_colours(self) -> dict:
-        """What the tool row's swatches shows: the fill, line and text colours on the page
-        shown, No fill and whether they follow the page."""
+        """The colours of new objects: fill, line and text on the page shown, No fill and
+        whether they follow the page."""
         from ..editor import draw_styles as DS
 
         out = dict(DS.colours(self._colour_page()))
@@ -134,13 +154,13 @@ class NewObjectColours:
         return out
 
     def _update_colour_button(self, *_a) -> None:
-        """The swatch pair and the colour commands show the colours as they are now."""
+        """The colour squares and the colour commands show the colours as they are now."""
         from ..editor import draw_styles as DS
 
         pair = getattr(self, "new_colours", None)
         if pair is not None:
             with contextlib.suppress(RuntimeError):
-                pair.update()
+                pair.refresh()
         for name, on in (
             ("act_new_no_fill", DS.no_fill()),
             ("act_new_colours_auto", DS.colour_mode() == "auto"),
@@ -159,13 +179,12 @@ class NewObjectColours:
             panel.refresh_tool_style()
 
     def _colour_popover(self, target: str = "fill") -> None:
-        """The colour picker of a colour of new objects (the swatch pair, Tools > Colours >
-        Colours of New Objects): ``target`` 'fill' / 'line' / 'text'."""
+        """The colour picker of a colour of new objects (Objects > Colours of New Objects):
+        ``target`` 'fill' / 'line' / 'text'."""
+        from ..colour_swatches import PartColourPicker
         from ..editor import draw_styles as DS
-        from ..swatch_pair import NewColourPopover
 
-        st = self.new_object_colours()
-        pop = NewColourPopover(target, st, self, no_fill=st["no_fill"], auto=st["auto"])
+        pop = PartColourPicker(target, self.new_object_colours(), self)
         page = self._colour_page()
 
         def chosen(which, colour):
@@ -181,15 +200,13 @@ class NewObjectColours:
                 % (colour & 0xFFFFFF),
             )
 
-        def no_fill(on):
-            self._set_new_no_fill(on)
-
-        def auto(on):
-            self._set_new_colours_auto(on)
-
         pop.chosen.connect(chosen)
-        pop.noFillToggled.connect(no_fill)
-        pop.autoToggled.connect(auto)
+        pop.noFillToggled.connect(self._set_new_no_fill)
+        pop.swapped.connect(self._swap_new_colours)
+        pop.autoToggled.connect(self._set_new_colours_auto)
+        self._open_colour_popover(pop)
+
+    def _open_colour_popover(self, pop) -> None:
         # a new picker per click (the palette may have changed): let each go
         # once it is closed -- picked, eye-dropped or dismissed
         pop.finished.connect(pop.deleteLater)
@@ -199,18 +216,62 @@ class NewObjectColours:
         pop.open_under(anchor)
 
     def _on_swatch_part(self, part: str) -> None:
-        """A click on a part of the tool row's swatches."""
-        if part == "swap":
-            self._swap_new_colours()
-        elif part == "no_fill":
-            from ..editor import draw_styles as DS
-
-            self._set_new_no_fill(not DS.no_fill())
-        else:
+        """A click on one of the tool row's colours: the selection's, else of new objects."""
+        st = self.shown_colours()
+        if not st.get("selection"):
             self._colour_popover(part)
+            return
+        from ..colour_swatches import PartColourPicker
+
+        pop = PartColourPicker(part, st, self)
+        pop.chosen.connect(self._colour_selection)
+        pop.noFillToggled.connect(lambda on: self._fill_selection(not on))
+        pop.swapped.connect(self._swap_selection_colours)
+        self._open_colour_popover(pop)
+
+    def _colour_selection(self, part: str, colour: int) -> None:
+        """``colour`` as the fill, line or text colour of what is selected."""
+        self._put_colours("%s colour" % part, lambda _o: {part: colour})
+
+    def _fill_selection(self, on: bool) -> None:
+        """Fill the selected shapes in the colour they had, or empty them."""
+
+        def want(o):
+            return {OC.FILL: (o.style.fill_colour or 0) & 0xFFFFFF if on else OC.HOLLOW}
+
+        self._put_colours("fill" if on else "no fill", want)
+
+    def _swap_selection_colours(self) -> None:
+        def want(o):
+            fill = OC.colour(o, OC.FILL)
+            if OC.FILL not in OC.parts(o) or fill == OC.HOLLOW:
+                return {}
+            return {OC.FILL: OC.colour(o, OC.LINE), OC.LINE: fill}
+
+        self._put_colours("swap fill and line", want)
+
+    def _put_colours(self, label: str, want) -> None:
+        """``want(object)`` = {part: colour} for each selected object, as one undo step."""
+        self.commit_nudge()
+        doc, refused = self.doc, 0
+        if doc is None:
+            return
+        with doc.batch(label):
+            for i in self._coloured_selection():
+                obj = doc.page.objects[i]
+                for part, c in want(obj).items():
+                    if part in OC.parts(obj) and not OC.put(doc, i, part, c):
+                        refused += 1
+        self._refresh()
+        if refused:
+            say(
+                self,
+                "%s takes its colours from the library." % plural(refused, "object").capitalize(),
+                "warning",
+            )
 
     def _swap_new_colours(self) -> None:
-        """Tools > Colours > Colours of New Objects > Swap Fill and Line (Shift+X)."""
+        """Objects > Colours of New Objects > Swap Fill and Line (Shift+X)."""
         from ..editor import draw_styles as DS
 
         DS.swap_fill_and_line(self._colour_page())
@@ -271,13 +332,14 @@ class NewObjectColours:
         return int(size[0]), int(size[1])
 
     def _paste_library_dialog(self, kind: str) -> None:
-        """Edit > Paste Symbol / Genie / Super Genie."""
+        """Objects > Symbol, Genie and Super Genie: choose the element, then click where it
+        goes."""
         if self.doc is None:
             say(self, OPEN_PAGE_FIRST, "warning")
             return
         from ..browser import PageBrowserDialog
 
-        titles = {"symbol": "Paste Symbol", "genie": "Paste Genie", "supergenie": "Paste Super Genie"}
+        titles = {"symbol": "Symbol", "genie": "Genie", "supergenie": "Super Genie"}
         # a symbol pick shows the Linked check box (genies are always linked)
         extra = {"linked_option": True} if kind == "symbol" else {}
         pick = PageBrowserDialog.get_library_element(
@@ -290,6 +352,8 @@ class NewObjectColours:
         )
         self._sync_paste_linked()
         if pick is None:
+            if kind == "symbol":
+                self._set_tool(self.view.tool())  # (the tool that was active keeps its mark)
             return
         library = os.path.splitext(os.path.basename(pick[0]))[0]
         self._arm_symbol_placement(library, pick[1], "ctl" if kind == "symbol" else "ctm")
@@ -451,7 +515,7 @@ class NewObjectColours:
                     copies = dlg.copies((x, y))
                     chosen = dlg.params_form.chosen()
             # a symbol is pasted linked or as an unlinked copy (the Linked
-            # setting: Library panel / Edit > Library > Paste Symbols Linked)
+            # setting: Library panel / Objects > Paste Symbols Linked)
             linked = ext != "ctl" or paste_linked()
             copies = copies or [((x, y), params)]
             placed: list = []

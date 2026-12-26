@@ -285,7 +285,7 @@ def library_link_label(ref, project_dir: str = "") -> tuple:
 
 
 # --------------------------------------------------------------------------- row labels
-# What an object is known by (the Objects panel's rows; Goto Object and Find can share it):
+# What an object is known by (the Objects panel's rows; Go to Object and Find can share it):
 # its name, a genie's element and the tag it is bound to, a text's caption. Qt-free: the
 # model only (strings the derive made), nothing parsed.
 

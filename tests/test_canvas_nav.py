@@ -686,7 +686,7 @@ def test_the_navigator_shows_zoomed_in_and_its_frame_pans(mixing):
     assert app_settings().value("view/navigator_collapsed", False, type=bool) is True
     assert nav.isVisible() and not m.isVisible()
     nav.toggle_collapsed()
-    # View > Navigator off
+    # View > Show Navigator on the Canvas off
     mixing.act_navigator.trigger()
     assert not nav.isVisible()
     mixing.act_navigator.trigger()

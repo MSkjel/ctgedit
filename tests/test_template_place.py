@@ -887,12 +887,11 @@ def test_new_page_command_creates_registered_page(fx_page, new_project, monkeypa
     monkeypatch.setattr(win, "_open_element", lambda *a: opened.append(a))
     win._edit_page_template()
     assert opened and opened[0][1] == "normal@XGA"
-    # Cut Link (confirmed) unlinks the page
+    # Cut Link to Template (confirmed) unlinks the page
     from ctgedit.ui import messages
 
     monkeypatch.setattr(messages, "choose", lambda *a, **k: a[3][0])  # (Cut Link)
-    win._sel = []
-    win._cut_link()
+    win._cut_template_link()
     assert win.doc.template_status()[0] == "none"
     win._update_actions()
     assert not win.act_cut_template_link.isEnabled()

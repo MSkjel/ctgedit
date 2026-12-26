@@ -170,8 +170,8 @@ def test_alt_shift_number_goes_to_that_tab_and_text_fields_keep_the_keys(win, tm
     win.goto_tab_actions[1].trigger()
     assert os.path.basename(win.doc.path) == "B.ctg"
     assert not win.goto_tab_actions[5].isEnabled()  # (three tabs)
-    win._fill_goto_tab_menu()
-    assert win.goto_tab_actions[0].text() == "&1 A"
+    win._fill_window_list()
+    assert any(a.text() == "A  (FxMain)\tAlt+Shift+1" for a in win._window_menu.actions())
     edit = QtWidgets.QLineEdit(win)
     monkeypatch.setattr(QtWidgets.QApplication, "focusWidget", staticmethod(lambda: edit))
     win.goto_tab_actions[0].trigger()
@@ -520,6 +520,30 @@ def test_move_to_a_new_window_keeps_the_document_and_its_undo(win, tmp_path):
     # and back by a drop of its tab on the first window's tab bar
     win._tab_dropped(win2.doc_tabs, 0, 0)
     assert win._docs[0]["doc"] is doc and not win2._docs
+
+
+def test_a_page_opened_in_a_new_window_takes_its_tab_with_it(win, tmp_path):
+    from ctgedit.ui.main_window import MainWindow
+
+    a, b, c = _copies(tmp_path, ["A", "B", "C"])
+    _open(win, [a, b])
+    doc = win._docs[0]["doc"]
+    before = list(MainWindow.instances)
+    new = lambda: [w for w in MainWindow.instances if w not in before and w.isVisible()]  # noqa: E731
+    win.open_in_new_window(a)
+    _pump()
+    (win2,) = new()
+    assert win2.doc is doc and [e["doc"].path for e in win._docs] == [b]
+    # from any window; and a page that is not open
+    win2.open_in_new_window(b)
+    win.open_in_new_window(c)
+    _pump()
+    assert not win._docs and [len(w._docs) for w in new()] == [1, 1, 1]
+    # a page that does not open leaves no window
+    with pytest.raises(Exception):  # noqa: B017 -- what the reader raises
+        win.open_in_new_window(str(tmp_path / "None.ctg"))
+    _pump()
+    assert len(new()) == 3
 
 
 def test_dragging_a_tab_off_the_bar_starts_a_tab_drag(win, tmp_path, monkeypatch):

@@ -267,7 +267,7 @@ def _pair_key(po) -> Optional[tuple]:
 
 
 def _record_label(po) -> str:
-    """A saved record's label (as Goto Object names an object), without its document."""
+    """A saved record's label (as Go to Object names an object), without its document."""
     from ...format import geometry as G
     from ...features.object_labels import CLASS_LABELS, LINK_LABELS
 
@@ -800,7 +800,7 @@ class ChangesDock(QtWidgets.QWidget):
 
 # --------------------------------------------------------------------------- the window side
 class ChangesCommands:
-    """The editor window's side (a MainWindow mixin): View > Mark Changes Since Save, Next /
+    """The editor window's side (a MainWindow mixin): View > Changes > Mark Changes Since Save, Next /
     Previous Change, Select All Changed, the status bar chip and the Changes panel."""
 
     def _install_changes_ui(self) -> None:
@@ -890,7 +890,7 @@ class ChangesCommands:
             release()
 
     def _changes_mark(self) -> None:
-        """View > Mark Changes Since Save, ticked or not (view._mark_changes)."""
+        """View > Changes > Mark Changes Since Save, ticked or not (view._mark_changes)."""
         if not self._marking() or self.doc is None:
             self._change_focus = None
             self._changes_off()
@@ -915,12 +915,12 @@ class ChangesCommands:
 
     # -- going to a change -------------------------------------------------------------
     def next_change(self) -> None:
-        """View > Next Change: select the next new or changed object and bring it into
+        """View > Changes > Next Change: select the next new or changed object and bring it into
         view, or show where the next removed one was."""
         self._step_change(1)
 
     def prev_change(self) -> None:
-        """View > Previous Change."""
+        """View > Changes > Previous Change."""
         self._step_change(-1)
 
     def _step_change(self, step: int) -> None:
@@ -1002,7 +1002,7 @@ class ChangesCommands:
             view.centerOn(r.center())
 
     def select_all_changed(self) -> None:
-        """View > Select All Changed: every new and changed object."""
+        """View > Changes > Select All Changed: every new and changed object."""
         if self.doc is None:
             return
         cs = self._current_changes(detail=False)

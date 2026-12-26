@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from ...format.cnum import c_atoi
@@ -21,13 +21,26 @@ class Page:
     #                                   page's mode picks which: is_configured)
     prefixes: Tuple[str, ...] = ()  # ... or any key with one of these prefixes
     check: bool = True  # CtDraw draws a check mark
+    words: Tuple[str, ...] = ()  # what a search finds it by besides its title
+
+    @property
+    def title(self) -> str:
+        return "%s > %s" % (self.tab, self.sub)
 
 
 # CtDraw's pages, in sheet order
 PAGES: Tuple[Page, ...] = (
-    Page("linkage", 0x200000, "Appearance", "General", "linkage", check=False),
+    Page("linkage", 0x200000, "Appearance", "General", "linkage", check=False, words=("link", "library")),
     Page("set_object", 0x100000, "Appearance", "General", "appearance"),
-    Page("effects", 0x1, "Appearance", "3D Effects", "appearance", check=False),
+    Page(
+        "effects",
+        0x1,
+        "Appearance",
+        "3D Effects",
+        "appearance",
+        check=False,
+        words=("3d effect", "depth", "shadow", "highlight", "lowlight", "raised", "lowered", "embossed"),
+    ),
     Page(
         "display_value",
         0x80000,
@@ -35,6 +48,7 @@ PAGES: Tuple[Page, ...] = (
         "Display Value",
         "display_value",
         keys=("TXT_A", "TXT_B", "TXT_C", "TXT_D", "TXT_E", "TXT_STR"),
+        words=("value", "format", "number"),
     ),
     Page(
         "tag_association",
@@ -44,13 +58,37 @@ PAGES: Tuple[Page, ...] = (
         "activex",
         prefixes=("ACTIVEX_",),
     ),
-    Page("visibility", 0x2, "Appearance", "Visibility", "appearance", keys=("VISIBLE",)),
-    Page("vertices", 0x2000000, "Appearance", "Vertices", "vertices", prefixes=("VERTEX_",)),
-    Page("move_h", 0x4, "Movement", "Horizontal", "motion", keys=("MVX",)),
-    Page("move_v", 0x8, "Movement", "Vertical", "motion", keys=("MVY",)),
-    Page("move_rot", 0x10, "Movement", "Rotational", "motion", keys=("ROT",)),
-    Page("scale_h", 0x20, "Scaling", "Horizontal", "motion", keys=("SZX",)),
-    Page("scale_v", 0x40, "Scaling", "Vertical", "motion", keys=("SZY",)),
+    Page(
+        "visibility",
+        0x2,
+        "Appearance",
+        "Visibility",
+        "appearance",
+        keys=("VISIBLE",),
+        words=("hidden when", "hide", "show", "invisible"),
+    ),
+    Page(
+        "vertices",
+        0x2000000,
+        "Appearance",
+        "Vertices",
+        "vertices",
+        prefixes=("VERTEX_",),
+        words=("points", "nodes"),
+    ),
+    Page("move_h", 0x4, "Movement", "Horizontal", "motion", keys=("MVX",), words=("move", "offset")),
+    Page("move_v", 0x8, "Movement", "Vertical", "motion", keys=("MVY",), words=("move", "offset")),
+    Page(
+        "move_rot",
+        0x10,
+        "Movement",
+        "Rotational",
+        "motion",
+        keys=("ROT",),
+        words=("rotate", "rotation", "angle"),
+    ),
+    Page("scale_h", 0x20, "Scaling", "Horizontal", "motion", keys=("SZX",), words=("scale", "width")),
+    Page("scale_v", 0x40, "Scaling", "Vertical", "motion", keys=("SZY",), words=("scale", "height")),
     Page(
         "fill_color",
         0x80,
@@ -58,13 +96,16 @@ PAGES: Tuple[Page, ...] = (
         "Colour",
         "fill",
         keys=("COL_A", "COL_B", "COL_C", "COL_D", "COL_E", "COL_ARR", "COL_EXP"),
+        words=("fill", "colour change", "flash", "threshold", "gradient"),
     ),
-    Page("fill_level", 0x100, "Fill", "Level", "fill", keys=("FIL",)),
-    Page("touch", 0x200, "Input", "Touch", "input"),
-    Page("keyboard", 0x400, "Input", "Keyboard Commands", "input"),
-    Page("slider_h", 0x1000, "Slider", "Horizontal", "motion", keys=("MVXSL",)),
-    Page("slider_v", 0x2000, "Slider", "Vertical", "motion", keys=("MVYSL",)),
-    Page("slider_rot", 0x4000, "Slider", "Rotational", "motion", keys=("ROTSL",)),
+    Page("fill_level", 0x100, "Fill", "Level", "fill", keys=("FIL",), words=("fill", "level expression")),
+    Page("touch", 0x200, "Input", "Touch", "input", words=("touch command", "up", "down", "repeat", "click")),
+    Page(
+        "keyboard", 0x400, "Input", "Keyboard Commands", "input", words=("keyboard command", "key sequence")
+    ),
+    Page("slider_h", 0x1000, "Slider", "Horizontal", "motion", keys=("MVXSL",), words=("tag",)),
+    Page("slider_v", 0x2000, "Slider", "Vertical", "motion", keys=("MVYSL",), words=("tag",)),
+    Page("slider_rot", 0x4000, "Slider", "Rotational", "motion", keys=("ROTSL",), words=("tag",)),
     Page(
         "access",
         0x10000,
@@ -81,9 +122,30 @@ PAGES: Tuple[Page, ...] = (
             "ACTIVEXEXT_*NAME",
             "ACTIVEXEXT_*EVENTCLASS",
         ),
+        words=(
+            "name",
+            "description",
+            "tool tip",
+            "object area",
+            "area",
+            "privilege",
+            "privilege level",
+            "security",
+            "log device",
+            "animation point",
+            "an",
+        ),
     ),
-    Page("disable", 0x8000, "Access", "Disable", "access", keys=("DISABLED", "DISMODE")),
-    Page("identification", 0x800000, "Access", "Identification", "access"),
+    Page(
+        "disable",
+        0x8000,
+        "Access",
+        "Disable",
+        "access",
+        keys=("DISABLED", "DISMODE"),
+        words=("disable when", "disable style", "grey", "embossed", "hidden"),
+    ),
+    Page("identification", 0x800000, "Access", "Identification", "access", words=("equipment", "item")),
     Page(
         "metadata",
         0x1000000,
@@ -99,6 +161,7 @@ PAGES: Tuple[Page, ...] = (
         "General",
         "alarm_indicator",
         keys=("AI_ON",),
+        words=("alarm border", "flag"),
     ),
 )
 PAGE_BY_ID: Dict[str, Page] = {p.id: p for p in PAGES}
@@ -120,14 +183,32 @@ CLASS_DISABLED: Dict[int, Dict[str, str]] = {
     0x07: {"fill_color": "A bitmap or placed symbol has no fill colour animation."},
 }
 
+_LINE = ("line", "line width", "thickness", "line style", "line colour")
+_SHAPE = _LINE + ("fill", "fill colour", "gradient", "gradient colour")
+_TEXT = ("text", "font", "font size", "font style", "bold", "italic", "underline", "strikeout", "alignment")
+_CORNERS = ("border", "corner radius", "rounded corners")
+_ARC = ("arc", "pie", "start angle", "end angle")
+_BUTTON = ("caption", "button type", "symbol", "fill colour")
+
 OWN_PAGES: Dict[int, Page] = {}
-for _tc in (0x01, 0x02, 0x03, 0x04, 0x05, 0x0A, 0x0B, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x1001, 0x1006):
-    OWN_PAGES[_tc] = Page("general", 0, "Appearance", "General", "appearance", check=False)
-OWN_PAGES[0x13] = Page("general", 0, "Appearance", "General", "web", check=False)
-OWN_PAGES[0x1003] = Page("general", 0, "Appearance", "General", "trend", check=False)
-OWN_PAGES[0x1009] = Page("general", 0, "Cicode", "General", "cicode", keys=("CMD",))
+for _tcs, _words in (
+    ((0x01, 0x02, 0x0B, 0x12), _LINE),
+    ((0x03, 0x0E, 0x0F), _SHAPE + _CORNERS),
+    ((0x04, 0x11), _SHAPE + _ARC),
+    ((0x0A, 0x10), _SHAPE + ("polyline", "open")),
+    ((0x05,), _TEXT + ("text colour",)),
+    ((0x1001,), _TEXT + _BUTTON),
+    ((0x1006,), ()),
+):
+    for _tc in _tcs:
+        OWN_PAGES[_tc] = Page("general", 0, "Appearance", "General", "appearance", check=False, words=_words)
+OWN_PAGES[0x13] = Page("general", 0, "Appearance", "General", "web", check=False, words=("url", "address"))
+OWN_PAGES[0x1003] = Page(
+    "general", 0, "Appearance", "General", "trend", check=False, words=("pens", "samples")
+)
+OWN_PAGES[0x1009] = Page("general", 0, "Cicode", "General", "cicode", keys=("CMD",), words=("command",))
 OWN_PAGES[0x0D] = Page("general", 0, "Appearance", "General", "activex", check=False)
-del _tc
+del _tcs, _tc, _words
 
 #: type code -> CtDraw's page mask (object as the class sets it)
 CLASS_MASKS: Dict[int, int] = {
@@ -254,6 +335,16 @@ def pages_for(ctx: SheetContext) -> List[Page]:
     m = ctx.mask
     out.extend(p for p in PAGES if m & p.bit)
     return out
+
+
+def every_page() -> List[Page]:
+    """One page per title, with the words of every kind: what a search knows of the sheet
+    while nothing is selected."""
+    out: Dict[str, Page] = {}
+    for p in (*OWN_PAGES.values(), *PAGES):
+        had = out.get(p.title)
+        out[p.title] = p if had is None else replace(had, words=tuple(dict.fromkeys(had.words + p.words)))
+    return list(out.values())
 
 
 def tabs_for(ctx: SheetContext) -> List[Tuple[str, List[Page]]]:
@@ -404,7 +495,7 @@ _SHEET_TITLES = {0x13: "Web Content", 0x1009: "Cicode Object", 0x0D: "ActiveX"}
 
 def page_title(page_id: str) -> str:
     p = PAGE_BY_ID.get(page_id)
-    return "%s > %s" % (p.tab, p.sub) if p else page_id
+    return p.title if p else page_id
 
 
 # -- read-only sheets ---------------------------------------------------------

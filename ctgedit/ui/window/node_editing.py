@@ -9,7 +9,6 @@ from ..main_window_base import (
     QtCore,
     QtWidgets,
     option,
-    os,
     paste_linked,
 )
 from ..main_window_base import (
@@ -178,16 +177,7 @@ class NodeEditing:
                 return
             if tool == "symbol":
                 if self._pending_symbol is None:
-                    from ..browser import PageBrowserDialog
-
-                    pick = PageBrowserDialog.get_library_element(
-                        self, os.path.dirname(os.path.abspath(self.doc.path)), "symbol", linked_option=True
-                    )
-                    self._sync_paste_linked()
-                    if pick is None:
-                        self._set_tool("select")
-                        return
-                    self._pending_symbol = (os.path.splitext(os.path.basename(pick[0]))[0], pick[1], "ctl")
+                    return  # (nothing was chosen: the Symbol tool asks before it is armed)
                 lib, elem, ext = self._pending_symbol
                 rect = payload.get("rect") or (0, 0, 0, 0)
                 # (a click is never a box)

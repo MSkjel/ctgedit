@@ -69,13 +69,10 @@ def test_the_canvas_menu_is_built_from_sections_others_can_add(win, fx_install):
     assert [s.name for s in CM.sections()] == [
         "guide",
         "locked",
-        "stack",
-        "quick",
         "object",
-        "same",
-        "arrange",
-        "turn",
         "clipboard",
+        "arrange",
+        "select",
         "underlay",
         "page",
     ]
@@ -86,7 +83,7 @@ def test_the_canvas_menu_is_built_from_sections_others_can_add(win, fx_install):
         seen.append(ctx)
         menu.addAction("My Command")
 
-    CM.register_section("mine", 50, mine)
+    CM.register_section("mine", 55, mine)
     CM.register_section("broken", 60, lambda w, m, c: 1 / 0)
     try:
         root = win.doc.page.roots()[-1]
@@ -94,13 +91,7 @@ def test_the_canvas_menu_is_built_from_sections_others_can_add(win, fx_install):
         menu = CM.build_canvas_menu(win, QtCore.QPoint(10, 10), [root])
         texts = [a.text() for a in menu.actions()]
         assert "My Command" in texts
-        assert (
-            texts.index("Cut")
-            < texts.index("Bring to Front")
-            < texts.index("Object Properties…")
-            < texts.index("My Command")
-            < texts.index("Fit Page")
-        )
+        assert "Fit Page" not in texts  # (the page's own commands are for the empty page)
         assert seen and seen[0]["indices"] == [root] and seen[0]["units"] == {root}
         assert "scene_pos" in seen[0] and isinstance(seen[0]["hits_under"], list)
         # nothing selected: the page's entries only

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import threading
 from dataclasses import dataclass
 from typing import Optional
@@ -19,6 +20,8 @@ _LOCAL = threading.local()
 
 def app_settings() -> QtCore.QSettings:
     ini = os.environ.get("CTG_SETTINGS_INI") or ""
+    if not ini:
+        sys.audit("ctgedit.user_store", "settings")  # (a test run refuses it: tests/hermetic.py)
     try:
         held = _LOCAL.settings
         if held[0] == ini:
@@ -35,7 +38,7 @@ def app_settings() -> QtCore.QSettings:
 #: here: the Properties panel shows a new object already): ModifyAN 0, CompileEnquiry 0,
 #: OldTools 0, XPButtonsDefault 1.
 OPTION_DEFAULTS = {
-    # the Graphics Builder's Tools > Options
+    # the Graphics Builder's Tools > Settings
     "props_on_new": False,
     "modify_an": False,
     "compile_enquiry": False,
@@ -109,7 +112,7 @@ SETTINGS_KEYS = {
     # Rename Objects / Rename Pages: the last naming choices (JSON, NamingPanel)
     "rename/objects": None,
     "rename/pages": None,
-    # File > Import: the recent and favourite pictures, the picture options' last choices
+    # Objects > Picture > Import: the recent and favourite pictures, the picture options' last choices
     "import/favourites": [],
     "import/recent": [],
     "import/size_mode": "own",
@@ -207,7 +210,7 @@ SETTINGS_KEYS = {
     "checks/off": [],
     # the navigation bar's buttons ([] = all)
     "ui/navbar_buttons": [],
-    # View > Show Tools: right-click > Show Labels (one column of icon and name)
+    # View > Layout > Show Tools: right-click > Show Labels (one column of icon and name)
     "ui/toolbox_labels": False,
     "view/aliased_text": False,
     "view/crosshair": False,
@@ -293,12 +296,9 @@ SETTINGS_KEYS = {
     # a double-click where no object is ('nothing' / 'page_props')
     "opt/page_double_click": "nothing",
     # what Align lines the objects up with ('selection' / 'last' / 'page')
-    "opt/align_to": "selection",
     # the backups kept of each file batch changes write (infra/backups)
     "opt/backup_keep": 10,
-    # ui/prefs/toolbar_commands.py: the commands (ids) of the right-click menu's quick row
-    # ([] = none) and of the selection toolbar
-    "ui/menu_quick_row": ["align.left", "align.hcentre", "align.right", "act_group", "act_front", "act_back"],
+    # ui/prefs/toolbar_commands.py: the commands (ids) of the selection toolbar ([] = none)
     "ui/hud_buttons": ["act_obj_props", "act_group", "act_front", "act_back", "act_del"],
     # a double-click on a row of the Objects panel ('rename' / 'zoom' / 'scroll' / 'props')
     "objects/double_click": "rename",
@@ -378,7 +378,6 @@ KEY_GROUPS = (
     ("view/last/", "Guidelines and grid"),
     ("underlay/", "Guidelines and grid"),
     # the command lists
-    ("ui/menu_quick_row", "Toolbars and menus"),
     ("ui/hud_buttons", "Toolbars and menus"),
     ("objprops/", "Options"),
     # Project > Update Pages: the root project and the ticks per root
@@ -477,8 +476,6 @@ def page_job_parts(pages: int) -> int:
 
 
 # -- editing ------------------------------------------------------------------------------
-#: what Align lines the objects up with
-ALIGN_TO = ("selection", "last", "page")
 #: Settings > Pages: the backups of batch changes kept
 BACKUP_KEEP_RANGE = (3, 100)
 #: the recovery copies' minutes (0 = off)
@@ -676,14 +673,14 @@ def disk_reload() -> str:
 
 #: view settings that are not on / off options, and their defaults
 VIEW_DEFAULTS = {
-    # View > Outside the Page: what the canvas paints around the page
+    # View > Canvas > Outside the Page: what the canvas paints around the page
     "view/surround": "desk",
-    # View > Rulers (Ctrl+R) and View > Navigator (Ctrl+Shift+N)
+    # View > Show Rulers (Ctrl+R) and View > Show Navigator on the Canvas (Ctrl+Shift+N)
     "view/rulers": True,
     "view/navigator": True,
 }
 
-#: View > Outside the Page (render.scene.SURROUND_MODES) with its labels, in
+#: View > Canvas > Outside the Page (render.scene.SURROUND_MODES) with its labels, in
 #: menu order: the page as a card on the desk colour (the default), the page
 #: colour shaded toward the window's workspace colour, the page colour
 #: everywhere (the Graphics Builder's own canvas: its page brush fills the whole
@@ -719,7 +716,7 @@ def canvas_look() -> dict:
 
 
 def surround_mode() -> str:
-    """The stored View > Outside the Page choice ('shaded' when unset or
+    """The stored View > Canvas > Outside the Page choice ('shaded' when unset or
     unknown)."""
     default = VIEW_DEFAULTS["view/surround"]
     try:
@@ -731,7 +728,7 @@ def surround_mode() -> str:
 
 @dataclass(frozen=True)
 class CtDrawOption:
-    """One option of the Graphics Builder's Tools > Options dialog."""
+    """One option of the Graphics Builder's Tools > Settings dialog."""
 
     label: str  # its name in the Graphics Builder
     ini_key: str  # where CtDraw keeps it (citect.ini section / key)

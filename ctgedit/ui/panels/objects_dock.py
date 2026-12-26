@@ -1357,7 +1357,7 @@ class ObjectsDock(QtWidgets.QWidget):
             self._rank[i] = self._made
 
     def set_selection(self, indices: list) -> None:
-        """The selection made elsewhere (the canvas, Goto Object, Find): its rows are
+        """The selection made elsewhere (the canvas, Go to Object, Find): its rows are
         selected; the tree scrolls to them and opens the rows they are in."""
         if self._due is not None:
             return  # (the update to come selects what is selected then)
@@ -2209,7 +2209,7 @@ class ObjectsDock(QtWidgets.QWidget):
         if look.flags & F_TEMPLATE:
             lines.append("From the page template (locked).")
         elif look.flags & F_LOCKED:
-            lines.append("Locked (Edit > Unlock Object, or the padlock).")
+            lines.append("Locked (Edit > Lock > Unlock Object, or the padlock).")
         if idx in self._hidden or idx in self._cover:
             lines.append("Hidden in the editor: it stays on the page.")
         return "\n".join(lines)
@@ -2287,7 +2287,7 @@ class ObjectsDock(QtWidgets.QWidget):
         ("cut", "copy", "dup", "del"),
         ("front", "fwd", "bwd", "back"),
         ("group", "ungroup"),
-        ("lock_toggle", "lock", "unlock"),
+        ("lock_toggle",),
         ("hide_toggle", "isolate", "show_all"),
         ("zoom_sel",),
         ("select_parent", "select_same"),
@@ -2334,12 +2334,6 @@ class ObjectsDock(QtWidgets.QWidget):
                     continue
                 if name == "genie" and not (obj is not None and getattr(obj, "is_genie", False)):
                     continue
-                if name in ("lock", "unlock") and acts.get("lock_toggle") is not None:
-                    continue  # (the toggle command shows instead)
-                if name == "lock" and self._all_locked(sel):
-                    continue
-                if name == "unlock" and not self._any_locked(sel):
-                    continue
                 why = ""
                 if name == "rename":
                     why = self.rename_refusal(one) if one is not None else ""
@@ -2374,17 +2368,3 @@ class ObjectsDock(QtWidgets.QWidget):
         b.setToolTip(why)
         b.setStatusTip(why)
         return b
-
-    @_rows_complete
-    def _all_locked(self, sel) -> bool:
-        return all(self._looks.get(i) is not None and self._looks[i].flags & F_LOCKED for i in sel)
-
-    @_rows_complete
-    def _any_locked(self, sel) -> bool:
-        page = getattr(self, "_shown_page", None)
-        for i in sel:
-            r = page.root_of(i) if page is not None else i
-            look = self._looks.get(r)
-            if look is not None and look.flags & F_LOCKED:
-                return True
-        return False

@@ -24,7 +24,7 @@ A genie "attaches" the super genies it opens, so that placing the genie creates 
 
 1. Open the genie for editing (right-click a placed genie > Edit Definition, or File > Open >
    Genies).
-2. Choose Edit > Library > Attach Super Genies…
+2. Choose Tools > Genies and Symbols > Attach Super Genies…
 3. **Add…** picks a super genie; **Remove**, **Move Up** and **Move Down** change the list.
 4. Click OK, then save the genie.
 
@@ -46,7 +46,7 @@ one, ctgedit asks:
 
 ## Place a super genie
 
-Edit > Paste Super Genie… ([[Ctrl+F11]]) lists the super genies of the project's libraries and
+Objects > Super Genie… ([[Ctrl+F11]]) lists the super genies of the project's libraries and
 places the chosen one where you click.
 
 > **Coming from the Graphics Builder:** super genies, Attach Super Genies and the pages created

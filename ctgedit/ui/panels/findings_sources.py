@@ -72,7 +72,7 @@ class _DocSource(Source):
 
 
 class PageSource(_DocSource):
-    """Tools > Check Page."""
+    """Project > Check Page."""
 
     name, title = "page", "Page"
     columns = ("", "Object", "Field")
@@ -155,7 +155,7 @@ class PageSource(_DocSource):
 
 
 class WorkspaceSource(_DocSource):
-    """Tools > Check Workspace: the Situational Awareness panes of the page shown."""
+    """Project > Check Workspace: the Situational Awareness panes of the page shown."""
 
     name, title = "workspace", "Workspace"
     columns = ("", "Pane", "")

@@ -696,7 +696,7 @@ def _theme_icon(name: str) -> QtGui.QIcon:
 
 
 def show_messages(window) -> None:
-    """View > Messages: the bell's list (at the bell, or over the window's corner when the
+    """View > Panels > Messages: the bell's list (at the bell, or over the window's corner when the
     status bar is hidden)."""
     bell = getattr(window, "status_bell", None)
     if bell is not None:

@@ -3,7 +3,7 @@
  "title": "Graphics Builder (S = Symbol)",
  "description": "S is the Symbol tool, Shift+S opens the command palette at the pointer.",
  "keys": {
-  "tool.symbol": ["S"],
+  "tool.symbol": ["S", "F6"],
   "act_palette_here": ["Shift+S"]
  }
 }

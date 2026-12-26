@@ -3240,7 +3240,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
     def _arrange_row(self):
         """The Arrange row (properties_widgets.ArrangeStrip): tool buttons hosting the
         window's own six align commands, and an 'Arrange' menu button with its distribute,
-        space and same-size commands and its 'Align to' menu when it has one (the menus'
+        space and same-size commands (the menus'
         QActions: their state, keys and tool tips). One line at any width: the align
         buttons that do not fit go into the menu (a tenth button used to wrap onto a line
         of its own). None without a window."""
@@ -3253,14 +3253,11 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             a = getattr(win, name, None)
             if isinstance(a, QtGui.QAction):
                 more.append(a)
-        align_to = getattr(win, "align_to_menu", None)
-        if not isinstance(align_to, QtWidgets.QMenu):
-            align_to = None
-        if not acts and not more and align_to is None:
+        if not acts and not more:
             return None
         from .properties_widgets import ArrangeStrip
 
-        row = ArrangeStrip(acts, more, align_to)
+        row = ArrangeStrip(acts, more)
         row.setProperty("propKey", "arrange")
         return row
 

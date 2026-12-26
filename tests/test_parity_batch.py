@@ -6,6 +6,7 @@ import shutil
 import pytest
 
 import fxinstall
+from qtkit import heading
 
 
 @pytest.fixture
@@ -58,7 +59,7 @@ def test_swap_and_adjust_colours(host):
 
 
 def test_adjust_colors_transform():
-    """The HLS transform behind Tools > Adjust Colors."""
+    """The HLS transform behind Tools > Colours > Adjust Colours."""
     _qapp()
     from ctgedit.ui.dialog.colour_dialogs import AdjustColorsDialog
 
@@ -111,7 +112,7 @@ def test_break_library_link_converts_symbol_to_group(host):
 
 # -------------------------------------------------------------- bitmap edit
 def test_replace_bitmap_in_place(host):
-    """Tools > Bitmap Editor: the picture swaps in the SAME record slot."""
+    """Tools > Pictures > Bitmap Editor: the picture swaps in the SAME record slot."""
     from ctgedit.editing import EditableDocument
 
     doc = EditableDocument.open(host)
@@ -320,7 +321,7 @@ def test_ctdraw_saved_flashing_bitmap_decodes():
 
 # ----------------------------------------------------------- pack libraries
 def test_pack_libraries(fx_install, tmp_path):
-    """Tools > Pack Libraries: stub blocks dropped, every element survives (fxsym.ctl
+    """Project > Pack Libraries: stub blocks dropped, every element survives (fxsym.ctl
     holds the deleted fx_gone block)."""
     from ctgedit.format.projects import pack_libraries
     from ctgedit.format.symbols import SymbolLibrary
@@ -478,10 +479,11 @@ def test_main_window_parity_bindings():
         w2 = MainWindow()
         w2.show()
         w._fill_window_list()
-        texts = [a.text() for a in w._window_list_actions]
+        listed = [a for a in w._window_list_actions if not a.isSeparator()]
+        texts = [a.text() or heading(a) for a in listed]
         n = len(MainWindow._open_windows())
         assert texts[0] == "Windows" and len(texts) == 1 + n and n >= 2, texts
-        assert sum(a.isChecked() for a in w._window_list_actions[1:]) == 1
+        assert sum(a.isChecked() for a in listed[1:]) == 1
         w._cascade_windows()
         w._tile_windows(True)
         w._tile_windows(False)

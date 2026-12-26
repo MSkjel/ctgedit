@@ -1,4 +1,4 @@
-"""The Situational Awareness checks of the open page (Tools > Check Workspace, after a save)."""
+"""The Situational Awareness checks of the open page (Project > Check Workspace, after a save)."""
 
 from __future__ import annotations
 

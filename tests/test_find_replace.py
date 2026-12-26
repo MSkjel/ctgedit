@@ -530,7 +530,7 @@ def test_dialog_searches_all_open_pages(fx_install):
 
 
 def test_goto_finds_non_drawable_records_by_an(fx_install):
-    """Goto Object finds non-drawable records by AN."""
+    """Go to Object finds non-drawable records by AN."""
     _app()
     from ctgedit.format import geometry as G
     from ctgedit.ui.dialog.dialogs import GotoObjectDialog

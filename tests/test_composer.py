@@ -643,7 +643,7 @@ def test_window_paste_composite_with_options(win):
 
 
 def test_window_pack_asks_then_deletes_only_unused_instances(win, monkeypatch):
-    """Tools > Pack Libraries lists the unused composite instances and asks:
+    """Project > Pack Libraries lists the unused composite instances and asks:
     No packs the libraries and keeps them; Yes deletes exactly those (the
     instance the open page placed -- saved or not -- stays)."""
     import ctgedit.backend.graphics_builder as gb

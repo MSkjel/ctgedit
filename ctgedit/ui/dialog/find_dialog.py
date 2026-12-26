@@ -115,7 +115,7 @@ def project_label(folder: str, names: dict | None = None) -> str:
 
 
 def object_label(doc, i: int) -> str:
-    """'<class> AN<n> "<name>"', the way Goto Object labels the object."""
+    """'<class> AN<n> "<name>"', the way Go to Object labels the object."""
     from ...features.object_labels import object_label as _label
 
     return _label(doc, i)

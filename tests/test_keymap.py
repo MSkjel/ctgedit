@@ -65,11 +65,11 @@ def test_switching_to_the_graphics_builder_keymap_needs_no_restart(win):
     from ctgedit.ui.prefs import keymap
     from ctgedit.ui.prefs.settings import app_settings
 
-    assert _keys(win.tool_actions["symbol"]) == ["A"]
+    assert _keys(win.tool_actions["symbol"]) == ["A", "F6"]
     assert "S" in _keys(win.act_palette_here) and "Shift+S" in _keys(win.act_palette_here)
     keymap.set_preset("builder")
     keymap.apply_everywhere()
-    assert _keys(win.tool_actions["symbol"]) == ["S"]
+    assert _keys(win.tool_actions["symbol"]) == ["S", "F6"]
     assert _keys(win.act_palette_here) == ["Shift+S"]
     # the palette key of the canvas works on the canvas only
     assert win.act_palette_here.shortcutContext() == QtCore.Qt.WidgetWithChildrenShortcut

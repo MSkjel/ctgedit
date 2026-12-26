@@ -22,7 +22,7 @@ For the same reason:
 
 ## Close the Graphics Builder
 
-Tools > **Close Graphics Builder** (also on the reminder) closes it, so that it reads the
+Tools > External Tools > **Close Graphics Builder** (also on the reminder) closes it, so that it reads the
 libraries again when it next opens. Studio goes on without it.
 
 With a page open there, ctgedit asks first. **Close It** closes it as its own Close button does,

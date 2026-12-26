@@ -323,7 +323,7 @@ def test_genie_members_and_the_template_are_not_renamed(win, fx_install):
     win._on_dock_selection([member])
     dock.set_selection([member])
     menu = dock.build_menu()
-    ren = next(a for a in menu.actions() if a.text() == "Rename…")
+    ren = next(a for a in menu.actions() if a.text().split("\t")[0] == "Rename…")
     assert not ren.isEnabled() and ren.toolTip() == PART_RENAME_TIP
     # the template (FxTplLinked's normal@XGA) is not renamed, a genie beside it is
     _doc, tpl, pump = _template_doc(win, fx_install)

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import bisect
 import functools
-from typing import Iterable, List, Optional, Sequence, Tuple
+import itertools
+import re
+from typing import Iterable, List, Optional, Sequence, Set, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
 from .elide import elided
@@ -57,6 +60,79 @@ def _starts_of(text: str) -> Tuple[int, ...]:
 
 
 _caches.register("search_rows.word_starts", _starts_of, on=())
+
+
+#: American spellings in lower case text and what makes them the UK ones: (pattern, the
+#: characters to drop from its end, the ones to add). A word half typed counts too ('cente').
+_US_SPELLINGS = (
+    (r"(?:col|fav)or", 1, "ur"),
+    (r"(?:behavi|neighb)or", 1, "ur"),
+    (r"(?<![a-z])gray", 2, "ey"),
+    (r"(?<![a-z])center(?=[ei])", 2, "r"),
+    (r"(?<![a-z])center", 2, "re"),
+    (r"(?<![a-z])cente(?![a-z])", 1, "r"),
+    (
+        r"(?:custom|general|initial|maxim|minim|normal|optim|organ|real|recogn|summar"
+        r"|synchron|util|visual)iz",
+        1,
+        "s",
+    ),
+    (r"(?:analog|catalog|dialog)(?!u)", 0, "ue"),
+    (r"(?:cancel|label|model|travel)(?=ed|ing)", 0, "l"),
+)
+_US_ANY = re.compile("|".join("(%s)" % p for p, _drop, _add in _US_SPELLINGS))
+
+
+@functools.lru_cache(maxsize=1 << 16)
+def _uk(text: str) -> Optional[Tuple[str, Tuple[int, ...]]]:
+    """``text`` (lower case) in UK spelling, and the position in ``text`` each of its
+    characters stands for. None = it is spelt so already."""
+    if _US_ANY.search(text) is None:
+        return None
+    out: List[str] = []
+    at: List[int] = []
+    end = 0
+    for m in _US_ANY.finditer(text):
+        _p, drop, add = _US_SPELLINGS[m.lastindex - 1]
+        keep = m.end() - drop
+        out.append(text[end:keep] + add)
+        at.extend(range(end, keep))
+        at.extend(min(keep + k, m.end() - 1) for k in range(len(add)))
+        end = m.end()
+    out.append(text[end:])
+    at.extend(range(end, len(text)))
+    return "".join(out), tuple(at)
+
+
+_caches.register("search_rows.uk", _uk, on=())
+
+
+def _plain(text: str) -> str:
+    """``text`` in lower case and UK spelling, one space between words."""
+    t = " ".join((text or "").lower().split())
+    hit = _uk(t)
+    return t if hit is None else hit[0]
+
+
+def same(a: str, b: str) -> bool:
+    """Whether two names are the same words: no matter the case and US or UK spelling."""
+    return _plain(a) == _plain(b)
+
+
+@functools.lru_cache(maxsize=1 << 12)
+def _words_of(text: str) -> Tuple[str, ...]:
+    return tuple(w for w in re.split(r"[^\w°]+", _plain(text)) if w)
+
+
+_caches.register("search_rows.words", _words_of, on=())
+
+
+def starts_words(query: str, text: str) -> bool:
+    """Whether each word of ``query`` starts a word of ``text``, in any order (its joining
+    words need none)."""
+    have = _words_of(text)
+    words = [w for w in _words_of(query) if w not in JOINING_WORDS]
+    return bool(words) and all(any(h.startswith(w) for h in have) for w in words)
 
 
 def _joining_starts(t: str, starts: Sequence[int]) -> set:
@@ -129,14 +205,27 @@ def match(
     query: str, text: str, substring_min: int = 1, within_word: bool = False, loose: bool = True
 ) -> Optional[Tuple[int, List[int]]]:
     """(rank, matched positions) of ``query`` in ``text``, or None (see the module).
-    ``loose`` False: None instead of a match of the letters in order (rank 100 and up)."""
-    q = " ".join((query or "").lower().split())
+    ``loose`` False: None instead of a match of the letters in order (rank 100 and up).
+    US and UK spelling are the same: 'color' finds 'Colour'."""
+    q = _plain(query)
     if not q:
         return 0, []
-    t = text.lower()
+    uk = _uk(text.lower())
+    if uk is None:
+        return _match(q, text.lower(), _starts_of(text), substring_min, within_word, loose)
+    t, at = uk
+    starts = tuple(bisect.bisect_left(at, s) for s in _starts_of(text))
+    m = _match(q, t, starts, substring_min, within_word, loose)
+    return None if m is None else (m[0], sorted({at[p] for p in m[1]}))
+
+
+def _match(
+    q: str, t: str, starts: Tuple[int, ...], substring_min: int, within_word: bool, loose: bool
+) -> Optional[Tuple[int, List[int]]]:
+    """:func:`match` of a query and a text in lower case and one spelling; ``starts``: where
+    the words of ``t`` start."""
     if t.startswith(q):
         return 0, list(range(len(q)))
-    starts = _starts_of(text)
     for k, s in enumerate(starts):
         if t.startswith(q, s):
             return 10 + k, list(range(s, s + len(q)))
@@ -168,9 +257,9 @@ def match(
         return None
     letters = q.replace(" ", "")
     rest = iter(t)
-    if not all(ch in rest for ch in letters):
-        return None  # (not in order anywhere: no need to look at the words)
-    sub = _subsequence(letters, text, starts, within_word)
+    if not all(ch in rest for ch in letters) or not any(t.startswith(letters[0], s) for s in starts):
+        return None  # (not in order anywhere, or no word to start at)
+    sub = _subsequence(letters, t, starts, within_word)
     if sub is not None:
         return 100 + sub[0], sub[1]
     return None
@@ -180,6 +269,73 @@ def rank(query: str, text: str, substring_min: int = 1, within_word: bool = Fals
     """:func:`match`'s rank, -1 = no match."""
     m = match(query, text, substring_min, within_word)
     return -1 if m is None else m[0]
+
+
+class NameList:
+    """Many names that every key press searches: only those that hold what was typed are
+    ranked."""
+
+    def __init__(self, names: Iterable[str]):
+        self._names = list(names)
+        lines, marked = [], []
+        for n in self._names:
+            t = n.replace("\n", " ").lower()
+            starts: Sequence[int] = _starts_of(n)
+            uk = _uk(t)
+            if uk is not None:
+                t = uk[0]
+                starts = [bisect.bisect_left(uk[1], s) for s in starts]
+            lines.append(t)
+            marked.append("\x01".join(t[a:b] for a, b in itertools.pairwise((0, *starts, len(t)))))
+        self._text = "\n".join(lines)
+        self._at = self._starts(lines)
+        # (the same with \x01 before each word)
+        self._marked = "\n".join(marked)
+        self._marked_at = self._starts(marked)
+
+    @staticmethod
+    def _starts(lines: Sequence[str]) -> List[int]:
+        return list(itertools.accumulate((len(x) + 1 for x in lines), initial=0))
+
+    def _holding(self, word: str) -> Set[int]:
+        """The names with ``word`` in them."""
+        out: Set[int] = set()
+        pos = self._text.find(word)
+        while pos >= 0:
+            k = bisect.bisect_right(self._at, pos) - 1
+            out.add(k)
+            pos = self._text.find(word, self._at[k + 1])
+        return out
+
+    def _in_order(self, letters: str) -> List[int]:
+        """The names with ``letters`` in this order: the first at a word's start, each next
+        one in the same word or at the start of a later one."""
+        first, *rest = (re.escape(ch) for ch in letters)
+        rx = "\x01" + first + "".join(r"(?:[^\x01\n%s]*%s|[^\n]*?\x01%s)" % (c, c, c) for c in rest)
+        found = re.finditer(rx + "[^\n]*", self._marked)
+        return [bisect.bisect_right(self._marked_at, m.start()) - 1 for m in found]
+
+    def find(
+        self, query: str, most: int = 0, substring_min: int = 1, loose: bool = True
+    ) -> List[Tuple[int, int, List[int]]]:
+        """(rank, which name, positions) of the names :func:`match` finds, in no order. The
+        letters in order (rank 100 and up) are left out once ``most`` names hold the words."""
+        q = _plain(query)
+        if not q:
+            return [(0, k, []) for k in range(len(self._names))]
+        out = []
+        seen = set.intersection(*(self._holding(w) for w in q.split()))
+        for k in seen:
+            m = match(query, self._names[k], substring_min, True, loose=False)
+            if m is not None:
+                out.append((m[0], k, m[1]))
+        if loose and (not most or len(out) < most):
+            seen = {k for _r, k, _p in out}
+            for k in self._in_order(q.replace(" ", "")):
+                m = None if k in seen else match(query, self._names[k], substring_min, True)
+                if m is not None:
+                    out.append((m[0], k, m[1]))
+        return out
 
 
 # --------------------------------------------------------------------------- key caps
@@ -428,6 +584,19 @@ class RowList(QtWidgets.QListView):
         self.setCurrentRow(current)
         if current == first:
             self.scrollToTop()  # (the header over the first row shows too)
+
+    def renew_rows(self, rows: Iterable[Row]) -> None:
+        """Show ``rows`` instead of the ones shown (more was found): a row the user went to
+        stays the current one."""
+        cur = self.current_row_obj()
+        moved = cur is not None and self.currentRow() != self.first_selectable()
+        self.set_rows(rows)
+        if moved:
+            same = (cur.kind, cur.text, cur.detail)
+            for k, r in enumerate(self.rows()):
+                if (r.kind, r.text, r.detail) == same:
+                    self.setCurrentRow(k)
+                    break
 
     def rows(self) -> List[Row]:
         return self.rows_model.rows()

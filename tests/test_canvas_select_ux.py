@@ -431,24 +431,18 @@ def test_a_drag_from_an_object_over_a_quarter_of_the_view_boxes(about):
     assert _where(w, big) == at0 and v.selection_roots() == []
 
 
-def test_lock_as_background_is_offered_for_a_large_filled_rectangle(about):
-    from ctgedit.ui.window import context_menu as CM
-
+def test_lock_as_background_is_for_a_large_filled_rectangle(about):
     w, _v = about, about.view
     ap = w.doc.page.appearance
     big = _new_rect(w, (0, 0, int((ap.width or 1024) * 0.8), int((ap.height or 768) * 0.8)))
     w._set_selection([big])
-    menu = CM.build_canvas_menu(w, QtCore.QPoint(-50, -50), [big])
-    act = next((a for a in menu.actions() if a.text() == "Lock as Background"), None)
-    assert act is not None
     n = len(w.doc._undo)
-    act.trigger()
+    w.act_lock_background.trigger()
     assert w._ct_locked(big) and not w._sel and len(w.doc._undo) == n + 1
     assert "padlock" in w.statusBar().currentMessage()
     small = _new_rect(w, (600, 600, 640, 640))
     w._set_selection([small])
-    menu = CM.build_canvas_menu(w, QtCore.QPoint(-50, -50), [small])
-    assert "Lock as Background" not in [a.text() for a in menu.actions()]
+    assert not w.act_lock_background.isEnabled()
 
 
 # ================================================================== the handles' look

@@ -716,7 +716,7 @@ class PropertyEdits:
         return FR.replace_hits(self, hits, opts, replacement)
 
     # -- Modify AN (Settings > Modify AN field; CtDraw's ModifyAN option) -------
-    #: the ANs an object can be given: CtDraw's Goto Object finds AN 1..31999
+    #: the ANs an object can be given: CtDraw's Go to Object finds AN 1..31999
     #: and a paste keeps a handle only below that (_renumber)
     AN_MIN, AN_MAX = 1, 31999
 

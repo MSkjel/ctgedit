@@ -509,7 +509,7 @@ def test_shortcut_reference_is_built_from_the_live_menus(win):
 
 
 def _menu_paths(win) -> set:
-    """Every menu path of the window, 'Edit > Library > Cut Link' (submenus
+    """Every menu path of the window, 'Tools > Genies and Symbols > Cut Link' (submenus
     too, hidden entries too), normalised like _normal_path. Walks the menus
     without QAction.menu() (it would invalidate the dynamic menus' wrappers,
     see ui/dialog/palette.harvest_actions)."""
@@ -560,7 +560,7 @@ _TOP_MENUS = ("File", "Edit", "View", "Objects", "Arrange", "Text", "Project", "
 def test_every_menu_path_the_manual_names_exists(win):
     """Every menu path the manual names exists."""
     known = _menu_paths(win)
-    rx = re.compile(r"\b(%s) > " % "|".join(_TOP_MENUS))
+    rx = re.compile(r"(?<!External )\b(%s) > " % "|".join(_TOP_MENUS))
     bad = []
     for t in H.topics():
         md = H.strip_comments(H.page_markdown(t))

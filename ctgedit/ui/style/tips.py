@@ -9,6 +9,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 #: dynamic properties a window sets on its actions (main_window._describe_actions)
 DESCRIPTION_PROP = "ctgDescription"
+#: (what a greyed command needs: a sentence of NEEDS)
 NEEDS_PROP = "ctgNeeds"
 
 #: dynamic properties a button sets when its tip differs from its command's (the
@@ -21,19 +22,87 @@ TIP_KEY_PROP = "ctgTipKey"
 
 #: the property install() sets on a button that shows the rich tip
 RICH_TIP_PROP = "ctgRichTip"
-#: the need a greyed command's status tip ends with now ('' while it is enabled):
+#: what a greyed command's status tip ends with now ('' while it is enabled):
 #: show_need_in_status_tip keeps it in step, description() leaves it out
 SHOWN_NEED_PROP = "ctgShownNeed"
 
-#: what a command of each ViewState.ENABLE_WHEN rule needs before it can run
+#: what a command that cannot run now needs, for the tips, the status bar and the command
+#: search: by its ViewState.ENABLE_WHEN rule, by its own name (ViewState.CUSTOM_ENABLE) or by
+#: its family ('align' of 'align.left')
 NEEDS = {
+    # the rules
     "doc": "Open a page first.",
     "sel": "Select an object first.",
-    "multi": "Select two or more objects.",
-    "three": "Select three or more objects.",
-    "page": "Open a page first (not a library element).",
+    "multi": "Select two or more objects first.",
+    "group": "Select two or more objects first.",
+    "three": "Select three or more objects first.",
+    "page": "Open a page first. A library element cannot do this.",
     "project": "Open a page of a project first.",
+    "tab": "Open a page first.",
+    # the commands with a rule of their own
+    "act_undo": "There is nothing to undo.",
+    "act_redo": "There is nothing to redo.",
+    "act_repeat": "Run an align, order, rotate, flip, group, lock or text command first.",
+    "act_revert": "Open a page that is saved on disk first.",
+    "act_new_from_last": "Create a page with File > New first.",
+    "act_close_all": "There is no tab to close.",
+    "act_close_others": "There is no other tab to close.",
+    "act_close_right": "There is no tab to the right to close.",
+    "act_close_saved": "There is no saved tab to close.",
+    "act_reopen_closed": "Close a page first.",
+    "act_next_page": "Open two or more pages first.",
+    "act_prev_page": "Open two or more pages first.",
+    "goto_tab": "Open more pages first.",
+    "act_prev_view": "There is no view to go back to.",
+    "act_next_view": "There is no view to go forward to.",
+    "act_paste_appearance": "Copy an appearance first, then select objects.",
+    "act_paste_animation": "Copy an animation first, then select objects.",
+    "act_ungroup": "Select a group or a genie first.",
+    "act_cut_link": "Select a symbol first.",
+    "act_edit_definition": "Select one genie or symbol of a library first.",
+    "act_update_composite": "Select one composite genie first.",
+    "act_lock_background": "Select one large filled rectangle or picture first.",
+    "act_cut_template_link": "Open a page with a template first.",
+    "act_edit_template": "Open a page with a template first.",
+    "act_update_page_template": "Open a page with a template first.",
+    "act_genie_params": "Select a genie first.",
+    "act_attach_super": "Select one genie first, or open a genie of a library.",
+    "act_genie_form": "Select one genie first, or open a genie of a library.",
+    "act_replace_genie": "Open a page or a library genie first.",
+    "act_paste_composite": "Open a page first.",
+    "act_hotspot": "Open a symbol or genie of a library first.",
+    "act_compose_nested": "Open a symbol or genie of a library first.",
+    "act_used_by": "Select one symbol or genie first, or open a library element.",
+    "act_update_users": "Select one symbol or genie first, or open a library element.",
+    "act_bitmap_editor": "Select one picture first.",
+    "act_replace_picture": "Select one picture first.",
+    "act_export_picture": "Select one picture first.",
+    "act_resample_picture": "Select one stretched picture first.",
+    "act_font_dialog": "Select a text, number or button first.",
+    "act_edit_text": "Select one text, number or button first.",
+    "act_underlay_version": "Turn on earlier versions in Settings > Pages first.",
+    "act_underlay_show": "Underlay a page or a picture first.",
+    "act_underlay_above": "Underlay a page or a picture first.",
+    "act_underlay_move": "Show an underlay first.",
+    "act_underlay_remove": "Underlay a page or a picture first.",
+    "act_align_dialog": "Select two or more objects first.",
+    # the families
+    "align": "Select two or more objects first.",
+    # (Align and Align... with the Align window's Align to at The page)
+    "align_page": "Select an object first.",
+    "textflag": "Select a text, number or button first.",
+    "justify": "Select a text, number or button first.",
+    "effect": "Select a text, number or button first.",
+    "tool": "Open a page first.",
+    "insert": "Open a page first.",
+    "v34": "Open a page first.",
 }
+
+
+def need_of(name: str, rule: str = "") -> str:
+    """What the command ``name`` ('act_x', 'align.left') with the ENABLE_WHEN ``rule`` needs
+    ('' = it can always run)."""
+    return NEEDS.get(name) or NEEDS.get(rule) or NEEDS.get(name.split(".", 1)[0], "")
 
 
 def command_name(action: QtGui.QAction) -> str:
@@ -80,8 +149,7 @@ def needs(action: QtGui.QAction) -> str:
     """What a greyed command needs ('' while it is enabled or nothing is known)."""
     if action.isEnabled():
         return ""
-    v = action.property(NEEDS_PROP) or ""
-    return NEEDS.get(v, v)
+    return action.property(NEEDS_PROP) or ""
 
 
 def base_status_tip(action: QtGui.QAction) -> str:
@@ -89,7 +157,7 @@ def base_status_tip(action: QtGui.QAction) -> str:
     text = action.statusTip() or ""
     shown = action.property(SHOWN_NEED_PROP) or ""
     if shown and text.endswith(shown):
-        return text[: -len(shown)].rstrip()
+        return text[: -len(shown)]
     return text
 
 
@@ -99,8 +167,13 @@ def _sync_need_tip(action: QtGui.QAction) -> None:
         need = needs(action)
     except RuntimeError:  # the action is gone
         return
-    new = ("%s %s" % (base, need)).strip() if need else base
-    action.setProperty(SHOWN_NEED_PROP, need)
+    end = ""
+    if need:
+        end = " " + need if base else need
+        if base and not base.endswith((".", "?", "!", ")")):
+            end = "." + end
+    new = base + end
+    action.setProperty(SHOWN_NEED_PROP, end)
     if new != action.statusTip():
         action.setStatusTip(new)
 
@@ -189,6 +262,8 @@ def action_of(widget: QtWidgets.QWidget) -> Optional[QtGui.QAction]:
     try:
         if isinstance(widget, QtWidgets.QToolButton) and widget.defaultAction() is not None:
             return widget.defaultAction()
+        if isinstance(widget, QtWidgets.QToolButton) and widget.menu() is not None:
+            return widget.menu().menuAction()  # (a menu button: its own name and sentence)
     except RuntimeError:  # the button is gone
         return None
     return None

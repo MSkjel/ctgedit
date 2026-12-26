@@ -21,7 +21,7 @@ NOTHING_TO_PASTE = "Nothing on the clipboard can be pasted."
 
 
 class ImportCommands:
-    """File > Import, pictures dropped or pasted, and the other import commands."""
+    """Objects > Picture > Import, pictures dropped or pasted, and the other import commands."""
 
     # ------------------------------------------------ import / bitmap / misc
     def _qimage_to_rgba(self, img: QtGui.QImage):
@@ -30,7 +30,7 @@ class ImportCommands:
         return bytes(memoryview(ptr))[: img.width() * img.height() * 4], img.width(), img.height()
 
     def _import_image(self) -> None:
-        """File > Import…: pictures -> embedded bitmaps (every format this Qt
+        """Objects > Picture > Import…: pictures -> embedded bitmaps (every format this Qt
         reads) or MetaFile objects (.wmf), placed in the middle of the page."""
         if self.doc is None:
             return
@@ -53,7 +53,7 @@ class ImportCommands:
         self._import_files(paths, (int(pos.x()), int(pos.y())), trigger="drop")
 
     def _import_recent(self, path: str) -> None:
-        """File > Import Recent: import that picture again."""
+        """Objects > Picture > Import Recent: import that picture again."""
         if self.doc is None:
             return
         if not os.path.isfile(path):
@@ -62,8 +62,9 @@ class ImportCommands:
         self._import_files([path])
 
     def _fill_import_recent(self) -> None:
-        """File > Import Recent: the favourite pictures, then the ones imported last."""
+        """Objects > Picture > Import Recent: the favourite pictures, then the ones imported last."""
         from ..dialog.bitmap_import import clear_recent, favourite_pictures, recent_pictures
+        from ..menu_heading import add_heading
 
         m = self._import_recent_menu
         m.clear()
@@ -72,12 +73,12 @@ class ImportCommands:
             p for p in recent_pictures() if not any(os.path.normcase(p) == os.path.normcase(f) for f in favs)
         ]
         if favs:
-            m.addSection("Favourites")
+            add_heading(m, "Favourites")
             for p in favs:
                 a = m.addAction(os.path.basename(p), lambda path=p: self._import_recent(path))
                 a.setStatusTip(p)
         if recent:
-            m.addSection("Recent")
+            add_heading(m, "Recent")
             for p in recent:
                 a = m.addAction(os.path.basename(p), lambda path=p: self._import_recent(path))
                 a.setStatusTip(p)
@@ -186,7 +187,7 @@ class ImportCommands:
         return new
 
     def _import_flashing(self) -> None:
-        """File > Import As Flashing…: a primary picture, then the flashing
+        """Objects > Picture > Import As Flashing…: a primary picture, then the flashing
         one (stretched to the primary's size) -> one two-DIB flashing bitmap
         (the runtime alternates the DIBs). A .wmf is drawn to a bitmap here."""
         if self.doc is None:
@@ -246,13 +247,13 @@ class ImportCommands:
                 return primary, name
         warn(
             self,
-            "Paste Symbol As Flashing",
-            "%s is not a bitmap symbol. Paste Symbol As Flashing needs two bitmap symbols." % name,
+            "Symbol As Flashing",
+            "%s is not a bitmap symbol. Symbol As Flashing needs two bitmap symbols." % name,
         )
         return False
 
     def _paste_symbol_flashing(self) -> None:
-        """Edit > Paste Symbol As Flashing…: the primary BITMAP symbol, then
+        """Objects > Picture > Symbol As Flashing…: the primary BITMAP symbol, then
         the flashing one (stretched to the primary's size) -> one embedded
         two-DIB flashing bitmap (vector symbols are refused, as in CtDraw)."""
         if self.doc is None:
@@ -458,7 +459,7 @@ class ImportCommands:
         return img, (l, t, r, b)
 
     def _convert_to_bitmap(self) -> None:
-        """Tools > Convert to Bitmap: rasterise the selection in place."""
+        """Tools > Pictures > Convert to Bitmap: rasterise the selection in place."""
         if self.doc is None or not self._sel:
             return
         sel = self._filter_template(self._sel, "convert")

@@ -413,7 +413,7 @@ class TabMenu:
         self.view.setFocus(QtCore.Qt.OtherFocusReason)
 
     def go_to_tab(self, k: int) -> None:
-        """Window > Go to Page > Page n (Alt+Shift+1 to 9)."""
+        """The n-th page tab (Alt+Shift+1 to 9)."""
         if not self._text_has_focus():
             self.show_tab(k)
 
@@ -431,15 +431,8 @@ class TabMenu:
             for e in self._docs
         ]
 
-    def _fill_goto_tab_menu(self) -> None:
-        for n, a in enumerate(self.goto_tab_actions):
-            if n < len(self._docs):
-                a.setText("&%d %s" % (n + 1, self._tab_title(self._docs[n]["doc"])))
-            else:
-                a.setText("Page %d" % (n + 1))
-
     # -- reopen a closed tab ----------------------------------------------------------------
-    #: the closed tabs File > Reopen Closed Page keeps (per window)
+    #: the closed tabs Window > Reopen Closed Page keeps (per window)
     CLOSED_MAX = 20
 
     def _push_closed(self, entry: dict, k: int) -> None:
@@ -468,7 +461,7 @@ class TabMenu:
         return entry.get("view")
 
     def reopen_closed_tab(self) -> bool:
-        """File > Reopen Closed Page (Ctrl+Shift+T): the page closed last opens again, at
+        """Window > Reopen Closed Page (Ctrl+Shift+T): the page closed last opens again, at
         the zoom and place it had, where its tab was."""
         if self._text_has_focus():
             return False

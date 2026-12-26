@@ -516,7 +516,7 @@ class WindowPrefs:
         if self in editor_windows():
             main_window_class().instances.remove(self)
         # its windows go with it (another editor window may keep the program
-        # running: Grid Setup / Goto Object / a sheet must not float on,
+        # running: Grid Setup / Go to Object / a sheet must not float on,
         # acting on a closed window)
         with contextlib.suppress(Exception):
             self._close_modeless()

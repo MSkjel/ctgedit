@@ -50,12 +50,26 @@ class TabMoves:
         """Window > Move to New Window: the page (with its undo history and its windows)
         goes to a new editor window, maximised on the next screen when there is one."""
         e = self._target_entry()
-        if e is None:
-            return None
+        return self._entry_to_new_window(e) if e is not None else None
+
+    def _entry_to_new_window(self, e: dict):
         win = main_window_class()()
         self._place_new_window(win)
         self._move_entry_to(e, win)
         return win
+
+    def open_in_new_window(self, path: str) -> None:
+        """The page ``path`` in a new editor window; the tab that shows it already goes there."""
+        shown = page_tab_showing(path, first=self)
+        if shown is not None:
+            shown[0]._entry_to_new_window(shown[1])
+            return
+        win = self._new_window()
+        try:
+            win.open_document(path)
+        finally:
+            if not win._docs:
+                win.close()  # (the page did not open)
 
     def _place_new_window(self, win, at: QtCore.QPoint | None = None) -> None:
         screens = QtGui.QGuiApplication.screens()

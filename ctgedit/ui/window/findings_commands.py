@@ -56,7 +56,7 @@ class FindingsCommands:
         self._show_findings("project")
 
     def _check_workspace(self, show: bool = True, doc=None):
-        """Tools > Check Workspace: the workspace checks of ``doc`` (default:
+        """Project > Check Workspace: the workspace checks of ``doc`` (default:
         the open page) into the Findings panel (sa_workspace; they
         only report). Returns the report (None = could not run)."""
         doc = doc if doc is not None else self.doc
@@ -95,9 +95,9 @@ class FindingsCommands:
                 )
         return rep
 
-    # ---------------------------------------- Tools > Check Page
+    # ---------------------------------------- Project > Check Page
     def _check_page(self, show: bool = True, doc=None):
-        """Tools > Check Page: the page checks (ctgedit.features.page_checks) of ``doc`` (default: the
+        """Project > Check Page: the page checks (ctgedit.features.page_checks) of ``doc`` (default: the
         open page) into the Findings panel, the workspace checks of a page with panes
         added, then the engine compiles every expression and command (ui/expression_check)
         and its errors and warnings (tags and pages the project does not have) are added as

@@ -4,9 +4,23 @@ from __future__ import annotations
 
 import contextlib
 from ..style.theme import sp as _sp
-from .properties_parts import PAGE_WORDS, PanelSection, panel_is_field
+from .properties_parts import PanelSection, panel_is_field
 from .properties_widgets import AddAnimationCombo, sheet_labels
 from PySide6 import QtCore, QtWidgets
+
+
+def field_found(page, found) -> str:
+    """The first field of Object Properties ``page`` whose label or key ``found`` (text ->
+    bool) finds, '' when none."""
+    labels = sheet_labels()
+    return next(
+        (
+            k
+            for k in page.keys
+            if "*" not in k and (found(k.lower()) or found(labels.get(k.upper(), "").lower()))
+        ),
+        "",
+    )
 
 
 class PanelSearch:
@@ -175,24 +189,13 @@ class PanelSearch:
         out = []
         for p in pages:
             keys = [k.rstrip("*") for k in p.keys]
-            words = [p.tab, p.sub, PAGE_WORDS.get(p.id, "")]
+            words = [p.tab, p.sub, *p.words]
             words += [labels.get(k.upper(), "") for k in keys] + [k for k in p.keys]
-            if p.id in ("access",):
-                words.append("tool tip")
             hay = " ".join(words).lower()
             if m(hay):
-                title = "%s > %s" % (p.tab, p.sub)
-                if any(h[0] == p.id and h[1] == title for h in out):
+                if any(h[0] == p.id and h[1] == p.title for h in out):
                     continue
-                key = next(
-                    (
-                        k
-                        for k in p.keys
-                        if "*" not in k and (m(k.lower()) or m(labels.get(k.upper(), "").lower()))
-                    ),
-                    "",
-                )
-                out.append((p.id, title, key))
+                out.append((p.id, p.title, field_found(p, m)))
         return out
 
     def _show_search_box(self, root, m, any_hit: bool) -> None:

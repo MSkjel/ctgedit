@@ -42,8 +42,8 @@ File > Save ([[Ctrl+S]]) writes everything the compiler and runtime need. See
 
 ## Compile and run
 
-- File > Compile Project ([[Alt+F10]]) compiles the project and lists the messages.
-- File > Run in Plant SCADA ([[F5]]) saves, compiles and shows the page in the runtime.
+- Project > Compile Project ([[Alt+F10]]) compiles the project and lists the messages.
+- Project > Run in Plant SCADA ([[F5]]) saves, compiles and shows the page in the runtime.
 
 See [Compile and run](compile-and-run.md).
 

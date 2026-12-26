@@ -22,6 +22,8 @@ Search matches names, titles, comments, areas, projects and libraries; every wor
 Letters in order also work (`mtr` finds `motor`). Field filters: `tpl:normal`, `res:HD1080`,
 `proj:Example`. A lone `!` shows only system pages.
 
+With no match in the chosen project, Open lists the matches in the other projects.
+
 Below the results, **Show** chooses whether system pages are listed and **Sort** orders the
 results. Pages not registered in their project are marked "Not registered".
 
@@ -30,6 +32,8 @@ results. Pages not registered in their project are marked "Not registered".
 Double-click a page, or select it and click **Open**. Templates and library elements open in
 their own tab (see [Editing symbols, genies and templates](library-elements.md)). **Browse…**
 opens a `.ctg` from anywhere.
+
+To follow a link, right-click the button or genie on the page > **Open Page** and its name.
 
 > **Coming from the Graphics Builder:** File > Find is the browser's search box. The browser shows
 > every project at once.
@@ -148,6 +152,8 @@ In the page browser, select the page and click **Delete…**:
 
 - **Delete Page and Files** removes the files and the database rows.
 - **Remove from Project Only** removes the rows and compiled page but keeps the `.ctg`.
+
+The question says how many pages and menu items open the page. **Show Details…** lists them.
 
 The page is backed up first; **Project > Restore Backup** puts it back. Compile the project
 afterwards. Deleting a library element first lists the pages that use it.

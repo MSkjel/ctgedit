@@ -483,7 +483,7 @@ def test_nested_genie_without_its_own_link_has_the_genie_pages(win, tplwin):
 
 # -------------------------------------------------------------------- Goto
 def test_goto_object_tree_is_ctdraws_tree_and_finds_by_an(win, tplwin):
-    """Goto Object's tree matches CtDraw's and finds by AN."""
+    """Go to Object's tree matches CtDraw's and finds by AN."""
     from ctgedit.ui.dialog.dialogs import GotoObjectDialog
 
     doc = win.doc
@@ -595,7 +595,7 @@ def test_goto_object_by_name_prefix(win):
 
 def test_goto_ok_opens_properties(win, monkeypatch):
     """Properties… (and a double-click) shows the properties (help 1172197):
-    an object's sheet, the page row's Page Properties. Goto Object is
+    an object's sheet, the page row's Page Properties. Go to Object is
     modeless: it stays open, one window per editor window."""
 
     def run(picker):

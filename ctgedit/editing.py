@@ -1221,7 +1221,7 @@ class ElementDocument(EditableDocument):
         """The members' handles only. The element window doesn't hold the root group."""
         return super()._used_handles()
 
-    # -- attached super genies (Edit > Attach Super Genies, genie window) -------
+    # -- attached super genies (Tools > Genies and Symbols > Attach Super Genies, genie window) -------
     @property
     def can_attach_super_genies(self) -> bool:
         """CtDraw offers Attach Super Genies in the GENIE editor only (window
@@ -2276,7 +2276,7 @@ class ElementDocument(EditableDocument):
             logsetup.note_exception("editing.ElementDocument._element_save_refresh/symbols", page=target)
         if every_nested:
             # (Update Pages' 'compose their nested genies again': every copy, whatever the
-            # import table's stamps say, as Edit > Library > Compose Nested Genies Again)
+            # import table's stamps say, as Tools > Genies and Symbols > Compose Nested Genies Again)
             refresh = True
         if not refresh and self.session is not None:
             # a genie nested in it changed since it was saved: CtDraw's load + save

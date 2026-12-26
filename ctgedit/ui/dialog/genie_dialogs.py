@@ -1128,7 +1128,7 @@ class GeniePasteDialog(_GenieDialogBase):
             tag_names=tag_names,
             an=an,
             problems=problems,
-            default_title="Paste Genie - %s" % title,
+            default_title="Genie - %s" % title,
             pickers=pickers,
             uses=uses,
         )

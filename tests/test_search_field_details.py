@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
 from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
-from qtkit import app as _app
+from qtkit import app as _app, lists_read
 
 
 def _pump(n=4):
@@ -194,7 +194,7 @@ def test_ctrl_c_copies_the_highlighted_pages_name(shapes):
     p = shapes.palette_popup
     p.open_at()
     p._edit.setText("p:fxshapes")
-    _pump()
+    lists_read(p)
     r = p.current_row()
     assert r is not None and r.kind in QO.ENTER_HINT
     QtWidgets.QApplication.clipboard().setText("")

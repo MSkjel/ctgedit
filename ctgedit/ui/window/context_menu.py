@@ -1,9 +1,8 @@
 """The canvas right-click menu, built from sections other modules can add to."""
 
 from __future__ import annotations
-from ..style.theme import sp as _sp  # (the spacing scale)
+from ..style.theme import icon as theme_icon
 
-import os
 from typing import Callable, Dict, NamedTuple
 
 from PySide6 import QtCore, QtWidgets
@@ -123,106 +122,74 @@ def _guide(win, menu, ctx) -> None:
     d.triggered.connect(lambda _=False: win.delete_guideline(axis, pos))
 
 
-def _quick(win, menu, ctx) -> None:
-    """The quick row: a mini toolbar atop the menu, of the commands of
-    Settings > Appearance > Toolbars (Align Left, Centres and Right, Group, Bring to
-    Front, Send to Back; none: no row)."""
-    if not ctx["indices"]:
-        return
-    from ..prefs.toolbar_commands import menu_quick_actions
-
-    actions = menu_quick_actions(win)
-    if not actions:
-        return
-    row = QtWidgets.QWidget(menu)
-    rl = QtWidgets.QHBoxLayout(row)
-    rl.setContentsMargins(_sp(1), _sp(0), _sp(1), _sp(0))
-    rl.setSpacing(1)
-    for a in actions:
-        b = QtWidgets.QToolButton(row)
-        b.setDefaultAction(a)
-        b.setAutoRaise(True)
-        b.setIconSize(QtCore.QSize(16, 16))
-        b.clicked.connect(menu.close)
-        rl.addWidget(b)
-    wa = QtWidgets.QWidgetAction(menu)
-    wa.setDefaultWidget(row)
-    menu.addAction(wa)
-
-
 def _object(win, menu, ctx) -> None:
-    """What the selection is: a genie's parameters, its definition, a text's font, a
-    picture's commands; then Cut, Copy, Duplicate and Delete."""
-    indices = ctx["indices"]
-    if not indices:
-        return
-    # selection-typed ordering: genies lead with their parameters
-    traits = win._classify_selection()
-    one_root = len(ctx["units"]) == 1
-    defn = win._definition_of(indices[0]) if one_root else None
-    comp = win._composite_root(indices[0]) if one_root else None
-    if comp is not None:
-        # CtDraw's 'Edit Composite Genie' (help 1172220): the Presentation Options; OK
-        # composes the new options
-        a = menu.addAction("Edit Composite Genie…")
-        a.setStatusTip("Change the composite genie's presentation options")
-        a.triggered.connect(lambda _=False, r=comp: win._edit_genie(r, win.doc.page.objects[r]))
-        a = menu.addAction("Update Composite Genie")
-        a.setStatusTip("Make it again from the current template, keeping its options")
-        a.triggered.connect(lambda _=False, r=comp: win._update_composite(r))
-    elif "GENIE" in traits:
-        menu.addAction(win.act_genie_params)
-        menu.addAction(win.act_replace_genie)
-    if defn is not None:
-        a = menu.addAction(
-            "Edit Definition (%s.%s)" % (os.path.splitext(os.path.basename(defn[0]))[0], defn[1])
-        )
-        a.triggered.connect(lambda _=False, d=defn: win._open_element(*d))
-    if "GENIE" in traits or defn is not None or comp is not None:
-        menu.addSeparator()
-    elif "TEXT" in traits:
-        if len(win._sel) == 1 and win._inplace_refusal(win._sel[0]) is None:
-            menu.addAction(win.act_edit_text)
-        menu.addAction(win.act_font_dialog)
-        menu.addSeparator()
-    if len(win._sel) == 1 and win._picture_target(quiet=True)[0] is not None:
-        for a in (
-            win.act_bitmap_editor,
-            win.act_replace_picture,
-            win.act_export_picture,
-            win.act_resample_picture,
-        ):
-            if a.isEnabled():
-                menu.addAction(a)
-        menu.addSeparator()
-    for a in (win.act_cut, win.act_copy, win.act_dup, win.act_del):
-        menu.addAction(a)
-
-
-def _arrange(win, menu, ctx) -> None:
-    """The stacking order, Group / Ungroup and the object's properties."""
+    """The pages the selection opens, its properties, and what else it is: a genie's
+    parameters and definition, a text, a picture."""
     if not ctx["indices"]:
         return
-    for a in (win.act_front, win.act_fwd, win.act_bwd, win.act_back):
-        menu.addAction(a)
-    menu.addSeparator()
-    menu.addAction(win.act_group)
-    menu.addAction(win.act_ungroup)
-    menu.addSeparator()
+    _pages(win, menu, ctx)
     menu.addAction(win.act_obj_props)
+    composite = win.act_update_composite.isEnabled()  # (its Edit Definition shows its parameters)
+    for a in (win.act_genie_params, win.act_edit_definition, win.act_edit_text, win.act_bitmap_editor):
+        if a.isEnabled() and not (composite and a is win.act_genie_params):
+            menu.addAction(a)
+
+
+def _pages(win, menu, ctx) -> None:
+    """Open Page: the pages the selection's commands and genie parameters name."""
+    from ...features.page_links import opened_pages
+
+    pages = opened_pages(win.doc, sorted(ctx["units"]))
+    if len(pages) > 1:
+        menu = menu.addMenu("Open Page")
+        menu.setIcon(win.act_open.icon())
+    for name, path in pages:
+        a = menu.addAction(name if len(pages) > 1 else "Open Page %s" % name)
+        a.setIcon(win.act_open.icon())
+        a.triggered.connect(lambda _=False, p=path: win.open_document(p))
 
 
 def _clipboard(win, menu, ctx) -> None:
-    menu.addAction(win.act_paste)
+    on_objects = (win.act_cut, win.act_copy, win.act_paste, win.act_dup, win.act_del)
+    for a in on_objects if ctx["indices"] else (win.act_paste,):
+        menu.addAction(a)
+
+
+def _submenu(menu, title: str, actions) -> None:
+    sub = menu.addMenu(title)
+    sub.setIcon(actions[0].icon())
+    for a in actions:
+        sub.addAction(a)
+
+
+def _arrange(win, menu, ctx) -> None:
+    """The stacking order, Group and Ungroup where they can run, and the lock."""
+    if not ctx["indices"]:
+        return
+    _submenu(menu, "Order", (win.act_front, win.act_fwd, win.act_bwd, win.act_back))
+    for a in (win.act_group, win.act_ungroup):
+        if a.isEnabled():
+            menu.addAction(a)
+    menu.addAction(win.act_lock_toggle)
+
+
+def _select(win, menu, ctx) -> None:
+    """What lies under the pointer, Select Same, and Rotate and Flip."""
+    _stack(win, menu, ctx)
+    if ctx["indices"]:
+        _submenu(menu, "Select Same", win.select_same_actions)
+        _submenu(menu, "Rotate and Flip", (win.act_rot_cw, win.act_rot_ccw, win.act_flip_h, win.act_flip_v))
 
 
 def _page(win, menu, ctx) -> None:
-    """The page: fit, its properties, its template, Simulate."""
+    """The page, where no object is: fit, its properties, its template, Simulate."""
+    if ctx["indices"]:
+        return
     menu.addAction(win.act_zoom_fit)
     menu.addAction(win.act_zoom_all)
     menu.addSeparator()
     menu.addAction(win.act_page_props)
-    if not ctx["indices"] and win._page_has_template():
+    if win._page_has_template():
         menu.addAction(win.act_edit_template)
     if win.act_simulate.isEnabled():
         menu.addAction(win.act_simulate)
@@ -254,7 +221,7 @@ def _locked(win, menu, ctx) -> None:
         root = win._locked_root_of(h)
         if root is not None:
             a = menu.addAction("Unlock %s" % win._unit_label(root))
-            a.setIcon(win.act_unlock.icon())
+            a.setIcon(theme_icon("unlock"))
             a.setStatusTip("Let this locked object be selected and moved again")
             a.triggered.connect(lambda _=False, r=root: win._unlock_root(r))
             return
@@ -270,6 +237,7 @@ def _stack(win, menu, ctx) -> None:
     units = view.units_under(view.mapFromScene(sp))
     if len(units) < 2:
         return
+    from ..names import row_info
     from ..style import theme
 
     sub = menu.addMenu("Select")
@@ -279,7 +247,8 @@ def _stack(win, menu, ctx) -> None:
         root = min(unit)
         if not 0 <= root < len(objs):
             continue
-        a = sub.addAction(win._unit_row_text(root))
+        name = row_info(win.doc.page, root, objs[root], win.doc.genie_values).primary.replace("&", "&&")
+        a = sub.addAction("%s\tAN %d" % (name, objs[root].an) if objs[root].an > 0 else name)
         a.setIcon(theme.icon(_KIND_ICONS.get(objs[root].kind.value, "unknown")))
         if root in ctx["units"]:
             # (selected now: checked, and in bold, since a menu row with an icon may not
@@ -293,44 +262,10 @@ def _stack(win, menu, ctx) -> None:
     menu.aboutToHide.connect(lambda: view.set_highlight([]))
 
 
-def _same(win, menu, ctx) -> None:
-    """Select Same (Edit > Select > Select Same's commands, from the object clicked last: a
-    genie's or symbol's instances are its Library Element); a big filled rectangle or picture:
-    Lock as Background."""
-    if not ctx["indices"] or getattr(win, "doc", None) is None:
-        return
-    same = getattr(win, "select_same_actions", None)
-    if same:
-        sub = menu.addMenu("Select Same")
-        sub.setIcon(same[0].icon())
-        for a in same:
-            sub.addAction(a)
-    if len(ctx["units"]) != 1:
-        return
-    if win._background_candidate() is not None:
-        a = menu.addAction("Lock as Background")
-        a.setIcon(win.act_lock.icon())
-        a.setStatusTip("Lock it so a drag on it draws a selection box")
-        a.triggered.connect(win._lock_as_background)
-
-
-def _turn(win, menu, ctx) -> None:
-    """Rotate and Flip: the Arrange menu's four commands."""
-    if not ctx["indices"]:
-        return
-    sub = menu.addMenu("Rotate and Flip")
-    sub.setIcon(win.act_rot_cw.icon())
-    for a in (win.act_rot_cw, win.act_rot_ccw, win.act_flip_h, win.act_flip_v):
-        sub.addAction(a)
-
-
 register_section("guide", 3, _guide)
 register_section("locked", 5, _locked)
-register_section("stack", 8, _stack)
-register_section("quick", 10, _quick)
 register_section("object", 20, _object)
-register_section("same", 25, _same)
-register_section("arrange", 30, _arrange)
-register_section("turn", 35, _turn)
-register_section("clipboard", 40, _clipboard)
+register_section("clipboard", 30, _clipboard)
+register_section("arrange", 40, _arrange)
+register_section("select", 50, _select)
 register_section("page", 90, _page)

@@ -213,7 +213,7 @@ def test_double_click_a_row(win, fx_page):
 
 
 def test_the_panel_shows_a_selection_made_elsewhere(win, fx_page):
-    """Tools > Goto Object picks a genie's member (the tree opens the genie and scrolls to
+    """Edit > Go to Object picks a genie's member (the tree opens the genie and scrolls to
     it); a click on the page selects an object far down the list (the tree scrolls). On
     FxMany (more than 50 roots)."""
     doc = _page(win, fx_page, MANY)

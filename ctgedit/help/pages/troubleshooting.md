@@ -17,12 +17,13 @@ A leftover `.ctgedit-tmp` file next to a page is from an interrupted save and ca
 
 - **Not the active install**: if the status bar shows the project in amber with "(not the active
   install)", you're editing a copy Plant SCADA doesn't use.
-- **Not compiled**: the runtime only shows changes after a compile. Use File > Run in Plant SCADA ([[F5]]) or
-  File > Compile Project ([[Alt+F10]]).
+- **Not compiled**: the runtime only shows changes after a compile. Use Project > Run in Plant
+  SCADA ([[F5]]) or Project > Compile Project ([[Alt+F10]]).
 - **The Graphics Builder still has the old page**: close it there without saving and reopen it
   ([Working alongside the Graphics Builder](graphics-builder.md)).
-- **The Graphics Builder shows an old library element**: close it with Tools > Close Graphics
-  Builder ([Close the Graphics Builder](graphics-builder.md#close-the-graphics-builder)).
+- **The Graphics Builder shows an old library element**: close it with Tools > External Tools >
+  Close Graphics Builder ([Close the Graphics
+  Builder](graphics-builder.md#close-the-graphics-builder)).
 
 ## A genie, symbol or template is missing or empty
 
@@ -65,7 +66,7 @@ it.
 
 ## Check Page
 
-Tools > Check Page ([[Ctrl+Shift+K]]) lists what would go wrong when the page is compiled or run,
+Project > Check Page ([[Ctrl+Shift+K]]) lists what would go wrong when the page is compiled or run,
 in the [Findings panel](#the-findings-panel). It runs nothing and never changes the page. It finds, for
 example:
 
@@ -86,7 +87,7 @@ example:
 
 ## Preview states
 
-Tools > Preview States ([[Ctrl+Shift+J]]) shows the page as the runtime would for values you
+View > Preview States ([[Ctrl+Shift+J]]) shows the page as the runtime would for values you
 choose, without running anything. The **Preview States** panel lists each condition and
 expression of the page once:
 
@@ -101,7 +102,7 @@ preview.
 
 ## Click map
 
-Tools > Click Map shades what takes a click on the page: a touch command, a button or a slider.
+View > Click Map shades what takes a click on the page: a touch command, a button or a slider.
 An object that only takes keys has a dashed outline. Point anywhere to see where a click there
 goes and what it runs.
 
@@ -129,7 +130,7 @@ its rows until the project is compiled.
 
 ## Check the page display
 
-If art that should be there doesn't show, the display may be out of date. Tools > Check Page
+If art that should be there doesn't show, the display may be out of date. Project > Check Page
 Display ([check it now](action:check_display)) reads the page again and compares. If it differs,
 an amber **⚠ Display may be out of date** chip appears; click it (or use View > Refresh) to
 redraw.

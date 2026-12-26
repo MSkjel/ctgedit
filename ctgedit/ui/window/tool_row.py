@@ -1,17 +1,18 @@
-"""The window's two rows: the menu bar with Search, Compile, Simulate and Run at its right,
-and under it the tool row, with the drawing tools and what the selection can do."""
+"""The menu bar with Search, Compile, Simulate and Run at its right, and under it the tool row:
+the drawing tools and what the selection can do."""
 
 from __future__ import annotations
 
-from ..command_buttons import CommandButton, MenuButton, VariantButton
+from ..command_buttons import CommandButton, MenuButton, SplitButton, VariantButton
 from ..main_window_base import QtCore, QtWidgets
-from ..overflow_row import OverflowRow, RowBar, any_enabled
+from ..overflow_row import RowBar
 from ..style.theme import density, px
+from ..tool_band import ToolBand
+from .row_menus import AlignToButton, LockButton, SelectButton, StylesButton
 
 
 def _metrics() -> tuple:
-    pad = px(5)
-    return px(density("tool_row_h")) - 2 * pad, px(density("tool_icon")), pad
+    return px(density("tool_h")), px(density("tool_icon")), px(5)
 
 
 class _HeaderCommands(QtWidgets.QWidget):
@@ -37,6 +38,14 @@ class _HeaderCommands(QtWidgets.QWidget):
             b.set_metrics(h, px(16))
 
 
+class _ToolBar(RowBar):
+    """The tool row's bar."""
+
+    def _theme_changed(self) -> None:
+        self.row.set_big_icon(px(density("tool_icon_big")))
+        super()._theme_changed()
+
+
 class ToolRow:
     """MainWindow's tool row and the commands beside its menus."""
 
@@ -59,59 +68,67 @@ class ToolRow:
 
     # -- the tool row -------------------------------------------------------------------------
     def _build_tool_row(self) -> None:
-        """The drawing tools from the left; at the right what the selection can do."""
-        row = self.tool_row = OverflowRow("Tools", self, reserve=3)
-        row.keep_menu(
-            "left",
-            "More tools",
-            lambda: self.modern_v34_actions + [None] + self.insert_actions + [None] + self.legacy_actions,
-        )
+        """The tools, then what the selection can do. In a narrow window the numbers say what
+        gives way first, names (``unname``) and whole groups (``fold``) on one scale: the names
+        of what the icon says well, then the text's details, last the drawing tools."""
+        row = self.tool_row = ToolBand("Tools", self)
         row.left.connect(self.focus_page)
+        self._add_select_tools(row)
         self._add_drawing_tools(row)
-        self._add_selection_commands(row)
-        self._tool_bar = RowBar("Tools", "tb_tools", row, _metrics, self)
+        self._add_colours(row)
+        self._add_object_commands(row)
+        self._add_arrange_commands(row)
+        self._add_text_commands(row)
+        self._tool_bar = _ToolBar("Tools", "tb_tools", row, _metrics, self)
         self.addToolBar(self._tool_bar)
         from .. import help as _help
 
         _help.set_help(row, "the-window#the-tool-row")
 
-    def _add_drawing_tools(self, row: OverflowRow) -> None:
-        """Undo and Redo, the drawing tools, Genie, Library and the colours. What goes into
-        the menu first: the colours, then the tools a page needs least; Undo and Select
-        always stay."""
-        t = self.tool_actions
-        row.add(CommandButton(self.act_undo, "Undo"))
-        row.add(CommandButton(self.act_redo, "Redo"), leave=7)
+    def _add_select_tools(self, row: ToolBand) -> None:
+        """Undo, Redo, Select, Find and Lock: these always stay."""
         row.add_group()
-        row.add(CommandButton(t["select"]), unname=1)
-        row.add(CommandButton(t["text"]), unname=1, leave=2)
-        row.add(VariantButton("Line", [t["line"], t["freehand"]], "line"), unname=1, leave=3)
-        shapes = [t[k] for k in ("rectangle", "ellipse", "rectangle_outline", "ellipse_outline")]
-        row.add(VariantButton("Shape", shapes, "shape"), unname=1, leave=4)
-        for k, leave in (("polygon", 11), ("pipe", 8), ("button", 10), ("number", 9)):
-            row.add(CommandButton(t[k]), unname=1, leave=leave)
+        row.add_stack(CommandButton(self.act_undo, "Undo"), CommandButton(self.act_redo, "Redo"))
         row.add_group()
-        row.add(CommandButton(self.act_paste_genie, "Genie"), unname=1, leave=6)
-        library = [
-            self.act_paste_symbol,
-            self.act_paste_super,
-            self.act_paste_composite,
-            self.act_paste_flash,
-            None,
-            self.act_paste_linked,
-            None,
-            self.act_import,
-        ]
-        row.add(
-            VariantButton("Library", [t["symbol"], t["symbol_set"]], "library", more=library),
-            unname=1,
-            leave=5,
+        row.add_big(SelectButton(self.tool_actions["select"], self.sel_filter, self.sel_marquee))
+        locks = [self.act_lock_background, None, self.act_unlock_all, None, self.act_break_lock]
+        row.add_stack(
+            SplitButton(self.act_find, "Find", [self.act_replace, self.act_goto]),
+            LockButton(self.act_lock_toggle, locks, lambda: bool(self._sel)),
+            unname=5,
         )
-        row.add_group()
-        from .. import help as _help
-        from ..swatch_pair import SwatchPair
 
-        self.new_colours = SwatchPair(self.new_object_colours, self)
+    def _add_drawing_tools(self, row: ToolBand) -> None:
+        t = self.tool_actions
+        row.add_group("Draw", t["rectangle"].icon(), fold=1, leave=2, tip="The drawing tools.")
+        row.add_big(
+            CommandButton(t["text"]),
+            VariantButton("Line", [t["line"], t["freehand"]], "line"),
+            VariantButton("Rectangle", [t["rectangle"], t["rectangle_outline"]], "rectangle"),
+            VariantButton("Ellipse", [t["ellipse"], t["ellipse_outline"]], "ellipse"),
+        )
+        row.add_stack(CommandButton(t["polygon"]), CommandButton(t["pipe"]), unname=6)
+        row.add_stack(CommandButton(t["button"]), CommandButton(t["number"]), unname=6)
+        row.add_group(
+            "Place", self.act_paste_genie.icon(), fold=2, leave=1, tip="Genies, symbols and other objects."
+        )
+        genies = [self.act_paste_super, self.act_paste_composite]
+        symbols = [t["symbol_set"], self.act_paste_flash, None, self.act_paste_linked, None, self.act_import]
+
+        def others() -> list:
+            return self.modern_v34_actions + [None] + self.insert_actions + [None] + self.legacy_actions
+
+        row.add_big(
+            SplitButton(self.act_paste_genie, "Genie", genies),
+            SplitButton(t["symbol"], "Symbol", symbols),
+            MenuButton("Insert", t["trend"].icon(), "Trends, Cicode objects, controls and more.", others),
+        )
+
+    def _add_colours(self, row: ToolBand) -> None:
+        from .. import help as _help
+        from ..colour_swatches import ColourSwatches
+
+        self.new_colours = ColourSwatches(self.shown_colours, self)
         self.new_colours.partClicked.connect(self._on_swatch_part)
         _help.set_help(self.new_colours, "drawing#the-look-of-new-objects")
         colours = [
@@ -123,56 +140,74 @@ class ToolRow:
             self.act_new_no_fill,
             self.act_new_colours_auto,
         ]
-        row.add(self.new_colours, leave=12, title="Colours of New Objects", entries=lambda: colours)
-        self._update_colour_button()
+        row.add_group("Colours of New Objects", leave=5)
+        row.add_widget(self.new_colours, lambda: colours)
 
-    def _add_selection_commands(self, row: OverflowRow) -> None:
-        """What the selection can do now: a button shows while one of its commands can run.
-        What goes into the menu first: the text's details, then what has a key everyone
-        knows; Delete always stays."""
-
-        def add(button, leave=0, unname=0):
-            row.add(
-                button,
-                side="right",
-                leave=leave,
-                unname=unname,
-                wanted=lambda: any_enabled(button.commands()),
-            )
-
-        def menu(label, face, tip, actions):
-            return MenuButton(label, face.icon(), tip, lambda: actions)
-
-        bold, italic, underline, strikeout = self.text_flag_actions
-        row.add_group("right")
-        add(CommandButton(self.act_genie_params, "Parameters"), leave=1, unname=1)
-        add(CommandButton(self.act_edit_text, "Edit Text"), leave=6, unname=6)
-        add(CommandButton(self.act_font_dialog, "Font"), leave=5, unname=5)
-        add(CommandButton(bold), leave=10)
-        add(CommandButton(italic), leave=11)
-        add(CommandButton(underline), leave=12)
-        text_look = self.justify_actions + [None, strikeout, None] + self.effect_actions
-        add(menu("Justify", self.justify_actions[0], "Justify the text, and its effect", text_look), leave=13)
-        row.add_group("right")
-        align = self.align_actions + [None, self.act_align_dialog, self.act_same_size]
-        add(menu("Align", self.align_actions[0], "Line the selected objects up", align), leave=2, unname=2)
-        spread = [self.act_dist_h, self.act_dist_v, None, self.act_space_equally, self.act_arrange_grid]
-        add(menu("Distribute", self.act_dist_h, "Space the selected objects out", spread), leave=9, unname=4)
-        order = [self.act_front, self.act_fwd, self.act_bwd, self.act_back]
-        add(
-            menu("Order", self.act_front, "In front of other objects, or behind them", order),
-            leave=3,
-            unname=3,
+    def _add_object_commands(self, row: ToolBand) -> None:
+        """What every object has, then a genie's own."""
+        row.add_group("Object", self.act_obj_props.icon(), fold=3, leave=3, tip="Commands for the selection.")
+        row.add_stack(
+            CommandButton(self.act_obj_props, "Properties"),
+            StylesButton(self, self.act_manage_styles.icon()),
+            unname=8,
         )
-        turn = [self.act_rot_cw, self.act_rot_ccw, None, self.act_flip_h, self.act_flip_v]
-        add(menu("Rotate", self.act_rot_cw, "Turn or flip the selection", turn), leave=7, unname=7)
-        row.add_group("right")
-        add(CommandButton(self.act_group, "Group"), leave=8, unname=8)
-        add(CommandButton(self.act_ungroup, "Ungroup"), leave=8, unname=8)
-        add(CommandButton(self.act_dup, "Duplicate"), leave=4)
-        add(CommandButton(self.act_del, "Delete"))
+        row.add_stack(
+            CommandButton(self.act_dup, "Duplicate"), CommandButton(self.act_del, "Delete"), unname=10
+        )
+        row.add_stack(
+            CommandButton(self.act_genie_params, "Parameters"),
+            CommandButton(self.act_edit_definition, "Edit Definition"),
+            unname=9,
+        )
+
+    def _add_arrange_commands(self, row: ToolBand) -> None:
+        row.add_group("Align", self.align_actions[0].icon(), fold=4, leave=4, tip="Align, space and group.")
+        lefts, tops = self.align_actions[:3], self.align_actions[3:]
+        for one, two in zip(lefts, tops):
+            row.add_stack(CommandButton(one), CommandButton(two))
+        row.add_stack(CommandButton(self.act_dist_h), CommandButton(self.act_dist_v))
+        more = [self.act_align_dialog, self.act_same_size, self.act_space_equally, self.act_arrange_grid]
+        more += [None, self.act_adjust]
+        row.add_stack(
+            AlignToButton(self.act_align_dialog.icon(), self.align_to),
+            MenuButton(
+                "Spacing", self.act_space_equally.icon(), "Space, size and place objects.", lambda: more
+            ),
+            unname=12,
+        )
+        row.add_stack(
+            CommandButton(self.act_group, "Group"), CommandButton(self.act_ungroup, "Ungroup"), unname=11
+        )
+        row.add_group("Order", self.act_front.icon(), fold=4, leave=6, tip="In front of others, or behind.")
+        row.add_stack(
+            CommandButton(self.act_front, "To Front"), CommandButton(self.act_back, "To Back"), unname=13
+        )
+        row.add_stack(
+            CommandButton(self.act_fwd, "Forward"), CommandButton(self.act_bwd, "Backward"), unname=13
+        )
+        row.add_group("Rotate", self.act_rot_cw.icon(), fold=4, leave=7, tip="Turn or flip the selection.")
+        row.add_stack(CommandButton(self.act_rot_ccw), CommandButton(self.act_rot_cw))
+        row.add_stack(CommandButton(self.act_flip_h), CommandButton(self.act_flip_v))
+
+    def _add_text_commands(self, row: ToolBand) -> None:
+        bold, italic, underline, strikeout = self.text_flag_actions
+        left, centre, right = self.justify_actions
+        row.add_group("Text Style", self.act_font_dialog.icon(), fold=7, leave=8, tip="How the text looks.")
+        row.add_stack(
+            CommandButton(self.act_edit_text, "Edit Text"),
+            CommandButton(self.act_font_dialog, "Font"),
+            unname=8,
+        )
+        row.add_stack(CommandButton(bold), CommandButton(left))
+        row.add_stack(CommandButton(italic), CommandButton(centre))
+        row.add_stack(CommandButton(underline), CommandButton(right))
+        effect = MenuButton(
+            "Effect", self.effect_actions[1].icon(), "The text's effect.", lambda: self.effect_actions
+        )
+        row.add_stack(CommandButton(strikeout), effect)
 
     def _sync_tool_row(self) -> None:
-        """The row follows the selection; without a page there is no row."""
+        """The row says what can run now; without a page there is no row."""
         self._tool_bar.setVisible(not self.nothing_open())
+        self.new_colours.refresh()
         self.tool_row.refresh()

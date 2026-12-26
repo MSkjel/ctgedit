@@ -537,7 +537,7 @@ class CanvasNavigation:
             self.zoomChanged.emit(self.zoom())
 
     def go_back(self) -> bool:
-        """View > Previous View: the view before the last zoom or pan."""
+        """View > Zoom > Previous View: the view before the last zoom or pan."""
         self.finish_view_animation()
         self._burst_start = None
         past, future = self._history()
@@ -551,7 +551,7 @@ class CanvasNavigation:
         return True
 
     def go_forward(self) -> bool:
-        """View > Next View: back to where Previous View came from."""
+        """View > Zoom > Next View: back to where Previous View came from."""
         self.finish_view_animation()
         self._burst_start = None
         past, future = self._history()

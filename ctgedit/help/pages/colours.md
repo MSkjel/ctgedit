@@ -64,7 +64,8 @@ It changes the same objects as Swap Colours.
 ## Named styles
 
 A named style keeps a look: line, fill, colours, gradient, corners, border, font and alignment.
-Styles show as tiles in the Properties panel, and by name in Edit > Styles.
+Styles show as tiles in the Properties panel and under **Styles** in the tool row, and by name in
+Edit > Styles.
 
 - **Click** a tile to apply it to the selection.
 - **Point** at a tile to preview it on the page.

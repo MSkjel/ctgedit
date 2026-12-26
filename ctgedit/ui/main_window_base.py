@@ -90,6 +90,9 @@ TOOLS = [
     ("pan", "Hand", "hand", "H"),
 ]
 
+#: what Align lines the objects up with, in the order of Arrange > Align To
+ALIGN_TO = ("selection", "last", "page")
+
 ALIGN = [
     ("left", "Align Left", "align_left"),
     ("hcentre", "Align Horizontal Centres", "align_hcentre"),
@@ -161,13 +164,11 @@ DESCRIPTIONS = {
     "act_run": "Save the page, compile the project and start it in the Plant SCADA runtime.",
     "act_options": "Change how ctgedit looks and works.",
     "act_goto": "Find an object by its number, name or tag and select it.",
-    "act_rename": "Give the selected object a name, in the Objects panel.",
-    "act_rename_objects": "Name the selected objects by a pattern, or find and replace in their names.",
+    "act_rename": "Name the selected object, or several by a pattern.",
     "act_find": "Find text, tags and expressions on the page.",
     "act_replace": "Find text, tags and expressions and replace them.",
-    "act_lock": "Keep the selected objects from moving while you edit others.",
-    "act_unlock": "Let the selected locked objects move again.",
-    "act_lock_toggle": "Lock or unlock the selection, or the object under the pointer.",
+    "act_lock_toggle": "Lock the selection so that it does not move, or unlock it.",
+    "act_lock_background": "Lock the big shape or picture behind the others, so a drag on it draws a selection box.",
     "act_unlock_all": "Unlock every locked object on the page.",
     "act_hide_toggle": "Hide the selected objects in the editor, or show them again. The page keeps them.",
     "act_deselect": "Select nothing.",
@@ -184,7 +185,6 @@ DESCRIPTIONS = {
     "act_select_previous": "Go back to the selection before the last change.",
     "act_break_lock": "Ignore every lock while this is on.",
     "act_paste_genie": "Choose a genie from the libraries, then click where it goes.",
-    "act_paste_symbol": "Choose a symbol from the libraries, then click where it goes.",
     "act_paste_super": "Choose a super genie, then click where it goes.",
     "act_paste_flash": "Paste two picture symbols as one that flashes.",
     "act_paste_special": "Paste the clipboard in a format you choose.",
@@ -203,8 +203,7 @@ DESCRIPTIONS = {
     "act_flip_v": "Mirror the selected objects top to bottom.",
     "act_adjust": "Type the position and size of the selected objects.",
     "act_to_bitmap": "Turn the selected objects into one picture.",
-    "act_cut_link": "Unlink the selected symbols or genies from their libraries, or the "
-    "page from its template.",
+    "act_cut_link": "Unlink the selected symbols from their libraries.",
     "act_group": "Join the selected objects into one group.",
     "act_ungroup": "Split the selected groups and genies into their parts.",
     "act_dist_h": "Space three or more objects evenly from left to right.",
@@ -215,6 +214,8 @@ DESCRIPTIONS = {
     "act_fwd": "Move the selected objects one step forward.",
     "act_bwd": "Move the selected objects one step back.",
     "act_genie_params": "Change the values the selected genie was placed with.",
+    "act_edit_definition": "Open the library element of the selected genie or symbol, or a composite genie's options.",
+    "act_update_composite": "Make the composite genie again from the current template, keeping its options.",
     "act_obj_props": "Open the full property sheet of the selected object.",
     "act_page_props": "Change the page's size, colours, template and events.",
     "act_copy_appearance": "Keep the selected object's look for Paste Appearance.",
@@ -276,7 +277,7 @@ DESCRIPTIONS = {
     "tool.text": "Click on the page and type a text.",
     "tool.number": "Drag on the page to place a number that shows a tag's value.",
     "tool.button": "Drag on the page to place a button that runs a command.",
-    "tool.symbol": "Click on the page to place a symbol from the libraries.",
+    "tool.symbol": "Choose a symbol from the libraries, then click where it goes.",
     "tool.symbol_set": "Place a symbol that changes with a tag's value.",
     "tool.measure": "Drag on the page to measure a distance; nothing is drawn.",
     "tool.trend": "Drag on the page to place a trend.",
@@ -324,7 +325,6 @@ DESCRIPTIONS = {
     "act_zoom_window": "Open the magnifier: a window that shows the page around the pointer enlarged.",
     "tool.zoom": "Drag a box on the page to zoom in on it; a click zooms in one step.",
     "tool.pan": "Drag the page to scroll it.",
-    "act_var_tags": "Show the Tags panel and put the keyboard in its search box.",
     "act_guidelines": "Add and remove guidelines by their position, and turn their display "
     "and snap on or off.",
     "act_show_guides": "Show the guidelines. Drag one off the page to delete it.",
@@ -375,21 +375,131 @@ DESCRIPTIONS = {
     "act_go_page": "Put the keyboard back on the page.",
     "act_go_objects": "Move the keyboard to the Objects panel.",
     "act_go_library": "Move the keyboard to the Library panel.",
-    "act_go_tags": "Move the keyboard to the Tags panel.",
+    "act_go_tags": "Show the Tags panel and put the keyboard in its search box.",
     "act_go_props": "Move the keyboard to the Properties panel.",
     "act_go_history": "Move the keyboard to the History panel.",
+}
+
+#: the Graphics Builder's names of the commands where they differ (by command name, as
+#: DESCRIPTIONS; US and UK spelling are the same to the search)
+BUILDER_NAMES = {
+    "act_obj_props": ("Properties", "Attributes"),
+    "act_page_props": ("Properties",),
+    "act_page_defaults": ("Defaults",),
+    "act_options": ("Options",),
+    "act_update_pages": ("Update Pages in Active and Included Projects",),
+    "act_pack_libs": (
+        "Pack Libraries in Active Project",
+        "Pack Libraries in Active and Included Projects",
+    ),
+    "act_fwd": ("Bring Forwards",),
+    "act_bwd": ("Send Backwards",),
+    "act_front": ("Send to Front",),
+    "act_flip_h": ("Mirror",),
+    "act_flip_v": ("Mirror",),
+    "act_zoom_window": ("Show Zoom", "Zoom Window"),
+    "act_help": ("Help", "Online Help", "Graphics Builder Help", "Help Topics"),
+    "act_cicode_ref": ("Cicode Functions",),
+    "act_lock_toggle": ("Lock Object", "Unlock Object"),
+    "tool.line": ("Straight Line",),
+    "act_go_tags": ("Variable Tags",),
+    "act_goto": ("Goto Object",),
+    "act_paste_genie": ("Paste Genie",),
+    "act_paste_super": ("Paste Super Genie",),
+    "act_paste_composite": ("Paste Composite Genie",),
+    "act_paste_flash": ("Paste Symbol As Flashing",),
+    "tool.symbol": ("Paste Symbol",),
+    "act_edit_definition": ("Edit Composite Genie",),
+    "act_run": ("Run",),
+    "insert.activex": ("Insert ActiveX Control",),
+    "tool.process_analyst": ("Insert Process Analyst",),
+    "tool.db_exchange": ("Insert Database Exchange",),
+}
+
+#: more words the search finds a command by (by command name, as DESCRIPTIONS)
+COMMAND_WORDS = {
+    "act_open": ("browse pages", "delete page"),
+    "act_quick_open": ("find page", "goto page", "go to page", "search page"),
+    "act_import": ("import bitmap", "insert picture", "insert image", "add picture"),
+    "act_page_props": (
+        "page settings",
+        "page size",
+        "page colour",
+        "background colour",
+        "title",
+        "template",
+        "change template",
+    ),
+    "act_paste_genie": (
+        "insert genie",
+        "add genie",
+        "library",
+        "tank",
+        "pump",
+        "valve",
+        "motor",
+        "level bar",
+    ),
+    "act_genie_params": ("edit genie", "substitution"),
+    "act_obj_props": ("animation", "dynamics"),
+    "act_options": ("setup", "preferences", "configure"),
+    "act_simulate": ("test", "preview", "simulator"),
+    "act_preview_states": ("debug", "test", "hidden when", "colour state", "what if"),
+    "act_click_map": ("debug", "touch", "button", "hit test", "click"),
+    "act_run": ("runtime", "start runtime"),
+    "act_compile": ("build",),
+    "act_goto": (
+        "an",
+        "an number",
+        "animation number",
+        "object number",
+        "find object",
+        "jump",
+        "go to",
+    ),
+    "act_go_tags": ("tag list", "find tag"),
+    "act_grid_setup": ("grid spacing", "grid size"),
+    "act_snap": ("magnet",),
+    "act_adjust": ("move object", "nudge"),
+    "act_rot_cw": ("turn",),
+    "act_rot_ccw": ("turn",),
+    "act_zoom_fit": ("zoom",),
+    "act_zoom_all": ("zoom",),
+    "act_zoom_window": ("loupe",),
+    "act_drawing_room": ("focus", "space", "hide panels", "canvas"),
+    "act_palette": ("commands", "search", "find"),
+    "act_retarget_page": ("replace tags", "change tags"),
+    "act_show_tools": ("toolbox", "toolbar"),
+    "act_slow_keys": ("slow keys",),
+    "act_copy_appearance": ("eyedropper", "pick up colour", "copy colour", "format painter"),
+    "act_attach_super": ("attach symbol",),
+    "act_cut_link": ("unlink", "break link"),
+    "act_copy_to_lib": ("save as symbol", "save as genie", "create symbol", "create genie"),
+    "act_edit_definition": ("edit genie", "edit symbol"),
+    "external.studio": ("citect explorer", "project editor"),
+    "insert.activex": ("database exchange",),
+    "tool.text": ("label", "caption", "write"),
+    "tool.number": ("value", "display value"),
+    "tool.ellipse": ("circle", "oval", "arc", "pie"),
+    "tool.rectangle": ("box", "square"),
+    "tool.polygon": ("polyline",),
+    "tool.button": ("push button", "command button"),
+    "tool.symbol": ("insert symbol", "add symbol", "place symbol", "library", "picture", "image"),
 }
 
 #: the status bar line of each submenu of the menu bar, by its title
 SUBMENU_DESCRIPTIONS = {
     "Recent Pages": "The pages opened last.",
-    "Page": "Copy the page's path or name, or show its file.",
+    "Page File": "Copy the page's path or name, or show its file.",
+    "Picture": "Put a picture on the page, or two that flash.",
     "Import Recent": "The pictures imported last, to put on the page again.",
     "Select": "Select objects by what they are, or change the selection.",
     "Select Same": "Select every object that shares a property with the selected one.",
     "Select Only": "Let a click or a box select only one kind of object.",
     "Selection Box": "Whether a selection box takes the objects it crosses.",
     "Lock": "Lock objects so that they do not move, and unlock them.",
+    "Hide": "Hide objects in the editor, and show them again. The page keeps them.",
+    "Align To": "What the selected objects are lined up with.",
     "Zoom": "Zoom, fit, pan and go back to an earlier view.",
     "Changes": "Mark and step through what changed since the save.",
     "Styles": "Copy an object's look to others, or keep it as a named style.",
@@ -398,7 +508,9 @@ SUBMENU_DESCRIPTIONS = {
     "Select Objects with This Style": "Select every object drawn with a style.",
     "Set as Default for New Objects": "Draw new objects of a kind with a style.",
     "Insert": "Place web content, a control or another embedded object on the page.",
-    "Library": "Symbols, genies and templates: copy to a library, unlink, attach, find their users.",
+    "Genies and Symbols": "Replace, copy to a library, unlink and find the users of genies and symbols.",
+    "Page Template": "Edit the page's template, bring the page up to date with it, or unlink it.",
+    "Canvas": "How the canvas looks: around the page, its text, its labels.",
     "Saved Views": "Named zooms and positions of the page, to come back to.",
     "Outside the Page": "What the canvas shows around the page.",
     "Grid": "The grid's display, snap and pitch.",
@@ -406,14 +518,13 @@ SUBMENU_DESCRIPTIONS = {
     "Underlay": "A page, picture or earlier version drawn faded, to place objects by.",
     "Labels": "How the page's @( ) language labels are shown.",
     "Panels": "Show or hide the panels, and move the keyboard to one.",
-    "Layout": "What surrounds the canvas: more room, Focus Mode and the status bar.",
-    "Colours": "Swap, adjust and choose colours, and the colours of new objects.",
+    "Layout": "What surrounds the canvas: more room, Focus Mode, the toolbox and the status bar.",
+    "Colours": "Swap, adjust and choose colours.",
     "Colours of New Objects": "The fill, line and text colours new objects get.",
-    "Pictures": "Replace, export and resample the selected picture; find duplicates.",
+    "Pictures": "Edit, replace, export and resample pictures; find duplicates.",
     "External Tools": "Start the Plant SCADA programs.",
     "V3/V4 Objects": "The old V3/V4 object kinds.",
-    "Advanced": "Rarely used Graphics Builder commands.",
-    "Go to Page": "Show one of the first nine page tabs.",
+    "Advanced": "The Graphics Builder's slow keys and slow mouse.",
     "Move to Window": "Move this page tab to another editor window.",
 }
 
@@ -444,52 +555,6 @@ TOOL_HELP = {
     "pelco": "special-objects#activex-controls",
 }
 
-#: what a command with its own enable rule (ViewState.CUSTOM_ENABLE) needs while greyed
-NEEDS_CUSTOM = {
-    "act_undo": "There is nothing to undo.",
-    "act_redo": "There is nothing to redo.",
-    "act_revert": "Open a page that is saved on disk.",
-    "act_paste_appearance": "Copy an appearance first, then select objects.",
-    "act_paste_animation": "Copy an animation first, then select objects.",
-    "act_ungroup": "Select a group or a genie.",
-    "act_cut_link": "Select symbols or genies, or open a page with a template.",
-    "act_cut_template_link": "Open a page with a template.",
-    "act_edit_template": "Open a page with a template.",
-    "act_update_page_template": "Open a page with a template.",
-    "act_genie_params": "Select a genie.",
-    "act_attach_super": "Select one genie, or open a genie of a library.",
-    "act_genie_form": "Select one genie, or open a genie of a library.",
-    "act_replace_genie": "Open a page or a library genie.",
-    "act_hotspot": "Open a symbol or genie of a library.",
-    "act_compose_nested": "Open a symbol or genie of a library.",
-    "act_used_by": "Select one symbol or genie, or open a library element.",
-    "act_update_users": "Select one symbol or genie, or open a library element.",
-    "act_bitmap_editor": "Select one picture.",
-    "act_replace_picture": "Select one picture.",
-    "act_export_picture": "Select one picture.",
-    "act_resample_picture": "Select one stretched picture.",
-    "act_font_dialog": "Select a text, number or button.",
-    "act_edit_text": "Select one text, number or button.",
-    "act_underlay_version": "Turn on earlier versions in Settings > Pages first.",
-    "act_underlay_show": "Underlay a page or a picture first.",
-    "act_underlay_above": "Underlay a page or a picture first.",
-    "act_underlay_move": "Show an underlay first.",
-    "act_underlay_remove": "Underlay a page or a picture first.",
-    "textflag": "Select a text, number or button.",
-    "justify": "Select a text, number or button.",
-    "effect": "Select a text, number or button.",
-    "align": "Select two or more objects.",
-    # its own rule: one object with Align to: The page, then
-    # NEEDS_ALIGN_PAGE
-    "act_align_dialog": "Select two or more objects.",
-    "tool": "Open a page first.",
-    "insert": "Open a page first.",
-    "v34": "Open a page first.",
-}
-#: what Align and Align... need with the Align window's Align to
-#: at The page (MainWindow.apply_editing_options puts it on them, NEEDS_CUSTOM's otherwise)
-NEEDS_ALIGN_PAGE = "Select an object."
-
 #: the View > Labels (and Settings) names of the label modes; a language mode
 #: shows as the language
 LABEL_MODE_NAMES = {"literal": "As Stored: @(text)", "native": "Native Text"}
@@ -513,6 +578,7 @@ class WindowState:
 
     _animation: Any  # set in main_window.py
     _auto_bar: Any  # set in main_window.py
+    _pending_symbol: tuple[str, str, str] | None  # set in main_window.py, window/new_object_colours.py
     _page: Any  # set in window/view.py (the page shown)
     _break_lock: Any  # set in main_window.py, window/commands.py
     _dialogs: Any  # ModelessWindows, set in main_window.py
@@ -531,6 +597,7 @@ class WindowState:
     _watcher: Any  # QFileSystemWatcher, set in main_window.py
     _window_menu: Any  # set in main_window.py
     act_aliased_text: Any  # set in main_window.py
+    act_adjust: Any  # set in main_window.py
     act_align_dialog: Any  # set in main_window.py
     act_arrange_grid: Any  # set in main_window.py
     act_attach_super: Any  # set in main_window.py
@@ -566,6 +633,7 @@ class WindowState:
     act_edit_template: Any  # set in main_window.py
     act_edit_text: Any  # set in main_window.py
     act_export_picture: Any  # set in main_window.py
+    act_find: Any  # set in main_window.py
     act_flip_h: Any  # set in main_window.py
     act_flip_v: Any  # set in main_window.py
     act_focus_mode: Any  # set in main_window.py
@@ -574,12 +642,16 @@ class WindowState:
     act_fwd: Any  # set in main_window.py
     act_genie_form: Any  # set in main_window.py
     act_genie_params: Any  # set in main_window.py
+    act_goto: Any  # set in main_window.py
     act_grid: Any  # set in main_window.py
     act_group: Any  # set in main_window.py
     act_hotspot: Any  # set in main_window.py
     act_import: Any  # set in main_window.py
     act_isolate: Any  # set in main_window.py
-    act_lock: Any  # set in main_window.py
+    act_edit_definition: Any  # set in main_window.py
+    act_lock_background: Any  # set in main_window.py
+    act_lock_toggle: Any  # set in main_window.py
+    act_manage_styles: Any  # set in main_window.py
     act_manage_views: Any  # set in main_window.py
     act_move_to_window: Any  # set in main_window.py
     act_navigator: Any  # set in main_window.py
@@ -605,7 +677,6 @@ class WindowState:
     act_paste_genie: Any  # set in main_window.py
     act_paste_linked: Any  # set in main_window.py
     act_paste_super: Any  # set in main_window.py
-    act_paste_symbol: Any  # set in main_window.py
     act_pin_tab: Any  # set in main_window.py
     act_prev_page: Any  # set in main_window.py
     act_prev_view: Any  # set in main_window.py
@@ -614,6 +685,7 @@ class WindowState:
     act_rename: Any  # set in main_window.py
     act_reopen_closed: Any  # set in main_window.py
     act_repeat: Any  # set in main_window.py
+    act_replace: Any  # set in main_window.py
     act_replace_genie: Any  # set in main_window.py
     act_replace_picture: Any  # set in main_window.py
     act_resample_picture: Any  # set in main_window.py
@@ -641,7 +713,8 @@ class WindowState:
     act_to_bitmap: Any  # set in main_window.py
     act_undo: Any  # set in main_window.py
     act_ungroup: Any  # set in main_window.py
-    act_unlock: Any  # set in main_window.py
+    act_update_composite: Any  # set in main_window.py
+    act_unlock_all: Any  # set in main_window.py
     act_update_page_template: Any  # set in main_window.py
     act_update_pages: Any  # set in main_window.py
     act_update_users: Any  # set in main_window.py
@@ -649,6 +722,7 @@ class WindowState:
     act_zoom_sel: Any  # set in main_window.py
     act_zoom_window: Any  # set in main_window.py
     align_actions: list  # set in main_window.py
+    align_to: Any  # ChoiceMenu, set in main_window.py
     doc: tuple  # set in main_window.py, window/files.py, window/shell.py, window/tabs.py
     doc_tabs: Any  # DocTabBar, set in main_window.py
     dock_findings: Any  # set in window/findings_commands.py

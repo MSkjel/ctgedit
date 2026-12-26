@@ -7,7 +7,7 @@
 | Animation point | An object with an AN. Keep a page under about 3000. |
 | Association | A `?name?` placeholder in a super genie page's expressions, filled with a tag when the page is opened at runtime. Listed in Page Properties > Associations. |
 | Command object | A touch or keyboard command of an object. The Objects panel shows them as `[touch, 2 keys]`. |
-| Compile | Plant SCADA's compiler turns the project into the files the runtime uses. File > Compile Project. |
+| Compile | Plant SCADA's compiler turns the project into the files the runtime uses. Project > Compile Project. |
 | Compiled project | The project that is compiled for the runtime: the page's project, or the project that includes it. Its tags are listed for every page it compiles. |
 | Composite genie | A genie built from an XML template and a set of options. |
 | Content type | The kind of content a page holds (for Situational Awareness panes). Page Properties > General. |

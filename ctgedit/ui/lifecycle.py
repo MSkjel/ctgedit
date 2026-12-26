@@ -104,6 +104,57 @@ def touch_catalog(catalog, directory: str) -> None:
 
 
 # --------------------------------------------------------------------------- pages
+def _say_openers(box, path: str, info: str) -> None:
+    """The Delete question says what opens the page at ``path``, with the places behind Show
+    Details. The other pages are read by the helper process while the question shows."""
+    from shiboken6 import isValid
+
+    from ..features import find_replace as FR
+    from ..features.page_links import openers
+    from ..infra.paths import data_dir
+    from ..io.catalog import catalog_for
+    from ..workers import find_worker as FW
+    from .jobs.helper_job import HelperJob
+
+    dirs = [p.dir for p in catalog_for().compiled_with(os.path.dirname(path))]
+    opts = FR.FindOptions(
+        _page_stem(path),
+        scopes=frozenset((FR.SCOPE_EXPR, FR.SCOPE_PARAM, FR.SCOPE_PAGE)),
+        inside_templates=True,
+    )
+    req = {
+        "format": FW.FORMAT,
+        "mode": "find",
+        "projects": dirs,
+        "skip": [path],
+        "options": FW.options_to_json(opts),
+    }
+    job = HelperJob(
+        box.parent(), FW.command, req, data_dir("find"), label="Delete Page", task=False, tell=False
+    )
+
+    def found(res: dict) -> None:
+        job.deleteLater()
+        if not isValid(box) or not box.isVisible():
+            return
+        said = "What opens it could not be read."
+        if not res.get("error"):
+            got = openers(path, dirs, res["rows"])
+            n = len(got.pages), got.menu_items
+            what = " and ".join(plural(k, w) for k, w in zip(n, ("page", "menu item")) if k)
+            said = "%s %s it." % (what or "No page or menu item", "open" if sum(n) > 1 else "opens")
+            if res.get("failed"):
+                said += " %s could not be read." % plural(len(res["failed"]), "page")
+            if got.places:
+                box.setDetailedText("\n".join(got.places))
+        box.setInformativeText("%s\n\n%s" % (said, info))
+
+    job.finished.connect(found)
+    box.finished.connect(job.stop)
+    if job.start():
+        box.setInformativeText("Looking for what opens it…\n\n" + info)
+
+
 def ask_delete_page(parent, path: str) -> Optional[str]:
     """CtDraw's page Delete question with explicit buttons: PAGE_FILES,
     PAGE_PROJECT or None (cancel)."""
@@ -125,6 +176,7 @@ def ask_delete_page(parent, path: str) -> Optional[str]:
         [files, project],
         detail=info,
         destructive=files,
+        made=lambda box: _say_openers(box, path, info),
     )
     return PAGE_FILES if got == files else PAGE_PROJECT if got == project else None
 

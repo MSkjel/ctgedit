@@ -21,6 +21,26 @@ class Definitions:
                 return k
         return None
 
+    def edit_definition(self) -> None:
+        """Edit > Edit Definition: the library element of the selected genie or symbol in its
+        own tab; a composite genie's options (CtDraw's Edit Composite Genie)."""
+        if self.doc is None or not self._sel:
+            return
+        i = self._sel[0]
+        comp = self._composite_root(i)
+        if comp is not None:
+            self._edit_genie(comp, self.doc.page.objects[comp])
+            return
+        defn = self._definition_of(i)
+        if defn is not None:
+            self._open_element(*defn)
+
+    def update_composite(self) -> None:
+        """Tools > Genies and Symbols > Update Composite Genie."""
+        root = self._composite_root(self._sel[0]) if self.doc is not None and self._sel else None
+        if root is not None:
+            self._update_composite(root)
+
     def _definition_of(self, index: int):
         """(library path, element) of the library genie / symbol a placed
         object (or its unit root) instantiates -- for the page's template

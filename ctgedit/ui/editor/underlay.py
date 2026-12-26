@@ -1408,7 +1408,7 @@ def _register_field() -> None:
 
 # ------------------------------------------------------------------- the canvas's menu
 def _context_section(win, menu, ctx) -> None:
-    if peek(getattr(win, "doc", None)) is None:
+    if ctx["indices"] or peek(getattr(win, "doc", None)) is None:
         return
     sub = menu.addMenu("Underlay")
     for a in (

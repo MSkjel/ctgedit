@@ -406,7 +406,7 @@ class DiagnosticsMixin:
             self._update_diag_chips()
 
     def _check_page_display(self, in_process: bool = False, show: bool = True):
-        """Tools > Check Page Display: the display check of the current page
+        """Help > Check Page Display: the display check of the current page
         now (a page with unsaved changes is checked against its current
         bytes). Returns the Outcome (None when there is nothing to check or
         it was cancelled)."""

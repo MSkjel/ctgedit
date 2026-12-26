@@ -818,8 +818,8 @@ def test_cancel_in_the_open_tabs_step_names_what_reaches_each_page(fx_install, w
     lines = sorted(x for x in reports[-1].split("\n") if x.startswith("Open in a tab"))
     assert lines == [
         "Open in a tab, left when the run was stopped. The automatic update brings its "
-        "changed genies and symbols up to date there now, not its template (Tools > Update "
-        "Template on This Page does it): FxTplLast.",
+        "changed genies and symbols up to date there now, not its template (Tools > Page "
+        "Template > Update Template on This Page does it): FxTplLast.",
         "Open in a tab, left when the run was stopped. The automatic update brings its "
         "changed templates, genies and symbols up to date there now: FromX.",
     ], lines

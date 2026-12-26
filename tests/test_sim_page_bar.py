@@ -66,7 +66,7 @@ def test_every_command_of_the_page_bar_is_in_reach_at_any_width(sim, scale):
         assert all(a.right() < b.left() for a, b in zip(boxes, boxes[1:])), width
         assert all(w.width() >= w.minimumSizeHint().width() for w in shown), width
         on_row = [a for w in shown if w is not row.more_button() for a in _entries(w.commands())]
-        lost = [a.text() for a in every if a not in on_row + _entries(row.overflow_entries("left"))]
+        lost = [a.text() for a in every if a not in on_row + _entries(row.overflow_entries())]
         assert not lost, width
         # the way back to a closed panel always stays
         assert sim.page_bar.panels_button in shown, width

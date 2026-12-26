@@ -8,7 +8,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6 import QtWidgets  # noqa: E402
-from qtkit import app as _app
+from qtkit import app as _app, lists_read
 
 
 @pytest.fixture
@@ -122,25 +122,37 @@ def test_quick_open_popup_from_the_window(win, tmp_path, fx_page):
     assert not win.dock_tags.isHidden()
 
 
-def test_a_key_reads_the_words_of_no_name_again(monkeypatch):
+def test_a_key_ranks_only_the_names_that_hold_what_was_typed(monkeypatch):
     from ctgedit.ui import search_rows as SR
-    from ctgedit.ui.dialog import quick_open as QO
 
-    src = QO.Sources()
-    src.project_dir, src._read, src._pages = "x", True, []
-    src._elements = [
-        QO.Hit("genie", "fxlib%02d.Pump_Station%05d" % (i % 40, i), "", ()) for i in range(12000)
-    ]
-    read, looked = [], []
-    real_words, real_letters = SR.word_starts, SR._subsequence
-    monkeypatch.setattr(SR, "word_starts", lambda t: read.append(t) or real_words(t))
-    monkeypatch.setattr(SR, "_subsequence", lambda *a: looked.append(a) or real_letters(*a))
-    SR._starts_of.cache_clear()
-    assert len(src.hits("ps1", limit=5)) == 5 and len(read) == 12000
-    read.clear()
-    looked.clear()
-    assert src.hits("ps1zz") == []
-    assert not read and not looked  # (no name holds the letters in order)
+    names = SR.NameList(["fxlib%02d.Pump_Station%05d" % (i % 40, i) for i in range(12000)] + ["Tank_1"])
+    ranked = []
+    real = SR.match
+    monkeypatch.setattr(SR, "match", lambda q, t, *a, **k: ranked.append(t) or real(q, t, *a, **k))
+    assert len(names.find("tan")) == 1 and set(ranked) == {"Tank_1"}
+    ranked.clear()
+    assert names.find("ps1zz") == [] and not ranked
+    assert len(names.find("pst")) == 12000  # (letters in order)
+    ranked.clear()
+    assert len(names.find("station00", 5)) == 1000 and len(ranked) == 1000  # (enough hold the word)
+
+
+def test_a_name_list_finds_what_each_name_alone_does():
+    import itertools
+    import random
+
+    from ctgedit.ui import search_rows as SR
+
+    rnd = random.Random(7)
+    texts = ["".join(rnd.choice("abAB_ .12") for _ in range(rnd.randint(1, 9))) for _ in range(400)]
+    texts += ["Color_Bar", "Colour_Bar", "Centered", "a [b]"]
+    queries = ["".join(q) for n in (1, 2, 3) for q in itertools.product("ab1", repeat=n)]
+    queries += ["colour", "color", "cb", "centre", "[b", "a b", "b.a"]
+    for q in queries:
+        want = [(m[0], k, m[1]) for k, t in enumerate(texts) if (m := SR.match(q, t, 1, True)) is not None]
+        assert sorted(SR.NameList(texts).find(q)) == want or sorted(want) == sorted(
+            SR.NameList(texts).find(q)
+        ), q
 
 
 def test_the_letters_check_loses_no_match():
@@ -159,20 +171,58 @@ def test_the_letters_check_loses_no_match():
             assert letters is None or SR.match(q, t, 1, True) is not None, (q, t)
 
 
-def test_quick_open_shows_the_pages_before_the_libraries_are_read(fx_install, monkeypatch):
+def test_no_letter_waits_for_the_lists_that_are_read(win, fx_project, monkeypatch):
+    import threading
+
     from ctgedit.ui.dialog import quick_open as QO
 
-    on = []
-    real = QO.element_hits
-    monkeypatch.setattr(QO, "element_hits", lambda *a: on.append(a[1]) or real(*a))
-    src = QO.Sources()
-    src.set_project_dir(fx_install.project("FxMain"))
-    names = [h.name for h in src.pages]
-    assert "FxShapes" in names and not on
-    src.warm()
-    assert [h.name for _r, h, _p in src.hits("FxShapes", ("page",))][0] == "FxShapes"
-    assert on == ["symbol", "genie", "template", "supergenie"]
-    plain = QO.Sources()
-    plain.set_project_dir(fx_install.project("FxMain"))
+    go, on = threading.Event(), []
+    real = QO.read_names
+
+    def slow(kind, *a):
+        if kind != "page":
+            on.append(threading.current_thread() is threading.main_thread())
+            go.wait(20)
+        return real(kind, *a)
+
+    monkeypatch.setattr(QO, "read_names", slow)
+    q = QO.QuickOpen(win)
+    q.open_at(fx_project("FxMain"))
+    assert "FxShapes" in [h.name for h in q.listed()]  # (the pages at once)
+    q._edit.setText("fxs")
+    before = q.listed()
+    assert before and {h.kind for h in before} == {"page"}
+    q._edit.setText("s:fx")
+    assert [r.text for r in q._list.rows()] == ["Searching…"]
+    q._edit.setText("fxs")
+    q._list.move(1)
+    at = q.current_hit()
+    go.set()
+    lists_read(q)
+    assert not any(on) and len(q.listed()) > len(before)
+    assert q.current_hit() == at  # (the row the user went to)
+    q._edit.setText("s:fx")
+    assert {h.kind for h in q.listed()} == {"symbol"}
+    # the next time the lists are there at once, and only looked over by the thread
+    q.hide()
+    made = []
+    monkeypatch.setattr(QO, "element_hits", lambda *a: made.append(a) or [])
+    q.open_at(fx_project("FxMain"), prefill="s:fx")
+    assert {h.kind for h in q.listed()} == {"symbol"}
+    lists_read(q)
+    assert not made and {h.kind for h in q.listed()} == {"symbol"}
+    q.hide()
+
+
+def test_the_lists_read_on_the_thread_are_the_ones_read_at_once(fx_install):
+    from ctgedit.ui.dialog import quick_open as QO
+
+    _app()
+    warm, plain = QO.Sources(), QO.Sources()
+    for src in (warm, plain):
+        src.set_project_dir(fx_install.project("FxMain"))
+    warm.warm()
+    while warm.reading():
+        _app().processEvents()
     for q in ("fx", "pump", "v"):
-        assert [(r, h.name) for r, h, _p in src.hits(q)] == [(r, h.name) for r, h, _p in plain.hits(q)]
+        assert [(r, h.name) for r, h, _p in warm.hits(q)] == [(r, h.name) for r, h, _p in plain.hits(q)]

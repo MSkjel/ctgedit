@@ -1,4 +1,5 @@
-"""The buttons of the window's commands: one command, the last used of a few, a menu."""
+"""The buttons of the window's commands: one command, one with more under its arrow, the last
+used of a few, a menu."""
 
 from __future__ import annotations
 
@@ -65,6 +66,7 @@ class RowButton(QtWidgets.QToolButton):
         super().__init__(parent)
         self._label = label
         self._named = False
+        self._under = False
         self.setProperty("rowButton", True)
         self.setAutoRaise(True)
         self.setFocusPolicy(QtCore.Qt.NoFocus)  # (the row gives one of its buttons the Tab stop)
@@ -79,16 +81,21 @@ class RowButton(QtWidgets.QToolButton):
     def set_named(self, on: bool) -> None:
         """Show the name beside the icon."""
         self._named = bool(on)
-        self.setToolButtonStyle(
-            QtCore.Qt.ToolButtonTextBesideIcon if self._named else QtCore.Qt.ToolButtonIconOnly
-        )
+        beside = QtCore.Qt.ToolButtonTextUnderIcon if self._under else QtCore.Qt.ToolButtonTextBesideIcon
+        self.setToolButtonStyle(beside if self._named else QtCore.Qt.ToolButtonIconOnly)
+
+    def set_under(self, on: bool) -> None:
+        """A big button: its name always shows, under the icon."""
+        self._under = bool(on)
+        self.setProperty("bigButton", self._under)
+        self.set_named(True)
 
     def set_metrics(self, height: int, icon: int) -> None:
         """Its height and its icon (px). An icon alone is at least as wide as the button is
         high."""
         self.setIconSize(QtCore.QSize(icon, icon))
         self.setFixedHeight(height)
-        self.setMinimumWidth(height)
+        self.setMinimumWidth(height if not self._under else round(height * 0.8))
 
     def actionEvent(self, e) -> None:  # noqa: N802 -- Qt naming
         # (Qt copies the action's texts onto the button each time the action changes)
@@ -116,6 +123,24 @@ class CommandButton(RowButton):
         self.setDefaultAction(action)
         self._own_texts()
         announce(self, action)
+
+
+class SplitButton(CommandButton):
+    """One command, and others that go with it under its arrow."""
+
+    def __init__(self, action: QtGui.QAction, label: str, more, parent=None):
+        super().__init__(action, label, parent)
+        self._more = list(more)
+        self.setPopupMode(QtWidgets.QToolButton.MenuButtonPopup)
+        menu = QtWidgets.QMenu(self)
+        self.build_menu(menu)
+        self.setMenu(menu)
+
+    def build_menu(self, menu: QtWidgets.QMenu) -> None:
+        fill_menu(menu, self._more)
+
+    def commands(self) -> list:
+        return [self.defaultAction()] + self._more
 
 
 class VariantButton(RowButton):
@@ -163,14 +188,20 @@ class MenuButton(RowButton):
         self._entries_fn = entries_fn
         self._own_texts()
         self.setIcon(icon)
-        self.setToolTip(tip)
-        self.setAccessibleName(label)
-        self.setAccessibleDescription(tip)
         self.setProperty("ctgMenu", True)  # (room for its arrow)
         self.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         menu = QtWidgets.QMenu(self)
         menu.aboutToShow.connect(self.fill)
         self.setMenu(menu)
+        self.describe(label, tip)
+        tips.install(self)
+
+    def describe(self, name: str, text: str = "") -> None:
+        """Its name and sentence, for its tool tip and a screen reader."""
+        self.setAccessibleName(name)
+        self.setAccessibleDescription(text)
+        self.setProperty(tips.TIP_NAME_PROP, name)
+        self.setProperty(tips.TIP_TEXT_PROP, text)
 
     def fill(self) -> None:
         self.menu().clear()
@@ -184,8 +215,8 @@ def overflow_button(tip: str, entries_fn, parent=None) -> MenuButton:
     """The '…' button at the end of a row: what does not fit there."""
     from .style.glyphs_nav import icon as nav_icon
 
-    b = MenuButton("More", nav_icon("overflow"), tip, entries_fn, parent)
-    b.setAccessibleName(tip)
+    b = MenuButton("More", nav_icon("overflow"), "", entries_fn, parent)
+    b.describe(tip)
     b.setProperty("ctgMenu", False)
     b.setProperty("bareMenu", True)  # (the dots say 'menu' by themselves)
     return b

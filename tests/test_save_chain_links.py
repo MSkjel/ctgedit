@@ -175,7 +175,7 @@ def test_the_element_tabs_automatic_update_places_it(fx_install):
 
 
 def test_compose_nested_genies_again_places_it(fx_install):
-    """Edit > Library > Compose Nested Genies Again (nested_update_ops every=True) on an
+    """Tools > Genies and Symbols > Compose Nested Genies Again (nested_update_ops every=True) on an
     element whose only nested genie is the placeholder's."""
     from ctgedit.editing import ElementDocument
 

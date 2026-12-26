@@ -375,7 +375,7 @@ def test_a_new_element_keeps_a_carried_template_entry():
 
 # ------------------------------------------------------------------ Compose Again
 def test_compose_nested_genies_again_composes_a_changed_template_copy(fx_install):
-    """Edit > Library > Compose Nested Genies Again on the outer template: a copy of a
+    """Tools > Genies and Symbols > Compose Nested Genies Again on the outer template: a copy of a
     template that changed is composed; a
     current copy is kept (the composition does not give every stored copy back record for
     record)."""

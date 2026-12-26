@@ -63,6 +63,17 @@ folder (`CTG_DATA_DIR`) and fresh process caches, and closes windows a test leav
 end of a module, every top-level widget the module left). A
 test never writes into a real Plant SCADA project: it copies what it needs into `tmp_path`.
 
+The user's own settings (the registry) and `%LOCALAPPDATA%\ctgedit` are closed to every suite.
+`hermetic.close_user_store()` points both variables at a folder of the run (`ctgtests_*` in the
+temp folder) before anything imports ctgedit. Module fixtures, code that runs between tests and
+child processes use that folder. A test that reaches the user's own store fails.
+
+The shared fixtures set the environment through `_test_env`, not through the test's
+`monkeypatch`, so `monkeypatch.undo()` in a test keeps the isolation.
+
+A scratch test file outside `tests/` gets the same with `from conftest import *` and `tests/` on
+`PYTHONPATH`; add `-p hermetic` so that a swallowed refusal fails too.
+
 ## Rules the tests enforce
 
 | Test | Rule |

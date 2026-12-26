@@ -15,7 +15,7 @@ SETTING = "opt/transparent_paste"
 METAFILE_SUFFIXES = ("wmf", "emf")
 #: drawn by QtSvg at the size they are placed at (never stretched afterwards)
 SVG_SUFFIXES = ("svg", "svgz")
-#: File > Import Recent: the pictures imported last, and the ones kept as favourites
+#: Objects > Picture > Import Recent: the pictures imported last, and the ones kept as favourites
 RECENT_KEY = "import/recent"
 FAVOURITES_KEY = "import/favourites"
 RECENT_MAX = 10
@@ -408,7 +408,7 @@ def smooth_resample(rgba: bytes, width: int, height: int, new_w: int, new_h: int
     return make_transparent(out, ImportOptions(new_w, new_h, transparency="alpha"))
 
 
-# -- File > Import Recent ----------------------------------------------------------------
+# -- Objects > Picture > Import Recent ----------------------------------------------------------------
 def _path_list(key: str) -> List[str]:
     v = app_settings().value(key, [])
     if isinstance(v, str):
@@ -429,7 +429,7 @@ def favourite_pictures() -> List[str]:
 
 
 def add_recent(paths) -> None:
-    """The files just imported go to the top of File > Import Recent."""
+    """The files just imported go to the top of Objects > Picture > Import Recent."""
     keep: List[str] = []
     for p in list(paths) + recent_pictures():
         if p and not any(_same_path(p, q) for q in keep):

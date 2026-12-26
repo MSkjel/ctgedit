@@ -1,4 +1,4 @@
-"""Project > Retarget Page: the page's tags, genie inputs and labels in one table, filled by a
+"""Tools > Retarget Page: the page's tags, genie inputs and labels in one table, filled by a
 pattern and applied as one undo step; the Tags panel's Find in Project and Replace Tag."""
 
 import os

@@ -6,7 +6,7 @@ where, and for which equipment.
 
 ## Insert a composite genie
 
-1. Choose Edit > Library > Paste Composite Genie….
+1. Choose Objects > Composite Genie….
 2. Pick the **Template**. A template whose file has problems is marked and cannot be chosen;
    select it to see the problems.
 3. Set the options (see [Presentation options](#presentation-options)). OK stays disabled while

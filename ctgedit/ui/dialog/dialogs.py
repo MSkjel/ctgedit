@@ -55,10 +55,10 @@ class _ChoiceDialog(QtWidgets.QDialog):
 from ...features.object_labels import CLASS_LABELS as _CLASS_LABELS  # noqa: E402
 from ...features.object_labels import LINK_LABELS as _LINK_LABELS  # noqa: E402
 
-#: touch / keyboard command records: not rows of the Goto Object tree
+#: touch / keyboard command records: not rows of the Go to Object tree
 _INPUT_TCS = _codes.INPUT_TCS
 
-#: Goto Object's columns after 'Object': (key, header, shown by default). The user picks
+#: Go to Object's columns after 'Object': (key, header, shown by default). The user picks
 #: them (a right-click on the header, or Columns); 'goto/columns' remembers the choice.
 GOTO_COLUMNS = (
     ("where", "Position / text", True),
@@ -82,7 +82,7 @@ GOTO_COLUMNS_KEY = "goto/columns"
 
 
 def goto_columns() -> list:
-    """The Goto Object columns chosen (keys of :data:`GOTO_COLUMNS`)."""
+    """The Go to Object columns chosen (keys of :data:`GOTO_COLUMNS`)."""
     from ..prefs.settings import app_settings
 
     keys = [k for k, _h, _d in GOTO_COLUMNS]
@@ -95,7 +95,7 @@ def goto_columns() -> list:
 
 
 class GotoObjectDialog(QtWidgets.QDialog):
-    """Tools > Goto Object: the page's objects as a tree."""
+    """Edit > Go to Object: the page's objects as a tree."""
 
     #: the current row's object index (the window selects it on the page)
     highlighted = QtCore.Signal(int)
@@ -106,7 +106,7 @@ class GotoObjectDialog(QtWidgets.QDialog):
 
     def __init__(self, doc, parent=None, current: int | None = None, modeless: bool = False):
         super().__init__(parent)
-        self.setWindowTitle("Goto Object")
+        self.setWindowTitle("Go to Object")
         from ..style.theme import px
 
         self.setMinimumSize(px(520), px(480))
@@ -960,7 +960,7 @@ class GridSetupDialog(QtWidgets.QDialog):
         self._loaded = self._state()
 
     def set_display(self, on: bool) -> None:
-        """View > Show Grid changed."""
+        """View > Grid > Show Grid changed."""
         self._chk_display.setChecked(bool(on))
         if self._loaded is not None:
             self._loaded = self._loaded[:4] + (bool(on),) + self._loaded[5:]
@@ -1233,7 +1233,7 @@ class NumberExpressionDialog(QtWidgets.QDialog):
 
 
 class ZoomWindow(QtWidgets.QDialog):
-    """View > Show Zoom (F10): a floating magnifier following the cursor.
+    """View > Zoom > Magnifier (F10): a floating magnifier following the cursor.
     Zoom In / Zoom Out (CtDraw: its control menu and Num+ / Num-) = the + / -
     buttons, the keys, the wheel or the right-click menu (2x .. 16x)."""
 

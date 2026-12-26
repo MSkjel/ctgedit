@@ -235,7 +235,7 @@ def _run(
     on_plan=None,
     on_save=None,
 ):
-    """Tools > Update Pages with a dialog that says OK (the chain box ``chain_on``;
+    """Project > Update Pages with a dialog that says OK (the chain box ``chain_on``;
     ``projects`` / ``chain_projects`` = its answers, default Proj; ``busy`` = the projects
     whose database is in use, the other ones are updated): the calls in order and the result
     box. ``on_plan(w)`` / ``on_save(w)`` run inside chain_plan / run_update."""

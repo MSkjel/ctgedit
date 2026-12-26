@@ -931,7 +931,7 @@ def test_window_edit_composite_shows_instance_options(win, monkeypatch):
     from ctgedit.ui.dialog.composite_dialogs import PresentationOptionsDialog
 
     comp = _named(win.doc, "FxComp3")
-    win._sel = [comp]
+    win._set_selection([comp])
     # the context menu names it 'Edit Composite Genie…' and offers no
     # 'Edit Definition' of the composition cache
     seen = []
@@ -1030,12 +1030,14 @@ def test_window_paste_composite_places_at_the_click(win):
 
 def test_window_paste_composite_greyed_in_a_genie(win, tmp_path):
     from ctgedit.editing import COMPOSITE_NOT_HERE, ElementDocument
+    from ctgedit.ui.style import tips
 
     assert win.act_paste_composite.isEnabled()
     genie = ElementDocument.new_element(str(tmp_path / "lib.ctm"), "g", "genie")
     win.set_document(genie)
     win._update_actions()
     assert not win.act_paste_composite.isEnabled()
-    assert win.act_paste_composite.statusTip() == COMPOSITE_NOT_HERE
+    assert win.act_paste_composite.statusTip().endswith(". " + COMPOSITE_NOT_HERE)
+    assert tips.needs(win.act_paste_composite) == COMPOSITE_NOT_HERE
     win._paste_composite_genie()
     assert win.statusBar().currentMessage() == COMPOSITE_NOT_HERE

@@ -34,7 +34,7 @@ def supergenie_name_advice(name: str) -> str:
 
 
 class AttachSuperGeniesDialog(QtWidgets.QDialog):
-    """Edit > Attach Super Genies."""
+    """Tools > Genies and Symbols > Attach Super Genies."""
 
     def __init__(
         self,

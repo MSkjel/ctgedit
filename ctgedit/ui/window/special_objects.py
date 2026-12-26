@@ -22,7 +22,7 @@ class SpecialObjects:
 
     # --------------------------------------------- paste composite genie
     def _paste_composite_genie(self) -> None:
-        """Edit > Paste Composite Genie…: the templates of the page's project
+        """Objects > Composite Genie…: the templates of the page's project
         and the projects it includes with their options; after OK a click on
         the page composes the chosen one with those options and places it
         (editing.paste_composite_genie). Not in a genie or symbol window."""
@@ -77,7 +77,7 @@ class SpecialObjects:
             with self._busy("Composing the composite genie…"):
                 idx = self.doc.paste_composite_genie(guid, (int(pos[0]), int(pos[1])), params)
         except Exception as e:  # noqa: BLE001 -- a refusal is explained, never raised
-            inform(self, "Paste Composite Genie", str(e))
+            inform(self, "Composite Genie", str(e))
             return
         self._after_composite_write()
         self._sel = [idx]
@@ -91,7 +91,7 @@ class SpecialObjects:
 
     # ------------------------------------------------- attach super genies
     def _edit_genie_form(self) -> None:
-        """Edit > Library > Genie Form…: the form of the genie open in its element window,
+        """Tools > Genies and Symbols > Genie Form…: the form of the genie open in its element window,
         or of the one placed genie selected."""
         doc = self.doc
         if doc is None:
@@ -166,7 +166,7 @@ class SpecialObjects:
         w.show()
 
     def _attach_super_genies(self) -> None:
-        """Edit > Attach Super Genies…: CtDraw offers it with the GENIE open in
+        """Tools > Genies and Symbols > Attach Super Genies…: CtDraw offers it with the GENIE open in
         its element window (the list is saved with the genie); with a placed
         genie selected on a page, ctgedit opens its element, sets the list
         and saves the element in one go (after asking)."""
@@ -355,7 +355,7 @@ class SpecialObjects:
         return idx
 
     def _insert_activex_dialog(self) -> None:
-        """Edit > Insert ActiveX Control: pick the control (the ones ctgedit
+        """Objects > Insert > ActiveX Control: pick the control (the ones ctgedit
         carries + every control the project's pages use), then drag its box."""
         if self.doc is None:
             return
@@ -388,7 +388,7 @@ class SpecialObjects:
     }
 
     def _create_legacy(self, kind: str) -> None:
-        """Tools > V3/V4 Objects: create a legacy record at the page centre."""
+        """Objects > V3/V4 Objects: create a legacy record at the page centre."""
         if self.doc is None:
             return
         w, h = self._LEGACY_SIZES.get(kind, (64, 64))

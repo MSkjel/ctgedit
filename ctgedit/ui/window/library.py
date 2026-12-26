@@ -24,14 +24,15 @@ class LibraryCommands:
 
     # ----------------------------------------------------------- cut link
     def _cut_link(self) -> None:
-        """Edit > Cut Link: placed library symbol -> local group; on the
-        page's template (its objects selected, or nothing selected on a
-        linked page) it cuts the page's link to the template."""
-        if self.doc is None:
+        """Tools > Genies and Symbols > Cut Link: placed library symbol -> local group."""
+        if self.doc is None or not self._sel:
             return
-        if not self._sel or all(self._is_template_obj(i) for i in self._sel):
-            if self._page_has_template():
-                self._cut_template_link()
+        if all(self._is_template_obj(i) for i in self._sel):
+            say(
+                self,
+                "These objects are the template's. Use %s." % menu_path(self.act_cut_template_link),
+                "warning",
+            )
             return
         from ...editing import LibraryLinkError
 
@@ -159,7 +160,7 @@ class LibraryCommands:
             self.library_dock.sync_linked()
 
     def _toggle_paste_linked(self, on: bool) -> None:
-        """Edit > Library > Paste Symbols Linked: whether a placed symbol stays
+        """Objects > Paste Symbols Linked: whether a placed symbol stays
         linked to its library (CtDraw's Linked check box of the Paste Symbol
         dialog: PasteLibrary_Linked / PasteLibrary_Unlinked)."""
         set_paste_linked(bool(on))
@@ -176,7 +177,7 @@ class LibraryCommands:
         )
 
     def _compose_nested_again(self) -> None:
-        """Edit > Library > Compose Nested Genies Again."""
+        """Tools > Genies and Symbols > Compose Nested Genies Again."""
         doc = self.doc
         if not isinstance(doc, ElementDocument) or doc.is_new or getattr(doc, "read_only", False):
             return
@@ -251,7 +252,7 @@ class LibraryCommands:
             notify(self, "Every genie nested in %s already matches its library." % doc.display_name, "info")
 
     def _hotspot_dialog(self) -> None:
-        """Edit > Library > Hot Spot Location (as in CtDraw: X / Y):
+        """Tools > Genies and Symbols > Hot Spot Location (as in CtDraw: X / Y):
         where the element's hot spot -- the point a paste lands on -- sits."""
         doc = self.doc
         if not isinstance(doc, ElementDocument) or not doc.can_set_hotspot:
@@ -302,9 +303,3 @@ class LibraryCommands:
             )
 
     # --------------------------------------------------------- variable tags
-    def _variable_tags(self) -> None:
-        """Tools > Tags Panel (Ctrl+T; the Graphics Builder's Variable Tags): show and
-        raise the Tags panel (it shows its own loading and empty state)."""
-        self.dock_tags.show()
-        self.dock_tags.raise_()
-        self.tags_dock.focus_search()

@@ -14,6 +14,7 @@ from ..main_window_base import (
     set_note_role,
 )
 from ..main_window_base import PaintWatch
+from ..style.theme import icon
 from ..prefs import keymap as _keymap
 from ..notify import say
 
@@ -141,7 +142,7 @@ class ViewState:
         self._update_title()
         self._update_sel_label()
         self._update_actions()
-        # Goto Object / Guidelines read the page shown (debounced)
+        # Go to Object / Guidelines read the page shown (debounced)
         self._schedule_window_sync()
 
     #: a page of more records than this shows its Objects tree and Properties form right
@@ -363,7 +364,6 @@ class ViewState:
             "act_adjust_colors",
             "act_import_flash",
             "act_paste_flash",
-            "act_paste_symbol",
             "act_paste_genie",
             "act_paste_super",
             "act_save_view",
@@ -407,8 +407,6 @@ class ViewState:
             "act_adjust",
             "act_to_bitmap",
             "act_copy_to_lib",
-            "act_lock",
-            "act_unlock",
             "act_zoom_sel",
             "act_obj_props",
             "act_isolate",
@@ -417,7 +415,6 @@ class ViewState:
             "act_save_style",
             "act_style_default",
             "act_rename",
-            "act_rename_objects",
             # Edit > Select, Edit > Hide or Show Selection
             "act_deselect",
             "act_select_same_element",
@@ -463,6 +460,9 @@ class ViewState:
         "act_paste_animation",
         "act_ungroup",
         "act_cut_link",
+        "act_edit_definition",
+        "act_update_composite",
+        "act_lock_background",
         "act_cut_template_link",
         "act_edit_template",
         "act_update_page_template",
@@ -538,7 +538,6 @@ class ViewState:
         "act_tile_v",
         "act_fav_colors",
         "act_transparent_paste",
-        "act_var_tags",
         "act_zoom_100",
         "act_zoom_all",
         "act_zoom_fit",
@@ -561,7 +560,7 @@ class ViewState:
         "act_replace",
         "act_pack_libs",
         "act_pack_db",
-        # Tools > Close Graphics Builder: another program, also with nothing open
+        # Tools > External Tools > Close Graphics Builder: another program, also with nothing open
         "act_close_builder",
         "act_rotate",
         "act_mirror",
@@ -597,8 +596,10 @@ class ViewState:
     )
 
     def _label_run(self, element: bool) -> None:
-        """File > Run says what it does here: with a page it saves, compiles and runs the
+        """Project > Run says what it does here: with a page it saves, compiles and runs the
         project in Plant SCADA; with a library element it only opens Runtime Manager."""
+        from ..style.tips import refresh_need_tip
+
         act = getattr(self, "act_run", None)
         if act is None:
             return
@@ -614,6 +615,7 @@ class ViewState:
         act.setProperty("_ctg_own_tip", tip)
         act.setToolTip(tip)
         act.setStatusTip(tip)
+        refresh_need_tip(act)
 
     def _update_actions(self) -> None:
         self._update_start_page()
@@ -751,32 +753,24 @@ class ViewState:
         self.act_repeat.setEnabled(_keymap.repeat_ok(self))
 
     def _enable_paste_composite(self, has_doc: bool) -> None:
-        """Paste Composite Genie, with its tips."""
+        """Paste Composite Genie, and what it needs while greyed."""
         # a composite genie goes only into a page, template or super genie
         # (help 1172148_1); it DOES turn -- CtDraw offers Rotate / Mirror for it
         from ...editing import COMPOSITE_NOT_HERE
+        from ..style.tips import NEEDS, NEEDS_PROP, refresh_need_tip
 
-        for a in (self.act_paste_composite,):
-            # remember the action's own tips -- again whenever they are not
-            # ours, so a tip other code sets later (shortcut text) is kept
-            tips = list(a.property("_ctg_tips") or ["", ""])
-            for k, cur in enumerate((a.statusTip() or "", a.toolTip() or "")):
-                if cur != COMPOSITE_NOT_HERE:
-                    tips[k] = cur
-            a.setProperty("_ctg_tips", tips)
-        allowed = bool(has_doc and self.doc.composites_allowed)
-        self.act_paste_composite.setEnabled(allowed)
-        tips = self.act_paste_composite.property("_ctg_tips")
-        refused = has_doc and not allowed
-        self.act_paste_composite.setStatusTip(COMPOSITE_NOT_HERE if refused else tips[0])
-        self.act_paste_composite.setToolTip(COMPOSITE_NOT_HERE if refused else tips[1])
+        need = COMPOSITE_NOT_HERE if has_doc else NEEDS["act_paste_composite"]
+        self.act_paste_composite.setProperty(NEEDS_PROP, need)
+        self.act_paste_composite.setEnabled(bool(has_doc and self.doc.composites_allowed))
+        refresh_need_tip(self.act_paste_composite)
 
     def _enable_library_actions(self, has_doc: bool, has_sel: bool, is_page: bool, traits, one: bool) -> None:
         """The template, genie and library element commands (``traits`` = the selection's,
         ``one`` = one unit selected)."""
         has_tpl = is_page and self._page_has_template()
         # (a selection of several units: every placed symbol's link is cut, as one step)
-        self.act_cut_link.setEnabled(has_sel or has_tpl)
+        self.act_cut_link.setEnabled(has_sel)
+        self._enable_definition_actions(one)
         self.act_cut_template_link.setEnabled(has_tpl)
         self.act_edit_template.setEnabled(has_tpl)
         self.act_update_page_template.setEnabled(has_tpl)
@@ -809,6 +803,27 @@ class ViewState:
             and not getattr(self.doc, "read_only", False)
         )
         self.act_update_users.setEnabled(self.act_used_by.isEnabled())
+
+    def _enable_definition_actions(self, one: bool) -> None:
+        """Edit Definition (a composite genie's options are its definition here), Update
+        Composite Genie, and what Lock does to the selection."""
+        i = self._sel[0] if one else -1
+        comp = self._composite_root(i) if one else None
+        self.act_update_composite.setEnabled(comp is not None)
+        self.act_edit_definition.setEnabled(comp is not None or (one and self._definition_of(i) is not None))
+        text = "Edit Composite Genie…" if comp is not None else "Edit Definition"
+        if self.act_edit_definition.text() != text:
+            self.act_edit_definition.setText(text)
+        self.act_lock_background.setEnabled(self._background_candidate() is not None)
+        self._label_lock()
+
+    def _label_lock(self) -> None:
+        """Lock says what it does to the selection: a locked one is unlocked."""
+        locked = self.selection_locked()
+        text = "Unlock Object" if locked else "Lock Object"
+        if self.act_lock_toggle.text() != text:
+            self.act_lock_toggle.setText(text)
+            self.act_lock_toggle.setIcon(icon("unlock" if locked else "lock"))
 
     def _enable_picture_and_text_actions(self, has_sel: bool, traits, one: bool) -> None:
         """The Bitmap Editor, Tools > Pictures and the Text menu."""
@@ -987,7 +1002,7 @@ class ViewState:
         return self.changed_records()
 
     def _mark_changes(self) -> None:
-        """View > Mark Changes Since Save: new, changed and removed objects marked on the
+        """View > Changes > Mark Changes Since Save: new, changed and removed objects marked on the
         canvas, kept up to date with every edit while ticked (ui/panels/changes_dock)."""
         self._changes_mark()
 

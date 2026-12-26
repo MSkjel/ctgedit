@@ -388,7 +388,7 @@ def test_save_runs_the_checks_and_reports(fx_install):
         )
         _go(win, row)  # selects the pane's genie
         assert win.doc.root_of(win._sel[0]) == header
-        # View > Show Pane Labels turns them off (and is remembered)
+        # View > Canvas > Show Pane Labels turns them off (and is remembered)
         win.act_pane_labels.trigger()
         assert not win.act_pane_labels.isChecked() and win.scene.pane_labels() == []
         win.act_pane_labels.trigger()
@@ -427,7 +427,7 @@ def test_save_runs_the_checks_and_reports(fx_install):
         doc.dirty = True
         assert win.save()
         assert win.doc.ui.sa_report is None and win.dock_findings.isHidden()
-        # Tools > Check Workspace still does
+        # Project > Check Workspace still does
         win.act_check_workspace.trigger()
         assert win.doc.ui.sa_report is not None and not win.dock_findings.isHidden()
     finally:

@@ -1,4 +1,4 @@
-"""View > Navigator: a small map of the work area."""
+"""View > Show Navigator on the Canvas: a small map of the work area."""
 
 from __future__ import annotations
 from ..style.theme import sp as _sp  # (the spacing scale)
@@ -349,7 +349,7 @@ class NavigatorPanel(QtWidgets.QFrame):
 
     # ---- showing ----------------------------------------------------------------------
     def set_wanted(self, on: bool) -> None:
-        """View > Navigator on / off."""
+        """View > Show Navigator on the Canvas on / off."""
         self._wanted = bool(on)
         self.refresh()
 

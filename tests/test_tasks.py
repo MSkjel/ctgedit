@@ -325,7 +325,7 @@ def test_a_finished_find_or_replace_says_what_it_found():
 
 
 def test_update_pages_is_a_task_with_its_progress(win, tmp_path, monkeypatch):
-    """Tools > Update Pages runs in a helper process behind its progress window: it is a
+    """Project > Update Pages runs in a helper process behind its progress window: it is a
     background task too (with the progress on the taskbar button), gone when it ends."""
     from ctgedit.workers import genie_worker as GW
     from ctgedit.ui.jobs import tasks

@@ -1,6 +1,6 @@
 """The aids to see what a page does without running it: View > Preview States (the page
 drawn for values set by hand), View > Click Map (what takes a click where) and a tag's uses
-marked on the page (the Tags panel); Tools > Simulate Page."""
+marked on the page (the Tags panel); Project > Simulate Page."""
 
 from __future__ import annotations
 
@@ -248,7 +248,7 @@ class PageDebugViews:
 
     # -- Simulate Page ---------------------------------------------------------------
     def _simulate_page(self) -> None:
-        """Tools > Simulate Page: the page as it is now (unsaved edits too) in the Simulate
+        """Project > Simulate Page: the page as it is now (unsaved edits too) in the Simulate
         window, read-only and live."""
         if self.doc is None or isinstance(self.doc, ElementDocument):
             return

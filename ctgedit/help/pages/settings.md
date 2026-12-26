@@ -25,8 +25,7 @@ The preview at the top shows your choices before they apply.
   contrast are followed too.
 - **Messages**: how long messages stay. See
   [Messages and tasks](the-window.md#messages-and-tasks).
-- **Toolbars**: the commands of the toolbar beside the selection, and the icons at the top of the
-  right-click menu.
+- **Toolbars**: the commands of the toolbar beside the selection.
 
 ## General
 

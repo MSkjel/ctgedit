@@ -231,7 +231,7 @@ def test_a_template_update_blanks_the_unbound_parameter_the_new_page_typed(stage
 
 
 def test_update_pages_saves_the_outer_first_and_the_page_quotes_it():
-    """Tools > Update Pages over COM saves fxouter (normal@XGA changed under it) and the page
+    """Project > Update Pages over COM saves fxouter (normal@XGA changed under it) and the page
     quotes the outer's new stamp; the plain load + save quotes the outer as it was."""
     outer = _block_stamp(_path("outer_param_page", "update_pages", OUT + ".block"))
     before = _block_stamp(_path("outer_param_page", "inner_changed", OUT + ".block"))

@@ -1,4 +1,4 @@
-"""Edit > Library > Replace Genie."""
+"""Tools > Genies and Symbols > Replace Genie."""
 
 from __future__ import annotations
 
@@ -748,7 +748,7 @@ class ProjectReplaceRun(QtCore.QObject):
 
 
 def replace_genie(win) -> None:
-    """Edit > Library > Replace Genie… in the window's page or library genie (or every page
+    """Tools > Genies and Symbols > Replace Genie… in the window's page or library genie (or every page
     and library genie of a project)."""
     doc = getattr(win, "doc", None)
     window = getattr(doc, "_swap_window", None)

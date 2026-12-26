@@ -164,48 +164,10 @@ def _list_field(dlg, key):
     return f
 
 
-def _add_by_name(f, cid, monkeypatch):
-    """Add… as the user does: the command chosen by its name in the list that opens."""
-    label = next(lab for lab, i in f.choices() if i == cid)
-    monkeypatch.setattr(QtWidgets.QInputDialog, "getItem", staticmethod(lambda *a, **k: (label, True)))
-    f.add_button.click()
-
-
 def _remove(f, cid):
     row = f.value().index(cid)
     f.list.setCurrentRow(row)
     f.remove_button.click()
-
-
-def test_quick_row_of_the_right_click_menu(win, fx_install, monkeypatch):
-    from ctgedit.ui.window import context_menu
-
-    (a,) = _copies(fx_install, ["A"])
-    _open(win, [a])
-    root = win.doc.page.roots()[-1]
-    win.view.selectionChanged.emit([root])
-    _pump()
-
-    def quick_row():
-        menu = context_menu.build_canvas_menu(win, QtCore.QPoint(10, 10), [root])
-        first = menu.actions()[0]
-        if not isinstance(first, QtWidgets.QWidgetAction):
-            return None
-        return [b.defaultAction() for b in first.defaultWidget().findChildren(QtWidgets.QToolButton)]
-
-    assert quick_row() == list(win.align_actions[:3]) + [win.act_group, win.act_front, win.act_back]
-    dlg = _dialog(win)
-    f = _list_field(dlg, "ui/menu_quick_row")
-    for cid in list(f.value()):
-        _remove(f, cid)
-    from ctgedit.ui.prefs.settings import app_settings
-
-    _wait_live(lambda: app_settings().value("ui/menu_quick_row", None, type=list) == [])
-    assert quick_row() is None  # empty: no row
-    _add_by_name(f, "act_copy", monkeypatch)
-    _wait_live(lambda: app_settings().value("ui/menu_quick_row", None, type=list) == ["act_copy"])
-    dlg.close_live()
-    assert quick_row() == [win.act_copy]
 
 
 def test_selection_toolbar_commands(win, fx_install, monkeypatch):
@@ -255,7 +217,7 @@ def test_the_grid_sizes_stay_in_the_command_lists_after_a_restart(win):
         f = _list_field(dlg, "ui/hud_buttons")
         assert f.value() == ["grid.size.8", "act_del"]
         assert f.list.item(0).text() == "8 px (View > Grid)"
-        labels = {i: lab for lab, i in _list_field(dlg, "ui/menu_quick_row").choices()}
+        labels = {i: lab for lab, i in f.choices()}
         assert labels["grid.size.10"] == "10 px (View > Grid)"
         assert labels["grid.size.1"] == "1 px (View > Grid)"
         assert labels["act_copy"] == "Copy"  # a plain name stays plain
@@ -269,13 +231,7 @@ def test_a_garbled_command_list_reads_as_its_default(win):
 
     st = app_settings()
     st.setValue("ui/hud_buttons", "12345")
-    st.setValue("ui/menu_quick_row", ["nothing", "at all"])
     assert TC.hud_actions(win) == [win.act_obj_props, win.act_group, win.act_front, win.act_back, win.act_del]
-    assert TC.menu_quick_actions(win) == list(win.align_actions[:3]) + [
-        win.act_group,
-        win.act_front,
-        win.act_back,
-    ]
     # the Settings window shows the default, not the junk
     dlg = _dialog(win)
     try:
@@ -284,11 +240,11 @@ def test_a_garbled_command_list_reads_as_its_default(win):
             assert not _row(dlg, k).modified, k
     finally:
         dlg.close_live()
-    # an empty list is still no row; one command among junk is kept
-    st.setValue("ui/menu_quick_row", [])
-    assert TC.menu_quick_actions(win) == []
-    st.setValue("ui/menu_quick_row", ["garbage", "act_redo"])
-    assert TC.menu_quick_actions(win) == [win.act_redo]
+    # an empty list is still no toolbar; one command among junk is kept
+    st.setValue("ui/hud_buttons", [])
+    assert TC.hud_actions(win) == []
+    st.setValue("ui/hud_buttons", ["garbage", "act_redo"])
+    assert TC.hud_actions(win) == [win.act_redo]
 
 
 def test_a_garbled_on_off_setting_reads_as_its_default(win):

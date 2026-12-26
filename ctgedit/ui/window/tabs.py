@@ -305,7 +305,7 @@ class DocumentTabs:
         self._rebuild_labels_menu()  # this project's languages
         self._update_actions()
         # this page's windows come back; the ones that read the page shown
-        # (Goto Object, Guidelines) read this one
+        # (Go to Object, Guidelines) read this one
         self._show_page_windows(self.doc)
         self._schedule_window_sync()
         self._sync_guidelines_dialog()

@@ -98,18 +98,29 @@ class WindowShell:
 
     def _fill_window_list(self) -> None:
         """Window menu: a 'Pages' section with this window's tabs (the name, a dot when
-        unsaved, the project), then a 'Windows' section only when more than one editor
+        unsaved, the project, the first nine tabs' keys), then a 'Windows' section only when more than one editor
         window is open."""
+        from ..menu_heading import add_heading
+        from ..prefs.keymap import key_text
+
         for a in self._window_list_actions:
             self._window_menu.removeAction(a)
+            a.deleteLater()
         self._window_list_actions = []
         if self._docs:
-            self._window_list_actions.append(self._window_menu.addSection("Pages"))
+            self._window_list_actions += add_heading(self._window_menu, "Pages")
         # this window's open pages (tabs)
         for k, e in enumerate(self._docs):
             d = e["doc"]
+            key = key_text(self.goto_tab_actions[k]) if k < len(self.goto_tab_actions) else ""
             a = self._window_menu.addAction(
-                self._tab_title(d) + ("  •" if d.dirty else "") + "\t" + self._doc_project(d),
+                "%s%s  (%s)%s"
+                % (
+                    self._tab_title(d),
+                    " •" if d.dirty else "",
+                    self._doc_project(d),
+                    "\t" + key if key else "",
+                ),
                 lambda _=False, i=k: self.show_tab(i),
             )
             a.setCheckable(True)
@@ -118,7 +129,7 @@ class WindowShell:
             self._window_list_actions.append(a)
         wins = self._open_windows()
         if len(wins) > 1:
-            self._window_list_actions.append(self._window_menu.addSection("Windows"))
+            self._window_list_actions += add_heading(self._window_menu, "Windows")
             for k, win in enumerate(wins, start=1):
                 title = win.windowTitle()
                 if title.endswith(" - " + TITLE_APP):
@@ -172,6 +183,13 @@ class WindowShell:
         st.setValue("mru", mru[: self.MRU_MAX])
 
     # ------------------------------------------------------------- view options
+    def _choose_tool(self, tool: str) -> None:
+        """A tool's command: Symbol asks for the symbol first, then the click places it."""
+        if tool == "symbol":
+            self._paste_library_dialog("symbol")
+        else:
+            self._set_tool(tool)
+
     def _set_tool(self, tool: str) -> None:
         # (another tool: the underlay's Move with the Mouse ends where it is; also when the
         # tool is already the canvas's, as after a Z tap: the key armed the zoom box first)
@@ -201,7 +219,7 @@ class WindowShell:
             panel.set_tool(tool)
         pair = getattr(self, "new_colours", None)
         if pair is not None:
-            pair.update()
+            pair.refresh()
 
     def _toggle_grid(self) -> None:
         self._show_grid = self.act_grid.isChecked()

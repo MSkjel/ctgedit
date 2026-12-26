@@ -25,13 +25,6 @@ class CanvasSelection:
         o = self.doc.page.objects[root]
         return "%s AN %d" % (kind_name(o), o.an) if o.an > 0 else kind_name(o)
 
-    def _unit_row_text(self, root: int) -> str:
-        """'Genie AN 80 · energydemo.valve_left': the label and what the unit shows (its
-        library element, its text or its name), as the Objects panel's row reads."""
-        o = self.doc.page.objects[root]
-        what = self._element_key(o, keep_case=True) or " ".join((o.style.text or "").split())[:24] or o.cls
-        return "%s · %s" % (self._unit_label(root), what) if what else self._unit_label(root)
-
     def _select_pool(self) -> list:
         """The page's top-level units a click could select now: not locked, not the page
         template, not hidden in the editor, as Select Only allows."""

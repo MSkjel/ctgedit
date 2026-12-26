@@ -8,6 +8,7 @@ from ...format.geometry import successor_index
 from ..names import plural
 
 from ..main_window_base import (
+    ALIGN_TO,
     CLIPBOARD_MIME,
     QtCore,
     QtWidgets,
@@ -886,7 +887,7 @@ class CanvasEdits:
         self._update_actions()
         self._schedule_hud()
         self._note_selection_history(self._sel)
-        # (``reveal`` False: the caller moves the view itself, Goto Object frames the
+        # (``reveal`` False: the caller moves the view itself, Go to Object frames the
         # object, and Previous View goes back to the view before it)
         if reveal and not from_canvas:
             self.view.reveal_selection()
@@ -901,20 +902,19 @@ class CanvasEdits:
         self._keep_tool = S.option("keep_tool")
         self.view.KEEP_TOOL = self._keep_tool
         S.apply_backup_limit()
-        self.use_align_to(S.one_of("opt/align_to", S.ALIGN_TO))
 
     def use_align_to(self, key: str) -> None:
-        """What Align lines the objects up with: 'selection', 'last' or 'page'."""
+        """What Align lines the objects up with (ALIGN_TO)."""
         self._align_to = key
+        self.align_to.setCurrentIndex(ALIGN_TO.index(key))
         dlg = getattr(self, "_dialogs", {}).get("align")
         if dlg is not None:
             with contextlib.suppress(RuntimeError):  # swallow-ok: a window being closed
                 dlg.set_reference(self._align_to)
         # (Align to: The page aligns one object too: the greyed commands' tips say so)
-        from ..main_window_base import NEEDS_ALIGN_PAGE, NEEDS_CUSTOM
-        from ..style.tips import NEEDS_PROP, refresh_need_tip
+        from ..style.tips import NEEDS, NEEDS_PROP, refresh_need_tip
 
-        need = NEEDS_ALIGN_PAGE if self._align_to == "page" else NEEDS_CUSTOM["align"]
+        need = NEEDS["align_page" if self._align_to == "page" else "align"]
         for a in list(getattr(self, "align_actions", ())) + [getattr(self, "act_align_dialog", None)]:
             if a is not None:
                 a.setProperty(NEEDS_PROP, need)

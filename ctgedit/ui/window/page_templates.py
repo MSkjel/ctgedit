@@ -69,7 +69,7 @@ class PageTemplateCommands:
         return self._has_tpl
 
     def _edit_page_template(self) -> None:
-        """Tools > Edit Page Template: open the page's template (.ctt
+        """Tools > Page Template > Edit Page Template: open the page's template (.ctt
         element) in its own tab. Saving it there offers Update Pages."""
         if self.doc is None or isinstance(self.doc, ElementDocument):
             return
@@ -89,7 +89,7 @@ class PageTemplateCommands:
         self._open_element(*el)
 
     def _cut_template_link(self) -> None:
-        """Edit > Library > Cut Link to Template: the page's template objects
+        """Tools > Page Template > Cut Link to Template: the page's template objects
         become ordinary objects of the page, which no longer follows the
         template. Asks first -- the link cannot be restored (only undone)."""
         if self.doc is None or isinstance(self.doc, ElementDocument):

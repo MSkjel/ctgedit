@@ -178,11 +178,7 @@ def test_enter_shift_enter_and_ctrl_enter(win, monkeypatch, tmp_path):
     assert armed == [("pumps", "p1", "ctm")]
     assert edited == [(entry.path, "p1")]
 
-    class _New:
-        def open_document(self, path):
-            pages.append(path)
-
-    monkeypatch.setattr(win, "_new_window", lambda: _New())
+    monkeypatch.setattr(win, "open_in_new_window", pages.append)
     QO.run_hit(win, QO.Hit("page", "FxShapes", "", r"C:\x\FxShapes.ctg"), "new_window")
     assert pages == [r"C:\x\FxShapes.ctg"]
     # a template: Enter makes a new page from it, Shift+Enter edits it

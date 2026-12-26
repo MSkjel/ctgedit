@@ -15,6 +15,10 @@ os.environ.setdefault("CTG_CODEPAGE", "1252")
 # the hermetic guard (CTG_HERMETIC=1): imported before any test imports ctgedit, so the
 # fake install and the hooks are in place first
 import hermetic
+from hermetic import _hermetic_environment, _test_env
+
+# the user's settings and data folder are closed to the whole run, before anything can read them
+hermetic.close_user_store()
 
 
 def pytest_configure(config):
@@ -261,7 +265,7 @@ def _fake_control_pages(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
-def _controls_from_fake_pages(_fake_control_pages, monkeypatch):
+def _controls_from_fake_pages(_fake_control_pages, _test_env):
     """A new ActiveX control comes from the made-up pages (``.real``: the factory's own
     lookup in the install, for the test of it)."""
     from ctgedit.format import factory
@@ -272,44 +276,44 @@ def _controls_from_fake_pages(_fake_control_pages, monkeypatch):
         return _fake_control_pages.get(kind)
 
     fake.real = getattr(real, "real", real)
-    monkeypatch.setattr(factory, "_control_page", fake)
+    _test_env.setattr(factory, "_control_page", fake)
     factory._control_record.cache_clear()
 
 
 @pytest.fixture(autouse=True)
-def _no_live_runtime(monkeypatch):
+def _no_live_runtime(_test_env):
     """A save must not reach a running Plant SCADA runtime
     (it re-displays the saved page over CtAPI)."""
-    monkeypatch.setenv("CTG_NO_RUNTIME", "1")
+    _test_env.setenv("CTG_NO_RUNTIME", "1")
     # the background .ctF pre-check at open is a speed-up only; keep tests
     # deterministic (the save computes the same verdict synchronously)
-    monkeypatch.setenv("CTG_NO_CTF_PRECHECK", "1")
-    # nor the display check process after a page open (Tools > Check Page Display
+    _test_env.setenv("CTG_NO_CTF_PRECHECK", "1")
+    # nor the display check process after a page open (Help > Check Page Display
     # still runs on demand)
     # a Simulate window never starts or joins a real Cicode simulator (ctsim) unless the
     # test asks for one (tests/test_sim_client.py turns this off around its fake server)
-    monkeypatch.setenv("CTG_NO_SIM_ENGINE", "1")
+    _test_env.setenv("CTG_NO_SIM_ENGINE", "1")
     # nor the control host that takes the embedded controls' pictures (tests/test_controlhost.py
     # turns it on with a fake host)
-    monkeypatch.setenv("CTG_NO_CONTROL_HOST", "1")
+    _test_env.setenv("CTG_NO_CONTROL_HOST", "1")
     # zoom changes land at once (no 160 ms glide), so a test reads zoom() right after a
     # call (tests/test_canvas_nav.py turns it off to test the glide)
-    monkeypatch.setenv("CTG_NO_ANIMATION", "1")
+    _test_env.setenv("CTG_NO_ANIMATION", "1")
 
 
 @pytest.fixture(autouse=True)
-def _isolated_qsettings(tmp_path, monkeypatch):
-    """Point settings at a fresh per-test INI."""
-    monkeypatch.setenv("CTG_SETTINGS_INI", str(tmp_path / "ctgedit_settings.ini"))
+def _isolated_qsettings(tmp_path, _test_env):
+    """Point settings at a fresh per-test INI (the run's own again after the test)."""
+    _test_env.setenv("CTG_SETTINGS_INI", str(tmp_path / "ctgedit_settings.ini"))
     # ctgedit's own files (autosave copies, the database journal, backups,
     # logs) go to the test's folder, never the user's %LOCALAPPDATA%\ctgedit
-    monkeypatch.setenv("CTG_DATA_DIR", str(tmp_path / "ctgedit_data"))
+    _test_env.setenv("CTG_DATA_DIR", str(tmp_path / "ctgedit_data"))
     # (a test that waits in an event loop of its own may still read a dialog it ran: the
     # dialog reaper is off, tests/test_dialog_release turns it on itself)
-    monkeypatch.setenv("CTG_NO_DIALOG_REAP", "1")
+    _test_env.setenv("CTG_NO_DIALOG_REAP", "1")
     # (a question a test does not answer (ui/messages.choose) fails at once: offscreen,
     # its window would wait for a click forever)
-    monkeypatch.setenv("CTG_NO_MODAL_QUESTIONS", "1")
+    _test_env.setenv("CTG_NO_MODAL_QUESTIONS", "1")
     yield
 
 
@@ -323,7 +327,7 @@ def _history_versions_off():
 
 
 @pytest.fixture(autouse=True)
-def _pages_count_as_installed(monkeypatch):
+def _pages_count_as_installed(_test_env):
     """The tests' pages are copies in tmp_path, which Compile and Run refuse as not projects
     of the active install (backend/compiler.in_active_install: the compiler would build the
     registered project of the same name). A test of the check sets ``.real`` back."""
@@ -333,7 +337,7 @@ def _pages_count_as_installed(monkeypatch):
         return True
 
     installed.real = compiler.in_active_install
-    monkeypatch.setattr(compiler, "in_active_install", installed)
+    _test_env.setattr(compiler, "in_active_install", installed)
 
 
 @pytest.fixture(autouse=True)
@@ -404,7 +408,7 @@ def _fx_restore():
 
 
 @pytest.fixture
-def fx_install(tmp_path_factory, monkeypatch):
+def fx_install(tmp_path_factory, _test_env):
     """A writable copy of the fake install tests/fixtures/FxInstall (tests/fxinstall.py)
     as THE install: CTG_SCADA_ROOT names it, its MASTER.DBF and citect.ini point at the
     copy, and nothing else is searched (no CTG_LIB_PATH, no sibling installs). Returns a
@@ -416,9 +420,9 @@ def fx_install(tmp_path_factory, monkeypatch):
     if os.environ.get("CTG_TEST_FRESH_INSTALL") == "1":
         _FX_COPY.clear()
     fx = _fx_copy(tmp_path_factory)
-    monkeypatch.setenv("CTG_SCADA_ROOT", fx.root)
+    _test_env.setenv("CTG_SCADA_ROOT", fx.root)
     for k in ("CTG_LIB_PATH", "CTG_SCADA_BIN", "CTG_AVEVA_HELP"):
-        monkeypatch.delenv(k, raising=False)
+        _test_env.delenv(k, raising=False)
     from ctgedit.editing import libraries_changed
 
     libraries_changed()
@@ -442,6 +446,8 @@ def fx_project(fx_install):
 __all__ = [
     "pytest_configure",
     "pytest_sessionfinish",
+    "_test_env",
+    "_hermetic_environment",
     "_free_process_caches",
     "_reap_leaked_windows",
     "_no_run_left",

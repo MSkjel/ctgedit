@@ -86,7 +86,7 @@ class ElementUsers:
         return path, t[2]
 
     def _update_users_current(self) -> None:
-        """Edit > Library > Update Users: of the element being edited, or of the selected
+        """Tools > Genies and Symbols > Update Users: of the element being edited, or of the selected
         placed genie / symbol."""
         t = self._used_by_path()
         if t is None:
@@ -104,7 +104,7 @@ class ElementUsers:
         self._update_element_users(self._element_users(*t))
 
     def _show_used_by(self, lib_path: str, element: str) -> None:
-        """Library panel / Edit > Library > Used By: every page and library element that uses
+        """Library panel / Tools > Genies and Symbols > Used By: every page and library element that uses
         the element, directly or through other genies, and which are out of date
         (io/genieusage); Open, Update Out of Date..., Refresh."""
         key = ("usedby", path_key(lib_path), element.lower())

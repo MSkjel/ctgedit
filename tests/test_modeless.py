@@ -511,7 +511,7 @@ def test_goto_rows_never_act_on_another_object_before_the_rebuild(win, fx_instal
 
 
 def test_goto_object_follows_a_click_on_another_object(win, fx_install):
-    """A click on another object on the page moves Goto Object's current row there
+    """A click on another object on the page moves Go to Object's current row there
     (and shows its AN); it selects nothing back."""
     win.open_document(_copy(fx_install, MIXER))
     a, b = _rects(win, (20, 20, 60, 50), (80, 20, 120, 50))
@@ -587,7 +587,7 @@ def test_grid_setup_apply_shows_the_grid(win, fx_install):
     dlg._buttons.button(QtWidgets.QDialogButtonBox.Apply).click()
     assert win._show_grid and win.act_grid.isChecked() and win._grid_size == 12
     assert dlg.isVisible() and not dlg.has_pending_edits()
-    # F8 / View > Show Grid follow into the window
+    # F8 / View > Grid > Show Grid follow into the window
     win.act_snap.setChecked(False)
     win._toggle_snap()
     assert not dlg._chk_snap.isChecked()

@@ -14,8 +14,8 @@ them all at once, across a project and the projects it includes.
    [The include tree](#the-include-tree).
 4. Under **Update**, choose what to bring up to date:
    - **Page templates**: pages whose template changed get the new template objects, also when
-     [a template it is built on](templates.md#a-template-built-on-another-template) changed. "Also apply
-     the template's page size, page colour and page properties" copies those too.
+     [a template it is built on](templates.md#a-template-built-on-another-template) changed. "Also
+     apply the template's page size, page colour and page properties" copies those too.
    - **Genies and super genies**: placed genies are composed again, keeping their parameter
      values.
    - **Symbols**: placed symbols take the new size and shape, keeping their position.
@@ -69,7 +69,7 @@ library keeps the old one.
 
 "Save the library genies and templates in the chain first" fixes that: it saves every genie,
 super genie, template and symbol in the ticked projects' libraries that places a changed
-element, as Edit > Library > Update Users does (see
+element, as Tools > Genies and Symbols > Update Users does (see
 [Update users](library-elements.md#update-users)).
 
 "Also compose their nested genies again where they differ from their libraries" catches genies
@@ -106,8 +106,9 @@ places nests a genie that changed. A page can stay out of date when only a neste
 and its parent genie hasn't been saved again (see [The chain](#the-chain)).
 
 Placeholders the Graphics Builder left for a missing library (see
-[A genie, symbol or template is missing](troubleshooting.md#a-genie-symbol-or-template-is-missing-or-empty))
-are placed again once the library is back.
+[A genie, symbol or template is
+missing](troubleshooting.md#a-genie-symbol-or-template-is-missing-or-empty)) are placed again once
+the library is back.
 
 ## Undo an Update Pages run
 
@@ -120,9 +121,9 @@ library files back. See [Restore a backup](troubleshooting.md#restore-a-backup).
   off in Settings > Pages. See
   [When you save a genie](library-elements.md#when-you-save-a-genie).
 - Saving a template, symbol or super genie offers to run Update Pages.
-- Tools > Update Template on This Page reapplies the current page's template.
+- Tools > Page Template > Update Template on This Page reapplies the current page's template.
 
-> **Coming from the Graphics Builder:** this is its Tools > Update Pages, with a free choice of
+> **Coming from the Graphics Builder:** this is its Project > Update Pages, with a free choice of
 > root and included projects, a choice of what to update, parallel helpers and a backup.
 
 See [Update Pages in the AVEVA help](aveva:1172117).

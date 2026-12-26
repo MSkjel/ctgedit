@@ -4,7 +4,7 @@ ctgedit edits AVEVA Plant SCADA (Citect) graphics pages (`.ctg`) and the symbols
 genies and templates in project libraries (`.ctl`, `.ctm`, `.ctt`), without the Graphics Builder.
 
 A save writes the page, its fast-display file (`.ctF`) and its rows in the project database, so
-the compiler and runtime see the change. File > Compile Project ([[Alt+F10]]) and File > Run in
+the compiler and runtime see the change. Project > Compile Project ([[Alt+F10]]) and Project > Run in
 Plant SCADA ([[F5]]) compile and run from ctgedit. See [Compile and run](compile-and-run.md).
 
 ## Which projects ctgedit edits

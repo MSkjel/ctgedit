@@ -4,11 +4,11 @@
 
 **Saving** writes the page and its rows in the project database. **Compiling** builds the
 runtime's files from the project database. Save, then compile, before expecting the runtime to
-show a change. File > Run in Plant SCADA does both.
+show a change. Project > Run in Plant SCADA does both.
 
 ## Compile the project
 
-File > Compile Project ([[Alt+F10]]) saves the current page if needed, then compiles the page's
+Project > Compile Project ([[Alt+F10]]) saves the current page if needed, then compiles the page's
 project, or the project that includes it.
 
 A page outside the active install's projects can't be compiled or run from here.
@@ -30,7 +30,7 @@ By default the panel opens only when the compile has errors or didn't finish. Se
 
 ## Run
 
-File > Run in Plant SCADA ([[F5]]) saves and compiles, then shows the updated page in the running
+Project > Run in Plant SCADA ([[F5]]) saves and compiles, then shows the updated page in the running
 runtime without restarting it. If the runtime runs another project, ctgedit asks before stopping
 it. After a compile the question waits in a message, so it never interrupts you. With no runtime
 running, it starts one.

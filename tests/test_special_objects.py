@@ -662,7 +662,7 @@ def test_special_objects_are_canvas_tools_and_open_their_sheet(win):
 
 
 def test_insert_activex_control_chooser_arms_the_tool(win, monkeypatch):
-    """Edit > Insert ActiveX Control: the chooser lists the carried controls
+    """Objects > Insert > ActiveX Control: the chooser lists the carried controls
     (and the project's); the chosen one is placed by the next drag."""
     win._keep_tool = win.view.KEEP_TOOL = False  # (off: back to Select after each)
     from ctgedit.ui.dialog import activex_insert as AI

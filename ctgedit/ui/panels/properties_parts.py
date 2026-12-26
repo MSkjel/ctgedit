@@ -95,19 +95,6 @@ JUSTIFY = (
     ("centre", "Centre", "justify_centre"),
     ("right", "Right", "justify_right"),
 )
-#: what a search finds an Object Properties page by besides its title and its fields' labels
-PAGE_WORDS = {
-    "general": "colour fill line width style font size alignment caption text",
-    "effects": "3d effect depth shadow highlight lowlight raised lowered embossed",
-    "touch": "touch command up down repeat click",
-    "keyboard": "keyboard key sequence command",
-    "access": "name tool tip description area privilege device",
-    "disable": "disable grey embossed",
-    "metadata": "metadata",
-    "identification": "identification equipment item",
-    "vertices": "vertices points nodes",
-    "linkage": "link library",
-}
 #: the 9 reference points: (setting value, label, x fraction, y fraction) in halves
 REFERENCES = (
     ("top_left", "Top left", 0, 0),

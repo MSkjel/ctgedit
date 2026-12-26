@@ -20,7 +20,7 @@ class AlignDialog(QtWidgets.QDialog):
     previewChanged = QtCore.Signal()
     #: Apply / OK: align the selection now
     applyRequested = QtCore.Signal()
-    #: the Align to box changed: 'selection', 'last' or 'page' (opt/align_to keeps it)
+    #: the Align to box changed: 'selection', 'last' or 'page'
     referenceChosen = QtCore.Signal(str)
     #: Align to as the tips name it
     REFERENCES = {"selection": "the selection", "last": "the object selected last", "page": "the page"}

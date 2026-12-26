@@ -319,7 +319,7 @@ def test_find_rows_follow_their_genies_through_an_update(fx_install, win, win2):
 
 
 def test_goto_object_rows_follow_their_genies_through_an_update(fx_install, win, win2):
-    """Goto Object open on FxParts with FxRow3's row picked and nothing selected on the page
+    """Go to Object open on FxParts with FxRow3's row picked and nothing selected on the page
     (so the tree is rebuilt only a moment after a change); the update of n1 lands and the
     row is used before that: it acts on FxRow3 where it is now."""
     win.resize(1200, 800)

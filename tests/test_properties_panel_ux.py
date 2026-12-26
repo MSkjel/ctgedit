@@ -867,12 +867,8 @@ def test_no_folded_section_is_kept_across_a_restart():
         st.setValue(PP_parts.COLLAPSED_KEY, [])
         st.sync()
         # the next run reads the file again: QSettings wrote the empty list as @Invalid()
-        ini = os.environ.get("CTG_SETTINGS_INI") or ""
-        fresh = (
-            QtCore.QSettings(ini, QtCore.QSettings.Format.IniFormat)
-            if ini
-            else QtCore.QSettings(S.ORG, S.APP)
-        )
+        ini = os.environ["CTG_SETTINGS_INI"]
+        fresh = QtCore.QSettings(ini, QtCore.QSettings.Format.IniFormat)
         held = S._LOCAL.settings
         S._LOCAL.settings = (ini, fresh)
         try:

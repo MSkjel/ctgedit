@@ -1,4 +1,4 @@
-"""Edit > Library > Genie Form: design a genie's form and save it to the .frm file."""
+"""Tools > Genies and Symbols > Genie Form: design a genie's form and save it to the .frm file."""
 
 from __future__ import annotations
 

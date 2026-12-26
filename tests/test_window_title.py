@@ -7,7 +7,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
-from qtkit import app as _app
+from qtkit import app as _app, heading
 
 
 @pytest.fixture()
@@ -63,9 +63,9 @@ def test_a_library_element_names_its_library(win, fx_install):
 def test_the_window_menu_lists_a_page_once(win, fx_install):
     assert win.open_page(fx_install.page("FxShapes"))
     win._fill_window_list()
-    texts = [a.text() for a in win._window_menu.actions()]
+    texts = [a.text() or heading(a) for a in win._window_menu.actions()]
     rows = [t for t in texts if t.startswith("FxShapes")]
-    assert rows == ["FxShapes\tFxMain"]  # once, with its project
+    assert rows == ["FxShapes  (FxMain)\tAlt+Shift+1"]  # once, with its project and key
     assert "Pages" in texts and "Windows" not in texts
     # Next / Previous Page at the top
     assert texts[:2] == ["Next Page", "Previous Page"]
@@ -77,7 +77,7 @@ def test_the_window_menu_lists_a_page_once(win, fx_install):
     other.show()
     try:
         win._fill_window_list()
-        texts = [a.text() for a in win._window_menu.actions()]
+        texts = [a.text() or heading(a) for a in win._window_menu.actions()]
         assert "Windows" in texts
         assert any(t.startswith("&1 ") for t in texts) and any(t.startswith("&2 ") for t in texts)
     finally:

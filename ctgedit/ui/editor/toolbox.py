@@ -1,4 +1,4 @@
-"""View > Show Tools: the floating toolbox."""
+"""View > Layout > Show Tools: the floating toolbox."""
 
 from __future__ import annotations
 from ..style.theme import sp as _sp  # (the spacing scale)

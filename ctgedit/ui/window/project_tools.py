@@ -66,7 +66,7 @@ class ProjectTools:
         dlg.activateWindow()
 
     def _retarget_page_dialog(self) -> None:
-        """Project > Retarget Page: the page's tags, genie inputs and labels, old and new."""
+        """Tools > Retarget Page: the page's tags, genie inputs and labels, old and new."""
         if self.doc is None:
             return
         from ..dialog.retarget_page import RetargetPageDialog

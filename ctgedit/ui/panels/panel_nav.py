@@ -8,7 +8,7 @@ from PySide6 import QtCore, QtWidgets
 
 #: (name, label, dock attribute) of the Go to commands, in key order (Alt+0 ...)
 PANELS = (
-    ("page", "Go to Page", ""),
+    ("page", "Go to Canvas", ""),
     ("objects", "Go to Objects", "dock_objects"),
     ("library", "Go to Library", "dock_library"),
     ("tags", "Go to Tags", "dock_tags"),
@@ -83,6 +83,19 @@ def go_to(win, name: str) -> bool:
     if isinstance(w, QtWidgets.QLineEdit):
         w.selectAll()
     return True
+
+
+def show_panel(win, attr: str, focus: bool = True) -> None:
+    """Show the panel of the dock ``attr`` ('dock_tags') in front, with the keyboard in it
+    unless ``focus`` is False. One that shows already stays."""
+    name = next((n for n, _l, d in PANELS if d == attr), "")
+    if focus and name:
+        go_to(win, name)
+        return
+    dock = getattr(win, attr)
+    _show_dock(dock)
+    if focus:
+        (first_field(dock.widget()) or dock.widget()).setFocus(_REASON)
 
 
 def _left_dock(win):

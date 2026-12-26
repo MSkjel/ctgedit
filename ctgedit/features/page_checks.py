@@ -1,4 +1,4 @@
-"""Tools > Check Page: problems on a page before it is compiled or run."""
+"""Project > Check Page: problems on a page before it is compiled or run."""
 
 from __future__ import annotations
 

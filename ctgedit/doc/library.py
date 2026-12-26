@@ -1443,7 +1443,7 @@ class LibraryEdits:
         return order, probe.link_table_raw, probe.link_count, placed
 
     def swap_colours(self, indices: Optional[Sequence[int]], frm, to, *, swap_range: bool = False) -> int:
-        """Tools > Swap Colors."""
+        """Tools > Colours > Swap Colours."""
         from ..format import bitmaps, colourtools as T
 
         to_p = T.as_pair(to)
@@ -1479,7 +1479,7 @@ class LibraryEdits:
     def adjust_colours(
         self, indices: Optional[Sequence[int]], adjustment, label: str = "adjust colours"
     ) -> int:
-        """Tools > Adjust Colors."""
+        """Tools > Colours > Adjust Colours."""
         from ..format import bitmaps, colourtools as T
 
         objs = self.parsed.page.objects
@@ -3393,7 +3393,7 @@ class LibraryEdits:
     def paste_composite_genie(
         self, guid: str, pos: Tuple[int, int], params: Optional[dict] = None
     ) -> Optional[int]:
-        """Edit > Paste Composite Genie."""
+        """Objects > Composite Genie."""
         if not self.composites_allowed:
             raise ValueError(COMPOSITE_NOT_HERE)
         res = self.compose_composite(guid, params or {})
@@ -3666,7 +3666,7 @@ class LibraryEdits:
         return res.library_path, ref.element
 
     def genie_attachments(self, index: int) -> Optional[List[str]]:
-        """Edit > Attach Super Genies...: the placed genie's attached super genies, read
+        """Tools > Genies and Symbols > Attach Super Genies...: the placed genie's attached super genies, read
         from its template element's link/import table in the ``.ctm``. None when not a
         template-backed genie."""
         from ..format import links
@@ -4064,7 +4064,7 @@ class LibraryEdits:
         return bool(self._body_edit("recolour bitmap", index, mutate))
 
     def add_metafile_object(self, rect, wmf: bytes) -> int:
-        """File > Import of a Windows Metafile: a MetaFile record (tc 0x09)
+        """Objects > Picture > Import of a Windows Metafile: a MetaFile record (tc 0x09)
         playing ``wmf`` (:func:`format.bitmaps.wmf_from_file`) into ``rect``."""
         po = factory.make_metafile_record(self.next_handle(), rect, wmf)
         return self.add_object(po, label="add drawing")
@@ -4072,7 +4072,7 @@ class LibraryEdits:
     def add_bitmap_object(
         self, rect, rgba: bytes, width: int, height: int, flash_rgba: Optional[bytes] = None
     ) -> int:
-        """Create an embedded-bitmap object from RGBA pixels (File > Import / Paste
+        """Create an embedded-bitmap object from RGBA pixels (Objects > Picture > Import / Paste
         Special DIB / Convert to Bitmap). ``flash_rgba`` (same size) makes a two-DIB
         FLASHING bitmap (Import As Flashing)."""
         po = factory.make_bitmap_record(self.next_handle(), rect, rgba, width, height, flash_rgba=flash_rgba)

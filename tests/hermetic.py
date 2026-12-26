@@ -1,11 +1,17 @@
 """The hermetic guard: with ``CTG_HERMETIC=1`` a test fails if it touches the real install,
-COM, a Citect program or the network."""
+COM, a Citect program or the network.
+
+The user's own store (their settings in the registry, ``%LOCALAPPDATA%\\ctgedit``) is closed to
+every suite, with or without ``CTG_HERMETIC`` (:func:`close_user_store`)."""
 
 from __future__ import annotations
 
+import atexit
 import os
 import shlex
+import shutil
 import sys
+import tempfile
 import threading
 from contextlib import contextmanager
 
@@ -51,6 +57,14 @@ LAUNCHERS = frozenset(("cmd", "powershell", "pwsh", "start", "explorer", "rundll
 BLOCKED_MODULES = frozenset(("win32com", "pythoncom", "comtypes"))
 #: words of a registry key no test may open
 BLOCKED_KEYS = ("citect", "aveva", "schneider electric")
+#: ctgedit is about to open the user's own store (ui/prefs/settings.app_settings,
+#: infra/paths.data_dir)
+STORE_EVENT = "ctgedit.user_store"
+#: the user's data folder and settings key (lower case)
+USER_DATA = os.path.join(
+    os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".ctgedit"), "ctgedit"
+).lower()
+USER_KEY = "software\\ctgedit"
 #: the environment a hermetic test runs in (None = removed)
 FORCED_ENV = {
     "CTG_SCADA_ROOT": FAKE_ROOT,
@@ -79,12 +93,16 @@ FORCED_ENV = {
 
 
 class HermeticViolation(PermissionError):
-    """A hermetic test reached for the real install, COM or a Citect program."""
+    """A test reached for the real install, COM, a Citect program or the user's own store."""
 
 
 class _State:
     active = False
     hooked = False
+    #: the user's own store is refused
+    store_closed = False
+    #: the run's folder, in its place (close_user_store)
+    run_dir = ""
     #: where violations are noted (the running test's list; guarding() swaps its own in)
     sink: list = []
     #: what was noted between tests (a background thread): reported at the session's end
@@ -123,6 +141,11 @@ def blocked_path(path) -> bool:
     """Is ``path`` in the real install's folders?"""
     p = _norm(path)
     return bool(p) and p.startswith(BLOCKED_DIRS)
+
+
+def user_path(path) -> bool:
+    """Is ``path`` the user's data folder, or in it?"""
+    return (_norm(path) + "\\").startswith(USER_DATA + "\\")
 
 
 def _stem(token) -> str:
@@ -168,6 +191,21 @@ def _note(what: str) -> None:
     with _S.lock:
         _S.sink.append(what)
     raise HermeticViolation("hermetic test: " + what)
+
+
+def _store(event, args):
+    _note("the user's own %s opened (CTG_SETTINGS_INI / CTG_DATA_DIR is not set)" % args[0])
+
+
+def _store_path(event, args):
+    for a in args[:2] if event in _TWO_PATHS else args[:1]:
+        if user_path(a):
+            _note("%s of the user's own %s" % (event, a))
+
+
+def _store_key(event, args):
+    if len(args) > 1 and isinstance(args[1], str) and args[1].lower().startswith(USER_KEY):
+        _note("%s of the user's own settings (%s)" % (event, args[1]))
 
 
 def _path_arg(event, args):
@@ -262,12 +300,21 @@ _HANDLERS = {
     "socket.connect": _network,
     "socket.getaddrinfo": _network,
 }
+_TWO_PATHS = frozenset(e for e, h in _HANDLERS.items() if h is _two_paths)
+#: the same for the user's own store
+_STORE_HANDLERS = {e: _store_path for e, h in _HANDLERS.items() if h in (_path_arg, _two_paths)}
+_STORE_HANDLERS.update({STORE_EVENT: _store, "winreg.OpenKey": _store_key, "winreg.CreateKey": _store_key})
 
 
 def _audit(event, args):
-    h = _HANDLERS.get(event)
-    if h is not None and _S.active:
-        h(event, args)
+    if _S.active:
+        h = _HANDLERS.get(event)
+        if h is not None:
+            h(event, args)
+    if _S.store_closed:
+        h = _STORE_HANDLERS.get(event)
+        if h is not None:
+            h(event, args)
 
 
 class _ComBlocker:
@@ -315,6 +362,20 @@ def force_environment(environ=None) -> None:
             env[k] = v
 
 
+def close_user_store() -> None:
+    """Close the user's own store to this process and its children: CTG_SETTINGS_INI and
+    CTG_DATA_DIR name a folder of the run (each test sets its own on top), and reaching the
+    store fails the test."""
+    if _S.run_dir:
+        return
+    install_hooks()
+    _S.store_closed = True
+    _S.run_dir = tempfile.mkdtemp(prefix="ctgtests_")
+    atexit.register(shutil.rmtree, _S.run_dir, ignore_errors=True)
+    os.environ["CTG_SETTINGS_INI"] = os.path.join(_S.run_dir, "settings.ini")
+    os.environ["CTG_DATA_DIR"] = os.path.join(_S.run_dir, "data")
+
+
 def enabled() -> bool:
     return os.environ.get(ENV) == "1"
 
@@ -332,13 +393,11 @@ def guard_child() -> None:
     CTG_HERMETIC=1): the hooks and the COM block as in the test, the environment the test
     set (its fake install) kept. A refusal raises where it happens; one the tool swallowed
     is printed at exit, and the process then exits with status 70, so the test fails."""
-    import atexit
-
     install_hooks()
     _drop_com_modules()
     noted: list = []
     with _S.lock:
-        _S.sink, _S.active = noted, True
+        _S.sink, _S.active, _S.store_closed = noted, True, True
 
     def _report() -> None:
         if noted:
@@ -388,6 +447,9 @@ except ImportError:  # (the module is also usable without pytest)
 
 if pytest is not None:
 
+    def pytest_configure(config):
+        close_user_store()  # (done already where shared_fixtures is imported)
+
     def _check(when: str) -> None:
         bad = take_violations()
         if bad:
@@ -410,24 +472,21 @@ if pytest is not None:
         except (pytest.skip.Exception, pytest.xfail.Exception) as e:
             skipped = e
         except BaseException:
-            if _S.active:
-                bad = take_violations()
-                if bad:
-                    item.stash.setdefault(_NOTES_KEY, []).extend(bad)
+            bad = take_violations()
+            if bad:
+                item.stash.setdefault(_NOTES_KEY, []).extend(bad)
             raise
-        if _S.active:
-            _check(when)  # (outside the except: no chained skip shown)
+        _check(when)  # (outside the except: no chained skip shown)
         if skipped is not None:
             raise skipped
         return res
 
     @pytest.hookimpl(wrapper=True)
     def pytest_runtest_setup(item):
-        if _S.active:
-            between = take_violations()  # what a background thread did between tests
-            if between:
-                with _S.lock:
-                    _S.between.extend(between)
+        between = take_violations()  # what a background thread did between tests
+        if between:
+            with _S.lock:
+                _S.between.extend(between)
         return (yield from _wrap(item, "setup"))
 
     @pytest.hookimpl(wrapper=True)
@@ -453,8 +512,6 @@ if pytest is not None:
         return rep
 
     def pytest_sessionfinish(session, exitstatus):
-        if not _S.active:
-            return
         late = take_violations()  # (after the last test's teardown)
         with _S.lock:
             _S.between.extend(late)
@@ -474,14 +531,21 @@ if pytest is not None:
         if len(bad) > 8:
             tr.line("  ... (%d in all)" % len(bad))
 
+    @pytest.fixture
+    def _test_env():
+        """The MonkeyPatch of the shared fixtures, apart from the test's own: a test that calls
+        ``monkeypatch.undo()`` keeps its isolation. Made before the test's, undone after it."""
+        with pytest.MonkeyPatch.context() as mp:
+            yield mp
+
     @pytest.fixture(autouse=True)
-    def _hermetic_environment(monkeypatch):
+    def _hermetic_environment(_test_env):
         """Each hermetic test starts in :data:`FORCED_ENV` (a test may change it; the
         fx_install fixture will set its own CTG_SCADA_ROOT)."""
         if _S.active:
             for k, v in FORCED_ENV.items():
                 if v is None:
-                    monkeypatch.delenv(k, raising=False)
+                    _test_env.delenv(k, raising=False)
                 else:
-                    monkeypatch.setenv(k, v)
+                    _test_env.setenv(k, v)
         yield

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from typing import List, Optional
 
+from ..infra.paths import data_dir
 from .compiler import scada_bin
 
 _SRC = r"""
@@ -59,7 +60,7 @@ def helper_path() -> Optional[str]:
         return None
     st = os.stat(dll)
     tag = hashlib.md5(("%s|%d|%d|%s" % (dll, st.st_size, st.st_mtime_ns, _SRC)).encode()).hexdigest()[:10]
-    base = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "ctgedit", "ctapi-" + tag)
+    base = data_dir("ctapi-" + tag)
     exe = os.path.join(base, "ctapi_cmd.exe")
     if os.path.exists(exe):
         return exe

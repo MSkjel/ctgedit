@@ -28,7 +28,7 @@ The strip at the top says what the simulation of the current tab does:
 
 ## Open a page in the simulator
 
-- Tools > Simulate Page ([[Ctrl+F5]]), the Simulate button next to Compile and Run, or
+- Project > Simulate Page ([[Ctrl+F5]]), the Simulate button next to Compile and Run, or
   right-click the page and choose **Simulate Page**.
 - The page runs as it is in the editor, unsaved edits included, and follows later edits (see
   [Editing while simulating](#editing-while-simulating)).
@@ -192,7 +192,8 @@ isn't changed.
 ### Page variables
 
 Values the page keeps with `PageSetInt` / `PageSetStr` are listed under **Page variables** once
-the code has used them. Open the group and select one to set it, for example to show a menu without clicking.
+the code has used them. Open the group and select one to set it, for example to show a menu without
+clicking.
 
 ### Parameters
 

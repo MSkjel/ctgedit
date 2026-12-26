@@ -353,18 +353,18 @@ def test_the_shortcuts_window_follows_keys_changed_elsewhere(bare):
         return sw.table.item(r, 2).data(QtCore.Qt.UserRole + 1)
 
     try:
-        assert keys_of("tool.symbol") == ["A"]
+        assert keys_of("tool.symbol") == ["A", "F6"]
         keymap.set_preset("builder")
         keymap.apply_everywhere()
         QtWidgets.QApplication.processEvents()
-        assert keys_of("tool.symbol") == ["S"]
+        assert keys_of("tool.symbol") == ["S", "F6"]
         sw.hide()
         keymap.set_preset("ctgedit")
         keymap.apply_everywhere()
         QtWidgets.QApplication.processEvents()
         sw.show()
         QtWidgets.QApplication.processEvents()
-        assert keys_of("tool.symbol") == ["A"]
+        assert keys_of("tool.symbol") == ["A", "F6"]
     finally:
         keymap.set_preset("ctgedit")
 

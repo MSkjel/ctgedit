@@ -54,7 +54,7 @@ def test_compose_again_keeps_a_page_form_copys_bound_values(fx_install, kind):
     stored = _texts(doc.parsed.page.objects)
     assert stored["%Name%"] == ("Bound", [{"Name": "Bound"}, {"Name": "Bound"}])
     assert stored["%Label%"] == ("Bound L1", [{"Label": "Bound L1"}, {"Name": "Bound"}, {"Name": "Bound"}])
-    # Edit > Library > Compose Nested Genies Again: nothing to change
+    # Tools > Genies and Symbols > Compose Nested Genies Again: nothing to change
     doc.update_nested_genies(label="compose nested genies again", every=True)
     assert _texts(doc.parsed.page.objects) == stored
 

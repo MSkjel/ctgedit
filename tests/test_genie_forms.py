@@ -507,7 +507,7 @@ def test_default_form_rows_and_lengths():
     assert pf.an_editor.text() == "17" and pf.an_editor.isReadOnly()
     assert pf.editor("Tag").maxLength() == 254  # 0xfe
     assert pf.editor("Long").maxLength() == 300  # a stored value is never cut
-    assert dlg.windowTitle() == "Paste Genie - lib.genie"
+    assert dlg.windowTitle() == "Genie - lib.genie"
     assert dict(dlg.values()) == {"Tag": "T1", "Long": "x" * 300}
     # the header names the genie and its AN, whether or not it declares an AN parameter
     from PySide6 import QtWidgets
@@ -583,7 +583,7 @@ def test_paste_symbol_genie_super_genie_commands(fx_install, monkeypatch):
 
     w = _window()
     try:
-        assert w.act_paste_symbol.shortcut().toString() == "F6"
+        assert "F6" in [k.toString() for k in w.tool_actions["symbol"].shortcuts()]
         assert w.act_paste_genie.shortcut().toString() == "F11"
         assert w.act_paste_super.shortcut().toString() == "Ctrl+F11"
         w.open_document(fx_install.page("FxSaMaster", "FxSa"))
@@ -609,19 +609,19 @@ def test_paste_symbol_genie_super_genie_commands(fx_install, monkeypatch):
 
         monkeypatch.setattr(PageBrowserDialog, "get_library_element", staticmethod(pick))
         w.act_paste_genie.trigger()
-        assert seen[-1] == ("genie", "Paste Genie", False)
+        assert seen[-1] == ("genie", "Genie", False)
         assert w._pending_symbol == ("fxgenie", "fx_pump", "ctm")
         assert w.tool_actions["symbol"].isChecked()  # the next click places it
         w.act_paste_super.trigger()
-        assert seen[-1] == ("genie", "Paste Super Genie", True)
-        w.act_paste_symbol.trigger()
-        assert seen[-1] == ("symbol", "Paste Symbol", None)
+        assert seen[-1] == ("genie", "Super Genie", True)
+        w.tool_actions["symbol"].trigger()
+        assert seen[-1] == ("symbol", "Symbol", None)
         assert w._pending_symbol == ("fxsym", "fx_box", "ctl")
-        from PySide6 import QtWidgets
-
-        edit = next(m for m in w.menuBar().findChildren(QtWidgets.QMenu) if m.title() == "&Edit")
-        texts = [a.text() for a in edit.actions()]
-        assert {"Paste Symbol…", "Paste Genie…", "Paste Super Genie…"} <= set(texts)
+        # (cancelled: the tool that was active stays)
+        w._set_tool("select")
+        monkeypatch.setattr(PageBrowserDialog, "get_library_element", staticmethod(lambda *a, **k: None))
+        w.tool_actions["symbol"].trigger()
+        assert w.tool_actions["select"].isChecked() and w._pending_symbol is None
     finally:
         w.close()
 

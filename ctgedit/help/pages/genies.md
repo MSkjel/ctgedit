@@ -7,7 +7,7 @@ parameters, and the genie itself through its definition.
 ## Place a genie
 
 Drag a genie from the [Library panel](library-panel.md), double-click it there and click the page,
-or use Edit > Paste Genie… ([[F11]]). ctgedit asks for its parameters, in the genie's **form** if
+or use Objects > Genie… ([[F11]]). ctgedit asks for its parameters, in the genie's **form** if
 its library has one (see [Genie forms](#genie-forms)). The second time, the form starts from the
 values you used last, with the number of its tag and labels one higher: P201_RUN and P-201 become
 P202_RUN and P-202. The changed fields are framed and named above the form. Defaults, expressions
@@ -18,8 +18,8 @@ To place several in a row, set **Copies** in the form. **Step** is how much the 
 one copy to the next, and **Across** and **Down** are the distances between them. The page shows
 their outlines before you place them, and one Undo takes them all away.
 
-An outline of the genie's true size follows the pointer and shows where it lands. Super genie pages it opens that the project lacks
-are created too (see [Super genies](super-genies.md)).
+An outline of the genie's true size follows the pointer and shows where it lands. Super genie pages
+it opens that the project lacks are created too (see [Super genies](super-genies.md)).
 
 A genie can't be placed inside itself, directly or through other genies. ctgedit refuses and
 names the chain.
@@ -59,7 +59,7 @@ to bind it.
 
 ## Replace a genie
 
-Edit > Library > Replace Genie… swaps placed genies for another genie, as one undo step.
+Tools > Genies and Symbols > Replace Genie… swaps placed genies for another genie, as one undo step.
 
 - **Replace**: tick the genies to replace. **Placed here only** and **Filter genies** narrow the
   list.
@@ -95,8 +95,8 @@ prompts, field widths and drop-down lists.
 
 ## Design a genie form
 
-Edit > Library > **Genie Form…** (with a genie open, or one placed genie selected), or **Edit Genie
-Form…** in the Library panel, opens the form designer.
+Tools > Genies and Symbols > **Genie Form…** (with a genie open, or one placed genie selected), or
+**Edit Genie Form…** in the Library panel, opens the form designer.
 
 - A column is a character, a row is a line. Drag items to move them and field edges to resize.
 - **Add Prompt**, **Add Field** and **Add Rule** add items. Double-click a parameter (or **Add to
