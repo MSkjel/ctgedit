@@ -9,12 +9,11 @@ from typing import Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from ..elide import fit_name, shared_start
 from ..prefs.settings import choice
 
-#: a tab is never narrower than this many characters of its name (plus its icon and button)
+#: a name is never cut to less than this many characters (the bar scrolls then)
 MIN_CHARS = 12
-#: nor wider than this (px); a longer name ends in '…'
-MAX_TAB_WIDTH = 240
 #: the characters a compact pinned tab shows
 PINNED_CHARS = 6
 #: a drag of a tab this far above or below the bar takes it out of the bar (px)
@@ -359,7 +358,7 @@ class DocTabBar(QtWidgets.QTabBar):
         self.setTabsClosable(False)  # (the bar's own close buttons: _TabTail)
         self.setMovable(True)
         self.setExpanding(False)
-        self.setElideMode(QtCore.Qt.ElideRight)
+        self.setElideMode(QtCore.Qt.ElideMiddle)  # (_fit_names cuts them)
         self.setUsesScrollButtons(True)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
@@ -456,15 +455,14 @@ class DocTabBar(QtWidgets.QTabBar):
             "compact": compact,
             "uid": old.get("uid") or self.tab_uid(i),
         }
-        text = name[:PINNED_CHARS] if compact else name
-        if old == st and self.tabText(i) == text and (not tip or self.tabToolTip(i) == tip):
+        if old == st and (not tip or self.tabToolTip(i) == tip):
             if sync:  # (nothing changed: every refresh asks)
                 self._sync_buttons()
             return
-        if old != st or self.tabText(i) != text:
+        if old != st:
             self.setTabData(i, st)
-            if self.tabText(i) != text:
-                self.setTabText(i, text)
+            if old.get("name") != name or old.get("compact") != compact:
+                self.setTabText(i, name[:PINNED_CHARS] if compact else name)
             self.setTabIcon(i, self._icon("lock" if read_only else kind))
             tail = self._tail(i)
             tail.set_project(project if st["show_project"] else "")
@@ -478,10 +476,12 @@ class DocTabBar(QtWidgets.QTabBar):
         if tip and self.tabToolTip(i) != tip:
             self.setTabToolTip(i, tip)
         if sync:
-            self._sync_buttons()
+            self.sync_buttons()
 
     def sync_buttons(self) -> None:
-        """Every close button's look (after :meth:`set_tab_state` calls with sync False)."""
+        """Every tab's name and close button (after :meth:`set_tab_state` calls with sync
+        False)."""
+        self._fit_names()
         self._sync_buttons()
 
     def tab_state(self, i: int) -> dict:
@@ -547,29 +547,37 @@ class DocTabBar(QtWidgets.QTabBar):
         super().changeEvent(e)
 
     # -- sizes ---------------------------------------------------------------------------
-    def _min_width(self, i: int) -> int:
-        st = self._state(i)
+    def _fit_names(self) -> None:
+        """Each tab's text: the whole names while the bar has room for them all, else the
+        longest ones cut to one width (elide.fit_name)."""
         fm = self.fontMetrics()
-        text = self.tabText(i)
-        chars = len(text) if st.get("compact") else min(len(text), MIN_CHARS)
-        w = fm.horizontalAdvance(text[:chars])
-        if not st.get("compact") and len(text) > MIN_CHARS:
-            w += fm.horizontalAdvance("…")
-        w += self.iconSize().width() + 4 if not self.tabIcon(i).isNull() else 0
-        tail = self.tabButton(i, QtWidgets.QTabBar.RightSide)
-        if tail is not None:
-            w += tail.sizeHint().width() + 4
-        return w + 26  # the tab's padding (theme: 12 px a side)
+        states = {i: self._state(i) for i in range(self.count())}
+        names = {i: st["name"] for i, st in states.items() if st.get("name") and not st.get("compact")}
+        if not names:
+            return
+        around = {i: self.tabSizeHint(i).width() - fm.horizontalAdvance(self.tabText(i)) for i in names}
+        wide = sorted(around[i] + fm.horizontalAdvance(name) for i, name in names.items())
+        room = self.width() - sum(self.tabSizeHint(i).width() for i in states if i not in names)
+        most = wide[-1]
+        for k, w in enumerate(wide):
+            if w * (len(wide) - k) > room:
+                most = room // (len(wide) - k)
+                break
+            room -= w
+        start = shared_start(names.values())
+        for i, name in names.items():
+            least = fm.horizontalAdvance(name[:MIN_CHARS] + "…")
+            text = fit_name(fm, name, max(least, most - around[i]), start)
+            if text != self.tabText(i):
+                self.setTabText(i, text)
 
-    def tabSizeHint(self, i: int) -> QtCore.QSize:  # noqa: N802 -- Qt naming
-        s = super().tabSizeHint(i)
-        lo = self._min_width(i)
-        if self._state(i).get("compact"):
-            return QtCore.QSize(lo, s.height())
-        tail = self.tabButton(i, QtWidgets.QTabBar.RightSide)
-        extra = tail.sizeHint().width() if tail is not None and self._state(i).get("show_project") else 0
-        hi = max(lo, MAX_TAB_WIDTH + extra)
-        return QtCore.QSize(max(lo, min(s.width(), hi)), s.height())
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        self._fit_names()
+
+    def tabRemoved(self, i: int) -> None:  # noqa: N802 -- Qt naming
+        super().tabRemoved(i)
+        self._fit_names()
 
     def minimumTabSizeHint(self, i: int) -> QtCore.QSize:  # noqa: N802 -- Qt naming
         s = super().minimumTabSizeHint(i)
@@ -1011,7 +1019,6 @@ def build_tab_strip(win, bar: DocTabBar) -> QtWidgets.QWidget:
     )
     plus.setAccessibleName("New")
     plus.setPopupMode(QtWidgets.QToolButton.MenuButtonPopup)
-    plus.setMinimumWidth(36)  # (the arrow of its menu next to the '+')
     pm = QtWidgets.QMenu(plus)
     pm.addAction(win.act_new_from_last)
     pm.addSeparator()

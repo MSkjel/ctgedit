@@ -1742,7 +1742,8 @@ class HeaderSearch(QtWidgets.QWidget):
         """What the menus' names take of the menu bar."""
         bar = self._bar
         fm, style = bar.fontMetrics(), bar.style()
-        total = 0
+        S = QtWidgets.QStyle
+        total = 2 * (style.pixelMetric(S.PM_MenuBarPanelWidth) + style.pixelMetric(S.PM_MenuBarHMargin))
         for a in bar.actions():
             if not a.isVisible():
                 continue
@@ -1750,7 +1751,8 @@ class HeaderSearch(QtWidgets.QWidget):
             opt.initFrom(bar)
             opt.text = a.text()
             size = fm.size(QtCore.Qt.TextShowMnemonic, a.text())
-            total += style.sizeFromContents(QtWidgets.QStyle.CT_MenuBarItem, opt, size, bar).width()
+            total += style.sizeFromContents(S.CT_MenuBarItem, opt, size, bar).width()
+            total += style.pixelMetric(S.PM_MenuBarItemSpacing)
         return total
 
     def _companion_width(self, style) -> int:

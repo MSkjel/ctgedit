@@ -7,7 +7,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
-from PySide6 import QtCore, QtTest, QtWidgets  # noqa: E402
+from PySide6 import QtCore, QtGui, QtTest, QtWidgets  # noqa: E402
 
 from ctgedit.format import geometry as G  # noqa: E402
 from qtkit import app as _app
@@ -237,8 +237,15 @@ def test_the_keyboard_shortcuts_window(bare, tmp_path):
     assert sw.keyboard.lit() == {"D"}
     sw.bar.record.setChecked(False)
     sw.bar.set_key("")
-    # the menus at the left
-    sw.categories.setCurrentRow(5)  # Arrange
+    # the menus at the left: the menu bar's, in its order
+    listed = [sw.categories.item(k).text() for k in range(sw.categories.count())]
+    assert listed == ["All", *(a.text().replace("&", "") for a in w.menuBar().actions()), "Canvas"]
+    sw.only_keys.setChecked(False)
+    for k in range(1, len(listed)):  # (none is empty)
+        sw.categories.setCurrentRow(k)
+        assert sw.shown_ids(), listed[k]
+    sw.only_keys.setChecked(True)
+    sw.categories.setCurrentRow(listed.index("Arrange"))
     assert all(i.startswith(("act_", "align.")) for i in sw.shown_ids())
     assert "act_group" in sw.shown_ids() and "act_dup" not in sw.shown_ids()
     # a key of the picture lists its commands
@@ -508,6 +515,20 @@ def test_f1_is_recorded_in_a_key_field_and_by_record_keys(bare, monkeypatch):
     assert not shown
     assert ed.keySequence().toString() == "F1"
     ed.deleteLater()
+
+
+def test_every_name_fits_its_key_of_the_picture():
+    from ctgedit.ui.dialog import shortcuts_window as SW
+
+    _app()
+    kb = SW.KeyboardPicture()
+    kb.resize(kb.sizeHint())
+    f = QtGui.QFont(kb.font())
+    f.setPixelSize(10)
+    fm = QtGui.QFontMetrics(f)
+    for name, rect in kb._layout():
+        assert min(rect.width(), rect.height()) >= 26, name
+        assert fm.horizontalAdvance(SW._LABELS.get(name, name)) <= rect.width() - 1, name
 
 
 def test_the_keyboard_pictures_letters_read_on_a_used_key():

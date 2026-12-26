@@ -863,3 +863,20 @@ def test_one_accent_over_the_cards_and_the_whole_count(proj):
         p._update_status()
         assert "symbols" in p._status.text() and "…" not in p._status.text(), width
     p.close()
+
+
+def test_the_libraries_have_their_share_of_a_panel_that_grew(proj):
+    """A panel made while it was low (a hidden tab) gives the list a third once it is tall;
+    the user's own split stays."""
+    p = _panel(proj, h=200, show=True)
+    app = _app()
+    p.resize(320, 900)
+    app.processEvents()
+    top, below = p._split.sizes()
+    assert top >= 230 and abs(top * 2 - below) <= 3
+    p._split.setSizes([120, top + below - 120])
+    p._on_split_moved()
+    p.resize(320, 700)
+    app.processEvents()
+    assert p._split.sizes()[0] == 120
+    p.hide()

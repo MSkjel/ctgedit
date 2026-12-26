@@ -6,7 +6,7 @@ from typing import Optional
 
 from PySide6 import QtCore, QtWidgets
 
-from ..style.theme import icon
+from ..style.theme import icon, px
 
 #: the drop area is shown while dragging, panels can sit side by side or as tabs
 DOCK_OPTIONS = (
@@ -17,6 +17,8 @@ DOCK_OPTIONS = (
 #: the title bar's margins (left, top, right, bottom) and its buttons' icon size (px at 100 %,
 #: scaled with the text size)
 TITLE_SIZES = ((8, 2, 2, 2), 16)
+#: a panel may be made this low (px): its lists give way, so the window fits a low screen
+PANEL_MIN_HEIGHT = 90
 #: the theme icons of the title bar's buttons (ui/style/glyphs_cmd)
 ICONS = {
     "dock": "panel_dock",
@@ -28,10 +30,8 @@ ICONS = {
 
 
 def _scaled(spec):
-    from ..style.theme import px
-
-    (l, t, r, b), icon = spec
-    return (px(l), px(t), px(r), px(b)), px(icon)
+    (l, t, r, b), size = spec
+    return (px(l), px(t), px(r), px(b)), px(size)
 
 
 class DockTitleBar(QtWidgets.QWidget):
@@ -326,6 +326,9 @@ def install(dock: QtWidgets.QDockWidget) -> DockTitleBar:
         return bar
     bar = DockTitleBar(dock)
     dock.setTitleBarWidget(bar)
+    panel = dock.widget()
+    if panel is not None and panel.minimumSizeHint().height() > px(PANEL_MIN_HEIGHT):
+        panel.setMinimumHeight(px(PANEL_MIN_HEIGHT))
     return bar
 
 

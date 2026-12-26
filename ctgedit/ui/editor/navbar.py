@@ -49,6 +49,8 @@ MENU_LEVELS = (10, 25, 50, 100, 200, 400, 800, 1600)
 #: faded to this opacity while a drag runs or the pointer is this near (screen px), so the
 #: page under it can be seen
 FADED = 0.35
+#: the bar's distance from the canvas's edge (px)
+EDGE_GAP = 10
 FADE_NEAR_PX = 40
 
 
@@ -541,6 +543,12 @@ class NavBar(QtWidgets.QFrame):
         # (the window shows it when a page is open; 'Hidden' keeps it hidden)
         self._shown = bool(visible)
         super().setVisible(self._shown and self._pos != "hidden")
+        self._tell_band()
+
+    def _tell_band(self) -> None:
+        """The canvas keeps a fitted page out of the bar's place, and a gap."""
+        band = self.height() + EDGE_GAP + _sp(2) if self._shown and self._pos != "hidden" else 0
+        self._view.set_nav_band(*((band, 0) if self._pos == "top_centre" else (0, band)))
 
     def reposition(self) -> None:
         """Lay the buttons out for the canvas's width ('…' takes the less used ones) and put
@@ -584,8 +592,9 @@ class NavBar(QtWidgets.QFrame):
             for s in self._seps:
                 s.setVisible(right)
         self.adjustSize()
+        self._tell_band()
         w, h = self.width(), self.height()
-        m = 10
+        m = EDGE_GAP
         if self._pos == "bottom_left":
             x, y = m, vp.height() - h - m
         elif self._pos == "bottom_right":

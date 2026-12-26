@@ -369,6 +369,7 @@ _caches.register("notify.level_icons", _ICONS, on=("tests",))
 def level_icon(level: str, size: int = 16) -> QtGui.QIcon:
     """The level's mark: an 'i' (information), a tick (done), a '!' in a triangle (warning),
     a cross (error), in the level's theme colour."""
+    from .pixmaps import fixed_icon
     from .style import theme
 
     role = LEVEL_ROLE.get(level, "accent")
@@ -419,7 +420,7 @@ def level_icon(level: str, size: int = 16) -> QtGui.QIcon:
         p.drawPoint(QtCore.QPointF(8, 4.9))
         p.drawLine(QtCore.QPointF(8, 7.6), QtCore.QPointF(8, 11.3))
     p.end()
-    ic = QtGui.QIcon(pm)
+    ic = fixed_icon(pm)
     _ICONS[key] = ic
     return ic
 

@@ -606,6 +606,23 @@ def keyboard_problems(dlg: QtWidgets.QWidget) -> List[str]:
     return out
 
 
+def label_problems(dlg: QtWidgets.QWidget) -> List[str]:
+    """A field's label ends in a colon (docs/UI_GUIDE.md); a genie's form has its own names."""
+    from ctgedit.ui.dialog.composite_dialogs import TypedParamsForm
+    from ctgedit.ui.dialog.genie_dialogs import GenieParamsForm
+
+    forms = (GenieParamsForm, TypedParamsForm)
+    return [
+        "label without a colon: %r" % lab.text()
+        for lab in dlg.findChildren(QtWidgets.QLabel)
+        if lab.buddy() is not None
+        and lab.isVisibleTo(dlg)
+        and lab.text()
+        and not lab.text().rstrip().endswith(":")
+        and not any(isinstance(w, forms) for w in _parents(lab, dlg))
+    ]
+
+
 def primary_problems(dlg: QtWidgets.QWidget) -> List[str]:
     """The filled button (theme.set_primary) is the dialog's action, never Cancel or Close."""
     out = []

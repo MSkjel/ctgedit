@@ -62,7 +62,7 @@
   must tell apart at a glance (the object sheet's tabs), and for a checkable group.
 - Headings are never made by hand (`setBold`, `font-weight`, `<b>`); a bold font is a type
   role (`theme.font("body_strong")`, `"caption_strong"`).
-- Labels end in a colon in dialogs and in Properties alike.
+- Labels end in a colon in dialogs, and in none in Properties.
 
 ## Shared pieces
 

@@ -27,6 +27,7 @@ def swatch_icon(pair, size: Tuple[int, int] = SWATCH) -> QtGui.QIcon:
     """A table cell's swatch of an (on, off) pair (None = not set): one colour fills it, a
     flashing pair shows both side by side, 'no colour' is a dashed frame in the dim text
     colour (the look of colour_picker.swatch_pixmap); the edge is the dim text colour."""
+    from ..pixmaps import fixed_icon
     from ..style.theme import color, px
 
     w, h = px(size[0]), px(size[1])
@@ -46,7 +47,7 @@ def swatch_icon(pair, size: Tuple[int, int] = SWATCH) -> QtGui.QIcon:
         if qon is None and qoff is None:
             p.setPen(QtGui.QPen(edge, 1, QtCore.Qt.DashLine))
             p.drawRect(r.adjusted(0, 0, -1, -1))
-            return QtGui.QIcon(pm)
+            return fixed_icon(pm)
         if on == off:
             p.fillRect(r, qon)
         else:
@@ -61,7 +62,7 @@ def swatch_icon(pair, size: Tuple[int, int] = SWATCH) -> QtGui.QIcon:
         p.drawRect(r.adjusted(0, 0, -1, -1))
     finally:
         p.end()
-    return QtGui.QIcon(pm)
+    return fixed_icon(pm)
 
 
 try:

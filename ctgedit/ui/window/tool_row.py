@@ -6,7 +6,7 @@ from __future__ import annotations
 from ..command_buttons import CommandButton, MenuButton, SplitButton, VariantButton
 from ..main_window_base import QtCore, QtWidgets
 from ..overflow_row import RowBar
-from ..style.theme import density, px
+from ..style.theme import density, icon, px
 from ..tool_band import ToolBand
 from .row_menus import AlignToButton, LockButton, SelectButton, StylesButton
 
@@ -65,6 +65,13 @@ class ToolRow:
             _HeaderCommands([self.header_search] + self.header_buttons, bar), QtCore.Qt.TopRightCorner
         )
         self.header_search.set_companions(bar, self.header_buttons)
+        # (Qt's button for the menus a very narrow window has no room for)
+        rest = bar.findChild(QtWidgets.QToolButton, "qt_menubar_ext_button")
+        if rest is not None:
+            rest.setIcon(icon("more"))
+            rest.setAccessibleName("More menus")
+            rest.setIconSize(QtCore.QSize(12, 12))  # (the width Qt gives it)
+            rest.setStyleSheet("padding: 0px; border: none;")
 
     # -- the tool row -------------------------------------------------------------------------
     def _build_tool_row(self) -> None:

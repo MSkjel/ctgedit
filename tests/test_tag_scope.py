@@ -580,9 +580,9 @@ def test_tags_panel_filter_refines_the_last_matches_and_equals_a_full_filter(tmp
         full._text = None  # (so the next set_filter recomputes)
 
 
-def test_the_tags_panel_shows_tag_type_equipment_and_project_at_its_width():
-    """The first widths keep Tag, Type, Equipment and Project in view at the panel's default
-    width."""
+def test_the_tag_column_takes_the_width_the_others_leave():
+    """At the panel's default width Tag and Type fill it; a wide one shows Equipment and
+    Project too, and Tag still has the most."""
     import os as _os
 
     _os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -598,10 +598,16 @@ def test_the_tags_panel_shows_tag_type_equipment_and_project_at_its_width():
         app.processEvents()
         d._fit_columns()
         hdr = d._table.horizontalHeader()
-        cols = [TD.DOCK_COLUMNS.index(c) for c in ("name", "type", "equip", "project")]
-        total = sum(hdr.sectionSize(c) for c in cols)
-        assert total <= d._table.viewport().width() + 12, (total, d._table.viewport().width())
-        assert all(hdr.sectionSize(c) >= 50 for c in cols)
+        size = {c: hdr.sectionSize(k) for k, c in enumerate(TD.DOCK_COLUMNS)}
+        room = d._table.viewport().width()
+        assert size["name"] + size["type"] == room and size["type"] < 60, (size, room)
+        d._loaded_key = ("a list", "")
+        d.resize(700, 600)
+        app.processEvents()
+        size = {c: hdr.sectionSize(k) for k, c in enumerate(TD.DOCK_COLUMNS)}
+        room = d._table.viewport().width()
+        assert sum(size[c] for c in ("name", "type", "equip", "project")) == room, (size, room)
+        assert size["name"] == max(size[c] for c in ("name", "type", "equip", "project"))
     finally:
         d.close()
         d.deleteLater()
@@ -810,20 +816,17 @@ def test_a_large_scopes_column_sort_runs_on_the_worker(monkeypatch, tmp_path):
 
 def test_a_tab_switch_keeps_the_project_counts_and_column_widths(monkeypatch, tmp_path):
     """The Tags panel shows a list it showed before (a tab switch between two pages)
-    without counting its projects or measuring its Type column again. Two big_install
-    projects of 3,000 tags."""
+    without counting its projects again. Two big_install projects of 3,000 tags."""
     app = _tags_app()
     from ctgedit.ui.panels import tags_dock as TD
 
     a, b = big_install(tmp_path, ("FxBigA", "FxBigB"))
-    counts, fits = [], []
+    counts = []
     real_counts = PR.TagIndex.counts
     monkeypatch.setattr(
         PR.TagIndex, "counts", lambda self, codes: counts.append(1) or real_counts(self, codes)
     )
     d = TD.TagsDock()
-    real_fit = d._table.resizeColumnToContents
-    d._table.resizeColumnToContents = lambda c: fits.append(c) or real_fit(c)
     try:
         widths = {}
         for k in range(6):
@@ -834,7 +837,7 @@ def test_a_tab_switch_keeps_the_project_counts_and_column_widths(monkeypatch, tm
             w = [hdr.sectionSize(c) for c in range(len(TD.DOCK_COLUMNS))]
             assert widths.setdefault(p, w) == w
             assert d._project.count() > 0
-        assert len(counts) == 2 and len(fits) == 2
+        assert len(counts) == 2
     finally:
         d.close()
         d.deleteLater()

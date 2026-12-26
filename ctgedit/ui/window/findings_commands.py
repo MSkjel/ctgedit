@@ -89,7 +89,7 @@ class FindingsCommands:
                 summary = rep.summary()
                 notify(
                     self,
-                    "Workspace checks of %s: %s." % (rep.page, summary or "no problems found"),
+                    "%s in the workspace of %s." % (summary or "No problems found", rep.page),
                     "warning" if summary else "success",
                     key="checks:workspace",
                 )
@@ -140,7 +140,7 @@ class FindingsCommands:
             summary = rep.summary()
             notify(
                 self,
-                "Page checks of %s: %s." % (rep.page, summary or "no problems found"),
+                "%s in %s." % (summary or "No problems found", rep.page),
                 "warning" if summary else "success",
                 key="checks:page:%s" % doc.path,
             )
@@ -264,7 +264,7 @@ class FindingsCommands:
         d.raise_()
         if opening and not d.isFloating():
             with contextlib.suppress(Exception):
-                self.resizeDocks([d], [270], QtCore.Qt.Vertical)
+                self.resizeDocks([d], [min(270, self.height() * 36 // 100)], QtCore.Qt.Vertical)
 
     def next_finding(self) -> None:
         self._step_finding(1)

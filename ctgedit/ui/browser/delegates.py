@@ -42,13 +42,6 @@ def cell_size(width: int, lines: int = 2) -> QtCore.QSize:
     return QtCore.QSize(s.width() + frame, s.height() + frame + cards.text_height(lines))
 
 
-def fold_name(name: str, prefix: str) -> str:
-    """``'…' + rest`` when ``name`` starts with the scope's common ``prefix``."""
-    if prefix and name.startswith(prefix) and len(name) > len(prefix):
-        return "…" + name[len(prefix) :]
-    return name
-
-
 class CardDelegate(QtWidgets.QStyledItemDelegate):
     """Paints one thumbnail card per item (grid / IconMode list view)."""
 
@@ -163,9 +156,9 @@ class CardDelegate(QtWidgets.QStyledItemDelegate):
             cards.paint_badge(p, br, res, fixed("chip_dark"))
 
         # text lines
-        name = fold_name(e.name, self._prefix()) if e.kind == "page" else e.name
+        start = self._prefix() if e.kind == "page" else ""
         tr = QtCore.QRect(
             r.left() + 2 * pad, well.bottom() + pad, r.width() - 4 * pad, r.bottom() - well.bottom() - pad
         )
-        cards.paint_card_text(p, tr, name, index.data(SubtitleRole) or "", sel)
+        cards.paint_card_text(p, tr, e.name, index.data(SubtitleRole) or "", sel, start)
         p.restore()

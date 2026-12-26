@@ -139,3 +139,28 @@ def test_the_light_desk_sets_the_page_off():
     """The light desk is darker than a grey page, so the page's edge shows."""
     for page in ("#d8d8d8", "#c6c9cc"):
         assert T.contrast(T.LIGHT["desk"], page) >= 1.5, page
+
+
+def test_badge_text_reads_on_the_lightest_picture():
+    from PySide6 import QtGui
+
+    white = T.FIXED["badge_text"]
+    for role in ("badge_grey", "badge_amber", "badge_blue"):
+        r, g, b, a = T.FIXED[role]
+        seen = QtGui.QColor(*(round((v * a + 255 * (255 - a)) / 255) for v in (r, g, b)))
+        assert T.contrast(QtGui.QColor(*white).name(), seen.name()) >= 4.5, role
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_a_level_sign_is_not_tinted_on_a_selected_row(scheme):
+    from PySide6 import QtGui
+
+    from ctgedit.ui.notify import LEVEL_ROLE, level_icon
+    from ctgedit.ui.pixmaps import painted_icon
+
+    c = T._scheme_colours(scheme)
+    assert not _fails(c, LEVEL_ROLE.values(), ("selection",), 3.0)
+    icons = [level_icon(level) for level in LEVEL_ROLE]
+    icons.append(painted_icon(lambda p: p.fillRect(0, 0, 16, 16, QtGui.QColor("#d9a441")), 16, 16))
+    for ic in icons:
+        assert ic.pixmap(16, 16, QtGui.QIcon.Selected).toImage() == ic.pixmap(16, 16).toImage()

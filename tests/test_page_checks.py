@@ -152,6 +152,8 @@ def test_check_page_fills_the_panel_and_goes_to_the_object(win, monkeypatch):
     win._refresh()
     assert win.act_check_page.isEnabled()
     rep = win._check_page(show=True)
+    # (the counts first: a long page name is what gets cut)
+    assert win.statusBar().currentMessage().startswith(rep.summary() + " in ")
     assert rep is not None and rep is doc.ui.page_report
     assert not win.dock_findings.isHidden()
     panel = win.findings

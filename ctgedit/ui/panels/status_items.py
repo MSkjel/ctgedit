@@ -572,6 +572,31 @@ class ClickButton(QtWidgets.QToolButton):
         super().mouseDoubleClickEvent(e)
 
 
+class NoteButton(QtWidgets.QToolButton):
+    """A flat field button with a note; a warning is amber and has the level's sign."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAutoRaise(True)
+        self.setIconSize(QtCore.QSize(16, 16))
+        self.set_note("")
+
+    def set_note(self, text: str, warning: bool = False) -> None:
+        from ..style.theme import set_note_role
+
+        self._warning = warning
+        self.setText(text)
+        S = QtCore.Qt.ToolButtonStyle
+        self.setToolButtonStyle(S.ToolButtonTextBesideIcon if warning else S.ToolButtonTextOnly)
+        set_note_role(self, "warn" if warning else "text_dim", "padding: 0 6px;")
+        self._theme_changed()
+
+    def _theme_changed(self) -> None:
+        from ..notify import level_icon
+
+        self.setIcon(level_icon("warning") if self._warning else QtGui.QIcon())
+
+
 _NO_ARROW = " QToolButton::menu-indicator { image: none; width: 0px; }"
 
 
@@ -581,7 +606,7 @@ def _project_factory(window):
     return b
 
 
-class ProjectButton(QtWidgets.QToolButton):
+class ProjectButton(NoteButton):
     """Where the page lives: 'Install · Project' (amber when it is not the active install).
     A click lists the project's pages, its included projects, Show in Explorer, Copy Path
     and the install's projects."""
@@ -591,15 +616,12 @@ class ProjectButton(QtWidgets.QToolButton):
     def __init__(self, window):
         super().__init__(window)
         self._win = window
-        self.setAutoRaise(True)
-        self.setToolButtonStyle(QtCore.Qt.ToolButtonTextOnly)
         self.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         self.setAccessibleName("Project")
         self.menu_ = QtWidgets.QMenu(self)
         self.menu_.setObjectName("ProjectMenu")
         self.menu_.aboutToShow.connect(self.fill)
         self.setMenu(self.menu_)
-        self.setStyleSheet("")
 
     def setStyleSheet(self, sheet: str) -> None:  # noqa: N802 -- Qt naming
         """The window's note colour (``set_note_role``: 'color: …; padding: …') and no menu

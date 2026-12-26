@@ -71,7 +71,7 @@ class InputsTableDialog(QtWidgets.QDialog):
         s.setToolTip("Number the selected cells of each column on from the top one")
         s.clicked.connect(lambda _=False: self.number_series())
         self.step_field = NumberField(self, lo=1, hi=1000, value=1)
-        step = QtWidgets.QLabel("Step")
+        step = QtWidgets.QLabel("Step:")
         step.setBuddy(self.step_field)
         bar = QtWidgets.QHBoxLayout()
         for w in (b, s, step, self.step_field):

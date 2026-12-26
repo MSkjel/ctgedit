@@ -45,7 +45,7 @@ that include it. If a tag is missing, check its project is in that chain. See
 
 ## Symbols not found
 
-When library references don't resolve, the status bar shows an amber **⚠ N symbols not found**
+When library references don't resolve, the status bar shows an amber **N symbols not found**
 chip. Click it for each reference, its library, why it wasn't found, and the folders searched.
 **Copy** copies it all for a report.
 
@@ -132,7 +132,7 @@ its rows until the project is compiled.
 
 If art that should be there doesn't show, the display may be out of date. Project > Check Page
 Display ([check it now](action:check_display)) reads the page again and compares. If it differs,
-an amber **⚠ Display may be out of date** chip appears; click it (or use View > Refresh) to
+an amber **Display may be out of date** chip appears; click it (or use View > Refresh) to
 redraw.
 
 ## The activity log

@@ -23,6 +23,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...io.catalog import Entry, ProjectCatalog
 from ..banner import Banner
+from ..names import ElidedLabel
 from .thumbs import PREVIEW_SIZE, ThumbnailService, load_summary
 
 
@@ -541,7 +542,8 @@ def renderer(name: str = "preview") -> _PreviewRenderer:
 
 
 class _ImageLabel(QtWidgets.QLabel):
-    """A label that keeps a source pixmap and rescales it on resize."""
+    """A label that keeps a source pixmap and rescales it on resize (never above its own
+    size: a stored thumbnail is small)."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -572,7 +574,7 @@ class _ImageLabel(QtWidgets.QLabel):
         avail = self.contentsRect().size() - QtCore.QSize(6, 6)
         if avail.width() < 8 or avail.height() < 8:
             return
-        self.setPixmap(pixmaps.fit(self._src, avail, pixmaps.ratio(self)))
+        self.setPixmap(pixmaps.fit(self._src, avail, pixmaps.ratio(self), 1.0))
 
     def resizeEvent(self, ev) -> None:  # noqa: N802 (Qt API)
         super().resizeEvent(ev)
@@ -686,18 +688,16 @@ class PreviewPane(QtWidgets.QFrame):
         lay.addStretch(1)
 
         prow = QtWidgets.QHBoxLayout()
-        self.path = QtWidgets.QLabel()
-        self.path.setWordWrap(True)
-        self.path.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
-        set_note_role(self.path, "text_dim", type_qss("caption"))
+        self.folder = ElidedLabel()
+        set_note_role(self.folder, "text_dim", type_qss("caption"))
         self.btn_copy = QtWidgets.QToolButton()
         self.btn_copy.setIcon(icon("copy"))
         self.btn_copy.setAutoRaise(True)
         self.btn_copy.setAccessibleName("Copy Path")
         self.btn_copy.setToolTip("Copy the path (Ctrl+Shift+C)")
         self.btn_copy.clicked.connect(self.copy_path)
-        prow.addWidget(self.path, 1)
-        prow.addWidget(self.btn_copy, 0, QtCore.Qt.AlignTop)
+        prow.addWidget(self.folder, 1)
+        prow.addWidget(self.btn_copy)
         lay.addLayout(prow)
 
         thumbs.thumbnailReady.connect(self._on_thumb)
@@ -739,7 +739,7 @@ class PreviewPane(QtWidgets.QFrame):
             self.image.set_source(None, "Nothing selected")
             self.name.setText("")
             self.subtitle.setText("")
-            self.path.setText("")
+            self.folder.setText("")
             self._show_fields(())
             self.btn_live.setEnabled(False)
             self.btn_copy.setEnabled(False)
@@ -754,7 +754,7 @@ class PreviewPane(QtWidgets.QFrame):
         self._summary = load_summary(e, want_thumbnail=False)
         self._refresh_image()
         self.name.setText(e.name)
-        self.path.setText(e.path)
+        self.folder.setText(os.path.dirname(e.path))
         if e.kind == "page":
             self._fill_page(e)
         else:
@@ -794,7 +794,7 @@ class PreviewPane(QtWidgets.QFrame):
     def _fill_page(self, e: Entry) -> None:
         s = self._summary
         self._show_fields(self.PAGE_FIELDS)
-        self.subtitle.setText(e.title if e.title and e.title != e.name else "")
+        self.subtitle.hide()  # (an element's: a page has its title in the rows)
         # (the title only when it says more than the name above it)
         self._set("Title", e.title if e.title and e.title.strip().lower() != e.name.lower() else "")
         self._set("Comment", e.comment)
@@ -834,6 +834,7 @@ class PreviewPane(QtWidgets.QFrame):
             if e.kind == "template"
             else tuple(f for f in self.ELEMENT_FIELDS if f != "Resolution")
         )
+        self.subtitle.show()
         self.subtitle.setText(
             "%s element in %s"
             % ({"supergenie": "Super genie"}.get(e.kind, e.kind.capitalize()), os.path.basename(e.path))

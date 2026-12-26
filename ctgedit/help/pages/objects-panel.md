@@ -5,11 +5,12 @@ The Objects panel (View > Panels > Objects) lists the page's objects as a tree, 
 
 ## Reading a row
 
-`pump_b  D100  Genie (1)                    AN 588`
+`D100  pump_b  Genie (1)                    AN 588`
 
-- First, the object's name, or else what identifies it: a genie's element and tag, a text's
-  caption, an expression.
-- Then, dimmer: its kind, the first tag it reads, and `[touch, 2 keys]` for input commands.
+- First, the object's name, or else what identifies it: a genie's tag, a text's caption, an
+  expression.
+- Then, dimmer: a genie's element, the kind, the first tag it reads, and `[touch, 2 keys]` for
+  input commands.
 - At the right: its AN.
 
 The tool tip has the full details, including the values each level of nested genies gets.

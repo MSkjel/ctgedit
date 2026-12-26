@@ -13,7 +13,7 @@ from typing import Callable, Dict, Optional
 
 from PySide6 import QtWidgets
 
-from ..style.theme import row_height, sp
+from ..style.theme import sp
 from ..tables import enable_row_copy, make_resizable
 
 #: the buttons :func:`list_buttons` makes, in their order: key -> (text, needs a row)
@@ -38,7 +38,6 @@ def result_view(
     view.setAlternatingRowColors(True)
     if isinstance(view, QtWidgets.QTableView):
         view.verticalHeader().hide()
-        view.verticalHeader().setDefaultSectionSize(row_height())
         view.setShowGrid(False)
         view.setWordWrap(False)
     elif isinstance(view, QtWidgets.QTreeView):

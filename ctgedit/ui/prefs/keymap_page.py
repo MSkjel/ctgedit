@@ -575,9 +575,6 @@ class KeymapPage(QtWidgets.QWidget):
             fixed={3: "Simulate", 4: "Default"},
             squeeze={1},
         )
-        from ..style.theme import row_height
-
-        self.table.verticalHeader().setDefaultSectionSize(row_height())
         self.table.selectionModel().currentRowChanged.connect(lambda *_a: self._buttons())
         self._buttons()
 

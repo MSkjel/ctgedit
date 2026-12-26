@@ -934,6 +934,47 @@ def test_a_row_shows_its_marks_on_one_line_and_where_they_are():
     assert text.startswith("TAG") and spans == [(0, 3)] and len(text) == 160
 
 
+def test_the_first_mark_is_in_view_in_a_narrow_column():
+    from PySide6 import QtGui
+    from ctgedit.ui.dialog.find_marks import in_view
+
+    fm = QtGui.QFontMetrics(_app().font())
+    text = 'TagRead("FxPlant.Area.Line.Sterilising.TAG_100.Config")'
+    a = text.index("TAG")
+    assert in_view(fm, text, [(a, a + 3)], fm.horizontalAdvance(text)) == (text, [(a, a + 3)])
+    width = fm.horizontalAdvance(text) // 3
+    cut, spans = in_view(fm, text, [(a, a + 3), (a + 4, a + 7)], width)
+    assert cut.startswith("…") and [cut[s:e] for s, e in spans] == ["TAG", "100"]
+    assert fm.horizontalAdvance(cut[: spans[0][1]]) <= width
+
+
+def test_the_results_show_page_object_field_and_text_at_once(fx_install):
+    """Several pages of one project: every column is in the window, Text the widest; Project
+    shows once the matches come from two."""
+    app = _app()
+    from ctgedit.editing import EditableDocument
+    from ctgedit.ui.dialog.find_dialog import FIELD, OBJECT, PROJECT, TEXT, FindReplaceDialog
+
+    docs = [_doc(fx_install, n) for n in ("FxParts", "FxGenies")]
+    dlg = FindReplaceDialog(docs[0], documents=lambda: docs)
+    try:
+        dlg._rb_all.setChecked(True)
+        dlg._ed_find.setText("FX_")
+        dlg.show()
+        assert len({id(h.doc) for h in dlg.find_all()}) == 2
+        app.processEvents()
+        tree, head = dlg._list, dlg._list.header()
+        assert tree.isColumnHidden(PROJECT) and not tree.isColumnHidden(0)
+        shown = {c: head.sectionSize(c) for c in (0, OBJECT, FIELD, TEXT)}
+        assert head.length() <= tree.viewport().width() and shown[TEXT] == max(shown.values()), shown
+        docs.append(EditableDocument.open(os.path.join(fx_install.project("FxOther"), "FxShapes.ctg")))
+        docs[2].create_object("text", rect=(10, 10, 160, 30), text="FX_MORE")
+        dlg.find_all()
+        assert len({id(h.doc) for h in dlg.hits()}) == 3 and not tree.isColumnHidden(PROJECT)
+    finally:
+        dlg.done(0)
+
+
 def test_dialog_marks_the_matches_and_the_changes(fx_install):
     """Find marks each match in the Text column; Replace marks what each replacement takes
     out there and what it puts in in Becomes."""

@@ -100,13 +100,36 @@ def test_fourteen_tabs_at_1280_px_keep_twelve_characters(win, tmp_path):
     assert bar.count() == 14
     for i in range(bar.count()):
         shown = bar.shown_text(i)
-        full = bar.tabText(i)
-        assert shown == full or len(shown.rstrip("…")) >= 12, (full, shown)
+        full = bar.full_name(i)
+        # (told apart by both ends)
+        assert shown == full or (len(shown) >= 11 and shown[:3] == full[:3] and shown[-3:] == full[-3:]), (
+            shown
+        )
         assert bar.tabRect(i).width() <= 240 + 40
     # the bar scrolls; the current tab is in view
     assert bar.rect().contains(bar.tabRect(bar.currentIndex()).center())
     # a tab's tool tip names it and its path
     assert names[0] in bar.tabToolTip(0) and os.path.sep in bar.tabToolTip(0)
+
+
+def test_tabs_of_names_with_one_start_show_their_ends(win, tmp_path):
+    names = ["FxPlant_BottleWashers_Sterilising_120_%d" % k for k in range(701, 707)]
+    paths = _copies(tmp_path, names + ["Home"])
+    win.resize(1600, 900)
+    win.show()
+    _open(win, paths[:1])
+    bar = win.doc_tabs
+    assert bar.shown_text(0) == names[0]  # (room for all of it)
+    _open(win, paths[1:])
+    shown = [bar.shown_text(i) for i in range(bar.count())]
+    assert len(set(shown)) == 7 and shown[-1] == "Home"
+    assert all(s.startswith("…") and s.endswith("120_%d" % (701 + k)) for k, s in enumerate(shown[:-1]))
+    assert sum(bar.tabRect(i).width() for i in range(7)) <= bar.width()
+    assert [bar.full_name(i) for i in range(6)] == names and names[3] in bar.tabToolTip(3)
+    for _k in range(5):
+        win._close_tab_asked(1)
+    _pump()
+    assert [bar.shown_text(i) for i in range(bar.count())] == [names[0], "Home"]
 
 
 # ------------------------------------------------------------------- switching
@@ -434,7 +457,7 @@ def test_kind_icons_and_the_project_of_tabs_that_share_a_name(win, tmp_path):
     win._open_element(str(lib), ELEMENT)
     _pump()
     k = win.doc_tabs.currentIndex()
-    assert bar.tabText(k) == ELEMENT
+    assert bar.full_name(k) == ELEMENT
     assert bar.tab_state(k)["kind"] == "genie"
     assert "fxparts." + ELEMENT in bar.tabToolTip(k)
 
@@ -958,3 +981,28 @@ def test_save_as_onto_a_page_open_in_another_tab_is_refused(win, tmp_path, monke
     assert win.save_as() is False
     assert warned and "open in another tab" in warned[0]
     assert open(a, "rb").read() == before and os.path.normcase(win.doc.path) == os.path.normcase(b)
+
+
+def test_the_new_tab_buttons_plus_stands_clear_of_its_arrow(win, tmp_path):
+    from PySide6 import QtGui, QtWidgets
+
+    from ctgedit.ui.style import theme
+
+    theme.apply_theme(QtWidgets.QApplication.instance(), "dark", 1.0)
+    _open(win, _copies(tmp_path, ["A"]))
+    b = win.tab_new_button
+    b.adjustSize()
+    opt = QtWidgets.QStyleOptionToolButton()
+    b.initStyleOption(opt)
+    S = QtWidgets.QStyle
+    arrow = b.style().subControlRect(S.CC_ToolButton, opt, S.SC_ToolButtonMenu, b)
+    im = (
+        b.grab(QtCore.QRect(2, 2, arrow.left() - 4, b.height() - 4))
+        .toImage()
+        .convertToFormat(QtGui.QImage.Format_RGB32)
+    )
+    back = im.pixel(0, 0)
+    drawn = [x for x in range(im.width()) if any(im.pixel(x, y) != back for y in range(im.height()))]
+    # (nothing at either edge of the part beside the arrow: the whole plus, and nothing else)
+    assert drawn and 2 <= drawn[0] and drawn[-1] <= im.width() - 3
+    assert arrow.right() <= b.width() and drawn[-1] - drawn[0] == len(drawn) - 1

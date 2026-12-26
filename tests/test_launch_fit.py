@@ -70,3 +70,30 @@ def test_fit_tracks_final_size_then_stops_on_manual_zoom(fx_page):
         )
     finally:
         _drop(w)
+
+
+def test_a_fitted_page_stays_clear_of_the_navigation_bar(fx_page):
+    page = fx_page("FxWork")
+    app = _app()
+    from ctgedit.ui.main_window import MainWindow
+
+    w = MainWindow()
+    w.show()
+    try:
+        w.open_document(page)
+        for size in ((1900, 620), (1900, 1000), (900, 1000)):
+            w.resize(*size)
+            for pos in ("bottom_centre", "top_centre", "hidden"):
+                w.navbar.set_position(pos)
+                app.processEvents()
+                app.processEvents()
+                r = w.view.scene().page_rect()
+                on_view = w.view.mapFromScene(r).boundingRect()
+                assert w.view.viewport().rect().contains(on_view), (size, pos)
+                if pos != "hidden":
+                    assert not on_view.intersects(w.navbar.geometry()), (size, pos)
+                assert abs(w.view.zoom() - w._fit_zoom()) < 1e-6
+            # (without the bar the page is in the middle)
+            assert abs(on_view.center().y() - w.view.viewport().rect().center().y()) <= 1
+    finally:
+        _drop(w)

@@ -501,7 +501,7 @@ class RenameObjectsDialog(QtWidgets.QDialog):
         for r, (i, new) in enumerate(pairs):
             o = page.objects[i]
             old = object_name_of(o)
-            # (what the object is, as its Objects panel row reads: 'pump_b  D100  AN 588')
+            # (what the object is, as its Objects panel row reads: 'D100  pump_b  AN 588')
             what = (what_label(page, i, o) or kind_name(o)) + (("  AN %d" % o.an) if o.an > 0 else "")
             cells = [what, old, new if new is not None else ""]
             for c, text in enumerate(cells):

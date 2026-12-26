@@ -9,7 +9,7 @@ import bisect
 from typing import NamedTuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
-from ..elide import elided
+from ..elide import elided, fit_name
 from .. import notify
 from .panel_kit import FilterButton, count_text, link_button, status_line
 
@@ -129,7 +129,7 @@ class RowLook(NamedTuple):
 
     text: str  # the row's whole text (screen readers, the search)
     icon: str  # the kind's icon
-    tone: str  # '' or the theme role of the text: 'warn', 'text_dim', 'disabled'
+    tone: str  # '' or the theme role of the text: 'warn', 'text_dim'
     primary: str
     secondary: str
     an: str  # 'AN 786' ('' when not shown)
@@ -285,7 +285,7 @@ class _RowDelegate(QtWidgets.QStyledItemDelegate):
             painter.drawText(
                 r,
                 QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft,
-                elided(opt.fontMetrics, opt.text, QtCore.Qt.ElideRight, r.width()),
+                fit_name(opt.fontMetrics, opt.text, r.width()),
             )
             painter.restore()
             return
@@ -335,23 +335,24 @@ class _RowDelegate(QtWidgets.QStyledItemDelegate):
         from ..style.theme import row_height
 
         sh = super().sizeHint(option, index)
-        return QtCore.QSize(sh.width(), max(sh.height(), row_height(), self.cell + 2))
+        return QtCore.QSize(sh.width(), max(row_height(), self.cell + 2))
 
     def _draw_two_tone(self, painter, rect, font, primary, secondary, fg, dim, query) -> None:
         bold = QtGui.QFont(font)
         bold.setWeight(QtGui.QFont.DemiBold)  # (the matched text: body_strong's weight)
         fm, fmb = QtGui.QFontMetrics(font), QtGui.QFontMetrics(bold)
         gap = fm.horizontalAdvance("  ")
-        p_runs = self._runs(primary, query)
+        avail = rect.width()
+        found = any(b for _t, b in self._runs(primary, query))
+        p_runs = self._runs(fit_name(fmb if found else fm, primary, avail), query)
         s_runs = self._runs(secondary, query) if secondary else []
         pw = sum((fmb if b else fm).horizontalAdvance(t) for t, b in p_runs)
-        avail = rect.width()
         x = rect.left()
         y = rect.top()
         h = rect.height()
         x = self._draw_runs(painter, x, y, h, min(pw, avail), p_runs, font, bold, fm, fmb, fg)
         rest = rect.right() - x - gap
-        if s_runs and rest > fm.horizontalAdvance("xâ€¦"):
+        if s_runs and rest > fm.horizontalAdvance("xxx…"):
             self._draw_runs(painter, x + gap, y, h, rest, s_runs, font, bold, fm, fmb, dim)
 
     @staticmethod
@@ -375,7 +376,7 @@ class _RowDelegate(QtWidgets.QStyledItemDelegate):
     @staticmethod
     def _draw_runs(painter, x, y, h, width, runs, font, bold, fm, fmb, colour) -> int:
         """Draw ``runs`` from ``x`` in ``width`` (the last one that does not fit is cut with
-        'â€¦'); the x after them."""
+        '…'); the x after them."""
         painter.setPen(colour)
         end = x + width
         for text, b in runs:
@@ -761,7 +762,7 @@ class ObjectsDock(QtWidgets.QWidget):
         self._tree.setUniformRowHeights(True)
         self._tree.setMouseTracking(True)
         self._tree.viewport().setAttribute(QtCore.Qt.WA_Hover, True)
-        # (a rename starts with F2, the slow second click or Renameâ€¦: no double-click edit)
+        # (a rename starts with F2, the slow second click or Rename…: no double-click edit)
         self._tree.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self._delegate = _RowDelegate(self)
         self._tree.setItemDelegate(self._delegate)
@@ -1437,7 +1438,7 @@ class ObjectsDock(QtWidgets.QWidget):
             # Edit > Lock (persisted dwFlags 0x4) of a unit: the padlock shows it (a member's
             # own bit, which CtDraw's pages often carry, locks nothing: the unit is its root)
             flags |= F_LOCKED
-            tone = tone or "disabled"
+            tone = tone or "text_dim"
         if obj.parent is not None and self.in_part(page, index):
             flags |= F_PART
         elif not flags & F_TEMPLATE:

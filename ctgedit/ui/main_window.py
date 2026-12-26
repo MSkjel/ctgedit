@@ -505,7 +505,7 @@ class MainWindow(
     def _build_actions(self) -> None:
         self.act_new = self._act("&New…", self.new_blank_dialog, "Ctrl+N", "new")
         self.act_open = self._act("&Open…", self.open_dialog, QtGui.QKeySequence.Open, "open")
-        self.act_quick_open = self._act("Quick Open…", self.quick_open, "Ctrl+Shift+O", "search")
+        self.act_quick_open = self._act("Quick Open…", self.quick_open, "Ctrl+Shift+O", "page_search")
         self.act_quick_open.setToolTip("Find a page, symbol, genie, tag or function by name")
         self.act_save = self._act("&Save", self.save, QtGui.QKeySequence.Save, "save")
         self.act_save_as = self._act("Save &As…", self.save_as, "Ctrl+Shift+S")
@@ -980,7 +980,7 @@ class MainWindow(
         self.act_pack_db = self._act("Pack Database…", self._pack_database_dialog)
         self.act_update_pages = self._act("Update Pages…", self._update_pages)
         self.act_check_project = self._act(
-            "Check Project", lambda: self._check_project_command(), None, "problems"
+            "Check Project", lambda: self._check_project_command(), None, "project_check"
         )
         self.act_retarget_page = self._act("Retarget Page…", self._retarget_page_dialog)
         self.act_rename_pages = self._act(
@@ -993,7 +993,7 @@ class MainWindow(
         self.act_page_defaults = self._act("Page Defaults…", self._page_defaults_dialog)
         # Situational Awareness authoring aids (editor-only: never in the page)
         self.act_check_page = self._act(
-            "Check Page", lambda: self._check_page(show=True), "Ctrl+Shift+K", "problems"
+            "Check Page", lambda: self._check_page(show=True), "Ctrl+Shift+K", "page_check"
         )
         self.act_check_page.setToolTip(
             "Find problems on this page, such as unknown tags and missing elements"
@@ -1202,7 +1202,7 @@ class MainWindow(
             "Coming from the Graphics Builder", lambda: self.show_help("differences")
         )
         self.act_troubleshooting = self._act(
-            "Troubleshooting", lambda: self.show_help("troubleshooting"), None, "problems"
+            "Troubleshooting", lambda: self.show_help("troubleshooting"), None, "spanner"
         )
         self.act_cicode_ref = self._act(
             "Cicode Function Reference (AVEVA)", self._open_cicode_reference, None, "cicode_editor"

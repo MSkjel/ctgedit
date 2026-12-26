@@ -271,15 +271,16 @@ class TaskButton(QtWidgets.QToolButton):
                 self.popover.rebuild()
             return
         newest = ts[-1]
-        text = newest.text
+        text, tail = newest.text, ""
         if newest.n > 0:
-            text = "%s %d of %d" % (text.rstrip("…"), newest.i, newest.n)
+            text, tail = text.rstrip("…"), " %d of %d" % (newest.i, newest.n)
         if len(ts) > 1:
-            text += "  (+%d)" % (len(ts) - 1)
+            tail += "  (+%d)" % (len(ts) - 1)
         fm = QtGui.QFontMetrics(self.font())
         from ..style.theme import px
 
-        self.setText(elided(fm, text, QtCore.Qt.ElideRight, px(self.MAX_TEXT_PX)))
+        room = px(self.MAX_TEXT_PX) - fm.horizontalAdvance(tail)
+        self.setText(elided(fm, text, QtCore.Qt.ElideMiddle, room) + tail)
         self.setToolTip(
             "\n".join(t.text + ("  " + t.progress_text() if t.n else "") for t in reversed(ts))
             + "\nClick to see the tasks."

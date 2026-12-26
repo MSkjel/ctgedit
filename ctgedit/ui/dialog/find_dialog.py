@@ -14,7 +14,7 @@ import os
 
 from .section import section
 from PySide6 import QtCore, QtGui, QtWidgets
-from ..elide import elided
+from ..elide import NameDelegate, elided
 
 from ...features import find_replace as FR
 from .find_index_read import IndexRead
@@ -23,6 +23,8 @@ from ..prefs.settings import app_settings
 
 #: the result list's columns
 PROJECT = 1
+OBJECT = 2
+FIELD = 3
 TEXT = 4
 BECOMES = 5
 MATCHED_INPUTS = 6
@@ -256,7 +258,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._last = None
         self._replace_mode = False
         self.setMinimumWidth(640)
-        self.resize(720, 560)
+        self.resize(960, 620)
         lay = QtWidgets.QVBoxLayout(self)
         form = QtWidgets.QFormLayout()
         self._ed_find = QtWidgets.QLineEdit()
@@ -403,6 +405,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._marks = MarkedTextDelegate(self._list)
         self._list.setItemDelegateForColumn(TEXT, self._marks)
         self._list.setItemDelegateForColumn(BECOMES, self._marks)
+        self._names = NameDelegate(self._list)
+        self._list.setItemDelegateForColumn(0, self._names)
+        self._list.setItemDelegateForColumn(OBJECT, self._names)
         self._list.setRootIsDecorated(False)
         self._list.setUniformRowHeights(True)
         self._list.setAlternatingRowColors(True)
@@ -410,7 +415,13 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._list.setMinimumHeight(self._list.fontMetrics().height() * 10)
         from ..tables import enable_row_copy, make_resizable
 
-        make_resizable(self._list, "FindReplaceDialog/results")
+        make_resizable(
+            self._list,
+            "FindReplaceDialog/results",
+            stretch=TEXT,
+            fit_view=True,
+            caps={0: 0.17, PROJECT: 0.12, OBJECT: 0.2, FIELD: 0.18},
+        )
         enable_row_copy(self._list)
         self._list.itemDoubleClicked.connect(lambda *_a: self.go_to())
         self._list.currentItemChanged.connect(self._on_row)
@@ -1279,10 +1290,14 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 MATCHED_INPUTS, not self._filter_list.conditions or self._conditions_only()
             )
             self._list.addTopLevelItems(items)
-            # one page: its name and project go in the status line, Text and Becomes get the width
+            # one page: its name and project go in the status line, Text and Becomes get the
+            # width; one project: it stands above the list
+            self._names.set_names(0, {i.text(0) for i in items})
             one = len({h.path if isinstance(h, ClosedHit) else id(h.doc) for h in self._hits}) == 1
-            for c in (0, PROJECT):
-                self._list.setColumnHidden(c, one)
+            self._list.setColumnHidden(0, one)
+            several = len({folder for folder, _name in folders.values()}) > 1
+            with_includes = self._rb_project.isChecked() and self._cb_includes.isChecked()
+            self._list.setColumnHidden(PROJECT, one or not (several or with_includes))
             from ..tables import refit
 
             refit(self._list)

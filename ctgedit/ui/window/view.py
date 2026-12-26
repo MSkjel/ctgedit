@@ -11,7 +11,6 @@ from ..main_window_base import (
     QtGui,
     TITLE_APP,
     os,
-    set_note_role,
 )
 from ..main_window_base import PaintWatch
 from ..style.theme import icon
@@ -234,7 +233,7 @@ class ViewState:
         if lbl is None:
             return
         if self.doc is None:
-            lbl.setText("")
+            lbl.set_note("")
             return
         proj_dir = os.path.dirname(os.path.abspath(self.doc.path))
         user_dir = os.path.dirname(proj_dir)
@@ -246,8 +245,7 @@ class ViewState:
                 in_project = bool(self.doc.page_record_available())
         if not in_project:
             # (a page saved outside a project: its folder's parents are not an install)
-            lbl.setText("⚠ Not in a project  ·  " + os.path.basename(proj_dir))
-            set_note_role(lbl, "warn", "padding:0 6px;")
+            lbl.set_note("Not in a project  ·  " + os.path.basename(proj_dir), warning=True)
             lbl.setToolTip(
                 "%s is not a project folder, so the page is not compiled. Save As into a project." % proj_dir
             )
@@ -259,12 +257,10 @@ class ViewState:
             live = live_user_dir()
         if live and path_key(user_dir) != path_key(live):
             self._other_install = True
-            lbl.setText("⚠ " + text + "  (not the active install)")
-            set_note_role(lbl, "warn", "padding:0 6px;")
+            lbl.set_note(text + "  (not the active install)", warning=True)
             lbl.setToolTip("The active install uses %s, not this copy." % live)
         else:
-            lbl.setText(text)
-            set_note_role(lbl, "text_dim", "padding:0 6px;")
+            lbl.set_note(text)
             lbl.setToolTip(self.doc.path)
 
     def _update_title(self) -> None:

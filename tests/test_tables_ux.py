@@ -2,6 +2,7 @@
 
 import os
 
+import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
@@ -339,3 +340,44 @@ def test_the_insert_lists_open_wide_enough_for_their_columns(fx_install):
         assert dlg.width() >= 560, cls.__name__
         assert dlg.view.horizontalScrollBar().maximum() == 0, cls.__name__
         dlg.close()
+
+
+# ------------------------------------------------------------ one row height, one left edge
+@pytest.mark.parametrize("scale", [1.0, 1.5])
+def test_tables_and_trees_have_one_row_height_and_text_under_its_header(scale):
+    from ctgedit.ui.style import theme
+    from ctgedit.ui.tables import make_resizable
+
+    app = _app()
+    theme.apply_theme(app, "dark", scale)
+    table = QtWidgets.QTableWidget(2, 2)
+    table.setHorizontalHeaderLabels(["Icon", "Item"])
+    for c in range(2):
+        table.setItem(0, c, QtWidgets.QTableWidgetItem("Ilk"))
+    tree = _tree([("Ilk", "Ilk", "Ilk")], ("Icon", "Item", "Ink"))
+
+    def first_drawn(widget, rect):
+        img = widget.grab(rect).toImage()
+        y = range(2, img.height() - 2)
+        back = img.pixelColor(1, img.height() // 2).lightness()
+        return next(
+            x for x in range(img.width()) if any(abs(img.pixelColor(x, k).lightness() - back) > 40 for k in y)
+        )
+
+    try:
+        for view, header in ((table, table.horizontalHeader()), (tree, tree.header())):
+            make_resizable(view, "tests/rows_%s" % type(view).__name__)
+            view.resize(500, 200)
+            view.show()
+            _pump()
+            index = view.model().index(0, 1)
+            assert view.visualRect(index).height() in (theme.row_height(), theme.row_height() - 1), view
+            x, w = header.sectionViewportPosition(1), header.sectionSize(1)
+            head = first_drawn(header.viewport(), QtCore.QRect(x, 0, w, header.height()))
+            cell = view.visualRect(index)
+            text = first_drawn(view.viewport(), QtCore.QRect(x, cell.y(), w, cell.height()))
+            assert abs(head - text) <= 1, (view, head, text)
+    finally:
+        table.close()
+        tree.close()
+        theme.apply_theme(app, "dark", 1.0)

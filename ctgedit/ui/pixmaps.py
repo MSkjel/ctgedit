@@ -33,6 +33,13 @@ def layout_size(pm: Union[QtGui.QPixmap, QtGui.QImage]) -> QtCore.QSize:
     return pm.deviceIndependentSize().toSize()
 
 
+def fixed_icon(pm: QtGui.QPixmap) -> QtGui.QIcon:
+    """An icon of ``pm`` that keeps its colours on a selected row (Qt would tint it)."""
+    ic = QtGui.QIcon(pm)
+    ic.addPixmap(pm, QtGui.QIcon.Selected)
+    return ic
+
+
 def painted_icon(draw, w: int, h: int) -> QtGui.QIcon:
     """An icon of ``w`` x ``h`` layout pixels painted by ``draw(painter)``."""
     pm = blank(w, h, ratio())
@@ -42,7 +49,7 @@ def painted_icon(draw, w: int, h: int) -> QtGui.QIcon:
         draw(p)
     finally:
         p.end()
-    return QtGui.QIcon(pm)
+    return fixed_icon(pm)
 
 
 def zoomed(pm, k: float, dpr: float):

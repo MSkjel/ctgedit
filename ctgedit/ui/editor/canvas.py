@@ -1378,33 +1378,20 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         h = (vp.height() + 8) / zoom
         return QtCore.QRectF(centre.x() - w / 2, centre.y() - h / 2, w, h)
 
-    def _fit_to(
-        self,
-        rect: QtCore.QRectF,
-        centre: QtCore.QPointF,
-        max_zoom: float | None = None,
-        whole_viewport: bool = False,
-    ) -> None:
+    def _fit_to(self, rect: QtCore.QRectF, centre: QtCore.QPointF, max_zoom: float) -> None:
         """Zoom so ``rect`` fits, capped at ``max_zoom``."""
         vp = self.viewport()
         if rect.isNull() or rect.width() <= 0 or rect.height() <= 0 or vp.width() <= 4 or vp.height() <= 4:
             return
-        if whole_viewport:
-            size = self.maximumViewportSize()
-            vw, vh = size.width(), size.height()
-        else:
-            vw, vh = vp.width(), vp.height()
-        t = min((vw - 4) / rect.width(), (vh - 4) / rect.height())
-        capped = max_zoom is not None and t > max_zoom
-        if capped:
-            t = max_zoom
+        t = min((vp.width() - 4) / rect.width(), (vp.height() - 4) / rect.height())
+        self._show_at(min(t, max_zoom), centre)
+
+    def _show_at(self, t: float, centre: QtCore.QPointF) -> None:
+        """Zoom ``t`` with ``centre`` in the middle."""
         busy, self._nav_busy = self._nav_busy, True
         try:
             self.sync_scene_rect(zoom=t, extra=self._visible_at(centre, t))
-            if capped or whole_viewport:
-                self._set_scale(t)
-            else:
-                self.fitInView(rect, QtCore.Qt.KeepAspectRatio)
+            self._set_scale(t)
             self.sync_scene_rect(extra=self._visible_at(centre, self.zoom()))
             self.centerOn(centre)
             # again, now the view shows its target: the syncs above also kept
@@ -1876,9 +1863,21 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         if page.isNull():
             self.fitInView(sc.sceneRect(), QtCore.Qt.KeepAspectRatio)
         else:
-            rect = _viewnav.fit_rect(page)
-            self._fit_to(rect, rect.center(), whole_viewport=True)
+            size = self.maximumViewportSize()
+            t = _viewnav.fit_zoom(page, size, self.nav_band)
+            if t > 0:
+                self._show_at(t, _viewnav.fit_centre(page, size, t, self.nav_band))
         self.zoomChanged.emit(self.zoom())
+
+    #: the px at the top and the bottom the navigation bar takes (:meth:`set_nav_band`)
+    nav_band = (0, 0)
+
+    def set_nav_band(self, top: int, bottom: int) -> None:
+        """The navigation bar's place: a fitted page stays out of it."""
+        if (top, bottom) != self.nav_band:
+            self.nav_band = (top, bottom)
+            if self._auto_fit:
+                self._apply_fit()
 
     def showEvent(self, ev) -> None:
         super().showEvent(ev)

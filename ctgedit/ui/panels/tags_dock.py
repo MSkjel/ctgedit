@@ -5,7 +5,7 @@ from __future__ import annotations
 from ...infra.logsetup import note_exception as _note_exc
 
 from ...infra.paths import path_key
-from ..style.theme import dim_colour, empty_overlay, row_height, section_heading
+from ..style.theme import dim_colour, empty_overlay, px, row_height, section_heading
 from ..style.theme import sp as _sp  # (the spacing scale)
 
 import json
@@ -15,6 +15,7 @@ from typing import Optional, Sequence
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from ..elide import NameDelegate
 from .panel_kit import count_text, status_line
 
 TAG_MIME = "application/x-ctgedit-tag"
@@ -404,11 +405,11 @@ class _Loader(QtCore.QObject):
 
 
 # ----------------------------------------------------------------- the panel
-#: the first widths: Type at most this wide (px); Tag and Equipment their shares of the rest
-#: (Project takes what is left), each at least this wide (px)
-TYPE_MAX_WIDTH = 80
-NAME_SHARE, EQUIPMENT_SHARE = 0.42, 0.29
-NAME_MIN_WIDTH, OTHER_MIN_WIDTH = 90, 60
+#: the first widths (px): Tag takes what the others leave, at least NAME_MIN_WIDTH; Type fits
+#: its text; Equipment and Project are in view in a panel of WIDE_PANEL, else after a scroll
+NAME_MIN_WIDTH, TYPE_MAX_WIDTH, OTHER_WIDTH, WIDE_PANEL = 90, 80, 100, 480
+#: how many tags say what the names share and how wide the types are
+SAMPLE = 400
 
 
 def _end_token(token) -> None:
@@ -484,16 +485,17 @@ class TagsDock(QtWidgets.QWidget):
         hdr.setSortIndicator(0, QtCore.Qt.AscendingOrder)
         from ..tables import make_resizable
 
-        # (the first widths are the panel's own, not fitted to the text: _fit_columns shares
-        # the panel's width so that Tag, Type, Equipment and Project are all in view. The widths
-        # the user sets are remembered; Comment follows them, the scroll bar shows it.)
+        # (the first widths are the panel's own, not fitted to the text: _fit_columns. The
+        # widths the user sets are remembered.)
         make_resizable(self._table, "TagsDock/tags", stretch=None, fit_on_first_fill=False, caps={0: 0.5})
         self._table.setSortingEnabled(True)
         self._table.verticalHeader().setVisible(False)
-        self._table.verticalHeader().setDefaultSectionSize(row_height())
         self._table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
         self._table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self._table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self._names = NameDelegate(self._table)
+        self._table.setItemDelegate(self._names)
+        self._table.viewport().installEventFilter(self)
         self._table.setDragEnabled(True)
         self._table.setDragDropMode(QtWidgets.QAbstractItemView.DragOnly)
         self._table.setWordWrap(False)
@@ -695,36 +697,43 @@ class TagsDock(QtWidgets.QWidget):
         self._index = idx if final else None
         self._loaded_key = key if final else None
         self._model.set_source(idx, order)
+        some = [idx.cells(c) for c in order[:: max(1, len(order) // SAMPLE)]] if idx is not None else []
+        for c in ("name", "equip"):
+            self._names.set_names(DOCK_COLUMNS.index(c), (cells[_COL_INDEX[c]] or "" for cells in some))
+        self._types = {cells[_COL_INDEX["type"]] or "" for cells in some}
         self._fill_projects(keep)
         self._update_roots()
         self._apply_filter()
+        if final:
+            self._fit_columns()
+
+    def eventFilter(self, obj, ev) -> bool:  # noqa: N802 -- Qt API
+        if ev.type() == QtCore.QEvent.Resize and self._loaded_key is not None:
+            self._fit_columns()
+        return super().eventFilter(obj, ev)
+
+    #: the types of the tags shown (a sample)
+    _types: set = set()
+
+    def _fit_columns(self) -> None:
+        """The Tags panel's own column widths, until the user sets some."""
         from .. import tables
 
-        if final and not tables.has_user_widths(self._table):
-            self._fit_columns((key, id(idx)))
-
-    def _fit_columns(self, key=None) -> None:
-        """Initial column widths for the Tags panel."""
+        if tables.has_user_widths(self._table):
+            return
         hdr = self._table.horizontalHeader()
-        col = {c: DOCK_COLUMNS.index(c) for c in DOCK_COLUMNS}
-        kept = self.__dict__.setdefault("_type_widths", OrderedDict())
-        type_w = kept.get(key) if key is not None else None
-        if type_w is None:
-            # (the first 200 rows say what a Type column needs)
-            hdr.setResizeContentsPrecision(200)
-            self._table.resizeColumnToContents(col["type"])
-            type_w = min(hdr.sectionSize(col["type"]), TYPE_MAX_WIDTH)
-            if key is not None:
-                kept[key] = type_w
-                while len(kept) > 8:
-                    kept.popitem(last=False)
-        hdr.resizeSection(col["type"], type_w)
-        rest = max(0, self._table.viewport().width() - type_w)
-        name_w = max(NAME_MIN_WIDTH, int(rest * NAME_SHARE))
-        equip_w = max(OTHER_MIN_WIDTH, int(rest * EQUIPMENT_SHARE))
-        hdr.resizeSection(col["name"], name_w)
-        hdr.resizeSection(col["equip"], equip_w)
-        hdr.resizeSection(col["project"], max(OTHER_MIN_WIDTH, rest - name_w - equip_w))
+        fm = self._table.fontMetrics()
+        type_w = max(fm.horizontalAdvance(t) for t in (COLUMN_TITLES["type"], *self._types)) + px(14)
+        width = {
+            "type": min(type_w, px(TYPE_MAX_WIDTH)),
+            "equip": px(OTHER_WIDTH),
+            "project": px(OTHER_WIDTH),
+        }
+        room = self._table.viewport().width()
+        beside = width.values() if room >= px(WIDE_PANEL) else (width["type"],)
+        width["name"] = max(px(NAME_MIN_WIDTH), room - sum(beside))
+        for c, w in width.items():
+            hdr.resizeSection(DOCK_COLUMNS.index(c), w)
 
     def _fill_projects(self, keep) -> None:
         counts = self._model.project_counts()
@@ -958,7 +967,7 @@ class TagsDock(QtWidgets.QWidget):
         self._uses.setUniformRowHeights(True)
         self._uses.setColumnCount(2)
         self._uses.setHeaderLabels(["Use", "Field"])
-        self._uses.setTextElideMode(QtCore.Qt.ElideRight)
+        self._uses.setTextElideMode(QtCore.Qt.ElideMiddle)
         from ..tables import make_resizable
 
         make_resizable(self._uses, "TagsDock/uses", stretch=1)

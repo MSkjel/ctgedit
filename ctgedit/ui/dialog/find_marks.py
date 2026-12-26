@@ -4,6 +4,7 @@ as a diff shows them."""
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from typing import List, Sequence, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -71,6 +72,16 @@ def shown(
     return lead + "".join(body), out
 
 
+def in_view(fm: QtGui.QFontMetrics, text: str, spans, width: int) -> Tuple[str, List[Tuple[int, int]]]:
+    """``text`` without as much of its start as hides the first span in ``width``, and its
+    spans."""
+    a, b = spans[0]
+    if fm.horizontalAdvance(text[:b]) <= width:
+        return text, list(spans)
+    cut = bisect_left(range(a), True, key=lambda k: fm.horizontalAdvance("…" + text[k:b]) <= width * 2 // 3)
+    return "…" + text[cut:], [(s - cut + 1, e - cut + 1) for s, e in spans]
+
+
 def colour(kind: str) -> QtGui.QColor:
     """The background of a mark of ``kind``."""
     if kind == GONE:
@@ -102,6 +113,7 @@ class MarkedTextDelegate(QtWidgets.QStyledItemDelegate):
         margin = style.pixelMetric(QtWidgets.QStyle.PM_FocusFrameHMargin, None, widget) + 1
         rect = rect.adjusted(margin, 0, -margin, 0)
         fm = QtGui.QFontMetrics(opt.font)
+        text, spans = in_view(fm, text, spans, rect.width())
         selected = bool(opt.state & QtWidgets.QStyle.State_Selected)
         role = QtGui.QPalette.HighlightedText if selected else QtGui.QPalette.Text
         group = (

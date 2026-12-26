@@ -584,8 +584,8 @@ def first_tag(obj) -> str:
 
 
 def what_label(page, index: int, obj, values=None) -> str:
-    """What the object shows or is made from: a genie's element and main binding
-    ('pump_b  D100'), a text's or button's caption in quotes, a number's or symbol set's
+    """What the object shows or is made from: a genie's tag and element ('D100  pump_b'; the
+    element first when its binding is no tag), a text's or button's caption in quotes, a number's or symbol set's
     expression, a symbol's 'lib.element', another object's own text or class; '' for a
     plain shape or group."""
     k = getattr(getattr(obj, "kind", None), "value", "") or ""
@@ -607,7 +607,8 @@ def what_label(page, index: int, obj, values=None) -> str:
             else main_binding(obj, copy_bindings(values, index, obj))
         )
         val = binding_text(key, val) if val else ""
-        return "  ".join(x for x in (el, val) if x)
+        parts = (val, el) if key.lower() in MAIN_BINDING_KEYS else (el, val)
+        return "  ".join(x for x in parts if x)
     if k in ("text", "button"):
         cap = " ".join(str(obj.style.text or "").split())
         return "'%s'" % cap[:60] if cap else ""
@@ -679,9 +680,12 @@ def row_info(page, index: int, obj, values=None) -> RowInfo:
         words.extend(ws)
     for e in cmds:
         words.extend(_names_read(e[:KEYWORD_CHARS]))
-    primary = shown or what
+    lead, _, rest = what.partition("  ") if genie else (what, "", "")
+    primary = shown or lead
     sec = []
     if primary:
+        if rest and not shown:
+            sec.append(rest)
         sec.append(kind)
         if shown and what and what.strip("'").lower() != shown.lower():
             sec.append(what)  # (not the name again: a class or caption that repeats it)

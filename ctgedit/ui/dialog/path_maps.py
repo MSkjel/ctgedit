@@ -51,7 +51,6 @@ class PathMappingsDialog(QtWidgets.QDialog):
         self.table = QtWidgets.QTableWidget(0, 2)
         self.table.setHorizontalHeaderLabels(["Folder in the install's files", "Folder on this computer"])
         self.table.verticalHeader().setVisible(False)
-        self.table.verticalHeader().setDefaultSectionSize(theme.row_height())
         from ..tables import make_resizable
 
         make_resizable(self.table, "PathMappingsDialog/rules", stretch=DST)

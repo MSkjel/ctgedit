@@ -97,7 +97,7 @@ class TabViews:
             return 0.0
         from ..editor import viewnav
 
-        return viewnav.fit_zoom(page, self.view.maximumViewportSize())
+        return viewnav.fit_zoom(page, self.view.maximumViewportSize(), self.view.nav_band)
 
     def _fit_capped(self, element: bool = False) -> None:
         """Fit Page for a page shown the first time, at most at OPEN_ZOOM_CAP. While the window settles (the fit follows its size) the cap

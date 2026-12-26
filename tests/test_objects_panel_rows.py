@@ -97,6 +97,7 @@ def test_edit_lock_and_unlock_turn_the_padlock(win, page):
     win._lock_selection()
     _pump()
     assert dock._looks[i].flags & F_LOCKED
+    assert dock._looks[i].tone == "text_dim"  # (it can be selected: not the disabled grey)
     win.act_break_lock.setChecked(True)
     win._break_locks()
     try:

@@ -1160,7 +1160,7 @@ class LibraryPanel(QtWidgets.QWidget):
         self._tree.setIndentation(_theme.px(14))
         self._tree.setUniformRowHeights(True)
         self._tree.setIconSize(QtCore.QSize(_theme.px(16), _theme.px(16)))
-        self._tree.setMinimumHeight(4 * _theme.row_height())
+        self._tree.setMinimumHeight(2 * _theme.row_height())
         self._tree.setMinimumWidth(_theme.px(150))
         self._tree.setVerticalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
         self._tree.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
@@ -2810,17 +2810,17 @@ class LibraryPanel(QtWidgets.QWidget):
     def resizeEvent(self, ev) -> None:  # noqa: N802 (Qt API)
         super().resizeEvent(ev)
         wide = self.width() >= self.WIDE
-        if wide != self._wide:
-            if self._wide is not None:
-                self._split_sizes["h" if self._wide else "v"] = self._split.sizes()
-            self._wide = wide
+        turned = wide != self._wide
+        self._wide = wide
+        if turned:
             self._split.setOrientation(QtCore.Qt.Horizontal if wide else QtCore.Qt.Vertical)
-            sizes = self._split_sizes["h" if wide else "v"]
-            if not sizes or sum(sizes) <= 0:
-                total = max(200, self.width() if wide else self.height() - 120)
-                first = min(250, int(total * 0.28)) if wide else min(230, int(total * 0.3))
-                sizes = [first, max(100, total - first)]
-            self._split.setSizes(sizes)
+        moved = self._split_sizes["h" if wide else "v"]
+        if not moved:  # (until the user moves it, the libraries have their share of any size)
+            total = self._split.width() if wide else self._split.height()
+            first = min(_theme.px(250), total * 28 // 100) if wide else total // 3
+            self._split.setSizes([first, total - first])
+        elif turned:
+            self._split.setSizes(moved)
         self._update_status()
 
     def _on_split_moved(self, *_a) -> None:

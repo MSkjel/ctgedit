@@ -47,13 +47,13 @@ def test_the_dialog_fits_its_text(ctx, name, scale):
 
 @pytest.mark.parametrize("name", sorted(G.BUILDERS))
 def test_the_dialog_keys(ctx, name):
-    """Enter, the first focus, the shortcut letters (G.keyboard_problems) and the filled
-    button (G.primary_problems)."""
+    """Enter, the first focus, the shortcut letters (G.keyboard_problems), the filled button
+    (G.primary_problems) and the fields' labels (G.label_problems)."""
     dlg = G.BUILDERS[name](ctx)
     try:
         G.show(dlg)
         dlg.activateWindow()
-        problems = G.keyboard_problems(dlg) + G.primary_problems(dlg)
+        problems = G.keyboard_problems(dlg) + G.primary_problems(dlg) + G.label_problems(dlg)
         assert not problems, "%s: %s" % (name, "; ".join(problems))
     finally:
         G.close(dlg)

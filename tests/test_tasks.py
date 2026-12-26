@@ -357,3 +357,13 @@ def test_update_pages_is_a_task_with_its_progress(win, tmp_path, monkeypatch):
     assert rep is not None and rep.pages == 1
     assert ("update-pages", 2, 5) in seen
     assert not any(t.kind == "update-pages" for t in tasks.running())
+
+
+def test_a_long_name_never_cuts_the_count(win):
+    from ctgedit.ui.jobs import tasks
+
+    t = tasks.begin("expressions", "Checking expressions of %s:" % ("Fx_Long_Name_" * 6), window=win)
+    tasks.progress(t, 173, 414)
+    button = win.findChild(tasks.TaskButton)
+    assert button.text().endswith(" 173 of 414") and "…" in button.text()
+    tasks.end(t)

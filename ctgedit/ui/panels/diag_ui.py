@@ -124,17 +124,15 @@ class DiagnosticsMixin:
     def _build_diag_chips(self, lay) -> tuple:
         """The status bar's problem chips, into ``lay`` (the Problems field of
         ui/panels/status_items.py): 'N symbols not found', 'Display may be out of date'."""
-        self._refs_chip = QtWidgets.QToolButton(self)
-        self._refs_chip.setAutoRaise(True)
+        from .status_items import NoteButton
+
+        self._refs_chip = NoteButton(self)
         self._refs_chip.setVisible(False)
-        set_note_role(self._refs_chip, "warn", "padding: 0 4px;")
         self._refs_chip.setAccessibleName("Symbols not found")
         self._refs_chip.clicked.connect(self._show_unresolved)
         lay.addWidget(self._refs_chip)
-        self._display_chip = QtWidgets.QToolButton(self)
-        self._display_chip.setAutoRaise(True)
+        self._display_chip = NoteButton(self)
         self._display_chip.setVisible(False)
-        set_note_role(self._display_chip, "warn", "padding: 0 4px;")
         self._display_chip.setAccessibleName("Display may be out of date")
         self._display_chip.clicked.connect(self._on_display_chip)
         lay.addWidget(self._display_chip)
@@ -180,7 +178,7 @@ class DiagnosticsMixin:
             chip.setVisible(n > 0)
             if n:
                 objs = sum(u.count for u in rep.unresolved)
-                chip.setText("⚠ %s not found" % (plural(n, "symbol")))
+                chip.set_note("%s not found" % plural(n, "symbol"), warning=True)
                 chip.setToolTip(
                     "%d library reference%s (%d object%s) not found. Click to see "
                     "the list." % (n, "" if n == 1 else "s", objs, "" if objs == 1 else "s")
@@ -197,7 +195,7 @@ class DiagnosticsMixin:
             )
             disp.setVisible(show)
             if show:
-                disp.setText("⚠ Display may be out of date")
+                disp.set_note("Display may be out of date", warning=True)
                 disp.setToolTip(out.text() + "\n\nClick to redraw the page (View > Refresh).")
 
     def _show_unresolved(self) -> Optional[UnresolvedReferencesDialog]:

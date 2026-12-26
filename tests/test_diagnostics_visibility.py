@@ -229,7 +229,7 @@ def test_unresolved_references_give_the_chip_and_the_log(win, pages, logs, tmp_p
     assert any(r.startswith(BUSY_LIB + ".") for r in refs), refs
     chip = win._refs_chip
     assert not chip.isHidden() and "symbol" in chip.text() and "not found" in chip.text()
-    assert chip.text().split()[1] == str(len(rep.unresolved))
+    assert chip.text().split()[0] == str(len(rep.unresolved)) and not chip.icon().isNull()
     line = next(m for m in _msgs(logs, "ctgedit.open") if m.startswith("opened "))
     assert "reference(s) not found" in line and OR.REASON_NO_LIBRARY in line
     dlg = win._show_unresolved()

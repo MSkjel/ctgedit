@@ -11,7 +11,7 @@ from typing import NamedTuple, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from .elide import elided
+from .elide import elided, fit_name
 from .style import theme
 
 #: the inset of the card in its grid cell, and of the well in the card (px at 100 %)
@@ -130,18 +130,16 @@ def text_height(lines: int = 2) -> int:
 
 
 def paint_card_text(
-    p: QtGui.QPainter, rect: QtCore.QRect, name: str, sub: str = "", selected: bool = False
+    p: QtGui.QPainter, rect: QtCore.QRect, name: str, sub: str = "", selected: bool = False, start: str = ""
 ) -> None:
-    """The name (cut in the middle when it does not fit) and the dim second line (cut at its
-    end) in ``rect``, the area below the well."""
+    """The name (elide.fit_name; ``start``: the start the cards' names share) and the dim
+    second line (cut at its end) in ``rect``, the area below the well."""
     f = card_fonts()
     fm = QtGui.QFontMetrics(f.name)
     nr = QtCore.QRect(rect.left(), rect.top(), rect.width(), fm.height() + 2)
     p.setFont(f.name)
     p.setPen(theme.color("sel_text" if selected else "text"))
-    p.drawText(
-        nr, QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter, elided(fm, name, QtCore.Qt.ElideMiddle, nr.width())
-    )
+    p.drawText(nr, QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter, fit_name(fm, name, nr.width(), start))
     if sub:
         fm2 = QtGui.QFontMetrics(f.sub)
         sr = QtCore.QRect(rect.left(), nr.bottom() + 1, rect.width(), fm2.height() + 2)

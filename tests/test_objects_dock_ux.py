@@ -116,8 +116,8 @@ def _mouse(widget, kind, pos, button=QtCore.Qt.LeftButton, buttons=None, mods=Qt
 
 
 # --------------------------------------------------------------------------- row labels
-def test_row_label_leads_with_the_element_and_the_tag(fx_install):
-    """names.row_label is Qt-free and shared: a genie by its element and main binding, a text
+def test_row_label_leads_with_the_tag(fx_install):
+    """names.row_label is Qt-free and shared: a genie by its tag, then its element, a text
     by its caption, a template by its element; an equipment path by its last part."""
     from ctgedit.editing import EditableDocument
     from ctgedit.ui import names
@@ -126,7 +126,7 @@ def test_row_label_leads_with_the_element_and_the_tag(fx_install):
     doc = EditableDocument.open(path)
     pg = doc.page
     i = idx[PUMP]
-    assert names.row_label(pg, i, pg.objects[i]) == ("fx_pump  FX_PUMP3", "Genie (3)")
+    assert names.row_label(pg, i, pg.objects[i]) == ("FX_PUMP3", "fx_pump  Genie (3)")
     k, v = names.main_binding(pg.objects[idx[LABELLED]])
     assert (k, v) == ("Tag", "FX_PUMP3")  # not the '@(Fx Breaker)' label
     assert names.binding_text("Equipment", "FxPlant.Area.Line.FxSpray02") == "FxSpray02"
@@ -198,12 +198,12 @@ def test_a_composite_genie_reads_by_its_template_and_its_equipment(fx_install):
     doc = EditableDocument.open(path)
     i = idx["FxComp1"]
     primary, secondary = names.row_label(doc.page, i, doc.page.objects[i])
-    assert primary == "FxValveC  FxPlant.Valve1" and secondary == "Composite genie (2)"
+    assert primary == "FxPlant.Valve1" and secondary == "FxValveC  Composite genie (2)"
 
 
 def test_an_equipment_binding_reads_by_its_last_part(fx_install):
     """A composite genie whose content binds Equipment = 'FxPlant.Area.FxSpray02': its row
-    reads '<template>  FxSpray02' (with the cache) and ('FxSpray02', 'Composite genie (n)')
+    reads 'FxSpray02  <template>' (with the cache) and ('FxSpray02', 'Composite genie (n)')
     without it, the Tag column 'FxSpray02'. FxComposites' FxComp9 (FxStatusC: its content
     fxparts.fx_alarm binds Equipment from the template's Equipment)."""
     from ctgedit.editing import EditableDocument, libraries_changed
@@ -213,7 +213,7 @@ def test_an_equipment_binding_reads_by_its_last_part(fx_install):
     doc = EditableDocument.open(path)
     i = idx["FxComp9"]
     primary, secondary = names.row_label(doc.page, i, doc.page.objects[i])
-    assert primary == "FxStatusC  FxSpray02" and secondary.startswith("Composite genie (")
+    assert primary == "FxSpray02" and secondary.startswith("FxStatusC  Composite genie (")
     cache = os.path.join(
         fx_install.project("FxMain"), "_CompositionCaches", "{B0C1D2E3-F405-4A16-8B27-C3D4E5F60718}"
     )
@@ -236,7 +236,7 @@ def test_the_pump_reads_pump_b_d100_at_268_px(win, fx_install):
     i = idx[PUMP]
     an = doc.page.objects[i].an
     look = dock._looks[i]
-    assert (look.primary, look.secondary, look.an) == ("fx_pump  FX_PUMP3", "Genie (3)", "AN %d" % an)
+    assert (look.primary, look.secondary, look.an) == ("FX_PUMP3", "fx_pump  Genie (3)", "AN %d" % an)
     assert "🔒" not in "".join(lk.text for lk in dock._looks.values())
     text = _zone(dock, i, "text")
     fm = QtGui.QFontMetrics(dock._tree.font())
@@ -244,7 +244,7 @@ def test_the_pump_reads_pump_b_d100_at_268_px(win, fx_install):
     assert fm.horizontalAdvance(look.primary) + 20 <= text.width()
     # the row's whole text for a screen reader and the keywords role for the search
     item = dock._items[i]
-    assert item.text(0) == "fx_pump  FX_PUMP3  Genie (3)  AN %d" % an
+    assert item.text(0) == "FX_PUMP3  fx_pump  Genie (3)  AN %d" % an
     from ctgedit.ui.panels.objects_dock import KEYWORDS_ROLE
 
     assert "Tag=FX_PUMP3" in item.data(0, KEYWORDS_ROLE)
@@ -299,7 +299,7 @@ def test_f2_renames_in_one_undo_step_and_a_bad_name_keeps_the_editor(win, fx_ins
     assert doc.object_name(i) == "Tank1" and len(doc._undo) == steps + 1
     # the row leads with the name now, the element and tag after it
     look = dock._looks[i]
-    assert look.primary == "Tank1" and "fx_pump  FX_PUMP3" in look.secondary
+    assert look.primary == "Tank1" and "FX_PUMP3  fx_pump" in look.secondary
     win.undo()
     assert doc.object_name(i) == ""
     # a name another top-level object has is refused
@@ -808,7 +808,7 @@ def test_the_eye_tip_shows_with_columns_and_after_them(win, fx_install):
     dock.set_columns(["object"])
     _pump()
     assert _tip_at(vp, _zone(dock, i, "eye").center()) == want
-    assert _tip_at(vp, _zone(dock, i, "text").center()).startswith("fx_pump  FX_PUMP3")
+    assert _tip_at(vp, _zone(dock, i, "text").center()).startswith("FX_PUMP3  fx_pump")
 
 
 def test_columns_fit_the_panel_and_a_new_set_is_fitted_again(win, fx_install):
@@ -890,7 +890,7 @@ def test_rename_objects_lists_each_object_as_its_row_reads(win, fx_install):
     dlg = RenameObjectsDialog(win, doc, valves)
     for r in range(dlg._table.rowCount()):
         text = dlg._table.item(r, 0).text()
-        assert text.startswith("fx_valve") and " AN " in text
+        assert "  fx_valve  AN " in text
     dlg.close()
 
 

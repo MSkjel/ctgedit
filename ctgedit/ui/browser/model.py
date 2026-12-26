@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from ...infra.paths import path_key
 
-import collections
 import datetime
 from typing import Dict, List, Optional
 
@@ -12,6 +11,7 @@ from PySide6 import QtCore, QtGui
 
 from ...infra.textmatch import TextMatch
 from ...io.catalog import Entry, natural_key
+from ..elide import shared_start
 from . import search as _search
 from .thumbs import CARD_SIZE
 
@@ -48,29 +48,6 @@ COL_SORT = {
 }
 
 from ..style.theme import COLORS  # noqa: E402
-
-
-def dominant_prefix(names: List[str], share: float = 0.5, min_len: int = 8) -> str:
-    """The longest ``'_'``-terminated prefix shared by >= ``share`` of ``names``
-    (at least ``min_len`` chars) -- e.g. ``'Plant_Area_'`` -- so cards
-    can fold it and show the part that tells pages apart. ``''`` if none."""
-    if len(names) < 4:
-        return ""
-    cnt: "collections.Counter[str]" = collections.Counter()
-    for n in names:
-        seen = set()
-        for i, c in enumerate(n):
-            if c == "_" and i + 1 >= min_len and i + 1 < len(n):
-                p = n[: i + 1]
-                if p not in seen:
-                    seen.add(p)
-                    cnt[p] += 1
-    need = max(2, int(len(names) * share + 0.9999))
-    best = ""
-    for p, k in cnt.items():
-        if k >= need and len(p) > len(best):
-            best = p
-    return best
 
 
 class CatalogModel(QtCore.QAbstractTableModel):
@@ -123,7 +100,7 @@ class CatalogModel(QtCore.QAbstractTableModel):
         self._preps = [] if kind == "page" else [_search.prep(e) for e in self._all]
         self.spans_projects = len({(e.project_dir or e.project).lower() for e in self._all}) > 1
         # (a name start most pages share is shortened on the cards)
-        self.common_prefix = dominant_prefix([e.name for e in self._all]) if kind == "page" else ""
+        self.common_prefix = shared_start(e.name for e in self._all) if kind == "page" else ""
         self.unregistered_total = sum(1 for e in self._all if e.registered is False)
         self._filter()
         self._sort_rows()

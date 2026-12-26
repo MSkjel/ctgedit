@@ -581,9 +581,9 @@ def color(role: str) -> QtGui.QColor:
 #: (tests/test_theme_literals.py).
 FIXED = {
     "badge_text": (255, 255, 255, 255),
-    "badge_grey": (110, 116, 126, 235),  # 'Hidden'
-    "badge_amber": (190, 120, 30, 235),  # 'Not registered'
-    "badge_blue": (77, 163, 255, 215),  # '!' (a system page)
+    "badge_grey": (92, 98, 108, 240),  # 'Hidden'
+    "badge_amber": (150, 92, 16, 240),  # 'Not registered'
+    "badge_blue": (30, 104, 192, 240),  # '!' (a system page)
     "chip_dark": (20, 22, 26, 210),  # the resolution chip on a thumbnail
     "element_well": (255, 255, 255, 255),  # CtDraw's element window white
     "well": (225, 228, 232, 255),  # the library card's light well
@@ -735,7 +735,7 @@ def row_height(role: str = "body", lines: int = 1) -> int:
     a delegate's sizeHint)."""
     fm = QtGui.QFontMetrics(font(role))
     line = max(px(16), fm.height())
-    # (the stylesheet's item padding plus a pixel of frame: 20 px compact, 22 comfortable)
+    # (as the stylesheet's item padding: 20 px compact, 22 comfortable)
     return line * max(1, int(lines)) + 2 * (px(1) + int(density("row_pad")))
 
 
@@ -923,6 +923,7 @@ QToolButton:pressed { background: %(selection)s; }
 QToolButton:checked { background: %(checked)s; border-color: %(accent)s; }
 QToolButton:disabled { color: %(disabled)s; }
 QToolButton[kbdFocus="true"] { border: 2px solid %(accent)s; padding: 1px; }
+QToolButton[popupMode="1"] { padding-right: %(split_pad)dpx; }
 QToolBar[rowBar="true"] { background: %(panel)s; border-bottom: 1px solid %(border)s; padding: 0px; spacing: 0px; }
 QToolButton[rowButton="true"] { padding: 2px 5px; }
 QToolButton[rowButton="true"][kbdFocus="true"] { padding: 1px 4px; }
@@ -951,6 +952,7 @@ QListView::item:selected, QTreeView::item:selected {
 QHeaderView::section { background: %(panel)s; color: %(text_dim)s; border: none;
     border-right: 1px solid %(border)s; border-bottom: 1px solid %(border)s;
     padding: 3px 6px; }
+QTableView QHeaderView::section { padding: 3px; }
 
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {
     background: %(field)s; border: 1px solid %(field_edge)s;
@@ -989,7 +991,8 @@ QPushButton[ctgMenu="true"] { padding-right: 18px; }
 QPushButton:disabled { color: %(disabled)s; background: %(panel)s; border-color: %(border)s; }
 QPushButton[kbdFocus="true"] { border: 2px solid %(accent)s;
     padding: %(btn_kbd_v)dpx %(btn_kbd_h)dpx; }
-QPushButton[primary="true"][kbdFocus="true"]:enabled { border: 2px solid %(on_accent)s; }
+QPushButton[primary="true"][kbdFocus="true"]:enabled { border: 1px solid %(accent)s;
+    padding: %(btn_pad_v)dpx %(btn_pad_h)dpx; }
 
 QScrollBar:vertical { background: transparent; width: 10px; margin: 0px; }
 QScrollBar::handle:vertical { background: %(scroll_handle)s; border-radius: %(r_control)dpx;
@@ -1202,6 +1205,10 @@ class AppStyle(QtWidgets.QProxyStyle):
                 if has_keyboard_focus(widget):
                     self._focus_outline(option, painter)
                 return
+            if isinstance(widget, QtWidgets.QPushButton) and widget.property("primary"):
+                if has_keyboard_focus(widget):
+                    self._focus_ring(widget, painter)
+                return
         QtWidgets.QProxyStyle.drawPrimitive(self, element, option, painter, widget)
 
     def drawComplexControl(self, control, option, painter, widget=None):  # noqa: N802
@@ -1223,6 +1230,16 @@ class AppStyle(QtWidgets.QProxyStyle):
         painter.setBrush(QtCore.Qt.NoBrush)
         painter.setRenderHint(QtGui.QPainter.Antialiasing, False)
         painter.drawRect(QtCore.QRect(option.rect).adjusted(0, 0, -1, -1))
+        painter.restore()
+
+    def _focus_ring(self, button, painter) -> None:
+        """The ring inside a filled button: its accent colour on both sides."""
+        painter.save()
+        painter.setPen(QtGui.QPen(color("on_accent"), 2.0))
+        painter.setBrush(QtCore.Qt.NoBrush)
+        painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
+        r = max(1.0, radius("control") - 2.0)
+        painter.drawRoundedRect(QtCore.QRectF(button.rect()).adjusted(3, 3, -3, -3), r, r)
         painter.restore()
 
     def _indicator(self, element, option, painter, widget) -> None:
@@ -1357,7 +1374,7 @@ def _tokens(c: Dict[str, str], scheme: str, scale: float) -> dict:
     tv, th = d["tab_pad"]
     field_in = d["field_h"] - 6 + _line_height(tokens["font_px"]) - _line_height(BASE_FONT_PX)
     tokens.update(
-        row_pad=d["row_pad"],
+        row_pad=px(1) + d["row_pad"],  # (as row_height)
         menu_pad=d["menu_pad"],
         menubar_pad=d["menubar_pad"],
         arrow_w=px(d["arrow_w"]),
@@ -2555,19 +2572,6 @@ def _g_snap(p, fg):
     _lines(p, [(4.4, 6.2, 8.0, 6.2), (12.0, 6.2, 15.6, 6.2)])
 
 
-def _g_problems(p, fg):
-    """A warning triangle with an exclamation mark."""
-    pen = QtGui.QPen(fg, 1.6)
-    pen.setJoinStyle(QtCore.Qt.RoundJoin)
-    p.setPen(pen)
-    p.setBrush(QtCore.Qt.NoBrush)
-    p.drawPolygon(QtGui.QPolygonF([_pt(10.0, 3.0), _pt(17.5, 16.5), _pt(2.5, 16.5)]))
-    p.setPen(QtCore.Qt.NoPen)
-    p.setBrush(fg)
-    p.drawRoundedRect(_r(9.1, 7.0, 1.8, 5.5), 0.8, 0.8)
-    p.drawEllipse(_r(9.05, 13.4, 1.9, 1.9))
-
-
 def _g_lock(p, fg):
     """A padlock: a shackle over a filled body."""
     pen = QtGui.QPen(fg, 1.8)
@@ -2629,28 +2633,41 @@ def _g_same_size(p, fg):
     p.drawRect(_r(7.6, 7.6, 8.6, 8.6))
 
 
+def _layers(p, fg, front: bool, square, others) -> None:
+    """A filled ``square`` in front of the outlined ``others``, or behind them."""
+
+    def filled():
+        p.fillRect(_r(*square), fg)
+        p.drawRect(_r(*square))
+
+    if not front:
+        filled()
+    for box in others:
+        _punch(p, _r(*box))
+        p.drawRect(_r(*box))
+    if front:
+        _punch(p, _r(*square))
+        filled()
+
+
+#: to the front or the back of all: the square among two; one step: among one
+_AMONG_TWO = (5.2, 5.2, 9.6, 9.6), ((2.4, 2.4, 7.2, 7.2), (10.4, 10.4, 7.2, 7.2))
+
+
 def _g_front(p, fg):
-    p.drawRect(_r(4.0, 7.5, 8.5, 8.5))
-    _punch(p, _r(7.5, 4.0, 8.5, 8.5))
-    p.fillRect(_r(7.5, 4.0, 8.5, 8.5), fg)
-    p.drawRect(_r(7.5, 4.0, 8.5, 8.5))
+    _layers(p, fg, True, *_AMONG_TWO)
 
 
 def _g_back(p, fg):
-    p.fillRect(_r(4.0, 7.5, 8.5, 8.5), fg)
-    p.drawRect(_r(4.0, 7.5, 8.5, 8.5))
-    _punch(p, _r(7.5, 4.0, 8.5, 8.5))
-    p.drawRect(_r(7.5, 4.0, 8.5, 8.5))
+    _layers(p, fg, False, *_AMONG_TWO)
 
 
 def _g_forward(p, fg):
-    _g_front(p, fg)
-    _polyline(p, [(3.0, 6.3), (5.0, 4.1), (7.0, 6.3)])
+    _layers(p, fg, True, (7.5, 4.0, 8.5, 8.5), [(4.0, 7.5, 8.5, 8.5)])
 
 
 def _g_backward(p, fg):
-    _g_back(p, fg)
-    _polyline(p, [(13.2, 13.7), (15.2, 15.9), (17.2, 13.7)])
+    _layers(p, fg, False, (4.0, 7.5, 8.5, 8.5), [(7.5, 4.0, 8.5, 8.5)])
 
 
 def _g_save(p, fg):
@@ -2889,7 +2906,6 @@ _GLYPHS: dict[str, Callable[[QtGui.QPainter, QtGui.QColor], None]] = {
     "snap": _g_snap,
     "smart_guides": _g_smart_guides,
     "lock": _g_lock,
-    "problems": _g_problems,
     "distribute_h": _g_distribute_h,
     "distribute_v": _g_distribute_v,
     "same_size": _g_same_size,

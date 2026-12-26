@@ -1,5 +1,6 @@
 """The page browser."""
 
+import dataclasses
 import os
 import shutil
 import struct
@@ -366,7 +367,7 @@ def _entries():
 def test_model_filter_and_sort_in_python():
     _app()
     from PySide6 import QtCore
-    from ctgedit.ui.browser.model import CatalogModel, dominant_prefix
+    from ctgedit.ui.browser.model import CatalogModel
 
     m = CatalogModel(None)
     counts = []
@@ -399,8 +400,6 @@ def test_model_filter_and_sort_in_python():
     assert m.row_of("C:\\x\\Mixer.ctg") == names().index("Mixer")
     assert m.find("MIXER") == names().index("Mixer")
     assert m.data(m.index(m.find("Mixer"), 1)) == "Plant Mixer"
-    assert dominant_prefix(["FxPlant_Area_%d" % i for i in range(8)] + ["Other"]) == "FxPlant_Area_"
-    assert dominant_prefix(["a", "b", "c", "d"]) == ""
 
 
 # --------------------------------------------------------------------------- thumbnails
@@ -1076,6 +1075,31 @@ def test_element_search_ranks_like_the_library_panel(catalog):
         dlg.search.setText("fxparts.fx_agitator_mixer")  # a pasted reference
         dlg._apply_search()
         assert [e.reference for e in dlg.model.entries()][:1] == ["fxparts.fx_agitator_mixer"]
+    finally:
+        dlg.deleteLater()
+
+
+def test_the_details_say_each_thing_once(catalog):
+    """The folder on one line (the name stands above), the title in its row only, and a small
+    thumbnail at its own size in the middle of its well."""
+    from PySide6 import QtGui, QtWidgets
+    from ctgedit.ui.browser import PageBrowserDialog
+
+    dlg = _dlg(PageBrowserDialog.OPEN, catalog, start_path=START, kinds=("page",))
+    try:
+        pane = dlg.preview
+        e = dataclasses.replace(dlg.current_entry(), title="A tank")
+        pane.show_entry(e)
+        assert pane.folder.full_text() == os.path.dirname(e.path)
+        assert not pane.folder.wordWrap() and pane.btn_copy.isEnabled()
+        pane.copy_path()
+        assert QtWidgets.QApplication.clipboard().text() == e.path  # (the whole path)
+        assert pane.fields["Title"].text() == "A tank" and pane.subtitle.isHidden()
+        pane.image.resize(400, 300)
+        for size, shown in (((200, 110), (200, 110)), ((1600, 880), (394, 216))):
+            pane.image.set_source(QtGui.QPixmap(*size))
+            got = pane.image.pixmap().deviceIndependentSize()
+            assert abs(got.width() - shown[0]) <= 3 and abs(got.height() - shown[1]) <= 3, (size, got)
     finally:
         dlg.deleteLater()
 

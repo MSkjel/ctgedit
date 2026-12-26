@@ -12,17 +12,11 @@ from ..prefs import keymap
 from ..prefs.keymap_page import ID_ROLE, KEYS_ROLE, KeyCapDelegate, KeySearchBar
 from ..messages import warn
 
-#: the menus of the list at the left ('' = every command)
-CATEGORIES = (
-    ("All", ""),
-    ("File", "File"),
-    ("Edit", "Edit"),
-    ("View", "View"),
-    ("Text", "Text"),
-    ("Arrange", "Arrange"),
-    ("Tools", "Tools"),
-    ("Canvas", "Canvas"),
-)
+#: a key's side in the picture (px): room for "Home" at 10 px
+KEY_PX = 30
+#: what a key says where it is not its name
+_LABELS = {"Backspace": "Bksp", "PgDown": "PgDn", "Up": "↑", "Down": "↓", "Left": "←", "Right": "→"}
+_UNITS_W, _UNITS_H = 15.0 + 0.5 + 3.0, 6.0 + 0.4  # (the picture in keys)
 
 _MODS = {"Ctrl", "Shift", "Alt", "Meta", "Win"}
 
@@ -176,7 +170,6 @@ class KeyboardPicture(QtWidgets.QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumHeight(110)
         self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
         self.setAccessibleName("Keyboard")
         self.setToolTip("The keys of the commands listed. Click a key to list its commands")
@@ -187,7 +180,7 @@ class KeyboardPicture(QtWidgets.QWidget):
     def sizeHint(self):  # noqa: N802 -- Qt naming
         from ..style.theme import px
 
-        return QtCore.QSize(px(560), px(150))
+        return QtCore.QSize(round(_UNITS_W * px(KEY_PX)) + 8, round(_UNITS_H * px(KEY_PX)) + 6)
 
     def set_keys(self, keys) -> None:
         lit: Dict[str, int] = {}
@@ -204,11 +197,9 @@ class KeyboardPicture(QtWidgets.QWidget):
         return set(self._lit)
 
     def _layout(self) -> List[tuple]:
-        units_w = 15.0 + 0.5 + 3.0
-        units_h = 6.0 + 0.4
-        u = min((self.width() - 8) / units_w, (self.height() - 6) / units_h)
-        x0 = (self.width() - u * units_w) / 2.0
-        y0 = (self.height() - u * units_h) / 2.0
+        u = min((self.width() - 8) / _UNITS_W, (self.height() - 6) / _UNITS_H)
+        x0 = (self.width() - u * _UNITS_W) / 2.0
+        y0 = (self.height() - u * _UNITS_H) / 2.0
         out = []
         for r, row in enumerate(_ROWS):
             y = y0 + (r * u) + (0.4 * u if r else 0)
@@ -228,7 +219,7 @@ class KeyboardPicture(QtWidgets.QWidget):
         return out
 
     def paintEvent(self, _e):  # noqa: N802 -- Qt naming
-        from ..style.theme import color, radius, type_px
+        from ..style.theme import color, px, radius
 
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.Antialiasing, True)
@@ -237,8 +228,7 @@ class KeyboardPicture(QtWidgets.QWidget):
         text, on_text = color("text_dim"), color("on_accent")
         r = radius("control")
         f = QtGui.QFont(self.font())
-        side = self._rects[0][1].height()
-        f.setPixelSize(max(8, min(type_px("caption"), int(side * 0.42))))
+        f.setPixelSize(px(10))
         p.setFont(f)
         for name, rect in self._rects:
             lit = name in self._lit
@@ -247,8 +237,7 @@ class KeyboardPicture(QtWidgets.QWidget):
             p.setBrush(accent if lit else face)
             p.drawRoundedRect(rect, r, r)
             p.setPen(on_text if lit else text)
-            label = {"Backspace": "Bksp", "PgDown": "PgDn"}.get(name, name)
-            p.drawText(rect, QtCore.Qt.AlignCenter, label)
+            p.drawText(rect, QtCore.Qt.AlignCenter, _LABELS.get(name, name))
         p.end()
 
     def key_at(self, pos) -> str:
@@ -281,10 +270,10 @@ class ShortcutsWindow(QtWidgets.QDialog):
         split = QtWidgets.QHBoxLayout()
         self.categories = QtWidgets.QListWidget()
         self.categories.setAccessibleName("Menus")
-        for label, _top in CATEGORIES:
-            self.categories.addItem(label)
+        menus = [a.text().replace("&", "") for a in window.menuBar().actions()]
+        self.categories.addItems(["All", *menus, "Canvas"])
         fm = self.categories.fontMetrics()
-        self.categories.setFixedWidth(max(fm.horizontalAdvance(x) for x, _t in CATEGORIES) + 40)
+        self.categories.setFixedWidth(max(fm.horizontalAdvance(x) for x in menus) + 40)
         self.categories.setCurrentRow(0)
         self.categories.currentRowChanged.connect(lambda _r: self._filter())
         split.addWidget(self.categories)
@@ -362,9 +351,6 @@ class ShortcutsWindow(QtWidgets.QDialog):
         tables.make_resizable(
             self.table, "ShortcutsWindow/keys", stretch=0, fit_view=True, caps={1: 0.24, 2: 0.4}, squeeze={1}
         )
-        from ..style.theme import row_height
-
-        self.table.verticalHeader().setDefaultSectionSize(row_height())
 
     # -- rows -------------------------------------------------------------------------
     def _keys_applied(self, window) -> None:
@@ -412,8 +398,8 @@ class ShortcutsWindow(QtWidgets.QDialog):
         self._filter()
 
     def _filter(self) -> None:
-        k = self.categories.currentRow()
-        top = CATEGORIES[k][1] if 0 <= k < len(CATEGORIES) else ""
+        menu = self.categories.currentItem()
+        top = menu.text() if menu is not None and self.categories.row(menu) else ""  # ('' = All)
         shown_keys = []
         for r in range(self.table.rowCount()):
             item = self.table.item(r, 0)

@@ -91,3 +91,26 @@ def test_a_disabled_icon_keeps_a_third_of_the_text_colour():
     a_off = max(off.pixelColor(x, y).alpha() for x in range(20) for y in range(20))
     assert a_on == 255
     assert abs(a_off - 255 * theme.DISABLED_ICON_OPACITY) <= 2
+
+
+@pytest.mark.parametrize("size", (16, 20, 24))
+def test_neighbouring_commands_do_not_look_alike(size):
+    """A fifth of the drawing at least tells two commands that stand side by side."""
+    _app()
+    from ctgedit.ui.style import theme
+
+    def drawn(name):
+        img = theme.icon(name).pixmap(QtCore.QSize(size, size)).toImage()
+        return [img.pixelColor(x, y).alpha() for y in range(size) for x in range(size)]
+
+    for group in (
+        ("front", "forward", "back", "backward", "align_top", "align_bottom"),
+        ("page_check", "project_check", "workspace_check", "check_display", "compile"),
+        ("page_search", "search", "page"),
+    ):
+        inks = [(n, drawn(n)) for n in group]
+        for i, (a, ink_a) in enumerate(inks):
+            for b, ink_b in inks[i + 1 :]:
+                pairs = list(zip(ink_a, ink_b))
+                apart = sum(abs(i - j) for i, j in pairs) / sum(max(i, j) for i, j in pairs)
+                assert apart >= 0.2, (a, b, apart)

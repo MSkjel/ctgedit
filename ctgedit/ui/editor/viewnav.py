@@ -39,20 +39,25 @@ ZOOM_MIN, ZOOM_MAX = ZOOM_LEVELS[0], ZOOM_LEVELS[-1]
 FIT_MARGIN = 40
 
 
-def fit_rect(page: QtCore.QRectF) -> QtCore.QRectF:
-    """The rect Fit Page fits: the page plus :data:`FIT_MARGIN` on every side."""
-    m = float(FIT_MARGIN)
-    return page.adjusted(-m, -m, m, m)
-
-
-def fit_zoom(page: QtCore.QRectF, size: QtCore.QSize) -> float:
+def fit_zoom(page: QtCore.QRectF, size: QtCore.QSize, band: tuple = (0, 0)) -> float:
     """The zoom Fit Page gives a page of ``page`` in a view of ``size`` (the viewport
-    without scroll bars): :func:`fit_rect` in the view less 2 px a side, fitInView's own rule.
-    0 with no page or no room."""
-    r = fit_rect(page)
-    if r.isNull() or r.width() <= 0 or r.height() <= 0 or size.width() <= 4 or size.height() <= 4:
+    without scroll bars): the page plus :data:`FIT_MARGIN` on every side in the view less
+    2 px a side, fitInView's own rule. ``band``: the px at the view's top and bottom that the
+    navigation bar takes: the page stays out of them. 0 with no page or no room."""
+    w, h = size.width() - 4, size.height() - 4
+    free = h - sum(band)
+    if page.isNull() or page.width() <= 0 or page.height() <= 0 or w <= 0 or free <= 0:
         return 0.0
-    return min((size.width() - 4) / r.width(), (size.height() - 4) / r.height())
+    wide, high = page.width() + 2 * FIT_MARGIN, page.height() + 2 * FIT_MARGIN
+    return min(w / wide, h / high, free / (page.height() + FIT_MARGIN))
+
+
+def fit_centre(page: QtCore.QRectF, size: QtCore.QSize, zoom: float, band: tuple = (0, 0)) -> QtCore.QPointF:
+    """The page point Fit Page puts in the view's middle: the page's own middle, moved no
+    more than keeps the page out of ``band`` (:func:`fit_zoom`)."""
+    beside = (size.height() - page.height() * zoom) / 2
+    top, bottom = band
+    return page.center() + QtCore.QPointF(0, (max(0, bottom - beside) - max(0, top - beside)) / zoom)
 
 
 #: one notch of the wheel zooms by this factor
@@ -315,7 +320,7 @@ class _ViewState:
 
 class CanvasNavigation:
     """The canvas's navigation (see the module notes). Mixed into CanvasView: it uses the
-    view's work-surface helpers (_zoom_to, _fit_to, sync_scene_rect, restore_view)."""
+    view's work-surface helpers (_zoom_to, _show_at, sync_scene_rect, restore_view)."""
 
     #: Settings > Canvas: a touchpad pans (off by default)
     TOUCHPAD_PANS = False

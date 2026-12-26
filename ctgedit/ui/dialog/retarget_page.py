@@ -40,7 +40,7 @@ class RetargetPageDialog(QtWidgets.QDialog):
         self.fill_button.setAutoDefault(False)
         self.fill_button.clicked.connect(lambda _=False: self.fill())
         bar = QtWidgets.QHBoxLayout()
-        for text, w in (("Find", self.find_edit), ("Replace with", self.replace_edit)):
+        for text, w in (("Find:", self.find_edit), ("Replace with:", self.replace_edit)):
             lab = QtWidgets.QLabel(text)
             lab.setBuddy(w)
             bar.addWidget(lab)

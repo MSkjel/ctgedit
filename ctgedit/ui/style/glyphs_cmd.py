@@ -1472,13 +1472,53 @@ def g_mouse(p, fg):
     lines(p, [(10.0, 2.8, 10.0, 7.8), (5.6, 7.8, 14.4, 7.8)])
 
 
+def _checked(p) -> None:
+    """The tick of a check at the lower right, cleared under it."""
+    punch_ellipse(p, R(10.0, 10.4, 9.4, 9.0))
+    p.setPen(QtGui.QPen(accent(), 1.8, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap, QtCore.Qt.RoundJoin))
+    poly(p, [(11.6, 14.8), (13.8, 17.0), (18.0, 12.4)])
+
+
 def g_workspace_check(p, fg):
     width(p, 1.3)
     p.drawRect(R(2.2, 2.6, 12.6, 11.4))
     lines(p, [(7.6, 2.6, 7.6, 14.0), (7.6, 8.2, 14.8, 8.2)])
-    punch_ellipse(p, R(10.0, 10.4, 9.4, 9.0))
-    p.setPen(QtGui.QPen(accent(), 1.8, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap, QtCore.Qt.RoundJoin))
-    poly(p, [(11.6, 14.8), (13.8, 17.0), (18.0, 12.4)])
+    _checked(p)
+
+
+def g_page_check(p, fg):
+    width(p, 1.4)
+    page_outline(p, 3.6, 2.4, 11.0, 14.4)
+    lines(p, [(6.2, 8.0, 12.0, 8.0), (6.2, 11.0, 12.0, 11.0)])
+    _checked(p)
+
+
+def g_project_check(p, fg):
+    g_folder(p, fg)
+    _checked(p)
+
+
+def g_page_search(p, fg):
+    """A page and a magnifier: Quick Open."""
+    page_outline(p, 3.6, 2.4, 11.0, 14.4)
+    punch_ellipse(p, R(7.4, 6.8, 9.6, 9.6))
+    magnifier(p, 12.2, 11.6, 3.8)
+
+
+def g_spanner(p, fg):
+    """An open-ended spanner."""
+    pen = QtGui.QPen(fg, 3.0)
+    pen.setCapStyle(QtCore.Qt.RoundCap)
+    p.setPen(pen)
+    lines(p, [(4.2, 15.8, 10.6, 9.4)])
+    pen.setWidthF(2.6)
+    pen.setCapStyle(QtCore.Qt.FlatCap)
+    p.setPen(pen)
+    path = QtGui.QPainterPath()
+    ring = R(9.4, 3.0, 7.6, 7.6)
+    path.arcMoveTo(ring, 85.0)
+    path.arcTo(ring, 85.0, 280.0)
+    p.drawPath(path)
 
 
 def g_check_display(p, fg):
@@ -2048,8 +2088,8 @@ ACTION_ICONS = {
     "act_go_tags": "variable_tags",
     "act_go_props": "properties",
     "act_go_history": "undo",
-    "act_next_panel": "forward",
-    "act_prev_panel": "back",
+    "act_next_panel": "nav_forward",
+    "act_prev_panel": "nav_back",
     # Edit > Select, the lock and hide commands (selecting and transforming)
     "act_deselect": "select_none",
     "act_invert_sel": "invert_selection",

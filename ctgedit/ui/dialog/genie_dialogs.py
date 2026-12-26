@@ -1153,10 +1153,10 @@ class GeniePasteDialog(_GenieDialogBase):
         row = QtWidgets.QHBoxLayout()
         self._series_widgets = []
         for text, field in (
-            ("Copies", self.copies_field),
-            ("Step", self.step_field),
-            ("Across", self.across_field),
-            ("Down", self.down_field),
+            ("Copies:", self.copies_field),
+            ("Step:", self.step_field),
+            ("Across:", self.across_field),
+            ("Down:", self.down_field),
         ):
             lab = QtWidgets.QLabel(text)
             lab.setBuddy(field)

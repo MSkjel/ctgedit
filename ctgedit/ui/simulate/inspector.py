@@ -165,7 +165,6 @@ class _Table(QtWidgets.QWidget):
         self.view.setAlternatingRowColors(True)
         self.view.setWordWrap(False)
         self.view.verticalHeader().setVisible(False)
-        self.view.verticalHeader().setDefaultSectionSize(theme.row_height())
         # the columns of every table: drag or double-click a
         # divider, the main text column takes the width, the widths set are remembered
         from .. import tables

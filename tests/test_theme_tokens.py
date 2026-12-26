@@ -243,6 +243,29 @@ def test_tab_shows_the_ring_and_a_click_does_not(theme, ring):
     dlg.close()
 
 
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_the_ring_of_the_filled_button_has_its_colour_on_both_sides(theme, ring, scheme):
+    T = theme
+    T.apply_theme(_app(), scheme, 1.0)
+    from ctgedit.ui.dialog.dialogs import GridSetupDialog
+
+    dlg = GridSetupDialog(8, True, True)
+    dlg.show()
+    dlg.activateWindow()
+    _pump()
+    ok = next(b for b in dlg.findChildren(QtWidgets.QPushButton) if b.property("primary"))
+    size = ok.size()
+    ok.setFocus(QtCore.Qt.TabFocusReason)
+    _pump()
+    img = ok.grab().toImage()
+    y = img.height() // 2
+    across = [img.pixelColor(x, y).name() for x in range(8)]
+    fill, mark = (QtGui.QColor(T.COLORS[k]).name() for k in ("accent", "on_accent"))
+    assert across[1] == fill and across[2:4] == [mark, mark] and across[5] == fill, across
+    assert ok.size() == size
+    dlg.close()
+
+
 def test_ring_rules_for_buttons_tabs_and_lists(theme):
     T = theme
     T.apply_theme(_app(), "light", 1.0)
@@ -394,6 +417,7 @@ def test_objects_tree_rows_follow_the_density(theme, win):
         tree.doItemsLayout()
         _pump()
         h[name] = tree.visualItemRect(tree.topLevelItem(1)).height()
+        assert h[name] == T.row_height()
     assert h["compact"] < h["touch"]
     _set("ui/density", "comfortable")
 
@@ -404,7 +428,7 @@ def test_comfortable_keeps_todays_paddings(theme):
     sheet = _app().styleSheet()
     for frag in (
         "QMenu::item { padding: 4px 24px 4px 14px; }",
-        "QListView::item, QTreeView::item { padding: 2px 4px; }",
+        "QListView::item, QTreeView::item { padding: 3px 4px; }",  # (as row_height)
         "padding: 5px 12px;",
         "padding: 4px 12px; }",
     ):

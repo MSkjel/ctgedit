@@ -8,6 +8,7 @@ from typing import Dict, List, Optional, Tuple
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from .prefs.settings import app_settings
+from .style.theme import row_height
 
 #: a fitted column is never wider than this (the user can drag it wider)
 MAX_FIT_WIDTH = 360
@@ -766,7 +767,8 @@ def make_resizable(
     main_min: Optional[int] = None,
     text_columns=(),
 ):
-    """Set up ``view``'s column header."""
+    """Set up ``view``'s column header, and a table's rows as high as a line of text (a table
+    with pictures sets its own height after)."""
     hdr = header_of(view)
     if hdr is None:
         return None
@@ -775,6 +777,8 @@ def make_resizable(
         return old
     if isinstance(view, QtWidgets.QAbstractItemView):
         view.setTabKeyNavigation(False)  # (Tab leaves the table; the arrow keys move in it)
+    if isinstance(view, QtWidgets.QTableView):
+        view.verticalHeader().setDefaultSectionSize(row_height())
     if not view.objectName():
         view.setObjectName(key.rsplit("/", 1)[-1])
     if fit_view:

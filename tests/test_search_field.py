@@ -103,7 +103,7 @@ def test_a_click_on_the_field_opens_the_palette(win):
 
 @pytest.mark.parametrize(
     "width,scale,state",
-    [(1600, 1.0, "wide"), (960, 1.0, "narrow"), (1024, 1.5, "narrow"), (820, 1.5, "button")],
+    [(1600, 1.0, "wide"), (960, 1.0, "narrow"), (1100, 1.5, "narrow"), (900, 1.5, "button")],
 )
 def test_the_field_narrows_with_the_window(win, width, scale, state):
     from ctgedit.ui.style import theme
@@ -130,7 +130,7 @@ def test_the_field_narrows_with_the_window(win, width, scale, state):
 
 def test_the_commands_stand_clear_of_the_menus_after_every_resize(win):
     corner = win.menuBar().cornerWidget(QtCore.Qt.TopRightCorner)
-    for width in (1600, 1024, 820, 700, 1600, 820):
+    for width in (1600, 1024, 820, 720, 1600, 820):
         win.resize(width, 900)
         _pump(3)
         assert corner.width() == corner.sizeHint().width(), width
@@ -153,6 +153,28 @@ def test_the_field_narrows_before_the_buttons_lose_their_names(win):
     assert at(px(hs.NARROW) + named) == ("narrow", True)
     assert at(px(hs.NARROW) + icons) == ("narrow", False)
     assert at(px(28) + icons) == ("button", False)
+
+
+def test_every_menu_stays_in_view_down_to_the_magnifiers_alone(win):
+    bar = win.menuBar()
+    for width in range(1200, 720, -20):
+        win.resize(width, 900)
+        _pump()
+        last = bar.actions()[-1]
+        assert bar.actionGeometry(last).right() < bar.cornerWidget(QtCore.Qt.TopRightCorner).x(), width
+
+
+def test_a_low_screen_holds_the_window_with_every_panel_open(win, fx_page):
+    win.open_document(fx_page("FxShapes"))
+    win._show_findings("page")
+    for dock in (win.dock_history, win.dock_tags, win.dock_library):
+        dock.show()
+        dock.raise_()
+    _pump()
+    assert win.minimumSizeHint().height() < 470
+    win.resize(1366, 500)
+    _pump()
+    assert win.height() == 500
 
 
 def test_the_new_settings_are_declared():

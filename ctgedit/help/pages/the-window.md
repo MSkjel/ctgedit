@@ -135,7 +135,8 @@ Double-click a floating panel's title to dock it again.
 ## Document tabs
 
 Each open page or library element has a tab with its own undo history, selection and zoom. A
-lock means read-only; a dot means unsaved changes. A middle click closes a tab.
+lock means read-only; a dot means unsaved changes. A middle click closes a tab. When the names
+do not all fit, the start they share is left out; point at a tab for the whole name.
 
 Right-click a tab for:
 
