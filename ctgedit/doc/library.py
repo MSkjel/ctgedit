@@ -699,25 +699,35 @@ class LibraryEdits:
         return True
 
     # -- a placed symbol's library link (Linkage page, Cut Link) --------------
-    def symbol_link(self, index: int) -> Optional[dict]:
-        """What the Linkage page shows for record ``index`` placed from a
-        library element: {'library', 'element', 'ext', 'path' (None when it
-        does not resolve), 'kind' ('symbol' | 'group' | 'template' | 'genie'),
-        'reference'}. None for an object without a library link."""
+    def _link_ref(self, index: int):
+        """(the library reference of record ``index``, its extension), or None."""
         from ..format.symbols import reference_from_object
 
         objs = self.parsed.page.objects
         if not 0 <= index < len(objs) or not objs[index].subtype_size & 0x1:
             return None
-        po = objs[index]
         try:
-            ref = reference_from_object(po)
+            ref = reference_from_object(objs[index])
         except Exception:  # noqa: BLE001
             _note_exc("library.LibraryEdits.symbol_link")
             ref = None
-        if ref is None:
+        return None if ref is None else (ref, (ref.ext or "ctl").lower())
+
+    def is_linked_symbol(self, index: int) -> bool:
+        """Whether record ``index`` is placed from a library symbol (no genie, no template)."""
+        got = self._link_ref(index)
+        return got is not None and got[1] == "ctl"
+
+    def symbol_link(self, index: int) -> Optional[dict]:
+        """What the Linkage page shows for record ``index`` placed from a
+        library element: {'library', 'element', 'ext', 'path' (None when it
+        does not resolve), 'kind' ('symbol' | 'group' | 'template' | 'genie'),
+        'reference'}. None for an object without a library link."""
+        got = self._link_ref(index)
+        if got is None:
             return None
-        ext = (ref.ext or "ctl").lower()
+        ref, ext = got
+        po = self.parsed.page.objects[index]
         kind = {"ctt": "template", "ctm": "genie"}.get(ext, "symbol" if po.type_code == 0x07 else "group")
         return dict(
             library=ref.library,

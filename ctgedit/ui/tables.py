@@ -8,7 +8,7 @@ from typing import Dict, List, Optional, Tuple
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from .prefs.settings import app_settings
-from .style.theme import row_height
+from .style.theme import field_row_height, row_height
 
 #: a fitted column is never wider than this (the user can drag it wider)
 MAX_FIT_WIDTH = 360
@@ -797,10 +797,7 @@ def make_resizable(
 
 def fit_rows_to_fields(view: QtWidgets.QTableView) -> None:
     """Rows as high as a field: the cells hold one, or are typed in (after make_resizable)."""
-    ed = QtWidgets.QLineEdit()
-    ed.ensurePolished()
-    height = ed.sizeHint().height() + 1  # (the grid's line)
-    view.verticalHeader().setDefaultSectionSize(height)
+    view.verticalHeader().setDefaultSectionSize(field_row_height())
 
 
 def state_of(view):

@@ -6,7 +6,7 @@ from typing import Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from .. import pixmaps
+from .. import pixmaps, tab_order
 from ...format.cnum import c_atoi, is_digits
 from . import modules as M
 from . import registry as R
@@ -280,6 +280,16 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             buttons = dialog_buttons(self, accept=self._ok, apply=self.apply, extra=(self._pin,))
         self._buttons = buttons
         lay.addWidget(buttons)
+        box = QtWidgets.QDialogButtonBox
+        done = buttons.button(box.Ok) or buttons.button(box.Close)
+        for keys, slot in (
+            (("Ctrl+Return", "Ctrl+Enter"), done.click),  # (Enter is a new line in a text)
+            (("Ctrl+Tab", "Ctrl+PgDown"), lambda: self._turn_page(1)),
+            (("Ctrl+Shift+Tab", "Ctrl+PgUp"), lambda: self._turn_page(-1)),
+        ):
+            sc = QtGui.QShortcut(self)
+            sc.setKeys([QtGui.QKeySequence(k) for k in keys])
+            sc.activated.connect(slot)
         self._load_values()
         self._disable_class_fields()
         self._disable_genie_root_drops()
@@ -408,22 +418,24 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
             return
         if inner is None:
             return
-        for w in inner.findChildren(QtWidgets.QWidget):
-            if isinstance(
-                w,
-                (
-                    QtWidgets.QPushButton,
-                    QtWidgets.QToolButton,
-                    QtWidgets.QTabBar,
-                    QtWidgets.QScrollBar,
-                    QtWidgets.QScrollArea,
-                    QtWidgets.QLabel,
-                ),
-            ):
-                continue
-            if w.isEnabled() and w.isVisibleTo(inner) and w.focusPolicy() & QtCore.Qt.TabFocus:
+        for w in tab_order.stops(inner):
+            if not isinstance(w, (QtWidgets.QPushButton, QtWidgets.QToolButton, QtWidgets.QTabBar)):
                 w.setFocus(QtCore.Qt.OtherFocusReason)
                 return
+
+    def focusNextPrevChild(self, forward: bool) -> bool:  # noqa: N802 -- Qt naming
+        return tab_order.step(self, forward)
+
+    def _turn_page(self, step: int) -> None:
+        """Ctrl+Tab: the next page, over every tab in order."""
+        ids = [
+            p.id
+            for p, w, k in self._pages
+            if w.isTabEnabled(k) and self._tabs.isTabEnabled(self._tabs.indexOf(w))
+        ]
+        now = self.current_page_id()
+        if now in ids:
+            self.show_page(ids[(ids.index(now) + step) % len(ids)])
 
     def _check_live(self) -> None:
         """What OK would refuse, said at once and OK / Apply disabled meanwhile (UI guide
@@ -698,6 +710,11 @@ class ObjectPropertiesDialog(QtWidgets.QDialog):
                 return
             except RuntimeError:  # swallow-ok: a widget deleted while we looked
                 continue
+
+    def sizeHint(self) -> QtCore.QSize:  # noqa: N802 -- Qt naming
+        """With room for the pages not built yet: the tallest is about 16 rows with the window."""
+        row = self._pin.sizeHint().height() + self.layout().spacing()
+        return super().sizeHint().expandedTo(QtCore.QSize(0, 16 * row))
 
     def fit_page_width(self) -> bool:
         """The sheet as wide as the page shown needs (its fields side by side, no sideways

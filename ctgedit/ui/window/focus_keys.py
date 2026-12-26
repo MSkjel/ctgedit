@@ -1,4 +1,4 @@
-"""Where the keys go: Delete, Esc and Tab act on what has the focus.
+"""Where the keys go: Delete, Esc, Tab and the menus' letters act on what has the focus.
 
 Delete deletes objects from the page and the Objects panel only. Esc in a panel puts the Select
 tool back and returns to the page. Tab skips a panel whose tab is not the current one."""
@@ -20,8 +20,33 @@ class FocusKeys(QtCore.QObject):
     no focused widget took, as they reach a panel or the editor window."""
 
     TYPES = (QtCore.QEvent.ShortcutOverride, QtCore.QEvent.KeyPress)
+    #: Alt and a key never types into one (AltGr is Ctrl and Alt)
+    FIELDS = (
+        QtWidgets.QLineEdit,
+        QtWidgets.QAbstractSpinBox,
+        QtWidgets.QComboBox,
+        QtWidgets.QPlainTextEdit,
+        QtWidgets.QTextEdit,
+    )
 
     def handle(self, obj, ev, t) -> bool:
+        if isinstance(obj, QtWidgets.QMenuBar):
+            # Alt, then F: the letter opens its menu, not the tool that has the same key
+            if t == QtCore.QEvent.ShortcutOverride and ev.modifiers() == QtCore.Qt.NoModifier:
+                ev.accept()
+                return True
+            return False
+        if isinstance(obj, self.FIELDS):
+            mods = ev.modifiers() & (QtCore.Qt.AltModifier | QtCore.Qt.ControlModifier)
+            if (
+                t == QtCore.QEvent.KeyPress
+                and mods == QtCore.Qt.AltModifier
+                and ev.text().isprintable()
+                and ev.text()
+            ):
+                ev.ignore()  # (its parents may know the key)
+                return True
+            return False
         if isinstance(obj, _Dock):
             win = obj.parentWidget()
         elif isinstance(obj, QtWidgets.QMainWindow):

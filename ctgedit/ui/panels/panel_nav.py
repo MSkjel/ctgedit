@@ -66,10 +66,12 @@ def _target(win, name: str) -> Optional[QtWidgets.QWidget]:
 
 
 def go_to(win, name: str) -> bool:
-    """Show the panel ``name`` (PANELS) and put the focus in it; 'page' = the canvas."""
+    """Show the panel ``name`` (PANELS) and put the focus in it; 'page' = the canvas. The
+    keyboard may be in another window: a floating panel, an object sheet."""
     attr = dict((n, d) for n, _l, d in PANELS).get(name, "")
-    if attr:
-        _show_dock(getattr(win, attr, None))
+    dock = getattr(win, attr, None) if attr else None
+    _show_dock(dock)
+    (dock or win).window().activateWindow()
     if name == "tags" and hasattr(win.tags_dock, "focus_search"):
         win.tags_dock.focus_search()
         return True
@@ -98,23 +100,14 @@ def show_panel(win, attr: str, focus: bool = True) -> None:
         (first_field(dock.widget()) or dock.widget()).setFocus(_REASON)
 
 
-def _left_dock(win):
-    """The left panel the user sees (of Objects, Library and Tags)."""
-    docks = [d for d in (win.dock_objects, win.dock_library, win.dock_tags) if d.isVisible()]
-    for d in docks:
-        if not d.visibleRegion().isEmpty():
-            return d
-    return docks[0] if docks else None
-
-
 def stops(win) -> List[str]:
     """The stops of Next Panel, in order (the ones shown now)."""
     out = ["page"]
     if win.dock_props.isVisible():
         out.append("props")
-    left = _left_dock(win)
-    if left is not None:
-        out.append({win.dock_objects: "objects", win.dock_library: "library", win.dock_tags: "tags"}[left])
+    # (Objects, Library and Tags: the one in front of its tabs, and those that float)
+    left = [(n, d) for n, _l, a in PANELS[1:4] if (d := getattr(win, a)).isVisible()]
+    out += [n for n, d in left if not d.visibleRegion().isEmpty()] or [n for n, _d in left[:1]]
     if win.doc_tabs.isVisible():
         out.append("tabs")
     return out
@@ -142,6 +135,7 @@ def cycle(win, step: int = 1) -> str:
     k = order.index(cur) if cur in order else (-1 if step > 0 else 0)
     nxt = order[(k + step) % len(order)]
     if nxt == "tabs":
+        win.activateWindow()
         win.doc_tabs.setFocus(_REASON)
     else:
         go_to(win, nxt)

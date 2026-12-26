@@ -285,6 +285,9 @@ class HiddenObjects:
             self.objects_dock.set_hidden(set())
             self._update_hidden_chip()
             return
+        if not self._hidden_roots:
+            say(self, "No objects are hidden.")
+            return
         self._set_hidden(set(), "show all hidden objects")
 
     def _update_hidden_chip(self) -> None:

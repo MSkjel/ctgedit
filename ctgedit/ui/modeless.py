@@ -90,9 +90,50 @@ def _rebind(fn, old, new):
     return fn
 
 
-#: the editor window's commands whose keys also work in its object and page windows (a
-#: window's own Save applies its typed values first)
-WINDOW_KEYS = ("act_save", "act_save_all", "act_undo", "act_redo", "act_simulate")
+#: the keys of the editor window's commands (its act_ attributes) work in its object and page
+#: windows too, as in a floating panel. Left out, and why:
+KEYS_LEFT_OUT = {
+    "the field with the keyboard has these": (
+        "act_cut",
+        "act_copy",
+        "act_paste",
+        "act_del",
+        "act_sel_all",
+        "act_repeat",  # (F4 opens a list)
+    ),
+    "the object sheet turns its own pages with these": ("act_next_page", "act_prev_page"),
+    "the page would close and take the window with it": ("act_close_doc", "act_close_all"),
+    "F1 opens the window's own help": ("act_help",),
+    "they change the selected objects under the values typed here": (
+        "act_dup",
+        "act_front",
+        "act_back",
+        "act_fwd",
+        "act_bwd",
+        "act_dist_h",
+        "act_dist_v",
+        "act_group",
+        "act_ungroup",
+        "act_rot_cw",
+        "act_rot_ccw",
+        "act_flip_h",
+        "act_flip_v",
+        "act_adjust",
+        "act_align_dialog",
+        "act_rename",
+        "act_lock_toggle",
+        "act_unlock_all",
+        "act_hide_toggle",
+        "act_isolate",
+        "act_edit_text",
+        "act_copy_appearance",
+        "act_paste_appearance",
+        "act_copy_animation",
+        "act_paste_animation",
+    ),
+}
+#: these save the page: the window's typed values are applied first
+_SAVES = ("act_save", "act_save_all", "act_save_as", "act_compile", "act_run")
 
 
 def field_has_undo(w) -> bool:
@@ -301,16 +342,19 @@ class ModelessMixin:
         return dlg
 
     def _forward_window_keys(self, dlg) -> None:
-        """Save, Save All, Undo, Redo and Simulate keep their keys in ``dlg`` (an object or
-        page window): Save applies the window's typed values first."""
+        """The editor window's keys in ``dlg``, an object or page window (KEYS_LEFT_OUT), but
+        for those it has a use of its own for."""
         app = QtWidgets.QApplication.instance()
         if app is not None and getattr(app, "_ctg_window_keys", None) is None:
             app._ctg_window_keys = WindowKeysFilter(app)
             app.installEventFilter(app._ctg_window_keys)
-        for name in WINDOW_KEYS:
-            act = getattr(self, name, None)
-            keys = act.shortcuts() if act is not None else []
-            if not keys:
+        out = {name for names in KEYS_LEFT_OUT.values() for name in names}
+        own = {k for sc in dlg.findChildren(QtGui.QShortcut) for k in sc.keys()}
+        for name, act in list(vars(self).items()):
+            if not name.startswith("act_") or name in out:
+                continue
+            keys = [k for k in act.shortcuts() if k not in own]
+            if not keys or act.shortcutContext() != QtCore.Qt.WindowShortcut:
                 continue
             fwd = QtGui.QAction(dlg)
             fwd.setShortcuts(keys)
@@ -321,7 +365,7 @@ class ModelessMixin:
     def _window_key(self, dlg, name: str) -> None:
         """A key of the editor window pressed in ``dlg`` (:meth:`_forward_window_keys`)."""
         host = getattr(dlg, "_ctg_host", self)
-        if name in ("act_save", "act_save_all"):
+        if name in _SAVES:
             if not commit_typing(dlg) or (has_pending(dlg) and not host._apply_pending_windows([(dlg, "")])):
                 from .notify import say
 

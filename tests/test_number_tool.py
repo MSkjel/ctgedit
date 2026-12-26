@@ -120,12 +120,13 @@ def test_number_tool_writes_the_expression(win, monkeypatch):
 
 def test_number_tool_cancel_places_nothing(win, monkeypatch):
     _answer(monkeypatch, None)
+    win.statusBar().clearMessage()
     n = len(win.doc.parsed.page.objects)
     win._on_draw_committed("number", {"rect": (40, 40, 110, 60)})
     assert len(win.doc.parsed.page.objects) == n
     assert not win.doc.can_undo()
-    assert win.statusBar().currentMessage().startswith("Could not place the number")
     assert win.tool_actions["select"].isChecked()
+    assert win.statusBar().currentMessage() == ""
 
 
 def test_text_and_button_tools_store_ctdraw_defaults(win):

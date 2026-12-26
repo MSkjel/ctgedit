@@ -739,6 +739,13 @@ def row_height(role: str = "body", lines: int = 1) -> int:
     return line * max(1, int(lines)) + 2 * (px(1) + int(density("row_pad")))
 
 
+def field_row_height() -> int:
+    """The height of a table row whose cells hold a field or are typed in."""
+    ed = QtWidgets.QLineEdit()
+    ed.ensurePolished()
+    return ed.sizeHint().height() + 1  # (the grid's line)
+
+
 # --------------------------------------------------------------------------- canvas colours
 #: canvas overlay roles and the alpha each draws with (theme.canvas_colour)
 CANVAS_ALPHA = {"selection": 255, "hover": 170, "marquee": 40, "handle_edge": 255}
@@ -1929,6 +1936,7 @@ def scroll_body(dialog: QtWidgets.QWidget):
     outer = QtWidgets.QVBoxLayout(dialog)
     area = QtWidgets.QScrollArea(dialog)
     area.setObjectName("dialogBody")
+    area.setFocusPolicy(QtCore.Qt.NoFocus)  # (Tab goes to its fields)
     area.setFrameShape(QtWidgets.QFrame.NoFrame)
     area.setWidgetResizable(True)
     area.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)

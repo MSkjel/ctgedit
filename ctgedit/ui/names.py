@@ -100,8 +100,7 @@ def is_placed_symbol(obj) -> bool:
 
 def kind_code(obj) -> str:
     """The object's kind code ('rectangle', 'symbol_set'), 'symbol' for a placed group-root
-    symbol (:func:`is_placed_symbol`): what the selection filter and Select Same > Kind
-    group by, as the rows name it."""
+    symbol (:func:`is_placed_symbol`): what the selection filter groups by."""
     k = getattr(getattr(obj, "kind", None), "value", "") or ""
     return "symbol" if k == "genie" and is_placed_symbol(obj) else k
 

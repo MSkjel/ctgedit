@@ -160,13 +160,9 @@ class CanvasSelection:
         if mode == "element":
             return self._element_key(o) or None
         if mode == "kind":
-            from ..names import kind_code
+            from ..names import kind_name
 
-            code = kind_code(o)  # (a placed group-root symbol: 'symbol')
-            for k, group in enumerate(self._SEL_FILTERS):
-                if group and code in group:
-                    return "group%d" % k
-            return code
+            return kind_name(o)
         if mode == "fill":
             return st.fill_colour if st.filled and st.fill_colour is not None else None
         if mode == "line_colour":

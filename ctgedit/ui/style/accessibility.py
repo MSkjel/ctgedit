@@ -273,6 +273,8 @@ class FocusRing(QtCore.QObject):
     def mark(self, w: QtWidgets.QWidget) -> None:
         from .theme import KBD_FOCUS_PROP
 
+        if isinstance(w, QtWidgets.QMenuBar):
+            return  # (it lights its own item, and polishing it shuts the menu just opened)
         try:
             if w.property(KBD_FOCUS_PROP):
                 return

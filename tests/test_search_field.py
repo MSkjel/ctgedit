@@ -48,17 +48,6 @@ def test_the_search_field_and_the_run_commands_are_at_the_right_of_the_menus(win
     # they keep these short names when the command's own changes
     win.act_run.setText("Open Runtime Manager")
     assert order[3].text() == "Run" and order[3].accessibleName() == "Open Runtime Manager"
-    # Focus Mode hides the row; the search still opens from its key
-    win.act_focus_mode.trigger()
-    _pump()
-    try:
-        assert win.menuBar().height() == 0
-        win.act_palette.trigger()
-        _pump()
-        assert win.palette_popup.isVisible()
-    finally:
-        win.palette_popup.hide()
-        win.act_focus_mode.trigger()
 
 
 def test_typing_rect_shows_rectangle_under_the_field(win):

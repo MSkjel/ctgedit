@@ -10,19 +10,14 @@ class CanvasSelection:
     """Which objects the canvas can select, in what order, and box selection (mixed into CanvasView)."""
 
     def select_units(self, units: list, reveal: bool = True) -> None:
-        """Select ``units`` as a click would (selectionChanged follows), scroll them into
-        view and name them on the status bar: the keyboard's way to select."""
+        """Select ``units`` as a click would (selectionChanged follows) and scroll them into
+        view: the keyboard's way to select."""
         units = [list(u) for u in units if u]
         self._set_units(units)
         if units:
             self._key_root = min(units[-1])
         if reveal:
             self.reveal_selection()
-        if units:
-            if len(units) == 1:
-                self.statusMessage.emit(self.unit_label(min(units[0])))
-            else:
-                self.statusMessage.emit("%d objects" % len(units))
 
     def _box_units(self, rect: QtCore.QRectF, touch: bool) -> list:
         """The units a selection box ``rect`` takes: whole inside it (Enclose) or crossed

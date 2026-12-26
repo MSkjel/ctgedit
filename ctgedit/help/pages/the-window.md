@@ -253,7 +253,7 @@ Help > Keyboard Shortcuts ([[Ctrl+/]]) lists every command's keys. **Record Keys
 Keys that work everywhere:
 
 - [[Alt+0]] goes to the page; [[Alt+1]] to [[Alt+5]] go to the Objects panel, Library search,
-  Tags search, Properties and History.
+  Tags search, Properties and History, also when the panel floats.
 - [[Ctrl+F6]] cycles between the page, panels and tabs; [[Ctrl+Shift+F6]] goes back.
 - [[Tab]] moves through a panel's fields and out of its lists; [[Esc]] returns to the page and
   puts the Select tool back.
@@ -309,16 +309,13 @@ View > Panels > Changes lists each new, changed or removed object with what chan
 new value. Double-click a row to go to the object. **Restore This Object** puts the object back as
 it was in the saved file, or in the version you compare with, as one undo step.
 
-## More room for drawing
-
-View > Layout > More Room for Drawing ([[Ctrl+Shift+F1]]) hides the Objects, Library and Tags panels
-and fits the page. [[Alt+1]] to [[Alt+3]] still show those panels. Turn it
-off to get the layout back.
-
 ## Focus Mode and resetting the layout
 
-View > Layout > Focus Mode hides the menu bar ([[Alt]] shows it). View > Layout > Reset UI Layout
-restores the default panels. View > Refresh rereads the page's libraries and redraws.
+View > Layout > Focus Mode ([[Ctrl+Shift+F1]]) hides the panels and the menu bar, and brings them
+back as they were. Meanwhile [[Alt]] shows the menus and [[Alt+1]] to [[Alt+5]] a panel.
+
+View > Layout > Reset UI Layout puts the panels back as at the first start. View > Refresh rereads
+the page's libraries and redraws.
 
 > **Coming from the Graphics Builder:** the toolbox is the tool row (the floating one
 > is on [[F3]]); Tools > Settings is Tools > Settings. For its look, set Outside the page to Page

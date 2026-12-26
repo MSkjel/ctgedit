@@ -38,7 +38,7 @@ class SelectionContext:
             out += [self.act_font_dialog, self.act_edit_text]
             out += self.text_flag_actions + self.justify_actions + self.effect_actions
         if "GENIE" in traits:
-            out += [self.act_genie_params, self.act_replace_genie, self.act_cut_link, self.act_copy_to_lib]
+            out += [self.act_genie_params, self.act_replace_genie, self.act_copy_to_lib]
         return out
 
     def _schedule_hud(self, *_args) -> None:

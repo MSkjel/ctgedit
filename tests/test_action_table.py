@@ -48,6 +48,7 @@ def test_the_table_greys_commands_without_a_page():
         for rule, names in MainWindow.ENABLE_WHEN.items():
             for n in names:
                 assert not getattr(w, n).isEnabled(), (rule, n)
+        assert not w.act_save_all.isEnabled()
         assert w.act_new.isEnabled() and w.act_open.isEnabled()
         # (Update Pages picks any root project of the install: nothing needs to be open)
         assert w.act_update_pages.isEnabled()

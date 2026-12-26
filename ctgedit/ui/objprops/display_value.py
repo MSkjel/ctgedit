@@ -149,7 +149,9 @@ class DisplayValueEditor(ConditionsEditing):
         from ..editor.inplace_text import ENTER_HINT
 
         page = QtWidgets.QWidget()
-        row = QtWidgets.QHBoxLayout(page)
+        grid = QtWidgets.QGridLayout(page)
+        grid.setColumnStretch(1, 1)
+        grid.setRowStretch(0, 1)
         # the Type radios + Clear Property
         box = QtWidgets.QGroupBox("Type")
         bl = QtWidgets.QVBoxLayout(box)
@@ -165,11 +167,11 @@ class DisplayValueEditor(ConditionsEditing):
         self._btn_clear = QtWidgets.QPushButton("Clear Property")
         self._btn_clear.setToolTip("Clear this type's settings; the object's text stays")
         self._btn_clear.clicked.connect(self._clear)
-        bl.addWidget(self._btn_clear)
-        row.addWidget(box)
+        grid.addWidget(box, 0, 0)
+        grid.addWidget(self._btn_clear, 1, 0)
 
         self._stack = QtWidgets.QStackedWidget()
-        row.addWidget(self._stack, 1)
+        grid.addWidget(self._stack, 0, 1, 2, 1)
 
         # On / Off
         w = QtWidgets.QWidget()

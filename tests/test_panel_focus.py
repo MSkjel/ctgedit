@@ -179,3 +179,27 @@ def test_tab_leaves_every_table():
     t = QtWidgets.QTableWidget(2, 2)
     tables.make_resizable(t, "test/focus")
     assert not t.tabKeyNavigation()
+
+
+def test_the_keys_reach_a_floating_panel_and_leave_it(win):
+    win.dock_objects.show()
+    win.dock_objects.setFloating(True)
+    _pump(4)
+    win.activateWindow()
+    win.view.setFocus()
+    _pump(2)
+    _press(Key.Key_1, QtCore.Qt.AltModifier)
+    assert win.dock_objects.isAncestorOf(_focus()) and win.dock_objects.isActiveWindow()
+    _press(Key.Key_4, QtCore.Qt.AltModifier)
+    assert win.dock_props.isAncestorOf(_focus()) and win.isActiveWindow()
+    _press(Key.Key_1, QtCore.Qt.AltModifier)
+    _press(Key.Key_0, QtCore.Qt.AltModifier)
+    assert _on_page(win) and win.isActiveWindow()
+    # Next Panel: round every panel shown and back to the page
+    seen = []
+    while not seen or not _on_page(win):
+        _press(Key.Key_F6, QtCore.Qt.ControlModifier)
+        dock = _dock_of(_focus())
+        seen.append(dock.objectName() if dock is not None else "")
+        assert len(seen) < 8, seen
+    assert {"dock_objects", "dock_library", "dock_props"} <= set(seen)

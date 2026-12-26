@@ -155,7 +155,6 @@ class NodeEditing:
                 # a number without an expression does not compile: ask first
                 expr = self._ask_number_expression()
                 if expr is None:
-                    say(self, "Could not place the number: no expression was entered.", "warning")
                     return
                 kw["text"] = expr
             if tool == "symbol_set":

@@ -28,6 +28,7 @@ class PageScroll(QtWidgets.QScrollArea):
 
     def __init__(self, page: QtWidgets.QWidget, parent=None):
         super().__init__(parent)
+        self.setFocusPolicy(QtCore.Qt.NoFocus)  # (Tab goes to its fields)
         self.setWidgetResizable(True)
         self.setFrameShape(QtWidgets.QFrame.NoFrame)
         self.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
@@ -227,6 +228,9 @@ class CurrentStack(QtWidgets.QStackedWidget):
         if w is None:
             return super().minimumSizeHint()
         return w.minimumSizeHint().expandedTo(w.minimumSize())
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 -- Qt API
+        return False  # (its layout would answer for the tallest page)
 
 
 def note(label: QtWidgets.QLabel) -> QtWidgets.QLabel:

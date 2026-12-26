@@ -189,6 +189,7 @@ class StartPage(QtWidgets.QWidget):
         self._card_host.setObjectName("cards")
         FlowLayout(self._card_host, _sp(3))
         scroll = QtWidgets.QScrollArea(self)
+        scroll.setFocusPolicy(QtCore.Qt.NoFocus)  # (Tab goes to its cards)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
         scroll.setStyleSheet("QScrollArea, QWidget#cards { background: transparent; }")

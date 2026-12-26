@@ -13,6 +13,7 @@ class FitScroll(QtWidgets.QScrollArea):
     def __init__(self, body: QtWidgets.QWidget, lines: int = 4, parent=None):
         super().__init__(parent)
         self._lines = lines
+        self.setFocusPolicy(QtCore.Qt.NoFocus)  # (Tab goes to its fields)
         self.setFrameShape(QtWidgets.QFrame.NoFrame)
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)

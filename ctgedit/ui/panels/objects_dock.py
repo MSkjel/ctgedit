@@ -433,11 +433,11 @@ class _RowDelegate(QtWidgets.QStyledItemDelegate):
         editor.selectAll()
 
     def setModelData(self, editor, model, index) -> None:  # noqa: N802
-        idx = index.data(_USER_ROLE)
-        name = editor.text().strip()
-        if idx is None or name == self._dock.object_name(idx):
-            return
-        self._dock.renameRequested.emit(idx, name)
+        self._rename(index.data(_USER_ROLE), editor.text().strip())
+
+    def _rename(self, idx, name: str) -> None:
+        if idx is not None and name != self._dock.object_name(idx):
+            self._dock.renameRequested.emit(idx, name)
 
     def updateEditorGeometry(self, editor, option, index) -> None:  # noqa: N802
         idx = index.data(_USER_ROLE)
@@ -461,6 +461,12 @@ class _RowDelegate(QtWidgets.QStyledItemDelegate):
             if problem:
                 self._dock._show_name_problem(editor, problem)
                 return True  # the editor stays open
+            # (closed first: the rename makes the row again, and a row that goes with the
+            # focus in it hands the focus to the next panel)
+            idx, name = editor.property("ctgIndex"), editor.text().strip()
+            self.closeEditor.emit(editor, QtWidgets.QAbstractItemDelegate.RevertModelCache)
+            self._rename(idx, name)
+            return True
         if isinstance(editor, QtWidgets.QLineEdit) and t == QtCore.QEvent.FocusOut:
             problem = self._dock._name_problem_of(editor)
             if problem:
@@ -766,6 +772,8 @@ class ObjectsDock(QtWidgets.QWidget):
         self._tree.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self._delegate = _RowDelegate(self)
         self._tree.setItemDelegate(self._delegate)
+        self._rename_back = None
+        self._delegate.closeEditor.connect(self._rename_closed)  # (after the tree's own)
         self._sync_row_sizes()
         self._apply_columns()
 
@@ -2055,9 +2063,10 @@ class ObjectsDock(QtWidgets.QWidget):
         return ""
 
     @_rows_complete
-    def start_rename(self, idx=None) -> bool:
+    def start_rename(self, idx=None, back=None) -> bool:
         """Edit the name of row ``idx`` (the current row) in place; False when it cannot be
-        renamed (the reason goes to the status bar)."""
+        renamed (the reason goes to the status bar). ``back``: the widget that has the
+        keyboard afterwards (the list)."""
         if idx is None:
             it = self._tree.currentItem()
             idx = it.data(0, _USER_ROLE) if it is not None else None
@@ -2086,7 +2095,13 @@ class ObjectsDock(QtWidgets.QWidget):
         if tree.state() != QtWidgets.QAbstractItemView.EditingState:
             notify.say(self, "The name cannot be edited here now.", "warning")
             return False
+        self._rename_back = back
         return True
+
+    def _rename_closed(self, *_a) -> None:
+        back, self._rename_back = self._rename_back, None
+        if back is not None and self._tree.hasFocus():
+            back.setFocus(QtCore.Qt.OtherFocusReason)
 
     @staticmethod
     def _row_hidden(item) -> bool:

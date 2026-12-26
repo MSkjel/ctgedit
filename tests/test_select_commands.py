@@ -104,7 +104,7 @@ def test_select_all_honours_the_filter(mixer):
 def test_the_filter_and_select_same_take_a_placed_symbol_as_a_symbol(fx_page):
     """FxSymbols' placed group-root symbols (FxLinkedBox and the rest: the reader's genie
     kind, 'Symbol' in their rows, CtDraw's name) pass the Symbols filter, not the Genies and
-    groups one, and Select Same > Kind groups them with the symbols."""
+    groups one, and Select Same > Kind takes them as symbols."""
     from ctgedit.ui.names import is_placed_symbol
 
     w = _open(fx_page("FxSymbols"))
@@ -120,7 +120,8 @@ def test_the_filter_and_select_same_take_a_placed_symbol_as_a_symbol(fx_page):
         assert not placed & set(w._sel)
         w.sel_filter.setCurrentIndex(0)
         sets = [r for r in page.roots() if page.objects[r].kind.value == "symbol_set"]
-        assert sets and {w._same_key(r, "kind") for r in sorted(placed) + sets} == {"group5"}
+        assert {w._same_key(r, "kind") for r in placed} == {"Symbol"}
+        assert sets and {w._same_key(r, "kind") for r in sets} == {"Symbol set"}
     finally:
         _close(w)
 
@@ -170,7 +171,8 @@ def test_select_same_kind_fill_size_font_line_and_expression(mixer):
     ]
     r0 = rects[0]
     o0 = page.objects[r0]
-    check("kind", r0, lambda o: o.kind.value in ("rectangle", "ellipse", "polygon"))
+    assert {page.objects[r].kind.value for r in page.roots()} & {"ellipse", "polygon"}
+    check("kind", r0, lambda o: o.kind.value == "rectangle")
     got = check("fill", r0, lambda o: o.style.filled and o.style.fill_colour == o0.style.fill_colour)
     assert len(got) >= 1
     check(
@@ -203,6 +205,16 @@ def test_select_same_kind_fill_size_font_line_and_expression(mixer):
     w.view.select_units([w.view._resolve_unit(valves[0])], reveal=False)
     w.select_same("fill")
     assert "has no fill" in w.statusBar().currentMessage()
+    # and the command is grey, with what it needs
+    from ctgedit.ui.style.tips import needs
+
+    assert not w.act_select_same_fill.isEnabled()
+    assert needs(w.act_select_same_fill) == "Select an object with a fill first."
+    assert w.act_select_same_element.isEnabled() and w.act_select_same_anim.isEnabled()
+    w._set_selection([r0])
+    assert w.act_select_same_fill.isEnabled() and w.act_select_same_kind.isEnabled()
+    assert not w.act_select_same_element.isEnabled() and not w.act_select_same_font.isEnabled()
+    assert not w.act_cut_link.isEnabled() and needs(w.act_cut_link) == "Select a symbol first."
 
 
 def test_right_click_a_valve_select_same_library_element(mixer):
@@ -472,3 +484,19 @@ def test_the_new_commands_are_in_the_menus_with_icons_and_descriptions(about):
         assert a.objectName() == n and not a.icon().isNull(), n
         assert DESCRIPTIONS.get(n), n
         assert id(a) in in_menus, n
+
+
+def test_show_all_hidden_objects_says_when_there_are_none(mixer):
+    w = mixer
+    steps = len(w.doc._undo)
+    w.act_show_all_roots.trigger()
+    assert w.statusBar().currentMessage() == "No objects are hidden."
+    assert len(w.doc._undo) == steps
+
+
+def test_the_keyboards_selection_names_the_object_once(mixer):
+    w = mixer
+    w.statusBar().clearMessage()
+    assert w.view.select_next()
+    assert w._sel and " AN " in w.lbl_sel.text()
+    assert w.statusBar().currentMessage() == ""

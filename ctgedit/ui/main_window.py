@@ -103,7 +103,7 @@ from .dialog.history_versions import VersionCommands
 from .editor.underlay import UnderlayCommands
 from .window.libwatch import LibraryWatch
 from .window.page_debug import PageDebugViews
-from .window.drawing_room import DrawingRoom
+from .window.focus_mode import FocusMode
 from .window.start_layout import StartLayout
 from .window.tool_row import ToolRow
 from .notify import hint, say
@@ -165,7 +165,7 @@ class MainWindow(
     UnderlayCommands,
     LibraryWatch,
     PageDebugViews,
-    DrawingRoom,
+    FocusMode,
     StartLayout,
     ToolRow,
     WindowState,
@@ -456,6 +456,7 @@ class MainWindow(
         from .panels import docking
 
         docking.install_all(self)
+        self._first_layout = self.saveState()
 
         self.objects_dock.selectionChanged.connect(self._on_dock_selection)
         self.objects_dock.deleteRequested.connect(self._delete_indices)
@@ -721,12 +722,10 @@ class MainWindow(
         )
         # the earlier saved versions of the page (ui/dialog/history_versions)
         self.act_page_history = self._act("Page History…", self.page_history, None, "page_history")
-        self.act_focus_mode = self._act("Focus Mode", self._toggle_focus_mode, checkable=True)
-        self.act_reset_ui = self._act("Reset UI Layout", self._reset_ui_layout)
-        # View > Layout > More Room for Drawing (window/drawing_room)
-        self.act_drawing_room = self._act(
-            "More Room for Drawing", self._toggle_drawing_room, "Ctrl+Shift+F1", checkable=True
+        self.act_focus_mode = self._act(
+            "Focus Mode", self._toggle_focus_mode, "Ctrl+Shift+F1", checkable=True
         )
+        self.act_reset_ui = self._act("Reset UI Layout", self._reset_ui_layout)
 
         self.act_front = self._act("Bring to Front", lambda: self._reorder(self._sel, "front"), None, "front")
         self.act_back = self._act("Send to Back", lambda: self._reorder(self._sel, "back"), None, "back")
@@ -1516,7 +1515,6 @@ class MainWindow(
         self._build_panels_menu(v)
         self._add_all(
             v.addMenu("Layout"),
-            self.act_drawing_room,
             self.act_focus_mode,
             self.act_show_tools,
             self.act_status_bar,
@@ -1570,7 +1568,7 @@ class MainWindow(
         panels.addAction(self.act_prev_panel)
 
     def _build_text_menu(self) -> None:
-        tm = self.menuBar().addMenu("&Text")
+        tm = self.menuBar().addMenu("Te&xt")
         tm.addAction(self.act_edit_text)
         tm.addAction(self.act_font_dialog)
         tm.addSeparator()

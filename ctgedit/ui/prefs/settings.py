@@ -245,10 +245,6 @@ SETTINGS_KEYS = {
     "view/zoom_window_factor": 4,
     "win/geometry": None,
     "win/state": None,
-    # View > Layout > More Room for Drawing (ui/window/drawing_room): on, the layout from
-    # before it
-    "win/drawing_room": False,
-    "win/drawing_room_state": None,
     # Settings > Keyboard: the keymap preset ('ctgedit' | 'builder' | 'design')
     "ui/prefs/keymap": "ctgedit",
     # the first run's status hint naming Ctrl+K and Ctrl+/ was shown

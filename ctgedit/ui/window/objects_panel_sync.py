@@ -206,9 +206,10 @@ class ObjectsPanelSync:
             self.rename_objects_dialog()
             return
         idx = self._sel[0]
+        back = self.view if self.view.hasFocus() else None
         self.dock_objects.show()
         self.dock_objects.raise_()
-        self.objects_dock.start_rename(idx)  # (the editor has the focus)
+        self.objects_dock.start_rename(idx, back)  # (the editor has the focus)
 
     def rename_objects_dialog(self) -> None:
         """Edit > Rename Objects…: the selected objects by a pattern, or a find and replace

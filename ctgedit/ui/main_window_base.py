@@ -334,8 +334,7 @@ DESCRIPTIONS = {
     "act_navigator": "Show a small map of the page over the canvas.",
     "act_grid_setup": "Set the grid's pitch and origin, and turn its display and snap on or off.",
     "act_page_defaults": "Choose the style, size and template new pages start with.",
-    "act_focus_mode": "Hide the menu bar to give the page the room. Alt shows it.",
-    "act_drawing_room": "Hide the panels at the left. Turn it off to bring them back.",
+    "act_focus_mode": "Hide the panels and the menu bar. Alt shows the menus.",
     "act_reset_ui": "Put the panels and the toolbars back where they started.",
     "act_transparent_paste": "Choose the colour that is see-through in pasted pictures.",
     "act_print_setup": "Choose the printer, the paper and its orientation.",
@@ -466,7 +465,7 @@ COMMAND_WORDS = {
     "act_zoom_fit": ("zoom",),
     "act_zoom_all": ("zoom",),
     "act_zoom_window": ("loupe",),
-    "act_drawing_room": ("focus", "space", "hide panels", "canvas"),
+    "act_focus_mode": ("more room", "space", "hide panels", "hide menu bar", "full page", "canvas"),
     "act_palette": ("commands", "search", "find"),
     "act_retarget_page": ("replace tags", "change tags"),
     "act_show_tools": ("toolbox", "toolbar"),
@@ -518,7 +517,7 @@ SUBMENU_DESCRIPTIONS = {
     "Underlay": "A page, picture or earlier version drawn faded, to place objects by.",
     "Labels": "How the page's @( ) language labels are shown.",
     "Panels": "Show or hide the panels, and move the keyboard to one.",
-    "Layout": "What surrounds the canvas: more room, Focus Mode, the toolbox and the status bar.",
+    "Layout": "What surrounds the canvas: Focus Mode, the toolbox and the status bar.",
     "Colours": "Swap, adjust and choose colours.",
     "Colours of New Objects": "The fill, line and text colours new objects get.",
     "Pictures": "Edit, replace, export and resample pictures; find duplicates.",
@@ -628,7 +627,6 @@ class WindowState:
     act_del: Any  # set in main_window.py
     act_dist_h: Any  # set in main_window.py
     act_dist_v: Any  # set in main_window.py
-    act_drawing_room: Any  # set in main_window.py
     act_dup: Any  # set in main_window.py
     act_edit_template: Any  # set in main_window.py
     act_edit_text: Any  # set in main_window.py
@@ -697,6 +695,13 @@ class WindowState:
     act_run: Any  # set in main_window.py
     act_same_size: Any  # set in main_window.py
     act_save_view: Any  # set in main_window.py
+    act_select_same_anim: Any  # set in main_window.py
+    act_select_same_element: Any  # set in main_window.py
+    act_select_same_fill: Any  # set in main_window.py
+    act_select_same_font: Any  # set in main_window.py
+    act_select_same_line_colour: Any  # set in main_window.py
+    act_select_same_line_width: Any  # set in main_window.py
+    act_select_same_size: Any  # set in main_window.py
     act_selection_hud: Any  # set in main_window.py
     act_show_all_roots: Any  # set in main_window.py
     act_show_guides: Any  # set in main_window.py

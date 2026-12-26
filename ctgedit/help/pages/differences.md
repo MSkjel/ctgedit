@@ -26,7 +26,7 @@ maps its commands, lists what works differently, and what isn't supported yet.
 | View > Show Zoom ([[F10]]) | View > Zoom > Magnifier ([[F10]]) |
 | View > Grid Setup, Snap to Grid ([[F8]]) | View > Grid |
 | View > Guidelines Setup, Snap to Guidelines ([[F7]]) | View > Guidelines |
-| View > Show Tool Bar, Show Scroll Bars | always there (View > Layout > Focus Mode hides the menu bar) |
+| View > Show Tool Bar, Show Scroll Bars | always there (View > Layout > Focus Mode hides the menu bar and the panels) |
 | View > Cursor Keys Slow Speed | Tools > Advanced > Cursor Keys Slow Speed |
 | Objects menu (the drawing tools) | the same, the tool row, the toolbox ([[F3]]) |
 | Objects > Trend, Cicode Object, Web Content, Scheduler | Objects and Objects > Insert (and Insert in the tool row) |

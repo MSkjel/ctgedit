@@ -348,7 +348,7 @@ class ViewState:
             "act_export_page",
             "act_retarget_page",
             "act_show_all_roots",
-            "act_drawing_room",
+            "act_focus_mode",
             "act_mark_changes",
             "act_page_props",
             "act_print",
@@ -413,14 +413,7 @@ class ViewState:
             "act_rename",
             # Edit > Select, Edit > Hide or Show Selection
             "act_deselect",
-            "act_select_same_element",
             "act_select_same_kind",
-            "act_select_same_fill",
-            "act_select_same_line_colour",
-            "act_select_same_line_width",
-            "act_select_same_font",
-            "act_select_same_size",
-            "act_select_same_anim",
             "act_hide_toggle",
         ),
         "multi": ("act_same_size", "act_space_equally", "act_arrange_grid"),
@@ -438,6 +431,7 @@ class ViewState:
         ),
         # the document tabs' commands (on the tab the tab menu was opened on, or the current)
         "tab": (
+            "act_save_all",
             "act_copy_page_path",
             "act_copy_page_name",
             "act_reveal_page",
@@ -456,6 +450,13 @@ class ViewState:
         "act_paste_animation",
         "act_ungroup",
         "act_cut_link",
+        "act_select_same_element",
+        "act_select_same_fill",
+        "act_select_same_line_colour",
+        "act_select_same_line_width",
+        "act_select_same_font",
+        "act_select_same_size",
+        "act_select_same_anim",
         "act_edit_definition",
         "act_update_composite",
         "act_lock_background",
@@ -502,7 +503,6 @@ class ViewState:
         "act_new",
         "act_open",
         "act_quick_open",
-        "act_save_all",
         "act_options",
         "act_page_defaults",
         "act_manage_styles",
@@ -512,7 +512,6 @@ class ViewState:
         "act_copy_diag",
         "act_help",
         "act_reset_ui",
-        "act_focus_mode",
         "act_status_bar",
         "act_show_tools",
         "act_selection_hud",
@@ -743,10 +742,29 @@ class ViewState:
             0 <= i < len(objects) and objects[i].members and self._drawable_members(i) for i in roots
         )
         self.act_ungroup.setEnabled(any_container)
-        self._enable_library_actions(has_doc, has_sel, is_page, traits, one)
+        self._enable_select_same(roots)
+        self._enable_library_actions(has_doc, roots, is_page, traits)
         self._enable_picture_and_text_actions(has_sel, traits, one)
         # Edit > Repeat: the last repeatable command, while it can run (ui/prefs/keymap)
         self.act_repeat.setEnabled(_keymap.repeat_ok(self))
+
+    def _enable_select_same(self, roots: set[int]) -> None:
+        """Select Same, by what the unit selected has (of several, the one clicked last decides
+        when the command runs)."""
+        root = next(iter(roots)) if len(roots) == 1 else None
+
+        def can(mode: str) -> bool:
+            if root is None:
+                return bool(roots)
+            return root < len(self.doc.page.objects) and self._same_key(root, mode) is not None
+
+        self.act_select_same_element.setEnabled(can("element"))
+        self.act_select_same_fill.setEnabled(can("fill"))
+        self.act_select_same_line_colour.setEnabled(can("line_colour"))
+        self.act_select_same_line_width.setEnabled(can("line_width"))
+        self.act_select_same_font.setEnabled(can("font"))
+        self.act_select_same_size.setEnabled(can("size"))
+        self.act_select_same_anim.setEnabled(can("anim"))
 
     def _enable_paste_composite(self, has_doc: bool) -> None:
         """Paste Composite Genie, and what it needs while greyed."""
@@ -760,12 +778,12 @@ class ViewState:
         self.act_paste_composite.setEnabled(bool(has_doc and self.doc.composites_allowed))
         refresh_need_tip(self.act_paste_composite)
 
-    def _enable_library_actions(self, has_doc: bool, has_sel: bool, is_page: bool, traits, one: bool) -> None:
-        """The template, genie and library element commands (``traits`` = the selection's,
-        ``one`` = one unit selected)."""
+    def _enable_library_actions(self, has_doc: bool, roots: set[int], is_page: bool, traits) -> None:
+        """The template, genie and library element commands (``traits`` = the selection's)."""
+        one = len(roots) == 1
         has_tpl = is_page and self._page_has_template()
         # (a selection of several units: every placed symbol's link is cut, as one step)
-        self.act_cut_link.setEnabled(has_sel)
+        self.act_cut_link.setEnabled(any(self.doc.is_linked_symbol(r) for r in roots))
         self._enable_definition_actions(one)
         self.act_cut_template_link.setEnabled(has_tpl)
         self.act_edit_template.setEnabled(has_tpl)
@@ -934,18 +952,7 @@ class ViewState:
         self._update_actions()
         self._schedule_hud()
 
-    # ------------------------------------------------ focus mode / reset UI
-    def _toggle_focus_mode(self) -> None:
-        """View > Layout > Focus Mode (default off): the menu bar drops
-        to height 0 (not hide(), so shortcut routing survives); a tap of Alt
-        reveals it. The QMenuBar and its actions stay alive (parity untouched)."""
-        on = self.act_focus_mode.isChecked()
-        if on:
-            self.menuBar().setFixedHeight(0)
-        else:
-            self.menuBar().setMaximumHeight(16777215)
-            self.menuBar().setMinimumHeight(0)
-
+    # ------------------------------------------------ reset UI
     def eventFilter(self, obj, ev):
         # a floating window closed from its title bar unticks its View item;
         # hidden by the system with a minimised editor it comes back with it
@@ -961,34 +968,15 @@ class ViewState:
             self.act_show_tools.setChecked(False)
         return super().eventFilter(obj, ev)
 
-    def keyPressEvent(self, e) -> None:
-        # Alt toggles the menu bar back while Focus Mode is on
-        if e.key() == QtCore.Qt.Key_Alt and self.act_focus_mode.isChecked():
-            mb = self.menuBar()
-            if mb.height() == 0:
-                mb.setMaximumHeight(16777215)
-                mb.setMinimumHeight(0)
-            else:
-                mb.setFixedHeight(0)
-        super().keyPressEvent(e)
-
     def _reset_ui_layout(self) -> None:
-        """View > Layout > Reset UI Layout: back to the default surfaces."""
-        self._leave_start_layout()
-        self._drop_drawing_room()  # (More Room for Drawing ends; its old layout is not put back)
-        self.act_focus_mode.setChecked(False)
-        self._toggle_focus_mode()
-        for dock in (self.dock_objects, self.dock_library, self.dock_tags, self.dock_props):
-            dock.show()
-        self.dock_findings.hide()  # a check or a compile opens it
-        self.dock_objects.raise_()
-        self._show_all_roots()
+        """View > Layout > Reset UI Layout: the panels as at a first start."""
+        self._end_focus_mode()
+        self.first_layout()
         self.act_status_bar.setChecked(True)
         self._toggle_status_bar()
         if self.act_show_tools.isChecked():
             self.act_show_tools.setChecked(False)
             self._toggle_toolbox()
-        self._sync_start_layout()
         say(self, "Reset the window layout.", "success")
 
     # -------------------------------------- what changed since the save

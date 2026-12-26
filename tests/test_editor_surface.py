@@ -555,6 +555,7 @@ def test_the_window_paints_the_page(mixer):
 def test_the_palette_knows_ctdraws_words_and_ranks_by_word_start():
     """'options' finds Settings, 'rotate' starts with Rotate (not Align Horizontal Centres),
     nothing matching says so."""
+    from qtkit import lists_read
     from PySide6 import QtWidgets
 
     w = _win()
@@ -563,6 +564,7 @@ def test_the_palette_knows_ctdraws_words_and_ranks_by_word_start():
         QtWidgets.QApplication.processEvents()
         p = w.palette_popup
         p.open_at()
+        lists_read(p)
 
         def rows(q):
             p._edit.setText(q)

@@ -308,6 +308,38 @@ def test_f2_renames_in_one_undo_step_and_a_bad_name_keeps_the_editor(win, fx_ins
     assert "already used" in win._tree_name_problem(i, "pump")
 
 
+def test_after_a_rename_the_keyboard_is_where_it_was(win, fx_install):
+    doc, idx = _open(win, fx_install)
+    tree, app = win.objects_dock._tree, _app()
+    i = idx[PUMP]
+    win._on_canvas_selection([i])
+
+    def rename(name, key=QtCore.Qt.Key_Return):
+        _pump()
+        ed = app.focusWidget()
+        assert ed.accessibleName() == "Object name" and tree.isAncestorOf(ed)
+        ed.setText(name)
+        QTest.keyClick(ed, key)
+        _pump()
+
+    # from the list: the list, on the renamed row
+    tree.setFocus()
+    steps = len(doc._undo)
+    QTest.keyClick(tree, QtCore.Qt.Key_F2)
+    rename("Tank1")
+    assert doc.object_name(i) == "Tank1" and len(doc._undo) == steps + 1
+    assert app.focusWidget() is tree and tree.currentItem() is win.objects_dock._items[i]
+    # from the page: the page
+    for name, key, now in (
+        ("Tank2", QtCore.Qt.Key_Return, "Tank2"),
+        ("Tank3", QtCore.Qt.Key_Escape, "Tank2"),
+    ):
+        win.view.setFocus()
+        win.rename_selection()
+        rename(name, key)
+        assert app.focusWidget() is win.view and doc.object_name(i) == now
+
+
 def test_genie_members_and_the_template_are_not_renamed(win, fx_install):
     from ctgedit.ui.panels.objects_dock import PART_RENAME_TIP, TEMPLATE_TIP
 

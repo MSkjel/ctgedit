@@ -206,21 +206,12 @@ class WindowPrefs:
         geo = st.value("win/geometry")
         if geo is not None:
             self.restoreGeometry(geo)
-        self._leave_start_layout()  # (the panels hide again below, until a page opens)
+        self._end_focus_mode()
+        self._sync_start_layout()  # (first: the layout is restored once, with a page)
         state = st.value("win/state")
         if state is not None:
-            # (a stored layout names the Simulate dock too: it stays as the simulation
-            # docked here has it, whatever the stored state says)
-            dock = getattr(self, "_sim_dock", None)
-            shown = dock is not None and not dock.isHidden()
-            self.restoreState(state)
-            if dock is not None:
-                with contextlib.suppress(Exception):
-                    dock.setFloating(False)
-                    dock.setVisible(shown)
-        # (View > Layout > More Room for Drawing stays on, with the layout from before it to go back to)
-        self._resume_drawing_room()
-        self._sync_start_layout()  # (a stored layout names the panels and the tool row)
+            self._layout_kept = True
+            self.set_layout(state)
         # (the grid, snap, guideline and smart guide toggles: every window reads them when it
         # is made too)
         self.apply_view_toggles()

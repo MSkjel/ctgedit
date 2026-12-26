@@ -143,7 +143,9 @@ class FillColorEditor(ConditionsEditing):
 
     def _build(self) -> QtWidgets.QWidget:
         page = QtWidgets.QWidget()
-        row = QtWidgets.QHBoxLayout(page)
+        grid = QtWidgets.QGridLayout(page)
+        grid.setColumnStretch(1, 1)
+        grid.setRowStretch(0, 1)
         box = QtWidgets.QGroupBox("Type")
         bl = QtWidgets.QVBoxLayout(box)
         self._types = QtWidgets.QButtonGroup(page)
@@ -158,11 +160,11 @@ class FillColorEditor(ConditionsEditing):
         self._btn_clear = QtWidgets.QPushButton("Clear Property")
         self._btn_clear.setToolTip("Remove the fill colour animation")
         self._btn_clear.clicked.connect(self._clear)
-        bl.addWidget(self._btn_clear)
-        row.addWidget(box)
+        grid.addWidget(box, 0, 0)
+        grid.addWidget(self._btn_clear, 1, 0)
         # (as big as the type shown: the widest one would make the page scroll sideways)
         self._stack = CurrentStack()
-        row.addWidget(self._stack, 1)
+        grid.addWidget(self._stack, 0, 1, 2, 1)
         lim = F.TEXT_LIMITS
 
         self._build_on_off(lim)

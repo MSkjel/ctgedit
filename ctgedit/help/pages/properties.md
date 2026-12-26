@@ -90,6 +90,9 @@ Object Properties has the tabs the Graphics Builder shows for that kind of objec
   Opening another object's sheet applies them first.
 - **Pin** keeps a sheet on its object; select another object and open its sheet for a second one.
   A pin badge marks a pinned sheet's object on the page.
+- [[Ctrl+Enter]] is OK, also while you type in a text. [[Ctrl+Tab]] shows the next page of the
+  sheet, [[Ctrl+Shift+Tab]] the one before. The keys that go to a panel or open a window, such as
+  [[Alt+1]] and [[Ctrl+K]], work here too.
 - [[Ctrl+S]] applies the sheet and saves the page. [[Ctrl+Z]] undoes in the page unless the field
   has typing to undo.
 - **Clear Property** removes a page's settings.

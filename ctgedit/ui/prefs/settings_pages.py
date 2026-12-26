@@ -458,6 +458,7 @@ class SettingsPages(QtWidgets.QWidget):
         fl = QtWidgets.QVBoxLayout(frame)
         fl.setContentsMargins(0, 0, 0, 0)
         self.scroll = QtWidgets.QScrollArea()
+        self.scroll.setFocusPolicy(QtCore.Qt.NoFocus)  # (Tab goes to its fields)
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
         # (a window narrower than the widest row scrolls sideways instead of cutting it)
