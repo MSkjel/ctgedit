@@ -257,12 +257,13 @@ class SpecialObjects:
             return
         if self._compile_reads():
             return
+        from ...features.page_checks import makes_genie
         from ..dialog.library_dialogs import CopyToLibraryDialog
 
         dlg = CopyToLibraryDialog(
             os.path.dirname(os.path.abspath(self.doc.path)),
             self,
-            exts=("ctl", "ctm"),
+            exts=("ctm", "ctl") if makes_genie(self.doc, self._sel) else ("ctl", "ctm"),
             **self._library_dialog_hooks(),
         )
         if dlg.exec() != QtWidgets.QDialog.Accepted:
@@ -296,9 +297,51 @@ class SpecialObjects:
             warn(self, "Copy to Library", str(e))
             return
         if ok:
-            say(self, "Copied the selection to %s.%s." % (os.path.basename(lib), elem), "success")
             self._after_library_write(lib)
             self._library_cache_notice(getattr(self.doc, "library_warning", ""))
+            text = "Copied the selection to %s.%s" % (os.path.basename(lib), elem)
+            placed = self._put_genie_in_place(lib, elem)
+            say(self, text + (" and put the genie in its place." if placed else "."), "success", undo=placed)
+
+    def _put_genie_in_place(self, lib: str, element: str) -> bool:
+        """The page's drawn objects just copied to a genie become that genie, its inputs asked
+        for first. False: they stay as drawn (Cancel, a symbol, objects inside a group, a
+        library the page does not read)."""
+        doc = self.doc
+        library = os.path.splitext(os.path.basename(lib))[0]
+        path = doc.library_path(library, element, "ctm")
+        units = doc.edit_units(self._sel)
+        if (
+            isinstance(doc, ElementDocument)
+            or "@super" in element.lower()
+            or not path
+            or path_key(path) != path_key(lib)
+            or any(doc.page.objects[u].parent is not None for u in units)
+        ):
+            return False
+        params = doc.genie_parameters(library, element)
+        if params:
+            from ..dialog.genie_dialogs import GenieSubstitutionDialog
+
+            dlg = GenieSubstitutionDialog(
+                None,
+                self._tag_completion(),
+                self,
+                bindings=params,
+                ref="%s.%s" % (library, element),
+                pickers=self._genie_pickers(),
+                uses=doc.genie_uses_for(library, element, params),
+            )
+            if dlg.exec() != QtWidgets.QDialog.Accepted:
+                return False
+            params = dlg.values()
+        try:
+            self._sel = [doc.replace_with_genie(units, library, element, params)]
+        except Exception as e:  # noqa: BLE001
+            warn(self, "Copy to Library", str(e))
+            return False
+        self._refresh()
+        return True
 
     # ------------------------------------------ special objects (trend, web, ActiveX)
     #: the size a CLICK (no drag) with a special-object tool places

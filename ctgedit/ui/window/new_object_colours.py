@@ -24,7 +24,7 @@ from ..main_window_base import (
 
 from ...infra import caches as _caches
 from ...features import object_colours as OC
-from ..names import plural, plural_word
+from ..names import name_list, plural, plural_word
 from ..notify import hint, say
 from .texts import OPEN_PAGE_FIRST
 
@@ -139,9 +139,15 @@ class NewObjectColours:
         return dict(out, no_fill=hollow, auto=False, selection=True, can=tuple(got))
 
     def _coloured_selection(self) -> list:
-        """The selected objects whose colours can be set."""
-        n = len(self.doc.page.objects)
-        return self._filter_template([i for i in self._sel if 0 <= i < n], "colour", quiet=True)
+        """The selected objects whose colours can be set, those in a selected group too (not
+        a placed genie's: its library element has them)."""
+        from ..objprops.registry import placed_genie_of
+
+        objects = self.doc.page.objects
+        out = {i: None for i in self._sel if 0 <= i < len(objects)}
+        for i in [i for i in out if objects[i].members]:
+            out.update((j, None) for j in self.doc.subtree(i) if placed_genie_of(self.doc, j) is None)
+        return self._filter_template(list(out), "colour", quiet=True)
 
     def new_object_colours(self) -> dict:
         """The colours of new objects: fill, line and text on the page shown, No fill and
@@ -444,6 +450,14 @@ class NewObjectColours:
         """A Library-panel card dropped on the page: paste it there."""
         self._place_library(library, element, ext, (int(pos.x()), int(pos.y())))
 
+    def _unknown_equipment(self, values) -> list:
+        """The equipment of the placed copies (``values``: each one's inputs) that the
+        page's projects do not have."""
+        from ..panels.sa_pickers import unknown_equipment
+
+        path = self.doc.path
+        return unknown_equipment(os.path.dirname(os.path.abspath(path)), values) if path else []
+
     def _place_library(self, library: str, element: str, ext: str, pos):
         """Paste a library genie or symbol at ``pos``. The Symbol tool stays after it, or after
         a cancelled form (Settings 'Keep the tool after drawing or placing an object')."""
@@ -548,19 +562,17 @@ class NewObjectColours:
             self._refresh()
             with contextlib.suppress(Exception):
                 self.library_dock.note_placed(library, element, ext)
-            say(
-                self,
-                "Placed %s%s.%s%s%s."
-                % (
-                    "%d of " % len(placed) if copies[1:] else "",
-                    library,
-                    element,
-                    "" if linked else " (an unlinked copy)",
-                    placed_with,
-                ),
-                "success",
-                undo=True,
+            text = "Placed %s%s.%s%s%s." % (
+                "%d of " % len(placed) if copies[1:] else "",
+                library,
+                element,
+                "" if linked else " (an unlinked copy)",
+                placed_with,
             )
+            missing = self._unknown_equipment([v for _at, v in copies]) if ext == "ctm" else []
+            if missing:
+                text += " Not in the project: %s." % name_list(missing, 3)
+            say(self, text, "warning" if missing else "success", undo=True)
             self._report_super_pages(getattr(self.doc, "super_pages", None) or [])
             if idx is not None and ext == "ctl" and option("props_on_new"):
                 self._props_after_new(idx)

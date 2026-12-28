@@ -528,6 +528,24 @@ def test_every_module_with_a_header_menu_of_its_own_adds_the_fit_item():
     assert not bad, bad
 
 
+def test_a_table_typed_in_has_rows_as_high_as_a_field():
+    from ctgedit.ui.tables import fit_rows_to_fields, make_resizable
+
+    _app()
+    t = QtWidgets.QTableWidget(2, 2)
+    make_resizable(t, "test_rows/fields")
+    t.verticalHeader().setDefaultSectionSize(12)
+    fit_rows_to_fields(t)
+    assert t.findChild(QtWidgets.QLineEdit) is None  # (nothing is left over the cells)
+    t.setRowCount(3)
+    t.show()
+    t.setItem(2, 0, QtWidgets.QTableWidgetItem("LT_1"))
+    t.editItem(t.item(2, 0))
+    ed = t.findChild(QtWidgets.QLineEdit)
+    assert ed is not None and t.visualItemRect(t.item(2, 0)).height() >= ed.sizeHint().height()
+    t.deleteLater()
+
+
 def test_every_table_has_a_key_of_its_own():
     """No two make_resizable calls share a literal key (the widths of one table would
     land in another)."""
@@ -1101,3 +1119,36 @@ def test_log_copy_puts_the_selected_rows_on_the_clipboard_as_tsv():
         QtWidgets.QApplication.clipboard().clear()
         p.deleteLater()
         _pump()
+
+
+def test_the_tag_and_equipment_windows_show_the_whole_name_and_the_comment(tmp_path):
+    """Name is as wide as its longest name, a level not open yet too; Comment gets the rest."""
+    from test_tag_scope import make_install, tag
+
+    from ctgedit.io import project as PR
+    from ctgedit.ui.objprops.expression import ExpressionContext, TagPickerDialog
+    from ctgedit.ui.panels.sa_pickers import EquipmentBrowserDialog
+
+    _app()
+    PR.clear_scope_caches()
+    # (more names than a fit samples, the longest one last)
+    tags = [tag("A%04d" % k, comment="Tank %d inlet valve" % k) for k in range(1100)]
+    longest = "Zone_Supply_Tank_Inlet_Valve_Open"
+    site = os.path.join(make_install(tmp_path, {"Site": {"tags": tags + [tag(longest)]}}), "Site")
+    equipment = [
+        {"NAME": "Area.Supply.Tank%d.Valve" % k, "TYPE": "Valve", "PAGE": "Supply", "COMMENT": "Inlet valve"}
+        for k in range(9)
+    ]
+    for dlg, name, comment in (
+        (TagPickerDialog(None, ExpressionContext(site)), longest, 4),
+        (EquipmentBrowserDialog("", "", rows=equipment), equipment[0]["NAME"], 2),
+    ):
+        dlg.show()
+        _pump()
+        widths, fm = _sizes(dlg.view), dlg.view.fontMetrics()
+        assert fm.horizontalAdvance(name) < widths[0] <= 450
+        assert widths[comment] > fm.horizontalAdvance("Tank 1000 inlet valve")
+        assert sum(widths) <= dlg.view.viewport().width()
+        dlg.close()
+        dlg.deleteLater()
+    PR.clear_scope_caches()

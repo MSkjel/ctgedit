@@ -69,6 +69,7 @@ class KeptForms:
             obj.kind,
             replace(obj.style, text="", line_colour=None, fill_colour=None, text_colour=None),
             bool(obj.style.text) or obj.kind in (ObjectKind.TEXT, ObjectKind.NUMBER),
+            self._shows_value(index, obj),
             self._class_has(index, "effects"),
             obj.kind is ObjectKind.RECTANGLE and self._has_corner_radius(index),
             geometry_reference(),

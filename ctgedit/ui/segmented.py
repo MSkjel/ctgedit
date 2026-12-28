@@ -34,6 +34,8 @@ class SegmentedControl(QtWidgets.QWidget):
         self._group.setExclusive(True)
         self._buttons: Dict[str, QtWidgets.QToolButton] = {}
         self._keys: List[str] = []
+        # (never wider than its buttons: stretched, they would come apart)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Maximum, QtWidgets.QSizePolicy.Fixed)
         self._group.buttonToggled.connect(self._toggled)
         self.setStyleSheet(theme.segmented_qss(self.NAME))
 

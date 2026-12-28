@@ -844,7 +844,7 @@ class ViewState:
         for a in [self.act_font_dialog] + self.text_flag_actions + self.justify_actions + self.effect_actions:
             a.setEnabled(text_ok)
         self._show_text_flags()
-        self.act_edit_text.setEnabled(bool(text_ok and one))
+        self.act_edit_text.setEnabled(text_ok and one and first in self._text_targets([first], quiet=True))
 
     # ------------------------------------------------------------- selection
     # The selection is ``_sel``: record indices of the page shown. Each time it is set, a note

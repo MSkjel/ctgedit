@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
@@ -198,6 +199,25 @@ def expression_fields(doc) -> List[ExpressionField]:
             kind = "command" if up in COMMAND_KEYS else "expression"
             out.append(ExpressionField(i, key, kind, text, label))
     return out
+
+
+#: a genie's input in a text: %Name%, %Name=default%
+_INPUT = re.compile(r"%[A-Za-z_][^%=]*(=[^%]*)?%")
+
+
+def makes_genie(doc, indices) -> bool:
+    """The objects hold a genie, an expression, a command or an input (%Name%): in a library
+    they are a genie, a drawing without any is a symbol."""
+    return any(
+        doc.page.nearest_genie(i) is not None
+        or any(
+            str(value or "").strip()
+            and ((key or "").upper() in EXPRESSION_KEYS or (key or "").upper() in COMMAND_KEYS)
+            or _INPUT.search(str(value or ""))
+            for _scope, _kind, key, value, _label in FR.own_fields(doc, i)
+        )
+        for i in doc.expand_to_subtrees(indices)
+    )
 
 
 # --------------------------------------------------------------------------- the checks

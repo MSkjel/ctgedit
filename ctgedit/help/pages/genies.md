@@ -10,13 +10,15 @@ Drag a genie from the [Library panel](library-panel.md), double-click it there a
 or use Objects > Genie… ([[F11]]). ctgedit asks for its parameters, in the genie's **form** if
 its library has one (see [Genie forms](#genie-forms)). The second time, the form starts from the
 values you used last, with the number of its tag and labels one higher: P201_RUN and P-201 become
-P202_RUN and P-202. The changed fields are framed and named above the form. Defaults, expressions
+P202_RUN and P-202. A dotted name counts on its last number: Line1.PMP01 becomes Line1.PMP02. The
+changed fields are framed and named above the form. Defaults, expressions
 and values picked from a list stay as they were. Hold [[Shift]] as you click or drop to place it
 with those values and no form.
 
 To place several in a row, set **Copies** in the form. **Step** is how much the numbers go up from
 one copy to the next, and **Across** and **Down** are the distances between them. The page shows
-their outlines before you place them, and one Undo takes them all away.
+their outlines before you place them, and one Undo takes them all away. Equipment the project does
+not have is named in the message.
 
 An outline of the genie's true size follows the pointer and shows where it lands. Super genie pages
 it opens that the project lacks are created too (see [Super genies](super-genies.md)).
@@ -61,7 +63,7 @@ to bind it.
 
 Tools > Genies and Symbols > Replace Genie… swaps placed genies for another genie, as one undo step.
 
-- **Replace**: tick the genies to replace. **Placed here only** and **Filter genies** narrow the
+- **Replace**: tick the genies to replace. **Placed here only** and **Search genies** narrow the
   list.
 - **Which**: the selected ones, all on this page, or all pages of a project (below).
 - **With**: the new genie.

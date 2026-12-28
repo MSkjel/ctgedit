@@ -21,7 +21,8 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from ...format.cnum import is_digits
 from ... import cicode_lex as L
 from ... import cicode_names as _cn
-from ..style.theme import dim_colour
+from ..completion import enter_keeps_name
+from ..style.theme import dim_colour, px
 
 #: the longest description an argument hint shows
 DESCRIPTION_CHARS = 220
@@ -1014,7 +1015,9 @@ class CicodeAssist(QtCore.QObject):
         if not n:
             c.popup().hide()
             return
-        show_completion(c, w.cursorRect().translated(w.viewport().pos()))
+        cur = w.textCursor()
+        cur.setPosition(start)
+        show_completion(c, w.cursorRect(cur).translated(w.viewport().pos()))
 
     def _complete_with(self, name: str) -> None:
         w = self.widget
@@ -1067,9 +1070,11 @@ def name_completer(parent: QtWidgets.QWidget, model) -> QtWidgets.QCompleter:
     popup.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
     popup.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
     c.setPopup(popup)
+    popup.header().setStretchLastSection(False)
     c.setWidget(parent)
     c.setCaseSensitivity(QtCore.Qt.CaseInsensitive)
     c.setMaxVisibleItems(12)
+    enter_keeps_name(c)
     return c
 
 
@@ -1079,25 +1084,25 @@ def nothing_to_complete(names, typed: str) -> bool:
 
 
 def show_completion(c: QtWidgets.QCompleter, rect: QtCore.QRect) -> None:
-    """Open ``c``'s popup under ``rect`` (the cursor), as wide as its two columns; not for
-    the name typed alone, unless taking it adds a function's bracket or an equipment's dot."""
+    """Open ``c``'s popup (name_completer) under ``rect`` (where the name starts), as wide as
+    its longest name and note; it does not get narrower while it is open. Not for the name
+    typed alone, unless taking it adds a function's bracket."""
     popup = c.popup()
     names = c.model()
     one = c.completionPrefix()
-    if nothing_to_complete(names.names(), one) and not (
-        names.is_function_row(one) or names.is_level_row(one)
-    ):
+    if nothing_to_complete(names.names(), one) and not names.is_function_row(one):
         popup.hide()
         return
-    if isinstance(popup, QtWidgets.QTreeView):
-        popup.resizeColumnToContents(0)
-        popup.resizeColumnToContents(1)
-        width = popup.columnWidth(0) + popup.columnWidth(1) + 24
-    else:
-        width = popup.sizeHintForColumn(0)
+    name_w, open_w = popup.sizeHintForColumn(0), 0
+    if popup.isVisible():
+        name_w, open_w = max(name_w, popup.columnWidth(0)), popup.width()
+    popup.setColumnWidth(0, name_w)
+    width = name_w + popup.sizeHintForColumn(1) + 2 * popup.frameWidth()
+    width += popup.verticalScrollBar().sizeHint().width()
     rect = QtCore.QRect(rect)
-    rect.setWidth(min(900, max(300, width + popup.verticalScrollBar().sizeHint().width())))
+    rect.setWidth(min(px(900), max(width, open_w)))
     c.complete(rect)
+    popup.setColumnWidth(1, popup.viewport().width() - name_w)
 
 
 def attach(widget: QtWidgets.QWidget, context, kind: str = "command") -> Optional[CicodeAssist]:

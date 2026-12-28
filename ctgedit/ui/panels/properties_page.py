@@ -9,7 +9,7 @@ import weakref
 from ..number_field import NumberField, ScrubLabel
 from ..style.theme import sp as _sp
 from .properties_parts import PAGE_RECORD_ROWS, PanelSection, panel_ALL_AREAS
-from .properties_widgets import AreaField, ScanTimeSpin
+from .properties_widgets import AreaField, PanelSwatch, ScanTimeSpin
 from PySide6 import QtCore, QtGui, QtWidgets
 
 
@@ -156,18 +156,14 @@ class PageForm:
         else:
             form.addRow("Name", self._ro_label(doc.page.name or ""))
             self._add_page_size(form, doc)
-        from ..colour_picker import ColourButton
-
         bg = ap.background_colour
         # the 0xFF000000 sentinel = no colour of its own (an element without
         # @<BackgroundColor>): shown as none, not as the black its low bytes would give
         unset = bg is None or (int(bg) >> 24) & 0xFF == 0xFF
-        btn = ColourButton(
-            None if unset else int(bg) & 0xFFFFFF, title="Page Colour", flash=False, transparent=False
-        )
+        btn = PanelSwatch(None if unset else int(bg) & 0xFFFFFF, title="Page Colour")
         if unset:
             btn.setToolTip("No colour of its own (the window's default)")
-        btn.changed.connect(lambda b=btn: self._on_page_background(b))
+        btn.clicked.connect(lambda _=False, b=btn: self._on_page_background(b))
         form.addRow("Page colour", btn)
         lay.addWidget(box)
         if not element:
@@ -230,7 +226,7 @@ class PageForm:
         set_page_record; written when the page is saved)."""
         from ...editing import PAGE_FIELD_LIMITS
         from ...io import project as P
-        from ..pick_fields import PageField
+        from ..pick_fields import PageField, select_stand_in
 
         # (the page's own fields: 'Page details', not a third 'Page properties' next to the
         # Page section and the Page Properties window)
@@ -266,6 +262,7 @@ class PageForm:
                 w.setMinimumContentsLength(6)
                 w.setEditable(True)
                 w.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
+                select_stand_in(w)
                 w.addItem(panel_ALL_AREAS)  # (the areas 1 to 255: AreaField.fill)
                 w.lineEdit().setMaxLength(max(limit(col), len(value)))
                 w.setEditText(value or panel_ALL_AREAS)
@@ -294,7 +291,7 @@ class PageForm:
                 )
             elif col in ("PREV_PAGE", "NEXT_PAGE", "PARENT"):
                 w = PageField(pdir, value=value, exclude=own, limit=limit(col))
-                w.setProperty("orig", value)
+                w.setProperty("orig", w.currentText())
                 w.setToolTip(
                     {
                         "PREV_PAGE": "The page PagePrev() opens from this page",
@@ -343,14 +340,17 @@ class PageForm:
     def _on_page_background(self, btn) -> None:
         if self._building or self._doc is None or self._doc.page is None:
             return
-        pair = btn.pair() if hasattr(btn, "pair") else None
-        if pair is None:
+        pair = self._choose_colour(
+            btn.pair(), title="Page Colour", flash=False, transparent=False, anchor=btn
+        )
+        if pair is None or pair == btn.pair():
             return
         try:
             self._doc.set_page_background(pair[0] & 0xFFFFFF)
         except Exception as exc:  # noqa: BLE001  # swallow-ok: the message is shown
             self._say(str(exc), "error")
             return
+        btn.set_pair(pair)
         self.changed.emit()
 
     def _on_page_record(self, column: str, value: str) -> None:

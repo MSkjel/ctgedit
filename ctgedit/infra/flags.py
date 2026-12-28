@@ -87,7 +87,7 @@ FLAGS: Dict[str, Tuple[str, str]] = {
     ),
     "CTG_NO_STUDIO": ("test", "never start Plant SCADA Studio for the Graphics Builder's COM"),
     "CTG_NO_RUNTIME": ("test", "never start the Plant SCADA runtime (Run)"),
-    "CTG_NO_SIM_ENGINE": ("test", "the Simulate window without the engine"),
+    "CTG_NO_SIM_ENGINE": ("test", "the Simulate window and the check of a field without the engine"),
     "CTG_NO_SINGLE_INSTANCE": (
         "test",
         "a second ctgedit opens its own window instead of handing its files to the first",

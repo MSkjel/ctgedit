@@ -6,12 +6,14 @@ from ...infra.logsetup import note_exception as _note_exc
 
 from ...infra.paths import path_key
 
+import bisect
 import os
 import re
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from ..completion import names_completer
 from ..dialog_buttons import dialog_buttons
 
 from ..dialog.genie_dialogs import BrowseField
@@ -255,11 +257,11 @@ class EquipmentBrowserDialog(QtWidgets.QDialog):
     def __init__(self, project_dir: str, current: str = "", parent=None, rows=None):
         super().__init__(parent)
         from .tags_dock import ALL_PROJECTS
-        from ..style.theme import SearchField
+        from ..style.theme import SearchField, px
         from ...io.project import equipment_hierarchy
 
         self.setWindowTitle(self.TITLE)
-        self.resize(900, 560)
+        self.resize(px(900), px(560))
         self._project_dir = project_dir
         self._result: Optional[str] = None
         self._hierarchy = equipment_hierarchy
@@ -280,18 +282,17 @@ class EquipmentBrowserDialog(QtWidgets.QDialog):
         self.view.setUniformRowHeights(True)
         self.view.setAlternatingRowColors(True)
         self.view.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
-        from ..tables import make_resizable
+        from ..tables import longest_width, make_resizable
 
-        # the Equipment column (the one chosen from) keeps its whole dotted names, the
-        # deeper levels' too as they are opened (grow): the others fit their text up to a
-        # share of the view each, and it takes the rest
-        make_resizable(
-            self.view,
-            "%s/equipment" % type(self).__name__,
-            stretch=0,
-            caps={0: 0.6, 1: 0.12, 2: 0.25, 3: 0.18, 4: 0.12},
-            grow=True,
-        )
+        # (every row's text counts, those of the levels not open yet too; Comment takes the rest)
+        for c, key, share in ((0, "NAME", 0.5), (1, "TYPE", 0.15), (3, "PAGE", 0.15)):
+            width = longest_width(self.view, [r.get(key) or "" for r in self.rows])
+            if c == 0:
+                width += self.view.indentation() * (
+                    1 + max((r["NAME"].count(".") for r in self.rows), default=0)
+                )
+            self.view.setColumnWidth(c, min(width, int(self.width() * share)))
+        make_resizable(self.view, "%s/equipment" % type(self).__name__, stretch=2)
         lay.addWidget(self.view, 1)
         self.search.attach(self.view, self)
         self.detail = QtWidgets.QLabel()
@@ -547,6 +548,32 @@ def equipment_completion_model(project_dir: str) -> Optional[QtCore.QStringListM
     return hit[1]
 
 
+def unknown_equipment(project_dir: str, values) -> List[str]:
+    """The equipment names in ``values`` (the genie parameters of each copy) that the scope
+    does not have; [] when it has no equipment."""
+    from ...io.project import tag_index
+
+    asked = dict.fromkeys(
+        str(v or "").strip() for vals in values for k, v in (vals or {}).items() if is_equipment_param(k)
+    )
+    # (a name, not '?Equip?'; most equipment has tags, and those are found at once)
+    asked = [v for v in asked if re.fullmatch(r"\w+(\.\w+)*", v)]
+    asked = [v for v in asked if not tag_index(project_dir).is_level(v)]
+    names = sorted(n.lower() for n in _equipment_names(scope_equipment(project_dir))) if asked else []
+
+    def known(low: str) -> bool:
+        at = [bisect.bisect_left(names, t) for t in (low, low + ".")]
+        return names[at[0] : at[0] + 1] == [low] or "".join(names[at[1] : at[1] + 1]).startswith(low + ".")
+
+    return [v for v in asked if names and not known(v.lower())]
+
+
+def equipment_completer(project_dir: str, parent) -> Optional[QtWidgets.QCompleter]:
+    """A completer over the scope's equipment names (None: it has none)."""
+    model = equipment_completion_model(project_dir) if project_dir else None
+    return names_completer(model, parent) if model is not None else None
+
+
 class EquipmentField(BrowseField):
     """An equipment name: a text box that completes from the scope's
     equipment and a 'Browse…' button that opens Select Equipment."""
@@ -570,13 +597,7 @@ class EquipmentField(BrowseField):
         self.edit.setPlaceholderText("")
         self.edit.textChanged.connect(self.textChanged.emit)
         self.edit.setAccessibleName("Equipment")
-        model = equipment_completion_model(self._project_dir) if self._project_dir else None
-        if model is not None:
-            c = QtWidgets.QCompleter(model, self.edit)
-            c.setCaseSensitivity(QtCore.Qt.CaseInsensitive)
-            c.setFilterMode(QtCore.Qt.MatchContains)
-            c.setMaxVisibleItems(14)
-            self.edit.setCompleter(c)
+        self.edit.setCompleter(equipment_completer(self._project_dir, self.edit))
 
     def _browse_tree(self, current: str) -> Optional[str]:
         dlg = EquipmentBrowserDialog(self._project_dir, current, self.window(), rows=self._rows)
@@ -611,7 +632,7 @@ class MenuItemPickerDialog(QtWidgets.QDialog):
     def __init__(self, project_dir: str, current: str = "", parent=None, menu: str = "", items=None):
         super().__init__(parent)
         from ...io import project as PR
-        from ..style.theme import SearchField
+        from ..style.theme import MatchProxy, SearchField
 
         self.setWindowTitle(self.TITLE)
         self.resize(700, 500)
@@ -639,11 +660,8 @@ class MenuItemPickerDialog(QtWidgets.QDialog):
         lay.addLayout(top)
         self.model = QtGui.QStandardItemModel(0, len(self.HEADERS), self)
         self.model.setHorizontalHeaderLabels(list(self.HEADERS))
-        self.proxy = QtCore.QSortFilterProxyModel(self)
+        self.proxy = MatchProxy(self, columns=(0,), role=QtCore.Qt.UserRole + 3)
         self.proxy.setSourceModel(self.model)
-        self.proxy.setFilterCaseSensitivity(QtCore.Qt.CaseInsensitive)
-        self.proxy.setRecursiveFilteringEnabled(True)
-        self.proxy.setFilterRole(QtCore.Qt.UserRole + 3)
         self.view = QtWidgets.QTreeView()
         self.view.setModel(self.proxy)
         self.view.setUniformRowHeights(True)
@@ -728,17 +746,7 @@ class MenuItemPickerDialog(QtWidgets.QDialog):
         self._filter(self.search.text())
 
     def _filter(self, text: str) -> None:
-        m = self.search.matcher(text)
-        if m.regex and not m.empty:
-            # (the box's rule: a regular expression, without case; one that does not compile
-            # matches nothing)
-            self.proxy.setFilterRegularExpression(
-                QtCore.QRegularExpression(
-                    m.text if m.ok else "(?!)", QtCore.QRegularExpression.CaseInsensitiveOption
-                )
-            )
-        else:
-            self.proxy.setFilterFixedString(text.strip())
+        self.proxy.set_matcher(self.search.matcher(text))
         if text.strip():
             self.view.expandAll()
         self.select_btn.setEnabled(self.view.currentIndex().isValid())

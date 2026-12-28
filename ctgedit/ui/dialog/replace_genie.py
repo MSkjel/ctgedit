@@ -69,8 +69,14 @@ class ReplaceGenieDialog(QtWidgets.QDialog):
         from ..fit_scroll import FitScroll
 
         outer.addWidget(FitScroll(body, lines=12), 1)
-        form = QtWidgets.QFormLayout()
-        # the genies to replace: tick one or several (all become the one new genie), placed
+        # the genies to replace at the left, the new one with its parameters at the right
+        columns = QtWidgets.QHBoxLayout()
+        columns.setSpacing(theme.sp(3))
+        left, right = QtWidgets.QVBoxLayout(), QtWidgets.QVBoxLayout()
+        columns.addLayout(left, 1)
+        columns.addLayout(right, 1)
+        lay.addLayout(columns, 1)
+        # tick one or several (all become the one new genie), placed
         # here or not (those not placed here are replaced on the project's pages)
         from ..pick_fields import GenieChecklist
 
@@ -78,10 +84,8 @@ class ReplaceGenieDialog(QtWidgets.QDialog):
         first = picked or (list(kinds) if len(kinds) == 1 else [])
         self.checklist = GenieChecklist(doc.path or "", {l: len(r) for l, r in kinds.items()}, ticked=first)
         self.checklist.setToolTip("Tick the genies to replace. They all become the new genie")
-        form.addRow("Replace:", self.checklist)
-        which = QtWidgets.QWidget()
-        wl = QtWidgets.QVBoxLayout(which)
-        wl.setContentsMargins(0, 0, 0, 0)
+        left.addWidget(theme.section_heading("Replace"))
+        left.addWidget(self.checklist, 1)
         self.rb_selected = QtWidgets.QRadioButton()
         self.rb_every = QtWidgets.QRadioButton()
         self.rb_project = QtWidgets.QRadioButton("All pages of the project:")
@@ -99,30 +103,30 @@ class ReplaceGenieDialog(QtWidgets.QDialog):
         self.cb_project, self.cb_includes = self.scope.combo, self.scope.includes
         self.rb_project.setEnabled(self.scope.has_projects())
         for rb in (self.rb_selected, self.rb_every, self.rb_project):
-            wl.addWidget(rb)
-        wl.addWidget(self.scope)
-        form.addRow("Which:", which)
+            left.addWidget(rb)
+        left.addWidget(self.scope)
         start = os.path.dirname(os.path.abspath(doc.path)) if doc.path else None
         self.new_field = LibraryElementField(start, "genie", self, title="Select Genie")
         self.new_field.btn_browse.setToolTip("Choose the genie to put in their place")
-        form.addRow("With:", self.new_field)
-        lay.addLayout(form)
-
-        lay.addWidget(theme.section_heading("Parameters of the new genie"))
+        right.addWidget(theme.section_heading("With"))
+        right.addWidget(self.new_field)
+        right.addWidget(theme.section_heading("Parameters of the new genie"))
         self.table = QtWidgets.QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["Parameter", "Value", "Comes from"])
-        lay.addWidget(self.table, 1)
+        right.addWidget(self.table, 1)
+        from ..tables import fit_rows_to_fields
         from .lists import result_view
 
         result_view(self.table, "ReplaceGenieDialog/parameters", stretch=1)
+        fit_rows_to_fields(self.table)
         self.hint = theme.note_label(
             "Type %Name% to use the value the old genie had for Name. A blank value takes the default."
         )
         self.hint.setWordWrap(True)
-        lay.addWidget(self.hint)
+        right.addWidget(self.hint)
         self.dropped = theme.note_label("", "warn")
         self.dropped.setWordWrap(True)
-        lay.addWidget(self.dropped)
+        right.addWidget(self.dropped)
         # where the new genie goes: its hot spot (the cross of the genie's window) where the
         # old one's was, or its top-left corner where the old one's was
         line = QtWidgets.QHBoxLayout()
@@ -147,7 +151,7 @@ class ReplaceGenieDialog(QtWidgets.QDialog):
         line.addWidget(self.rb_hotspot)
         line.addWidget(self.rb_topleft)
         line.addStretch(1)
-        lay.addLayout(line)
+        right.addLayout(line)
         self.status = theme.note_label("", "text_dim")
         lay.addWidget(self.status)
         from ..dialog_buttons import dialog_buttons
@@ -156,6 +160,7 @@ class ReplaceGenieDialog(QtWidgets.QDialog):
         self.buttons = dialog_buttons(self, ok="Replace", safe_default=True)
         self.ok = self.buttons.button(QtWidgets.QDialogButtonBox.Ok)
         outer.addWidget(self.buttons)
+        self.resize(theme.px(640), theme.px(620))
 
         self.checklist.changed.connect(self._old_changed)
         for rb in (self.rb_selected, self.rb_every, self.rb_project):

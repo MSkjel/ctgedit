@@ -87,6 +87,11 @@ Use these; tests/test_ui_unified.py lists the files that still go around them.
   (the card frame, well, badges and text of every thumbnail grid); row heights from
   `theme.row_height()` (it follows Density).
 - Numbers: `number_field.NumberField`, never a plain spin box.
+- A field that takes no edit: read only where its text is read or copied, else disabled. The
+  theme gives neither a fill.
+- The Properties panel: the labels have one width for every object
+  (`properties_parts.label_column`), a longer one takes two lines. A section's heading says
+  how many of the objects it is for; a field only when its number is another one.
 - Keys and menu paths in texts: `keymap.key_text`, `keymap.menu_path`,
   `keymap.command_text`; never write 'Ctrl+L' or 'Edit > Lock' into a message.
 

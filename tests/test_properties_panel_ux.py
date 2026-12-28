@@ -496,7 +496,7 @@ def test_several_objects_scale_from_w_and_h(tmp_path, fx_page):
     b = doc.create_object("rectangle", (100, 50, 200, 100), None)
     panel = _panel()
     _show(panel, doc, [a, b])
-    _roots, _x, _y, (w, h) = panel._multi_geom
+    w, h = (panel._multi_geom[1][k] for k in ("w", "h"))
     assert (w.value(), h.value()) == (200, 100)
     n = len(doc._undo)
     w.setValue(400)
@@ -1032,7 +1032,7 @@ def test_selection_steps_inside_the_pause_apply_to_the_selection_they_were_made_
     other = doc.create_object("rectangle", (834, 40, 870, 76), None)  # 36 px wide
     panel = _panel()
     _show(panel, doc, sel)
-    x = panel._multi_geom[1]
+    x = panel._multi_geom[1]["x"]
     x.setFocus()
     _app().processEvents()
     before = [_geom(doc, i) for i in sel]
@@ -1044,7 +1044,7 @@ def test_selection_steps_inside_the_pause_apply_to_the_selection_they_were_made_
     # W: the selection the field shows is scaled, not the object selected now
     _show(panel, doc, sel)
     box = doc.selection_extent(sel)
-    w = panel._multi_geom[3][0]
+    w = panel._multi_geom[1]["w"]
     w.setFocus()
     _app().processEvents()
     for _ in range(3):
@@ -1259,3 +1259,26 @@ def test_the_scroll_bar_starts_under_the_search(tmp_path, fx_page):
     assert bar.isVisible() and panel.search.isVisible()
     top = bar.mapTo(panel, QtCore.QPoint(0, 0)).y()
     assert top >= panel.search.mapTo(panel, QtCore.QPoint(0, panel.search.height())).y() - 1
+
+
+def test_an_expression_is_no_longer_than_its_table_column(fx_install):
+    """A longer condition typed on the panel was stored in the page and cut in pgdynobj: the
+    runtime ran another expression than the one shown."""
+    import os
+
+    from ctgedit.editing import EditableDocument
+    from ctgedit.io.pgregister import export_page_rows
+
+    doc = EditableDocument.open(fx_install.page("FxAnim"))
+    i = next(i for i, o in enumerate(doc.page.objects) if doc.object_properties(i).get("VISIBLE"))
+    panel = _panel()
+    _show(panel, doc, [i])
+    ed = _field(panel, "VISIBLE")
+    ed.selectAll()
+    ed.insert("FX_A = 1 OR " * 25)
+    ed.editingFinished.emit()
+    doc.save()
+    shown = doc.object_properties(i)["VISIBLE"]
+    rows = export_page_rows(os.path.dirname(doc.path), "FxAnim")["pgdynobj"]
+    assert shown.startswith("FX_A = 1 OR FX_A") and len(shown) == 254
+    assert shown.strip() in [v for r in rows for v in r.values()]

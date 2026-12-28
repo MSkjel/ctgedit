@@ -6,6 +6,7 @@ from . import pixmaps
 from ..infra.logsetup import note_exception as _note_exc
 
 from ..infra.paths import lib_path_dirs
+from .completion import enter_keeps_name
 from .style.theme import dim_colour
 from .style.theme import sp as _sp
 
@@ -324,6 +325,11 @@ class TemplatePicker(QtWidgets.QWidget):
                     self.set_card_width(self._card_w + d)
                 ev.accept()
                 return True
+        elif ev.type() == QtCore.QEvent.Resize and obj is self.list.viewport():
+            # (made before its window has its size: the template chosen stays in sight)
+            it = self.list.currentItem()
+            if it is not None and self.list.visualItemRect(it).top() < ev.oldSize().height():
+                QtCore.QTimer.singleShot(0, self.list, lambda: self.list.scrollTo(self.list.currentIndex()))
         return super().eventFilter(obj, ev)
 
     def __init__(
@@ -896,7 +902,7 @@ class GenieChecklist(QtWidgets.QWidget):
         from .style.theme import SearchField
 
         # (the one search box of the UI guide, as every other list's filter)
-        self.filter = SearchField("Filter genies", delay_ms=120, enter_filters=True)
+        self.filter = SearchField("Search genies", delay_ms=120, enter_filters=True)
         self.here_only = QtWidgets.QCheckBox("Placed here only")
         self.here_only.setToolTip("List only the genies placed here")
         self.here_only.setChecked(bool(counts))
@@ -929,7 +935,7 @@ class GenieChecklist(QtWidgets.QWidget):
         self._populate(path, entries)
         self.set_ticked(ticked)
         self._apply_filter()
-        self.filter.textChanged.connect(lambda _t: self._apply_filter())
+        self.filter.searchChanged.connect(lambda _t: self._apply_filter())
         self.here_only.toggled.connect(lambda _on: self._apply_filter())
         self.tree.itemChanged.connect(self._item_changed)
         self._update_count()
@@ -1038,7 +1044,7 @@ class GenieChecklist(QtWidgets.QWidget):
         self.count.setText("%d ticked" % n if n else "")
 
     def _apply_filter(self) -> None:
-        text = self.filter.text().strip().lower()
+        m = self.filter.matcher()
         here = self.here_only.isChecked()
         for k in range(self.tree.topLevelItemCount()):
             lib = self.tree.topLevelItem(k)
@@ -1046,13 +1052,11 @@ class GenieChecklist(QtWidgets.QWidget):
             for j in range(lib.childCount()):
                 it = lib.child(j)
                 l, e = it.data(0, self.LINK_ROLE)
-                ok = (not here or self._counts.get((l.lower(), e.lower()), 0) > 0) and (
-                    not text or text in ("%s.%s" % (l, e)).lower()
-                )
+                ok = (not here or self._counts.get((l.lower(), e.lower()), 0) > 0) and m("%s.%s" % (l, e))
                 it.setHidden(not ok)
                 shown += ok
             lib.setHidden(shown == 0)
-            if text and shown:
+            if shown and not m.empty:
                 lib.setExpanded(True)
 
 
@@ -1070,8 +1074,25 @@ class WideCombo(QtWidgets.QComboBox):
         super().showPopup()
 
 
+class _StandInClick(QtCore.QObject):
+    """A click or a key in a field that says '<None>' or the like selects it: typing
+    replaces it."""
+
+    def eventFilter(self, edit, ev) -> bool:  # noqa: N802 -- Qt naming
+        if ev.type() in (QtCore.QEvent.MouseButtonRelease, QtCore.QEvent.KeyPress):
+            text = edit.text()
+            if text.startswith("<") and text.endswith(">") and not edit.hasSelectedText():
+                edit.selectAll()
+        return False
+
+
+def select_stand_in(combo: QtWidgets.QComboBox) -> None:
+    """A click or a key in the editable ``combo`` selects its '<None>', '<All areas>', '<default>'."""
+    combo.lineEdit().installEventFilter(_StandInClick(combo))
+
+
 class PageField(QtWidgets.QComboBox):
-    """A page name picker."""
+    """A page name picker. A page that does not exist is underlined, as an unknown tag."""
 
     def __init__(
         self,
@@ -1109,15 +1130,41 @@ class PageField(QtWidgets.QComboBox):
             comp.setCaseSensitivity(QtCore.Qt.CaseInsensitive)
             comp.setFilterMode(QtCore.Qt.MatchContains)
             comp.setCompletionMode(QtWidgets.QCompleter.PopupCompletion)
+            enter_keeps_name(comp)
+        select_stand_in(self)
+        self.lineEdit().textEdited.connect(lambda _t: self._mark(False))
+        self.lineEdit().editingFinished.connect(self._check)
+        self.activated.connect(self._check)
         self.set_value(value)
+
+    def _names(self) -> list:
+        """[(page name, project)] of the pages there are."""
+        project_dir, pages = self._source[:2]
+        return _page_names(project_dir) if pages is None else [(p, "") for p in pages]
+
+    def _check(self, _row: int = -1) -> None:
+        name = self.value()
+        self._mark(bool(name) and not any(name.lower() == n.lower() for n, _p in self._names()))
+
+    def _mark(self, unknown: bool) -> None:
+        """Underline the text, or not."""
+        from .style.syntax import problem_format
+
+        edit = self.lineEdit()
+        edit.setToolTip("Unknown page: %s" % edit.text() if unknown else "")
+        fmt = problem_format("warning") if unknown else QtGui.QTextCharFormat()
+        kind = QtGui.QInputMethodEvent.Attribute(
+            QtGui.QInputMethodEvent.TextFormat, -edit.cursorPosition(), len(edit.text()), fmt
+        )
+        QtCore.QCoreApplication.sendEvent(edit, QtGui.QInputMethodEvent("", [kind]))
 
     def fill(self) -> None:
         """List the page names now (once; the text typed or set stays)."""
         if self._filled:
             return
         self._filled = True
-        project_dir, pages, exclude, system_pages = self._source
-        rows = [(p, "") for p in pages] if pages is not None else _page_names(project_dir)
+        _project_dir, _pages, exclude, system_pages = self._source
+        rows = self._names()
         low_ex = exclude.lower()
         text = self.lineEdit().text()
         blocked = self.blockSignals(True)
@@ -1159,6 +1206,9 @@ class PageField(QtWidgets.QComboBox):
 
     def set_value(self, value: str) -> None:
         self.setEditText(value or NONE_TEXT)
+        if value:
+            # (later: the form is on screen first)
+            QtCore.QTimer.singleShot(0, self, self._check)
 
     def value(self) -> str:
         """The page name ('' for '<None>')."""

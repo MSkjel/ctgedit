@@ -17,7 +17,7 @@ from ..objprops.input import CommandEdit, KeySequenceDialog, command_argument_wa
 from ..objprops.scroll import FitTabWidget, scroll_page, unwrap_page
 
 from ...format import codes as _codes
-from ..pick_fields import NONE_TEXT, PageField, TemplatePicker, library_stem
+from ..pick_fields import NONE_TEXT, PageField, TemplatePicker, library_stem, select_stand_in
 from ..messages import warn
 
 #: CtDraw's text the General / Keyboard pages show for no area
@@ -129,8 +129,10 @@ def _combo(items=(), editable: bool = True, limit: int = 0) -> QtWidgets.QComboB
     cb.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
     for it in items:
         cb.addItem(it)
-    if editable and limit:
-        cb.lineEdit().setMaxLength(limit)
+    if editable:
+        select_stand_in(cb)
+        if limit:
+            cb.lineEdit().setMaxLength(limit)
     return cb
 
 

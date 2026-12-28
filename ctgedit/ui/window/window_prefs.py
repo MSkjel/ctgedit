@@ -449,6 +449,7 @@ class WindowPrefs:
         # every open page with unsaved edits is asked about (its tab shown);
         # a page whose save fails keeps the window open -- but the other pages
         # are still asked, so one read-only / locked page never costs their edits
+        self._store_typing()
         self._flush_text_edit()
         # two or more unsaved pages: one Save Changes list (save_changes.SaveChangesDialog)
         dirty = [(en, self._pending_windows(en["doc"])) for en in self._docs]

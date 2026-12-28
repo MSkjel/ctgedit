@@ -12,6 +12,7 @@ from PySide6 import QtWidgets
 from ...format import dspval as D
 from ...format.symbolset import combination_label, combination_text
 from .fields import Field
+from ..pick_fields import select_stand_in
 from ..style.theme import set_note_role
 from ...infra.logsetup import note_exception as _note_exc
 
@@ -68,6 +69,31 @@ def format_choices() -> tuple:
     if "#!" not in out:
         out.append("#!")
     return tuple(out)
+
+
+class FormatField(QtWidgets.QComboBox):
+    """A number's format, from CtDraw's list or typed; <default> is the tag's own."""
+
+    def __init__(self, fmt: str = ""):
+        super().__init__()
+        self.setEditable(True)
+        self.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
+        self.setMinimumContentsLength(D.FORMAT_MAX + 2)
+        self.addItem(D.DEFAULT_FORMAT_LABEL)
+        self.addItems(list(format_choices()))
+        select_stand_in(self)
+        self.setToolTip("# is one digit; #! adds the engineering units")
+        self.set_format(fmt)
+
+    def set_format(self, fmt: str) -> None:
+        # a stored format longer than the field's limit is shown whole (a
+        # truncated one would be written back as the new format)
+        self.lineEdit().setMaxLength(max(D.FORMAT_MAX, len(fmt or "")))
+        self.setEditText(fmt or D.DEFAULT_FORMAT_LABEL)
+
+    def format(self) -> str:
+        t = self.currentText().strip()
+        return "" if t == D.DEFAULT_FORMAT_LABEL else t
 
 
 class DisplayValueEditor(ConditionsEditing):
@@ -202,13 +228,7 @@ class DisplayValueEditor(ConditionsEditing):
         self._num_expr = self._expr_field(D.EXPRESSION_MAX)
         self._num_expr.valueChanged.connect(lambda t: self._set_expression(t, self._num_expr))
         f.addRow(_EXPR_LABEL[D.NUMERIC], self._num_expr)
-        self._format = QtWidgets.QComboBox()
-        self._format.setEditable(True)
-        self._format.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
-        self._format.addItem(D.DEFAULT_FORMAT_LABEL)
-        self._format.addItems(list(format_choices()))
-        self._format.setToolTip("# is one digit; #! adds the engineering units")
-        self._format.lineEdit().setMaxLength(D.FORMAT_MAX)
+        self._format = FormatField()
         self._format.editTextChanged.connect(self._on_format)
         f.addRow("Format:", self._format)
         self._stack.addWidget(self._panel(w, D.NUMERIC))
@@ -252,7 +272,7 @@ class DisplayValueEditor(ConditionsEditing):
                 self._show_text(f, td.expression)
             self._off_text.setText(D.to_edit(td.static))
             self._on_text.setText(D.to_edit(td.on_text))
-            self._set_format_text(td.fmt)
+            self._format.set_format(td.fmt)
             if self._caption is not None:
                 self._caption.setText(D.to_edit(td.static))
         finally:
@@ -261,12 +281,6 @@ class DisplayValueEditor(ConditionsEditing):
         self._fill_states()
         self._fill_array()
         self._sync_caption_field()
-
-    def _set_format_text(self, fmt: str) -> None:
-        # a stored format longer than the field's limit is shown whole (a
-        # truncated one would be written back as the new format)
-        self._format.lineEdit().setMaxLength(max(D.FORMAT_MAX, len(fmt or "")))
-        self._format.setEditText(fmt if fmt else D.DEFAULT_FORMAT_LABEL)
 
     def _fill_states(self) -> None:
         n = len(self._td.conditions)
@@ -393,11 +407,9 @@ class DisplayValueEditor(ConditionsEditing):
         if not self._syncing:
             self._td.on_text = D.from_edit(self._on_text.text())
 
-    def _on_format(self, text: str) -> None:
-        if self._syncing:
-            return
-        t = text.strip()
-        self._td.fmt = "" if t in ("", D.DEFAULT_FORMAT_LABEL) else t
+    def _on_format(self, _text: str) -> None:
+        if not self._syncing:
+            self._td.fmt = self._format.format()
 
     def _on_state_item(self, item) -> None:
         if self._syncing or item.column() != 1:

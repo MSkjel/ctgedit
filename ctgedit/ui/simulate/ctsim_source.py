@@ -773,6 +773,9 @@ class EngineSimulation:
         if stale:
             self._hub.release(s)
             return
+        from ..expression_check import engine_started
+
+        engine_started()  # (the Properties panel's fields wait for one)
         # outside the lock (a connection that already ended calls it at once); a stop in
         # between found nothing registered yet: take it off again
         s.on_close(closer)

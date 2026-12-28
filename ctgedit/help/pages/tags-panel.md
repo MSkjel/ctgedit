@@ -19,8 +19,8 @@ Point at a cut-off cell for the whole text, drag a divider, or right-click the c
 
 ## Find a tag
 
-Type in the search box to find tags by name, equipment or comment. [[Ctrl+T]] goes straight to
-the search box.
+Type in the search box to find tags by name, type, equipment or comment. [[Ctrl+T]] goes
+straight to the search box.
 
 ## Use a tag
 

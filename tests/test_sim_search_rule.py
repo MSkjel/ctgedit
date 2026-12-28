@@ -29,6 +29,9 @@ def test_the_simulator_gets_the_same_rule():
     assert engine_filter("^p.*", True) == ("^p.*", True)
     flt, rx = engine_filter("a*b?", False)
     assert rx and re.search(flt, "xa*b?y") and not re.search(flt, "aXXb")
+    # (it takes a plain filter as one part of the name: several words go as an expression too)
+    flt, rx = engine_filter("run cv01", False)
+    assert rx and re.search(flt, "cv01_run") and not re.search(flt, "cv01_stop")
 
 
 def test_the_simulate_search_boxes_say_the_same():

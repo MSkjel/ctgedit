@@ -222,7 +222,7 @@ def test_each_object_x_lines_them_up_in_one_step(win):
     from ctgedit.ui.prefs.settings import app_settings
 
     assert app_settings().value("props/multi_apply") == "each"
-    x = p._multi_fields["x"]
+    x = p._multi_geom[1]["x"]
     assert x.is_mixed() and x.lineEdit().text() == "" and x.lineEdit().placeholderText() == "Mixed"
     n = len(doc._undo)
     x.lineEdit().setText("100")
@@ -233,7 +233,7 @@ def test_each_object_x_lines_them_up_in_one_step(win):
     assert doc.page.objects[a].geometry.x == 100 and doc.page.objects[b].geometry.x == 100
     # W: each one takes the width
     _select(win, [a, b])
-    w = win.props._multi_fields["w"]
+    w = win.props._multi_geom[1]["w"]
     w.lineEdit().setText("40")
     w.lineEdit().textEdited.emit("40")
     w.interpretText()
@@ -265,7 +265,7 @@ def test_a_sum_a_step_or_a_drag_on_mixed_values_changes_each_objects_own(win):
         _select(win, [a, b])
         for _ in range(3):
             _app().processEvents()
-        f = win.props._multi_fields[key]
+        f = win.props._multi_geom[1][key]
         assert f.is_mixed()
         return f
 
@@ -536,3 +536,48 @@ def test_a_swatch_shows_its_value_and_the_value_opens_the_entry(page, monkeypatc
     assert calls and calls[-1].get("focus_entry") is True
     sw.swatch.click()
     assert calls[-1].get("focus_entry") is False
+
+
+def test_the_line_style_is_grey_for_a_line_drawn_solid(page):
+    """As in the sheet: from 2 px on, for one object, for several and for the next one."""
+    from ctgedit.ui.editor import draw_styles as DS
+
+    doc = page()
+    a = doc.create_object("rectangle", (20, 20, 120, 80), None)
+    b = doc.create_object("line", (20, 120, 120, 120), None)
+    pipe = doc.create_object("pipe", (20, 160, 120, 160), None)
+    panel = _panel()
+
+    def style(*sel):
+        _show(panel, doc, list(sel))
+        return next(
+            (
+                c
+                for c in panel.widget().findChildren(QtWidgets.QComboBox)
+                if c.property("propKey") == "line_style"
+            ),
+            None,
+        )
+
+    assert style(a).isEnabled() and style(a, b).isEnabled()
+    assert style(pipe) is None  # (it has none)
+    doc.set_line_width(a, 2)
+    grey = style(a)
+    assert not grey.isEnabled() and "width of 1" in grey.toolTip()
+    # several: it is for the ones that show it
+    combo = style(a, b)
+    assert combo.isEnabled()
+    combo.setCurrentIndex(1)
+    combo.activated.emit(1)
+    assert [doc.page.objects[i].style.line_style for i in (a, b)] == [0, 1]
+    doc.set_line_width(b, 3)
+    assert not style(a, b).isEnabled()
+    # the look of the next object
+    panel.set_tool("line")
+    _show(panel, doc, [])
+    assert _field(panel, "line_style").isEnabled()
+    DS.set_tool_field("line", "line_width", 4)
+    panel.refresh()
+    _app().processEvents()
+    assert not _field(panel, "line_style").isEnabled()
+    panel.close()

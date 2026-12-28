@@ -30,7 +30,8 @@ template that isn't installed shows as "Name (not found)".
 ## Create a page from a template
 
 1. File > New… ([[Ctrl+N]]) > **Page**.
-2. Choose the **Style** and **Resolution**, and **Designed for showing title bar**.
+2. Choose the **Style** and **Resolution**, and **Designed for showing title bar**. With no page
+   open it starts on the template most pages of the project use.
 3. Click the template.
 4. Keep **Linked** ticked so the page follows later template changes.
 5. Click **Create Page**, choose the project, type the name and save.

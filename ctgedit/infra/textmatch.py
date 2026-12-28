@@ -5,25 +5,32 @@ from __future__ import annotations
 import re
 
 
-class TextMatch:
-    """What a search box matches, one rule for every box: plain text = a part of the text,
-    without case; a regular expression (the box's '.*' toggle) = found anywhere in the text,
-    without case (``^`` and ``$`` anchor it). One that does not compile matches nothing
-    (``error`` says why). Call it with the texts of a row: True when any matches."""
+_WORD = re.compile(r'"([^"]+)"|(\S+)')
 
-    __slots__ = ("text", "regex", "error", "_low", "_rx")
+
+class TextMatch:
+    """What a search box matches, one rule for every box: plain text = every word of it is a
+    part of the row, in any order and without case ("two words" in quotes are one); a regular
+    expression (the box's '.*' toggle) = found anywhere in a text, without case (``^`` and
+    ``$`` anchor it). One that does not compile matches nothing (``error`` says why). Call it
+    with the texts of a row."""
+
+    __slots__ = ("text", "regex", "error", "words", "_rx")
 
     def __init__(self, text: str = "", regex: bool = False):
         self.text = (text or "").strip()
         self.regex = bool(regex)
         self.error = ""
-        self._low = self.text.lower()
+        #: the words of a plain text, in lower case
+        self.words = ()
         self._rx = None
         if self.regex and self.text:
             try:
                 self._rx = re.compile(self.text, re.IGNORECASE)
             except re.error as e:
                 self.error = str(e)
+        elif self.text:
+            self.words = tuple(dict.fromkeys(a or b for a, b in _WORD.findall(self.text.lower())))
 
     @property
     def empty(self) -> bool:
@@ -40,26 +47,29 @@ class TextMatch:
             return False
         if self._rx is not None:
             return any(self._rx.search(str(t or "")) for t in texts)
-        return any(self._low in str(t or "").lower() for t in texts)
+        lows = [str(t or "").lower() for t in texts]
+        return all(any(w in t for t in lows) for w in self.words)
 
     def spans(self, text: str):
-        """[(start, end)] of the matches in ``text`` (Find and Replace, highlights)."""
+        """[(start, end)] of the matches in ``text``, in order and apart (highlights)."""
         if not self.text or self.error:
             return []
         if self._rx is not None:
             return [(m.start(), m.end()) for m in self._rx.finditer(text) if m.end() > m.start()]
-        out, low, i = [], text.lower(), 0
-        while True:
-            i = low.find(self._low, i)
-            if i < 0:
-                return out
-            out.append((i, i + len(self._low)))
-            i += len(self._low)
+        low, out = text.lower(), []
+        found = [(m.start(), m.end()) for w in self.words for m in re.finditer(re.escape(w), low)]
+        for a, b in sorted(found):
+            if out and a < out[-1][1]:
+                a, b = out[-1][0], max(b, out.pop()[1])
+            out.append((a, b))
+        return out
 
     @property
-    def pattern(self):
-        """The compiled expression (None for plain text or one that does not compile)."""
-        return self._rx
+    def expression(self) -> str:
+        """A regular expression that finds what this finds in one text."""
+        if self.regex or not self.words:
+            return self.text
+        return "^" + "".join("(?=.*%s)" % re.escape(w) for w in self.words)
 
 
 #: the field tokens of a search with fields (the Objects panel): 'name:Pump', 'tag:Mixer_',

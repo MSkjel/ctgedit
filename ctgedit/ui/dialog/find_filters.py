@@ -8,6 +8,7 @@ from typing import Dict, List
 from PySide6 import QtCore, QtWidgets
 
 from ...features import find_replace as FR
+from ..completion import enter_keeps_name
 from ..style.theme import sp as _sp
 
 #: (FindOptions field, label, tool tip) of each filter kind
@@ -145,6 +146,7 @@ class ConditionRow(QtWidgets.QWidget):
         self.field.setEditable(True)
         self.field.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
         self.field.completer().setCompletionMode(QtWidgets.QCompleter.PopupCompletion)
+        enter_keeps_name(self.field.completer())
         self.field.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.field.setMinimumContentsLength(8)
         self.field.setAccessibleName("Genie input name")

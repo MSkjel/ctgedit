@@ -6,11 +6,12 @@ from __future__ import annotations
 from PySide6 import QtCore, QtWidgets
 
 from ...features import retarget as RT
+from .. import messages
 from ..dialog_buttons import dialog_buttons
 from ..names import plural
 
 from ..style.theme import color, empty_overlay, font, px, set_note_role
-from ..tables import make_resizable
+from ..tables import fit_rows_to_fields, make_resizable
 
 _KIND, _OLD, _NEW, _STATE = range(4)
 
@@ -37,7 +38,6 @@ class RetargetPageDialog(QtWidgets.QDialog):
         self.replace_edit.setPlaceholderText("P102")
         self.fill_button = QtWidgets.QPushButton("Fill")
         self.fill_button.setToolTip("Replace the text in the New column")
-        self.fill_button.setAutoDefault(False)
         self.fill_button.clicked.connect(lambda _=False: self.fill())
         bar = QtWidgets.QHBoxLayout()
         for text, w in (("Find:", self.find_edit), ("Replace with:", self.replace_edit)):
@@ -46,7 +46,7 @@ class RetargetPageDialog(QtWidgets.QDialog):
             bar.addWidget(lab)
             bar.addWidget(w, 1)
         for w in (self.find_edit, self.replace_edit):
-            w.returnPressed.connect(self.fill)
+            w.installEventFilter(self)
         self.find_edit.textChanged.connect(lambda t: self.fill_button.setEnabled(bool(t.strip())))
         self.fill_button.setEnabled(False)
         bar.addWidget(self.fill_button)
@@ -61,7 +61,8 @@ class RetargetPageDialog(QtWidgets.QDialog):
         t.verticalHeader().hide()
         t.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
         t.setEditTriggers(QtWidgets.QAbstractItemView.AllEditTriggers)
-        make_resizable(t, "retarget_page", stretch=_NEW)
+        make_resizable(t, "retarget_page", stretch=_NEW, fit_view=True, caps={_OLD: 0.45})
+        fit_rows_to_fields(t)
         empty_overlay(t, "No tags, genie inputs or labels.")
         t.itemChanged.connect(self._typed)
 
@@ -77,6 +78,13 @@ class RetargetPageDialog(QtWidgets.QDialog):
         self.resize(px(720), px(520))
         self._load()
         self.find_edit.setFocus()
+
+    def eventFilter(self, obj, e) -> bool:  # noqa: N802 -- Qt API
+        """Enter in Find or Replace with is Fill, elsewhere Retarget."""
+        if e.type() in (QtCore.QEvent.FocusIn, QtCore.QEvent.FocusOut):
+            retarget = self.buttons.button(QtWidgets.QDialogButtonBox.Ok)
+            (self.fill_button if e.type() == QtCore.QEvent.FocusIn else retarget).setDefault(True)
+        return super().eventFilter(obj, e)
 
     # -- the table -------------------------------------------------------------------------
     def _load(self) -> None:
@@ -149,6 +157,12 @@ class RetargetPageDialog(QtWidgets.QDialog):
         if problem:
             self._say(problem, "danger")
             return
+        unknown = {n.lower() for r in self.model.rows if r.changed for n in self.model.unknown(r)}
+        if unknown:
+            is_ = "is" if len(unknown) == 1 else "are"
+            text = "%s %s not in the project. Retarget anyway?" % (plural(len(unknown), "name"), is_)
+            if not messages.confirm(self, self.windowTitle(), text, "Retarget", warning=True):
+                return
         rep = self.model.apply()
         self.changed = rep.replaced
         self._show([r for r in self.model.rows if r.changed], done=bool(rep.replaced))

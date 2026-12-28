@@ -23,6 +23,7 @@ from ..format.cnum import is_digits
 from ..format import dbfcols
 from . import tagscope as TS
 from ..infra.logsetup import note_exception as _note_exc
+from ..infra.textmatch import TextMatch
 
 
 def default_project() -> str:
@@ -1129,6 +1130,11 @@ class TagIndex:
         c = self.find(name)
         return self.entry(c) if c is not None else None
 
+    def is_level(self, name: str) -> bool:
+        """``name`` is an equipment or a level of the equipment hierarchy."""
+        low = (name or "").lower()
+        return bool(low) and (self._is_equipment(low) or self._equipment_below(low))
+
     def _is_equipment(self, low: str) -> bool:
         for _k, s in self._item_sources():
             if low in _equipment_names(s.table)[1]:
@@ -1288,16 +1294,43 @@ class TagIndex:
         codes,
         text: str,
         project: Optional[str] = None,
-        columns: Sequence[str] = ("name", "type", "equip", "project", "comment"),
+        columns: Sequence[str] = ("name", "type", "equip", "comment"),
         kinds: Optional[Sequence[str]] = None,
         regex: bool = False,
     ) -> array:
-        """Filter tag codes by text."""
+        """The codes a search box's ``text`` finds (TextMatch's rule: every word of it is in
+        one of the ``columns``), in their order."""
+        m = TextMatch(text, regex)
+        # (the longest word first: it leaves the fewest rows for the others)
+        for w in sorted(m.words, key=len, reverse=True) or [m.text]:
+            codes = self._filter_word(codes, w, project, columns, kinds, regex)
+        return codes
+
+    def best_first(self, codes, text: str) -> array:
+        """``codes`` with the best match of a search box's ``text`` first: the name that is
+        the text, the names that hold every word and end with one, those that hold every
+        word, the rest; tags before equipment items, else in their order."""
         low = (text or "").strip().lower()
+        words = TextMatch(text).words
+        name_of, breathe, every = self.name_of, dbfcols.breathe, dbfcols.YIELD_ROWS
+        ranks = [array("q") for _k in range(8)]
+        for n, c in enumerate(codes):
+            if not n % every:
+                breathe()
+            name = name_of(c).lower()
+            k = 6
+            if all(w in name for w in words):
+                k = 0 if name == low else 2 if name.endswith(words) else 4
+            ranks[k + (c < 0)].append(c)
+        return sum(ranks, array("q"))
+
+    def _filter_word(self, codes, text: str, project, columns, kinds, regex: bool) -> array:
+        """:meth:`filter` for one word, or a regular expression."""
+        low = text.lower()
         rx = None
         if regex and low:
             try:
-                rx = re.compile((text or "").strip(), re.IGNORECASE | re.MULTILINE)
+                rx = re.compile(text, re.IGNORECASE | re.MULTILINE)
             except re.error:
                 return array("q")
         # what a cell is tested with, and what a joined column text is searched for
@@ -1345,32 +1378,30 @@ class TagIndex:
                 names_hit.append(None)
                 items_hit.append(None)
                 continue
-            whole = "project" in columns and test(s.project)
-            mask = bytearray(b"\x01" * n) if whole else bytearray(n)
-            if not whole:
-                if "name" in columns:
-                    text_, starts = _name_text(s.table)
-                    for r in _text_hits(text_, starts, q, _named_rows(s.table)):
-                        mask[r] = 1
-                for col, colname, tcol in (
-                    (s.type, "type", "TYPE"),
-                    (s.equip, "equip", "EQUIP"),
-                    (s.comment, "comment", "COMMENT"),
-                ):
-                    if colname not in columns or (tcol == "EQUIP" and s.kind == "local"):
-                        continue
-                    match = {v for v in _distinct(s.table, tcol) if v and test(v)}
-                    if match:
-                        for r, v in enumerate(col):
-                            if not r % every:
-                                breathe()
-                            if v in match:
-                                mask[r] = 1
+            mask = bytearray(n)
+            if "name" in columns:
+                text_, starts = _name_text(s.table)
+                for r in _text_hits(text_, starts, q, _named_rows(s.table)):
+                    mask[r] = 1
+            for col, colname, tcol in (
+                (s.type, "type", "TYPE"),
+                (s.equip, "equip", "EQUIP"),
+                (s.comment, "comment", "COMMENT"),
+            ):
+                if colname not in columns or (tcol == "EQUIP" and s.kind == "local"):
+                    continue
+                match = {v for v in _distinct(s.table, tcol) if v and test(v)}
+                if match:
+                    for r, v in enumerate(col):
+                        if not r % every:
+                            breathe()
+                        if v in match:
+                            mask[r] = 1
             names_hit.append(mask if names_ok[k] else None)
             imask = None
             if s.kind == "variable" and items_ok[k]:
                 imask = bytearray(mask)
-                if not whole and "name" in columns:
+                if "name" in columns:
                     text_, starts = _item_text(s.table)
                     for r in _text_hits(text_, starts, q, _item_rows(s.table)):
                         imask[r] = 1
@@ -1418,7 +1449,6 @@ class TagIndex:
         src = self._src
         use_name, use_type = "name" in columns, "type" in columns
         use_equip, use_comment = "equip" in columns, "comment" in columns
-        use_project = "project" in columns
         breathe, every = dbfcols.breathe, dbfcols.YIELD_ROWS
         for n, c in enumerate(codes):
             if not n % every:
@@ -1429,9 +1459,6 @@ class TagIndex:
             if not (items_ok[k] if item else names_ok[k]):
                 continue
             s_ = src[k]
-            if use_project and test(s_.project):
-                append(c)
-                continue
             nm = s_.name[r]
             hit = (
                 (use_name and bool(nm) and test(nm))

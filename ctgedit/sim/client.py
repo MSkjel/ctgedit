@@ -3006,6 +3006,12 @@ class Hub:
         with self._lock:
             return list(self._sessions.values())
 
+    def running(self, project: str, root: Optional[str] = None) -> Optional[Session]:
+        """The session of a simulation that runs, without becoming its user; None: it does not."""
+        with self._lock:
+            s = self._sessions.get(self._key(project, root))
+        return s if s is not None and s.alive else None
+
     def end(self, session: Session) -> None:
         """End a session now whoever uses it (Restart, Stop): the next acquire opens a new
         one. A server another program started is only let go."""
@@ -3058,5 +3064,6 @@ atexit.register(HUB.shutdown, True)
 
 
 def disabled() -> bool:
-    """CTG_NO_SIM_ENGINE=1: the Simulate window does not use the simulator (the tests)."""
+    """CTG_NO_SIM_ENGINE=1: the Simulate window and the check of a field do not use the simulator
+    (the tests)."""
     return os.environ.get(DISABLE_ENV, "") not in ("", "0")

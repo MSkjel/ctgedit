@@ -499,8 +499,13 @@ class MainWindow(
             a.setShortcut(shortcut)
         if checkable:
             a.setCheckable(True)
+        a.triggered.connect(self._store_typing)
         a.triggered.connect(slot)
         return a
+
+    def _store_typing(self) -> None:
+        """A command comes next: it works on what is typed in the Properties panel too."""
+        self.props.store_typing()
 
     def _build_actions(self) -> None:
         self.act_new = self._act("&New…", self.new_blank_dialog, "Ctrl+N", "new")

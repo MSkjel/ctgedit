@@ -6,8 +6,9 @@ from __future__ import annotations
 import re
 from typing import Dict, Iterable, List, Mapping
 
-#: a plain tag or label: letters, digits, '_', '-' and spaces (no operator, dot or quote)
-_PLAIN = re.compile(r"[\w \-]+")
+#: a plain tag or label (letters, digits, '_', '-' and spaces: no operator or quote), or a
+#: dotted name: an equipment or its item
+_PLAIN = re.compile(r"[\w \-]+|\w+(\.\w+)+")
 _NUMBER = re.compile(r"[0-9]+")
 
 
@@ -28,7 +29,7 @@ def stepped_values(
     their new value. Only a typed name counts: one that is not the genie's default
     (``defaults``) nor picked from a list (``chosen``). The number most of them hold goes ``by``
     higher in each that holds it, its width kept (P201_RUN and P-201 -> P202_RUN and P-202);
-    a value with other numbers only stays."""
+    a value with other numbers only stays. A dotted name counts on its last number only."""
     low = {str(k).lower(): str(v or "") for k, v in defaults.items()}
     picked = {str(k).lower() for k in chosen}
     names = {
@@ -39,7 +40,7 @@ def stepped_values(
         and _is_name(str(v or ""))
     }
     held = {k: [int(n) for n in _NUMBER.findall(v)] for k, v in names.items()}
-    held = {k: ns for k, ns in held.items() if ns}
+    held = {k: ns[-1:] if "." in names[k] else ns for k, ns in held.items() if ns}
     if not held:
         return {}
     # (a tie: the number that ends the most values, then the first value's last number)

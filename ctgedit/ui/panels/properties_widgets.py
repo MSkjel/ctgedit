@@ -18,26 +18,40 @@ if TYPE_CHECKING:
     from .properties import PropertyPanel
 
 
+def _sheet_fields():
+    """(KEY, field) of every objprops module's fields that write one key."""
+    from ..objprops import modules as M
+
+    for m in M.all_modules():
+        fields = list(getattr(m, "FIELDS", ()) or ())
+        for sub in getattr(m, "SUBS", ()) or ():
+            fields.extend(sub.fields)
+        for f in fields:
+            key = str(getattr(f, "key", "") or "")
+            if key and "*" not in key:
+                yield key.upper(), f
+
+
 @functools.lru_cache(maxsize=1)
 def sheet_labels() -> dict:
     """KEY -> the label the object sheet gives its field ('VISIBLE' -> 'Hidden when'), from
     every objprops module's fields (All properties names its rows by them)."""
     out = {}
     try:
-        from ..objprops import modules as M
-
-        for m in M.all_modules():
-            fields = list(getattr(m, "FIELDS", ()) or ())
-            for sub in getattr(m, "SUBS", ()) or ():
-                fields.extend(sub.fields)
-            for f in fields:
-                label = str(getattr(f, "label", "") or "").strip().rstrip(":").strip()
-                key = str(getattr(f, "key", "") or "")
-                if label and key and "*" not in key:
-                    out.setdefault(key.upper(), label)
+        for key, f in _sheet_fields():
+            label = str(getattr(f, "label", "") or "").strip().rstrip(":").strip()
+            if label:
+                out.setdefault(key, label)
     except Exception:  # noqa: BLE001  # swallow-ok: the raw keys then
         return {}
     return out
+
+
+@functools.lru_cache(maxsize=1)
+def sheet_limits() -> dict:
+    """KEY -> the most characters the object sheet lets its field hold: what its column of
+    the project tables takes (a longer value would run cut short)."""
+    return {key: f.limit for key, f in _sheet_fields() if getattr(f, "limit", None)}
 
 
 try:
@@ -343,6 +357,7 @@ class LabelledSwatch(QtWidgets.QWidget):
 
 # the process caches of this module (infra/caches.py: when each is emptied)
 _caches.register("properties.sheet_labels", sheet_labels, on=())
+_caches.register("properties.sheet_limits", sheet_limits, on=())
 _caches.register("properties.icons", ICON_CACHE, on=("tests",))
 
 
@@ -428,7 +443,7 @@ class ArrangeStrip(QtWidgets.QWidget):
         gap = lay.spacing()
         menu_w = self.menu_button.sizeHint().width() + gap if self.menu_button is not None else 0
         need_all = sum(b.sizeHint().width() + gap for b in self.buttons)
-        if self._more or self._align_to is not None:
+        if self._more:
             budget = avail - menu_w
         else:
             # (nothing else in the menu: it shows only when a button spills)

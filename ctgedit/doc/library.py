@@ -3150,6 +3150,20 @@ class LibraryEdits:
             writer.refresh_object_bags(cp)
             order[k] = cp
 
+    def replace_with_genie(
+        self, units: Sequence[int], library: str, element: str, params: Optional[dict] = None
+    ) -> int:
+        """Genie ``library.element`` in place of the page's own objects ``units`` it was made
+        from, at their place and level, as one undo step. Its index."""
+        drop = set(self.expand_to_subtrees(units))
+        box = self.selection_extent(units)
+        with self.batch("make genie"):
+            new = self._place_library_element(library, element, "ctm", box[:2], params, dialog=True)
+            objs = self.parsed.page.objects
+            below = [po for i, po in enumerate(objs[: max(drop) + 1]) if i not in drop]
+            self._structural("make genie", below + objs[new:] + objs[max(drop) + 1 : new])
+        return len(below)
+
     def _append_placed(self, recs: List[PageObject], entries, label: str) -> int:
         """Append a placed instance and its link entries as one undo step. Returns its index."""
         order = list(self.parsed.page.objects)

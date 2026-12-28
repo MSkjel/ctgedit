@@ -10,6 +10,8 @@ from typing import Callable, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from .style.theme import px
+
 
 #: the characters a number field takes while you type
 _ALLOWED = re.compile(r"[0-9+\-*/(). ]*")
@@ -147,6 +149,7 @@ class _TypedField:
         self.live_steps = bool(live_steps)
         #: the pause timer, made at the first arrow step (a form builds many fields)
         self._step_timer: Optional[QtCore.QTimer] = None
+        self._arrow_down = False
         # the field keeps its arrow keys while it has the focus (Ctrl+Up is a shortcut too):
         # a shared filter, not an event() override (cheaper: a form's fields get many events
         # as it is built)
@@ -380,31 +383,50 @@ class _TypedField:
             if self._step_timer is None:
                 self._step_timer = QtCore.QTimer(self)
                 self._step_timer.setSingleShot(True)
-                self._step_timer.timeout.connect(self.commit)
+                self._step_timer.timeout.connect(self._steps_done)
             self._step_timer.start(STEP_PAUSE_MS)
             _PENDING.add(self)
 
-    # -- the arrows ---------------------------------------------------------------------------
-    #: the arrow buttons go when the field is too narrow for its text and them (a narrow
-    #: dock: the text stays readable; the keys, the wheel and a label drag still step)
-    auto_buttons = True
+    def _steps_done(self) -> None:
+        if self._arrow_down:
+            self._step_timer.start(STEP_PAUSE_MS)  # (an arrow held down steps on)
+        else:
+            self.commit()
 
+    def mousePressEvent(self, e) -> None:  # noqa: N802 -- Qt API
+        self._arrow_down = True
+        super().mousePressEvent(e)
+
+    def mouseReleaseEvent(self, e) -> None:  # noqa: N802 -- Qt API
+        self._arrow_down = False
+        super().mouseReleaseEvent(e)
+
+    # -- the arrows ---------------------------------------------------------------------------
     def _sync_buttons(self) -> None:
-        if not self.auto_buttons:
+        """No arrow buttons when the field is read only, or too narrow for its text and them
+        (the text stays readable; the keys, the wheel and a label drag still step)."""
+        need = self.fontMetrics().horizontalAdvance(self.lineEdit().text() or "0") + px(14 + 18)
+        shown = self.width() >= need and not self.isReadOnly()
+        if shown == (self.property("arrows") is not False):
             return
-        fm = self.fontMetrics()
-        need = fm.horizontalAdvance(self.lineEdit().text() or "0") + 14
-        want = (
-            QtWidgets.QAbstractSpinBox.NoButtons
-            if self.width() - 18 < need
-            else QtWidgets.QAbstractSpinBox.UpDownArrows
-        )
-        if self.buttonSymbols() != want:
-            self.setButtonSymbols(want)
+        # (a style rule: Qt gives a styled field without buttons no room for its text)
+        self.setProperty("arrows", shown)
+        self._restyle()
+
+    def _restyle(self) -> None:
+        self.style().unpolish(self)
+        self.style().polish(self)
+        super().resizeEvent(QtGui.QResizeEvent(self.size(), self.size()))
 
     def resizeEvent(self, e) -> None:  # noqa: N802 -- Qt API
         super().resizeEvent(e)
         self._sync_buttons()
+
+    def changeEvent(self, e) -> None:  # noqa: N802 -- Qt API
+        super().changeEvent(e)
+        if e.type() == QtCore.QEvent.ReadOnlyChange:
+            self._sync_buttons()
+            self._restyle()
 
     def pending_steps(self) -> bool:
         """Arrow steps wait for the pause (tests)."""

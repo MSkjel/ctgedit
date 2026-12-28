@@ -958,20 +958,23 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {
     background: %(field)s; border: 1px solid %(field_edge)s;
     border-bottom-color: %(control_edge)s; border-radius: %(r_control)dpx;
     padding: 2px 6px; selection-background-color: %(selection)s;
-    selection-color: %(sel_text)s; }
+    selection-color: %(sel_text)s; placeholder-text-color: %(text_dim)s; }
+QComboBox[standIn="true"] { color: %(text_dim)s; }
 QLineEdit, QComboBox { height: %(field_in)dpx; }
 QSpinBox, QDoubleSpinBox { height: %(spin_in)dpx; }
 QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QComboBox:hover,
 QPlainTextEdit:hover, QTextEdit:hover { border-color: %(control_edge)s; }
+QLineEdit:read-only, QSpinBox[readOnly="true"], QDoubleSpinBox[readOnly="true"] {
+    background: transparent; border-color: %(border)s; }
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus,
 QPlainTextEdit:focus, QTextEdit:focus { border-color: %(accent)s; }
 QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled,
-QPlainTextEdit:disabled, QTextEdit:disabled { color: %(disabled)s; background: %(panel)s;
-    border-color: %(border)s; }
+QPlainTextEdit:disabled, QTextEdit:disabled { color: %(disabled)s; background: transparent;
+    border-color: %(border)s; placeholder-text-color: %(disabled)s; }
 QLineEdit[ctgInvalid="true"], QSpinBox[ctgInvalid="true"], QComboBox[ctgInvalid="true"],
 QPlainTextEdit[ctgInvalid="true"] { border: 1px solid %(danger)s; }
 QLineEdit[ctgStepped="true"], QComboBox[ctgStepped="true"] { border-left: 3px solid %(accent)s; }
-QComboBox QAbstractItemView { background: %(panel)s; border: 1px solid %(border)s;
+QComboBox QAbstractItemView { background: %(panel)s; color: %(text)s; border: 1px solid %(border)s;
     selection-background-color: %(selection)s; selection-color: %(sel_text)s; }
 
 QPushButton { background: %(hover)s; border: 1px solid %(control_edge)s;
@@ -1621,6 +1624,9 @@ def arrow_qss(c: Optional[Dict[str, str]] = None) -> str:
             "QAbstractSpinBox::%s:disabled, QAbstractSpinBox::%s:off "
             '{ image: url("%s"); }' % (sub, sub, files[key + "_dim"])
         )
+        # (number_field: read only, or too narrow for the arrows)
+        for part in (sub, key[5:] + "-button"):
+            rules.append('QAbstractSpinBox[arrows="false"]::%s { image: none; width: 0px; }' % part)
     return "\n" + "\n".join(rules) + "\n"
 
 

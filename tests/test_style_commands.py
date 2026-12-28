@@ -350,3 +350,35 @@ def test_a_drawn_object_takes_its_tools_look_in_one_step(win):
     win._set_tool("select")
     idx = win._apply_text_edit({"kind": "place", "pos": (500, 300), "doc": doc}, "Tank")
     assert doc.page.objects[idx].style.text_colour == 0x202020
+
+
+# ------------------------------------------------------------------ a group's texts and shapes
+def test_the_text_commands_and_colours_reach_into_groups(win):
+    from ctgedit.features import object_colours as OC
+
+    doc = win.doc
+    texts = [doc.create_object("text", (300 + 80 * k, 100, 360 + 80 * k, 120), None) for k in range(2)]
+    shape = _rect(win, box=(300, 200, 380, 240))
+    other = doc.page.objects[texts[1]].geometry.x
+    inner = doc.group_objects([texts[0], shape])
+    [last] = [i for i, o in enumerate(doc.page.objects) if o.kind.value == "text" and o.geometry.x == other]
+    group = doc.group_objects([inner, last])
+    win._refresh()
+    _select(win, [group])
+    assert win.act_font_dialog.isEnabled() and all(a.isEnabled() for a in win.text_flag_actions)
+    assert not win.act_edit_text.isEnabled()
+    win.text_flag_actions[0].trigger()
+    objs = [doc.page.objects[i] for i in doc.subtree(group)]
+    kinds = {k: [o for o in objs if o.kind.value == k] for k in ("text", "rectangle")}
+    assert len(kinds["text"]) == 2 and all(o.style.bold for o in kinds["text"])
+    # the tool row's colours
+    assert set(win.shown_colours()["can"]) == {OC.FILL, OC.LINE, OC.TEXT}
+    win._colour_selection(OC.TEXT, 0x336699)
+    objs = [doc.page.objects[i] for i in doc.subtree(group)]
+    assert [OC.colour(o, OC.TEXT) for o in objs if o.kind.value == "text"] == [0x336699] * 2
+    # a group without a text
+    a, b = _rect(win, box=(500, 200, 540, 240)), _rect(win, box=(560, 200, 600, 240))
+    group = doc.group_objects([a, b])
+    win._refresh()
+    _select(win, [group])
+    assert not win.act_font_dialog.isEnabled() and OC.TEXT not in win.shown_colours()["can"]

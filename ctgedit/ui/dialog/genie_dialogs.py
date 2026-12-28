@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..completion import names_completer
 from ..dialog_buttons import dialog_buttons
 from ..style.theme import sp as _sp
 
@@ -59,20 +60,7 @@ def _is_scope_model(names) -> bool:
 
 
 def _completer(names, parent) -> Optional[QtWidgets.QCompleter]:
-    if not names or _is_scope_model(names):
-        return None
-    if isinstance(names, QtCore.QAbstractItemModel):
-        c = QtWidgets.QCompleter(names, parent)
-        c.setCaseSensitivity(QtCore.Qt.CaseInsensitive)
-        c.setFilterMode(QtCore.Qt.MatchContains)
-        c.setMaxVisibleItems(14)
-        return c
-    model = QtCore.QStringListModel(list(names), parent)
-    c = QtWidgets.QCompleter(model, parent)
-    c.setCaseSensitivity(QtCore.Qt.CaseInsensitive)
-    c.setFilterMode(QtCore.Qt.MatchContains)
-    c.setMaxVisibleItems(14)
-    return c
+    return names_completer(names, parent) if names and not _is_scope_model(names) else None
 
 
 class _MultiListField(QtWidgets.QWidget):
@@ -85,6 +73,7 @@ class _MultiListField(QtWidgets.QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(_sp(0))
         self.edit = QtWidgets.QLineEdit(value)
+        self.setFocusProxy(self.edit)
         self.button = QtWidgets.QToolButton()
         self.button.setArrowType(QtCore.Qt.DownArrow)
         self.button.setToolTip("Choose from the list (several allowed, separated by commas)")
@@ -140,6 +129,7 @@ class BrowseField(QtWidgets.QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(_sp(1))
         self.edit = QtWidgets.QLineEdit(value)
+        self.setFocusProxy(self.edit)
         self.button = QtWidgets.QPushButton("Browse…")
         self.button.setAutoDefault(False)
         self.button.setToolTip(tip or "Choose from a list")
@@ -394,6 +384,7 @@ class GenieParamsForm(QtWidgets.QWidget):
                     label.setToolTip(tip)
                 fl.addRow(label, w)
             scroll = QtWidgets.QScrollArea()
+            scroll.setFocusPolicy(QtCore.Qt.NoFocus)  # (Tab goes to its fields)
             scroll.setWidgetResizable(True)
             scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
             scroll.setWidget(inner)
@@ -494,10 +485,7 @@ class GenieParamsForm(QtWidgets.QWidget):
             w.setModel(QtCore.QStringListModel(list(items), w))
             w.lineEdit().setMaxLength(limit)
             w.setEditText(value)
-            c = QtWidgets.QCompleter(w.model(), w)
-            c.setCaseSensitivity(QtCore.Qt.CaseInsensitive)
-            c.setFilterMode(QtCore.Qt.MatchContains)
-            w.setCompleter(c)
+            w.setCompleter(names_completer(w.model(), w))
             w.setMinimumContentsLength(4)
             w.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
             if fld is not None and fld.list_form.strip().lower() in _HELP_LISTS and _short_choice(items):
@@ -917,7 +905,7 @@ class _GenieDialogBase(QtWidgets.QDialog):
         self.buttons = buttons
         first = next(iter(self.params_form.editors.values()), None)
         if first is not None:
-            first[1].setFocus()
+            first[1].setFocus(QtCore.Qt.TabFocusReason)  # (its text selected)
         if form is None:
             n = max(1, len(self.params_form.editors))
             self.resize(px(520), min(px(600), px(150) + (row_height() + _sp(2)) * n))
@@ -1144,6 +1132,8 @@ class GeniePasteDialog(_GenieDialogBase):
 
         self.copies_field = NumberField(self, lo=1, hi=200, value=1)
         self.copies_field.setToolTip("How many to place in a row")
+        # (Tab goes on to Step: it is there as soon as a number is typed)
+        self.copies_field.setKeyboardTracking(True)
         self.step_field = NumberField(self, lo=0, hi=1000, value=1)
         self.step_field.setToolTip("How much the number in the values goes up from one copy to the next")
         self.across_field = NumberField(self, lo=-32000, hi=32000, suffix=" px", value=int(size[0]) + 10)

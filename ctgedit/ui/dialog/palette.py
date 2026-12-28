@@ -1615,6 +1615,7 @@ class HeaderSearch(QtWidgets.QWidget):
         self.field = search_field("Search")
         self.field.setObjectName("HeaderSearchField")
         self.field.setAccessibleName("Search")
+        self.field.setFocusPolicy(QtCore.Qt.ClickFocus)  # (Tab does not open the palette)
         self.field.setClearButtonEnabled(False)
         # (a launcher, not a filter: no '.*' of its own; the palette has one)
         self.field.removeAction(self.field.regex_toggle.action)

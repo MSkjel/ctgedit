@@ -126,6 +126,29 @@ def unique_element_name(base: str, existing, limit: int = 31) -> str:
         i += 1
 
 
+#: the pages, the newest, that say which template a project uses
+_USUAL_PAGES = 60
+
+
+def usual_template(catalog, info, templates, style: str) -> Optional[tuple]:
+    """(style, element) of the template most pages of project ``info`` use (among equals one of
+    ``style``), popups only when it has no other pages; None when ``templates`` (its
+    TemplateCatalog) has none of them."""
+    from collections import Counter
+
+    from ...format.pagesummary import read_page_summary
+
+    pages = catalog.pages(info)
+    pages = [e for e in pages if not e.is_popup] or pages
+    used: Counter = Counter()
+    for e in sorted(pages, key=lambda e: -e.mtime_ns)[:_USUAL_PAGES]:
+        t = read_page_summary(e.path, want_thumbnail=False).template
+        if t is not None:
+            used[(t.library.lower(), t.element.lower())] += 1
+    found = [ref for ref in used if templates.find(*ref) is not None]
+    return max(found, key=lambda ref: (used[ref], ref[0] == style.lower()), default=None)
+
+
 class NewMode:
     """The New mode's part of :class:`~.dialog.PageBrowserDialog` (``mode == MODE_NEW``)."""
 
@@ -134,6 +157,8 @@ class NewMode:
         self.new_target: Optional[NewTarget] = None
         self.tpl_picker = None
         self._tpl_project: Optional[str] = None
+        #: the template the picker started on: another one was chosen here
+        self._tpl_first = None
         self._new_ok = False
 
     def _new_build_template_box(self) -> None:
@@ -310,18 +335,18 @@ class NewMode:
         self._new_validate()
 
     # -- the templates (a page) -------------------------------------------------------------
-    def _new_template_memory(self) -> dict:
+    def _new_template_memory(self) -> Optional[tuple]:
+        """(style, element) of the template the last new page took."""
         raw = str(self._value(self._key("template"), "") or "")
         parts = raw.split("|")
-        if len(parts) != 4:
-            return {}
-        return {"style": parts[0], "element": parts[1], "resolution": parts[2], "title_bar": parts[3] == "1"}
+        return tuple(parts[:2]) if len(parts) == 4 else None
 
     def _new_show_templates(self) -> None:
-        """The target project's templates (the picker is made again for another project,
-        keeping the style, the resolution and the template chosen)."""
+        """The target project's templates (the picker is made again for another project). It
+        starts on the template chosen here, with a page of the project open on the one used
+        last, else on the one most pages of the project use, else on its page defaults."""
         from ..dialog.dialogs import page_defaults
-        from ..pick_fields import TemplatePicker
+        from ..pick_fields import TemplateCatalog, TemplatePicker
 
         self.stack.setCurrentWidget(self.tpl_box)
         info = self._target_project()
@@ -337,34 +362,31 @@ class NewMode:
         key = path_key(pdir)
         if self.tpl_picker is not None and self._tpl_project == key:
             return
-        want = {}
-        if self.tpl_picker is not None:
-            v = self.tpl_picker.value()
-            want = {
-                "style": self.tpl_picker.style_name(),
-                "resolution": self.tpl_picker.resolution(),
-                "title_bar": self.tpl_picker.title_bar(),
-                "element": v[1] if v else "",
-            }
-            self.tpl_picker.setParent(None)
-            self.tpl_picker.deleteLater()
-        else:
-            want = self._new_template_memory()
         defaults = page_defaults(pdir)
-        style = want.get("style") or defaults.get("style", "")
-        res = want.get("resolution", defaults.get("resolution", ""))
-        tb = want.get("title_bar", bool(defaults.get("title_bar", False)))
+        templates = TemplateCatalog.for_project(pdir)
+        want = None
+        old = self.tpl_picker
+        if old is not None:
+            if old.value() != self._tpl_first:
+                want = (old.style_name(), old.element_name())
+            old.setParent(None)
+            old.deleteLater()
+        elif self._new_page_open(key):
+            want = self._new_template_memory()
+        if want is None or templates.find(*want) is None:
+            want = usual_template(self.catalog, info, templates, defaults["style"])
         picker = TemplatePicker(
             pdir,
             self.tpl_box,
+            catalog=templates,
             background=defaults.get("background"),
-            style=style,
-            resolution=res,
-            title_bar=tb,
+            style=defaults["style"],
+            resolution=defaults["resolution"],
+            title_bar=bool(defaults["title_bar"]),
         )
-        element = want.get("element") or ""
-        if element and picker.catalog.find(style, element) is not None:
-            picker.set_current(style, element)
+        if want is not None:
+            picker.set_current(*want)
+        self._tpl_first = picker.value()
         picker.side.insertWidget(picker.side.count() - 1, self.chk_new_linked)
         picker.side.addWidget(self.btn_edit_template)  # (below the stretch: apart from the options)
         picker.changed.connect(self._new_validate)
@@ -374,6 +396,12 @@ class NewMode:
         self._tpl_project = key
         self.tpl_where.setText("Templates of project %s and the projects it includes." % info.name)
         self._new_show_no_templates(info if not picker.catalog.styles() else None)
+
+    def _new_page_open(self, key: str) -> bool:
+        """A page of the project ``key`` is open in the editor."""
+        start = self.start_path or ""
+        there = os.path.isfile(start) or getattr(self.parent(), "doc", None) is not None
+        return there and path_key(os.path.dirname(start)) == key
 
     def _new_show_no_templates(self, info: Optional[ProjectInfo]) -> None:
         """With no templates for ``info`` (None: it has some): say why and offer a project

@@ -47,8 +47,8 @@ Every change is one undo step ([[Ctrl+Z]]).
 ### Search properties
 
 **Search properties** filters the panel by setting name or value. **In Object Properties** lists
-the sheet pages that match; click one to open it. [[Ctrl+F]] focuses the search, [[Esc]] clears
-it.
+the sheet pages that match; click one to open it. [[Ctrl+F]] focuses the search, [[Down]] or
+[[Enter]] goes to the first field it shows, [[Esc]] clears it.
 
 ### Sections
 
@@ -138,9 +138,13 @@ more text after it.
 ### Check
 
 Expression and command fields are compiled with the project's Cicode when you pause typing. The
-mark at the end of the field shows the result: a green tick, a warning sign or a red cross.
-Hold the pointer over it to read the messages. A command box shows them under it. The first
-check can take a few seconds.
+mark at the end of the field shows the result: a green tick, a warning sign or a red cross. Hold
+the pointer over it to read the messages. A command box shows them under it. The first check can
+take a few seconds.
+
+What a sheet shows is checked when it opens, and only a problem gets a mark. The Properties
+panel does so once a check or the Simulate window has started the project's simulator: selecting
+an object does not start it.
 
 In a genie or super genie, parameters (`%Tag%`) and associations (`?INT 2?`) are only checked as
 names.

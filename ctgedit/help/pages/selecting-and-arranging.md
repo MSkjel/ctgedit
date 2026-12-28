@@ -242,10 +242,11 @@ Tools > Retarget Page… changes the tags, genie inputs, labels and object names
 table, to reuse a page for other equipment.
 
 1. To change only some objects, select them first.
-2. Type what to **Find** and **Replace with**, then **Fill**. P101 to P102 also turns `P-101` into
+2. Type what to **Find** and **Replace with**, then **Fill** ([[Enter]]). P101 to P102 also turns `P-101` into
    `P-102`. Or type in the **New** column.
 3. Look at the new texts. A tag the project doesn't have is marked **Unknown tag**.
-4. **Retarget** changes them all as one undo step, and the table shows what changed.
+4. **Retarget** changes them all as one undo step, and the table shows what changed. With
+   unknown tags it asks first.
 
 ## Rename pages
 

@@ -303,3 +303,26 @@ def test_a_whole_number_field_takes_no_comma_and_two_commas_are_no_number():
     QTest.keyClicks(d.lineEdit(), "1,234,5")
     QTest.keyClick(d.lineEdit(), QtCore.Qt.Key_Return)
     assert d.value() == 1.0 and d.property("ctgInvalid")
+
+
+def test_a_narrow_or_read_only_field_has_no_arrows_and_shows_its_text():
+    """Without the arrow buttons the text had one pixel: a number too wide for them was blank."""
+    from ctgedit.ui.number_field import NumberField
+    from ctgedit.ui.style.theme import apply_theme
+
+    apply_theme(_app())
+    f = NumberField(lo=0, hi=5000, suffix=" px", value=1000)
+    f.show()
+
+    def room(width):
+        f.setFixedWidth(width)
+        _settle()
+        return f.lineEdit().width() - f.fontMetrics().horizontalAdvance(f.lineEdit().text())
+
+    assert room(120) > 0 and f.property("arrows") is not False
+    assert room(60) > 0 and f.property("arrows") is False
+    assert room(120) > 0 and f.property("arrows")
+    f.setReadOnly(True)
+    assert f.property("arrows") is False
+    f.setReadOnly(False)
+    assert f.property("arrows")

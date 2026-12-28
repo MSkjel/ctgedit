@@ -231,7 +231,7 @@ def test_refusals(fx_install):
 
 # ------------------------------------------------------------------ the dialog
 def test_dialog_fills_the_mapping_and_refuses_the_same_genie(fx_install):
-    from PySide6 import QtWidgets
+    from PySide6 import QtCore, QtWidgets
     from ctgedit.ui.dialog.replace_genie import ReplaceGenieDialog
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])  # noqa: F841
@@ -240,6 +240,10 @@ def test_dialog_fills_the_mapping_and_refuses_the_same_genie(fx_install):
     dlg = ReplaceGenieDialog(doc, [i])
     # (Enter does nothing: Replace rewrites the genies, Cancel loses what was typed)
     dlg.show()
+    # (the genies to replace at the left, the new one and its parameters at the right)
+    at = lambda w: w.mapTo(dlg, QtCore.QPoint(0, 0))  # noqa: E731
+    assert at(dlg.new_field).x() == at(dlg.table).x() > at(dlg.checklist).x() + dlg.checklist.width()
+    assert dlg.checklist.filter.placeholderText() == "Search genies"
     cancel = dlg.buttons.button(QtWidgets.QDialogButtonBox.Cancel)
     assert not cancel.isDefault() and not dlg.ok.isDefault() and dlg.ok.text() == "Replace"
     assert dlg.old_genies() == [("fxgenie", "fx_pump")]
@@ -253,6 +257,7 @@ def test_dialog_fills_the_mapping_and_refuses_the_same_genie(fx_install):
     assert not dlg.ok.isEnabled()  # the same genie
     dlg.new_field.set_value(("fxparts", "fx_default"), None, emit=True)
     assert dlg.ok.isEnabled()
+    assert dlg.table.rowHeight(0) >= dlg._value_box(0).sizeHint().height()  # (no value cut)
     assert dlg.mapping() == {"Tag": "%Tag%"}  # Title: blank, its default
     assert "Label" in dlg.dropped.text()
     rows = {dlg.table.item(r, 0).text(): r for r in range(dlg.table.rowCount())}
@@ -912,12 +917,14 @@ def test_the_checklist_lists_every_genie_the_project_can_place(fx_install):
     cl.here_only.setChecked(False)
     assert _tree_rows(cl)["fxgenie.fx_lamp"][0]
     cl.tick_all(False, shown_only=False)
-    cl.filter.setText("fx_va")
+    cl.filter.setText("va fx_")
+    cl.filter.flush()
     shown = {k for k, (s, _n) in _tree_rows(cl).items() if s}
     assert shown and all("fx_va" in k for k in shown)
     cl.tick_all(True)
     assert {"%s.%s" % (l.lower(), e.lower()) for l, e in dlg.old_genies()} == shown
     cl.filter.setText("")
+    cl.filter.flush()
     cl.tick_all(False, shown_only=False)
     assert dlg.old_genies() == []
     dlg.deleteLater()

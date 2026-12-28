@@ -3,6 +3,7 @@ input, filled down, numbered or pasted from a spreadsheet; one undo step."""
 
 from __future__ import annotations
 
+import os
 from typing import Dict, List, Optional, Sequence
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -13,8 +14,9 @@ from ...features.genie_steps import series_values
 from ...features.object_labels import object_label
 from ..dialog_buttons import dialog_buttons
 from ..number_field import NumberField
+from ..panels.sa_pickers import equipment_completer, is_equipment_param, unknown_equipment
 from ..style.theme import color, px
-from ..tables import make_resizable
+from ..tables import fit_rows_to_fields, make_resizable
 
 
 class _CellDelegate(QtWidgets.QStyledItemDelegate):
@@ -32,6 +34,17 @@ class _CellDelegate(QtWidgets.QStyledItemDelegate):
 
     def setModelData(self, editor, model, index):  # noqa: N802 -- Qt naming
         model.setData(index, editor.text())
+
+    def eventFilter(self, editor, ev):  # noqa: N802 -- Qt naming
+        """Enter goes on to the cell below."""
+        if ev.type() != QtCore.QEvent.KeyPress or ev.key() not in (QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter):
+            return super().eventFilter(editor, ev)
+        self.commitData.emit(editor)
+        self.closeEditor.emit(editor, QtWidgets.QAbstractItemDelegate.NoHint)
+        t = self._table.table
+        if t.currentRow() + 1 < t.rowCount():
+            t.setCurrentCell(t.currentRow() + 1, t.currentColumn())
+        return True
 
 
 class InputsTableDialog(QtWidgets.QDialog):
@@ -61,6 +74,7 @@ class InputsTableDialog(QtWidgets.QDialog):
             for c, name in enumerate(self.names):
                 t.setItem(r, c, QtWidgets.QTableWidgetItem(values.get(name) or ""))
         make_resizable(t, "inputs_table", stretch=len(self.names) - 1)
+        fit_rows_to_fields(t)
         t.itemChanged.connect(self._mark)
         t.itemSelectionChanged.connect(self._selection_changed)
 
@@ -113,6 +127,11 @@ class InputsTableDialog(QtWidgets.QDialog):
             return QtWidgets.QLineEdit(parent)
         from ..objprops.expression import ExpressionField
 
+        if is_equipment_param(self.names[column]):
+            ed = QtWidgets.QLineEdit(parent)
+            ed.setCompleter(equipment_completer(self._context.project_dir, ed))
+            return ed
+
         ed = ExpressionField(self._context, parent, field_kind="tag")
         ed.set_names(self._context.completion_model())
         return ed
@@ -142,15 +161,23 @@ class InputsTableDialog(QtWidgets.QDialog):
         self.series_button.setEnabled(several)
 
     def _unknown(self, row: int, column: int) -> List[str]:
-        """The tags the cell's value makes that the page's scope does not have."""
+        """The equipment or tags the cell's value names that the page's scope does not have."""
+        value = self.value(row, column).strip()
+        if is_equipment_param(self.names[column]):
+            return [value] if value in self._unknown_equipment else []
         if self._no_tags:
             return []
-        use = self._uses.get(self.names[column].lower())
-        names = TU.input_tags(use, self.value(row, column).strip())
+        names = TU.input_tags(self._uses.get(self.names[column].lower()), value)
         return [n for n in names if self._doc.tag_entry(n) is None]
 
     def _mark(self, *_a) -> None:
-        """Colour the cells whose tags are not known, and count them."""
+        """Colour the cells whose tags or equipment are not known, and count them."""
+        rows = [
+            {name: self.value(r, c) for c, name in enumerate(self.names)}
+            for r in range(self.table.rowCount())
+        ]
+        folder = os.path.dirname(os.path.abspath(self._doc.path)) if self._doc.path else ""
+        self._unknown_equipment = unknown_equipment(folder, rows)
         blocked = self.table.blockSignals(True)
         bad = 0
         for r in range(self.table.rowCount()):
@@ -158,11 +185,11 @@ class InputsTableDialog(QtWidgets.QDialog):
                 unknown = self._unknown(r, c)
                 item = self.table.item(r, c)
                 item.setData(QtCore.Qt.ForegroundRole, color("warn") if unknown else None)
-                item.setToolTip("Unknown tag: %s" % ", ".join(unknown[:3]) if unknown else "")
+                item.setToolTip("Not in the project: %s" % ", ".join(unknown[:3]) if unknown else "")
                 bad += bool(unknown)
         self.table.blockSignals(blocked)
         self.note.setText("" if not bad else "%d unknown" % bad)
-        self.note.setToolTip("Values that name a tag the project does not have" if bad else "")
+        self.note.setToolTip("Tags and equipment the project does not have" if bad else "")
 
     # -- filling ---------------------------------------------------------------------------
     def fill_down(self) -> None:
@@ -170,7 +197,7 @@ class InputsTableDialog(QtWidgets.QDialog):
 
     def number_series(self) -> None:
         """Every selected column numbered on from its top selected cell."""
-        cells = {}
+        cells, counted = {}, False
         for c, rows in self._picked().items():
             name = self.names[c]
             first, step = self.value(rows[0], c), self.step_field.value()
@@ -179,9 +206,9 @@ class InputsTableDialog(QtWidgets.QDialog):
             else:
                 series = [v[name] for v in series_values({name: first}, len(rows), step, {})]
             cells.update({(r, c): v for r, v in zip(rows, series)})
-        same = all(self.value(r, c) == v for (r, c), v in cells.items())
+            counted |= len(set(series)) > 1
         self._set(cells)
-        if same and cells:
+        if cells and not counted:
             self.note.setText("No number to count on from")
 
     def clear_cells(self) -> None:

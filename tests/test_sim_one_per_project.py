@@ -137,3 +137,80 @@ def test_a_page_with_trends_never_moves_the_clock(engine, fx_install):
         assert len(engine.requests("fillTrendHistory")) == 1
     finally:
         sim.stop()
+
+
+@pytest.fixture
+def shown(engine, fx_install, monkeypatch):
+    """The Properties panel, and five objects with a 'Hidden when' that does not compile."""
+    from ctgedit.editing import EditableDocument
+    from ctgedit.ui.objprops import checked_field
+    from ctgedit.ui.panels.properties import PropertyPanel
+
+    monkeypatch.setattr(checked_field, "CHECK_PAUSE_MS", 1)
+    doc = EditableDocument.open(fx_install.page("FxShapes"))
+    five = [doc.create_object("rectangle", (20 * k, 20, 20 * k + 10, 40), None) for k in range(5)]
+    for i in five:
+        doc.ensure_property(i, "VISIBLE", "bad + %d" % i)
+    panel = PropertyPanel()
+    panel.resize(300, 900)
+    panel.show()
+    yield doc, five, panel
+    panel.deleteLater()
+    _app().processEvents()
+
+
+def _field(panel):
+    from ctgedit.ui.objprops.expression import ExpressionField
+
+    return next(f for f in panel.widget().findChildren(ExpressionField) if f.text().startswith("bad"))
+
+
+def _pump(ms):
+    end = time.monotonic() + ms / 1000
+    while time.monotonic() < end:
+        _app().processEvents()
+
+
+def test_a_click_on_an_object_starts_no_simulator_and_a_sheet_starts_one(engine, shown):
+    from ctgedit.ui.objprops.sheet import ObjectPropertiesDialog, sheet_target
+
+    doc, five, panel = shown
+    for i in five:
+        panel.set_target(doc, [i])
+        _pump(60)
+        assert _field(panel).isVisible() and _field(panel).check_result() is None
+    assert len(engine) == 0
+    dlg = ObjectPropertiesDialog(doc, five[0])
+    try:
+        dlg.show()
+        dlg.show_page(sheet_target("visibility", "VISIBLE"))
+        # (the field the panel shows waited for it)
+        assert wait_for(lambda: _field(panel).check_result(), timeout=30, pump=_app().processEvents)
+        assert _field(panel).advice_text().startswith("Syntax error") and len(engine) == 1
+        # it runs now: the next object is checked, and nothing more is started
+        panel.set_target(doc, [five[1]])
+        assert wait_for(lambda: _field(panel).check_result(), timeout=30, pump=_app().processEvents)
+        assert len(engine) == 1
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+def test_a_field_only_shown_is_checked_by_the_simulation_that_runs(engine, fx_install, shown):
+    doc, five, panel = shown
+    panel.set_target(doc, [five[0]])
+    _pump(60)
+    sim = _live(fx_install.project("FxMain"), "FxMain")
+    try:
+        assert wait_for(lambda: _field(panel).check_result(), timeout=30, pump=_app().processEvents)
+        assert len(engine) == 1
+    finally:
+        sim.stop()
+
+
+def test_typing_in_the_panel_starts_a_simulator(engine, shown):
+    doc, five, panel = shown
+    panel.set_target(doc, [five[0]])
+    _field(panel).insert("bad ")
+    assert wait_for(lambda: _field(panel).check_result(), timeout=30, pump=_app().processEvents)
+    assert len(engine) == 1

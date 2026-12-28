@@ -12,6 +12,7 @@ from PySide6 import QtCore, QtWidgets
 
 from ...format import composites as C
 from ...infra.logsetup import note_exception as _note_exc
+from ..completion import names_completer
 from ..number_field import NumberField
 from ..style.theme import TextMatch, px, set_note_role
 
@@ -119,8 +120,6 @@ class TypedParamsForm(QtWidgets.QWidget):
             # shown and flagged, never clamped away
             w = NumberField(lo=_SPIN_MIN, hi=_SPIN_MAX, value=int(v))
             w.setReadOnly(ro)
-            if ro:
-                w.setButtonSymbols(QtWidgets.QAbstractSpinBox.NoButtons)
             w.valueChanged.connect(lambda val, n=p.name: self._set(n, int(val)))
             return w
         names = completions.get(p.naming_rule) if p.naming_rule else None
@@ -132,10 +131,7 @@ class TypedParamsForm(QtWidgets.QWidget):
             holder = EquipmentField(C.to_text(v), self._project_dir)
             w = holder.lineEdit()
             if names and not isinstance(names, QtCore.QAbstractItemModel):
-                comp = QtWidgets.QCompleter(QtCore.QStringListModel(list(names), w), w)
-                comp.setCaseSensitivity(QtCore.Qt.CaseInsensitive)
-                comp.setFilterMode(QtCore.Qt.MatchContains)
-                w.setCompleter(comp)
+                w.setCompleter(names_completer(names, w))
             holder.button.setEnabled(not ro)
         elif (
             p.naming_rule == "Tag"
@@ -154,11 +150,7 @@ class TypedParamsForm(QtWidgets.QWidget):
         else:
             w = QtWidgets.QLineEdit(C.to_text(v))
             if names:
-                model = QtCore.QStringListModel(list(names), w)
-                comp = QtWidgets.QCompleter(model, w)
-                comp.setCaseSensitivity(QtCore.Qt.CaseInsensitive)
-                comp.setFilterMode(QtCore.Qt.MatchContains)
-                w.setCompleter(comp)
+                w.setCompleter(names_completer(names, w))
         if p.max_length < 32767:
             # never cut a stored value that is already longer (it is flagged)
             w.setMaxLength(max(p.max_length, len(C.to_text(v))))

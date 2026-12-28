@@ -4,6 +4,7 @@ animation for the kinds they all take, and the inputs of several placed copies o
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from typing import TYPE_CHECKING
 
@@ -13,6 +14,7 @@ from ...format import dspval as DV
 from ...format import fillcolour as FC
 from ...format import inputs as IN
 from ...format.cnum import c_atoi
+from ..style.theme import px
 from . import animation as A
 from .properties_parts import (
     ADDED_SECTION,
@@ -28,6 +30,7 @@ from .properties_parts import (
     METADATA,
     ROW_TIPS,
     TOUCH_ROWS,
+    breakable,
     parse_colour_pair,
 )
 from .properties_widgets import AddAnimationCombo, MixedField
@@ -35,7 +38,25 @@ from .properties_widgets import AddAnimationCombo, MixedField
 if TYPE_CHECKING:
     from .properties import PropertyPanel
 
-_MIXED = "Mixed"
+MIXED = "Mixed"
+
+
+class _Rows(QtWidgets.QStyledItemDelegate):
+    """A list's rows in the list's colours (Qt's own take the box's: dim for Mixed)."""
+
+    def sizeHint(self, option, index):  # noqa: N802 -- Qt naming
+        return super().sizeHint(option, index).expandedTo(QtCore.QSize(0, px(24)))
+
+
+def choose(combo, at: int) -> None:
+    """Row ``at`` of a list, or for -1 Mixed in the dim colour."""
+    combo.setPlaceholderText(MIXED)
+    combo.setCurrentIndex(at)
+    combo.setProperty("standIn", at < 0)
+    if at < 0:
+        combo.setItemDelegate(_Rows(combo))
+
+
 #: Hidden when and Disable when have rows of their own for several objects (_MULTI_ANIMATION)
 _OWN_ROWS = ("VISIBLE", "DISABLED", METADATA)
 
@@ -122,7 +143,7 @@ class MultiAnimation:
         ed.setProperty("orig", ed.text())
         ed.setCursorPosition(0)
         if value is None:
-            ed.setPlaceholderText(_MIXED)
+            ed.setPlaceholderText(MIXED)
 
     def _multi_text(self: "PropertyPanel", key: str, label: str, have: list, props: dict, kind: str):
         """A row's field for text, expression or ranged expression ``key``."""
@@ -182,18 +203,22 @@ class MultiAnimation:
         cb = QtWidgets.QComboBox()
         for text, data in items:
             cb.addItem(text, data)
-        cb.setPlaceholderText(_MIXED)
         at = next((k for k, (_t, d) in enumerate(items) if d == current), -1)
-        cb.setCurrentIndex(at if current is not None else -1)
+        choose(cb, at if current is not None else -1)
         cb.activated.connect(lambda pos: chosen(cb.itemData(pos)))
         return cb
 
-    def _add_multi_row(self: "PropertyPanel", form, label: str, field, have: list, of: list) -> None:
+    def _add_multi_row(
+        self: "PropertyPanel", form, label: str, field, have: list, of: list, said: int = 0
+    ) -> None:
+        """A field for ``have`` of the ``of`` objects; how many, unless the section's heading
+        says so (``said``, or all of them)."""
         form.addRow(self._scrub(label, field) if isinstance(field, MixedField) else label, field)
         if getattr(field, "range_field", None) is not None:
             self._range_rows(form, field)
-        if len(have) != len(of):
+        if len(have) != (said or len(of)):
             note = self._dim_label("%d of %d objects" % (len(have), len(of)))
+            note.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
             form.setWidget(form.rowCount(), QtWidgets.QFormLayout.FieldRole, note)
 
     def _multi_rows(self: "PropertyPanel", lay, title: str, idx, props, rows, which: str) -> None:
@@ -245,9 +270,7 @@ class MultiAnimation:
         btn = self._pair_swatch(pairs, "Background Colour")
 
         def background():
-            from .. import colour_picker
-
-            got = colour_picker.choose_colour(self, common(pairs), title="Background Colour", anchor=btn)
+            got = self._choose_colour(common(pairs), title="Background Colour", anchor=btn)
             if got is not None:
                 self._multi_apply(
                     "background colour", have, lambda i: doc.set_property(i, "FILCOL", FC.fmt_pair(got))
@@ -299,7 +322,7 @@ class MultiAnimation:
         form = box.form()
         modes = {i: c_atoi(props[i].get("COLMODE")) for i in have}
         mode = common(modes.values())
-        form.addRow("Type", self._ro_label(_MIXED if mode is None else FC.TYPE_LABELS.get(mode, str(mode))))
+        form.addRow("Type", self._ro_label(MIXED if mode is None else FC.TYPE_LABELS.get(mode, str(mode))))
         on = [i for i in have if "COL_MAXON" in props[i]]
         if on:
             from ..flow_layout import FlowLayout
@@ -333,11 +356,8 @@ class MultiAnimation:
     def _on_all_on_colours(self: "PropertyPanel", have: list, pairs: dict, part: int, btn) -> None:
         if self._building or self._doc is None:
             return
-        from .. import colour_picker
-
         first = pairs[have[0]]
-        got = colour_picker.choose_colour(
-            self,
+        got = self._choose_colour(
             (first[0], first[1]) if part == 0 else (first[1], first[1]),
             title="ON Colour" if part == 0 else "Flash To",
             flash=part == 0,
@@ -414,7 +434,7 @@ class MultiAnimation:
         form = box.form()
         modes = {i: c_atoi(props[i].get("TXTMODE")) for i in having}
         mode = common(modes.values())
-        form.addRow("Type", self._ro_label(_MIXED if mode is None else DV.TYPE_LABELS.get(mode, str(mode))))
+        form.addRow("Type", self._ro_label(MIXED if mode is None else DV.TYPE_LABELS.get(mode, str(mode))))
         valued = [i for i in having if modes[i] in (DV.NUMERIC, DV.STRING)]
         if valued:
             ed = self._expr_line("", "expr")
@@ -423,12 +443,22 @@ class MultiAnimation:
 
             def write(i, text):
                 before = doc.text_display(i)
-                after = before.copy()
-                after.expression = text
-                return doc.apply_text_display(i, before, after)
+                return doc.apply_text_display(i, before, dataclasses.replace(before, expression=text))
 
             ed.editingFinished.connect(lambda: self._commit_all(ed, "display value", valued, write))
             self._add_multi_row(form, "Expression", ed, valued, having)
+        numbers = [i for i in having if modes[i] == DV.NUMERIC]
+        if numbers:
+
+            def write_format(field):
+                def one(i):
+                    before = doc.text_display(i)
+                    return doc.apply_text_display(i, before, dataclasses.replace(before, fmt=field.format()))
+
+                self._multi_apply("display value", numbers, one)
+
+            fmt = common(doc.text_display(i).fmt for i in numbers)
+            self._add_multi_row(form, "Format", self._format_field(fmt, form, write_format), numbers, having)
         for key, label, kind in FAMILY_DISPLAY:
             have = [i for i in having if key in props[i] and i not in valued]
             if have and key != "TXTMODE":
@@ -481,14 +511,20 @@ class MultiAnimation:
         QtCore.QTimer.singleShot(0, self, self._refresh_if_stale)
 
     # -- several copies of one genie -------------------------------------------------------
-    def _input_field(self: "PropertyPanel", use):
-        """A field for a genie input: plain for a text or a setting, else it completes tags."""
+    def _input_field(self: "PropertyPanel", name: str, use):
+        """A field for the genie input ``name``: plain for a text or a setting, else it
+        completes equipment or tags."""
         from ...features import genie_uses as GU
         from ..objprops.expression import ExpressionField
+        from .sa_pickers import equipment_completer, is_equipment_param
 
         if use is not None and use.role in (GU.ROLE_TEXT, GU.ROLE_OTHER):
             return self._line("")
         ctx = self._expr_context()
+        if is_equipment_param(name):
+            ed = self._line("")
+            ed.setCompleter(equipment_completer(ctx.project_dir, ed))
+            return ed
         ed = ExpressionField(ctx, wizard=("tag",), field_kind="tag")
         ed.set_names(ctx.completion_model())
         return ed
@@ -509,7 +545,7 @@ class MultiAnimation:
         editable = self._editable_of(genies)
         uses = doc.genie_param_uses(genies[0]) or {}
         for name in names:
-            ed = self._input_field(uses.get(name.lower()))
+            ed = self._input_field(name, uses.get(name.lower()))
             self._show_common(ed, [values[i].get(name) or "" for i in genies])
             ed.setProperty("propKey", "@input:" + name)
             ed.setReadOnly(not editable)
@@ -518,7 +554,7 @@ class MultiAnimation:
                     e, "genie inputs", editable, lambda i, v: doc.set_genie_bindings(i, {n: v})
                 )
             )
-            form.addRow(name, ed)
+            form.addRow(breakable(name), ed)
         b = QtWidgets.QPushButton("Inputs Table…")
         b.setToolTip("One row per genie and one column per input")
         b.setSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed)

@@ -5,8 +5,10 @@ from __future__ import annotations
 from ..infra.paths import path_key
 
 import os
+import sys
 import threading
 import time
+from collections import deque
 from typing import Callable, Dict, Optional
 
 from PySide6 import QtCore
@@ -23,7 +25,7 @@ Callback = Callable[[dict], None]
 
 class _Simulator:
     """The simulator that checks for the projects of one compiled project. It is private: no
-    simulation ever uses it, and it uses none."""
+    simulation ever uses it."""
 
     def __init__(self, opener: Callable):
         self.opener = opener
@@ -41,10 +43,16 @@ class _Simulator:
                 if self.session is None or not self.session.alive:
                     self._drop()
                     self.session = self.opener()
+                    engine_started()
                 return check_field(self.session, text, kind, project_dir)
             except Exception as e:  # noqa: BLE001  # swallow-ok: the field shows the error
                 self._drop()
                 return {"error": str(e).strip() or type(e).__name__}
+
+    def running(self):
+        """Its session, None while it does not run."""
+        s = self.session
+        return s if s is not None and s.alive else None
 
     def idle(self) -> bool:
         return time.monotonic() - self._last_used >= IDLE_STOP_S and not self._lock.locked()
@@ -77,6 +85,8 @@ def _simulator(project_dir: str) -> _Simulator:
         from ..sim import client as C
         from .simulate.window import engine_setting
 
+        if C.disabled():
+            raise C.EngineNotFound("The Cicode simulator is switched off.")
         return C.open_session(
             folder, root=root, engine_path=engine_setting() or None, viewer=False, attach=False
         )
@@ -93,11 +103,16 @@ class ExpressionChecker(QtCore.QObject):
 
     #: (callback, result): delivered on the GUI thread
     _ready = QtCore.Signal(object, object)
+    #: a simulator started, maybe the project's (:meth:`running`)
+    started = QtCore.Signal()
 
     def __init__(self, project_dir: str, parent=None):
         super().__init__(parent)
         self.project_dir = project_dir
         self._ready.connect(self._deliver)
+        self._jobs: deque = deque()
+        self._thread: Optional[threading.Thread] = None
+        self._lock = threading.Lock()
         self._idle = QtCore.QTimer(self)
         self._idle.setInterval(int(IDLE_STOP_S * 1000))
         self._idle.timeout.connect(lambda: self.close(idle_only=True))
@@ -106,14 +121,29 @@ class ExpressionChecker(QtCore.QObject):
 
     # -- the public part (GUI thread) --------------------------------------------------
     def check(self, text: str, kind: str, callback: Callback) -> None:
-        """Compile ``text`` ('expression' or 'command') on a thread; ``callback(result)`` on
-        the GUI thread with ``{"ok", "errors", "warnings"}`` or ``{"error": text}``
-        (sim/checks.check_field)."""
+        """Compile ``text`` ('expression' or 'command') on the checker's thread;
+        ``callback(result)`` on the GUI thread with ``{"ok", "errors", "warnings"}`` or
+        ``{"error": text}`` (sim/checks.check_field)."""
         self._idle.start()
-        t = threading.Thread(
-            target=self._run, args=(text, kind, callback), name="expression-check", daemon=True
-        )
-        t.start()
+        self._ask(text, kind, callback, True)
+
+    def check_if_running(self, text: str, kind: str, callback: Callback) -> None:
+        """:meth:`check` that starts no simulator: ``callback`` is only called when one runs."""
+        if self.running():
+            self._ask(text, kind, callback, False)
+
+    def running(self) -> bool:
+        """A simulator runs for the project: the checks' own, or the Simulate window's."""
+        return self._session() is not None
+
+    def _ask(self, text: str, kind: str, callback: Callback, start: bool) -> None:
+        with self._lock:
+            # (one thread for all that is asked at once: starting one takes about 10 ms)
+            self._jobs.append((text, kind, callback, start))
+            if self._thread is not None and self._thread.is_alive():
+                return
+            self._thread = threading.Thread(target=self._run, name="expression-check", daemon=True)
+        self._thread.start()
 
     def close(self, idle_only: bool = False) -> None:
         """End its simulator now, or only when no check used it lately; a later check starts it
@@ -123,13 +153,48 @@ class ExpressionChecker(QtCore.QObject):
             target=self._close, args=(idle_only,), name="expression-check-close", daemon=True
         ).start()
 
-    # -- the threads ---------------------------------------------------------------------
+    # -- any thread ----------------------------------------------------------------------
     def _simulator(self) -> _Simulator:
         return self.simulator or _simulator(self.project_dir)
 
-    def _run(self, text: str, kind: str, callback: Callback) -> None:
+    def _session(self):
+        """The session of a simulator that runs for the project, None without one."""
+        client = sys.modules.get("ctgedit.sim.client")
+        own = [s for s in (self.simulator, *list(_SIMULATORS.values())) if s is not None and s.running()]
+        if not own and not (client is not None and client.HUB.sessions()):
+            return None  # (none at all: the project's scope is not read for it)
+        s = self._simulator().running()
+        if s is None and client is not None:
+            from ..io.tagscope import compiled_unit
+
+            s = client.HUB.running(*compiled_unit(self.project_dir))
+        return s
+
+    # -- its thread ----------------------------------------------------------------------
+    def _check_running(self, text: str, kind: str) -> Optional[dict]:
+        from ..sim.checks import check_field
+
+        session = self._session()
+        try:
+            return check_field(session, text, kind, self.project_dir) if session is not None else None
+        except Exception:  # noqa: BLE001  # swallow-ok: it ended meanwhile; the next to start is asked
+            return None
+
+    def _run(self) -> None:
         gcguard.before_worker()
-        self._ready.emit(callback, self._simulator().check(text, kind, self.project_dir))
+        simulator = self._simulator()
+        while True:
+            with self._lock:
+                if not self._jobs:
+                    self._thread = None
+                    return
+                text, kind, callback, start = self._jobs.popleft()
+            if start:
+                result = simulator.check(text, kind, self.project_dir)
+            else:
+                result = self._check_running(text, kind)
+            if result is not None:
+                self._ready.emit(callback, result)
 
     def _close(self, idle_only: bool) -> None:
         s = self._simulator()
@@ -165,6 +230,12 @@ def checker_for_document(doc) -> Optional[ExpressionChecker]:
     if not path:
         return None
     return checker_for(os.path.dirname(os.path.abspath(path)))
+
+
+def engine_started() -> None:
+    """A simulator runs that did not before (any thread): each checker says so."""
+    for c in list(_CHECKERS.values()):
+        c.started.emit()
 
 
 def shutdown_all() -> None:

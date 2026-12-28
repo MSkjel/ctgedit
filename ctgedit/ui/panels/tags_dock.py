@@ -5,6 +5,7 @@ from __future__ import annotations
 from ...infra.logsetup import note_exception as _note_exc
 
 from ...infra.paths import path_key
+from ...infra.textmatch import TextMatch
 from ..style.theme import dim_colour, empty_overlay, px, row_height, section_heading
 from ..style.theme import sp as _sp  # (the spacing scale)
 
@@ -115,9 +116,9 @@ class TagTableModel(QtCore.QAbstractTableModel):
         kinds: Optional[Sequence[str]] = None,
         regex: bool = False,
     ) -> None:
-        """Rows whose name, type, equipment, project or comment contains ``text``
-        (case-insensitive; ``regex``: a regular expression found in them, the search box's
-        '.*'), of ``project`` (None = all) and ``kinds`` (None = all)."""
+        """Rows whose name, type, equipment, project and comment hold the words of ``text``
+        (a search box's: infra/textmatch), of ``project`` (None = all) and ``kinds`` (None =
+        all); the best match first while the sort is by name."""
         text = (text or "").strip()
         kinds = tuple(kinds) if kinds else None
         regex = bool(regex)
@@ -186,29 +187,29 @@ class TagTableModel(QtCore.QAbstractTableModel):
         rows = base
         last_out = None
         if text or project or kinds:
-            cols = [c for c in ("name", "type", "equip", "project", "comment")]
             # typing on (the text grows): the matches are among the last matches -- filter
             # those, not every tag
             last = getattr(self, "_last_filter", None)
-            low = text.lower()
+            words = TextMatch(text, regex).words
             src = rows
             # (plain text only: a longer regular expression need not match fewer rows)
             if (
-                not regex
-                and last is not None
+                last is not None
                 and last[0] is base
-                and last[2:5] == (project, kinds, False)
+                and last[2:4] == (project, kinds)
                 and last[1]
-                and last[1] in low
+                and all(any(w in new for new in words) for w in last[1])
             ):
-                src = last[5]
-            rows = idx.filter(src, text, project, cols, kinds=kinds, regex=regex)
-            last_out = (base, low, project, kinds, regex, rows)
+                src = last[4]
+            rows = idx.filter(src, text, project, kinds=kinds, regex=regex)
+            last_out = (base, words, project, kinds, rows)
         col, order = self._sort if sort is None else sort
         name = self.columns[col] if 0 <= col < len(self.columns) else "name"
         if name == "name":
             if order == QtCore.Qt.DescendingOrder:
                 rows = rows[::-1]
+            elif text and not regex:
+                rows = idx.best_first(rows, text)
         else:
             rows = sorted(rows, key=idx.sort_key(name), reverse=order == QtCore.Qt.DescendingOrder)
         return rows, last_out
@@ -447,7 +448,7 @@ class TagsDock(QtWidgets.QWidget):
         self._filter = search_field(
             search_placeholder("tags"),
             self,
-            tip="Matches the tag names, types, equipment, projects and comments",
+            tip="Matches the tag names, types, equipment and comments",
         )
         lay.addWidget(self._filter)
         self._scope_row = QtWidgets.QWidget(self)

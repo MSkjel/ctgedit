@@ -944,6 +944,7 @@ class OpenPagesMenu(QtWidgets.QMenu):
         self.addSeparator()
         self._page_actions = []
         self.search.textChanged.connect(self.filter)
+        self.search.regex_toggle.toggled.connect(lambda _on: self.filter(self.search.text()))
         self.search.returnPressed.connect(self._enter)
         self.aboutToShow.connect(self.fill)
 
@@ -977,9 +978,9 @@ class OpenPagesMenu(QtWidgets.QMenu):
         QtCore.QTimer.singleShot(0, self, self.search.setFocus)
 
     def filter(self, text: str) -> None:
-        t = (text or "").strip().lower()
+        m = self.search.matcher(text)
         for a in self._page_actions:
-            a.setVisible(not t or t in a.text().lower())
+            a.setVisible(m(a.text()))
 
     def visible_rows(self) -> list:
         return [a for a in self._page_actions if a.isVisible()]

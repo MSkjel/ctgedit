@@ -70,30 +70,17 @@ def _texts_of(w) -> List[str]:
     return out
 
 
-def _pattern(text: str, regex: bool):
-    if not text:
-        return None
-    try:
-        return re.compile(text if regex else re.escape(text), re.IGNORECASE)
-    except re.error:  # swallow-ok: an expression that does not compile marks nothing
-        return None
-
-
-def highlight_html(text: str, pattern) -> str:
-    """``text`` as escaped rich text with the parts ``pattern`` matches in the accent
+def highlight_html(text: str, matcher) -> str:
+    """``text`` as escaped rich text with the parts ``matcher`` finds in the accent
     colour."""
-    if pattern is None:
-        return html.escape(text, quote=False)
     from ..style.theme import color
 
     accent = color("accent").name()
     out, pos = [], 0
-    for m in pattern.finditer(text):
-        if m.end() <= m.start():
-            continue
-        out.append(html.escape(text[pos : m.start()], quote=False))
-        out.append("<span style='color:%s;'>%s</span>" % (accent, html.escape(m.group(0), quote=False)))
-        pos = m.end()
+    for a, b in matcher.spans(text):
+        out.append(html.escape(text[pos:a], quote=False))
+        out.append("<span style='color:%s;'>%s</span>" % (accent, html.escape(text[a:b], quote=False)))
+        pos = b
     out.append(html.escape(text[pos:], quote=False))
     return "".join(out)
 
@@ -312,26 +299,26 @@ class _Row(QtWidgets.QWidget):
             QtWidgets.QApplication.clipboard().setText(self.key)
         e.accept()
 
-    def highlight(self, pattern) -> None:
+    def highlight(self, matcher) -> None:
         """Mark what the search matched in the row's name (None: plain again)."""
         if self.label is not None:
-            if pattern is None:
+            if matcher is None:
                 self.label.setTextFormat(QtCore.Qt.AutoText)
                 self.label.setText(self.label_text)
             else:
                 self.label.setTextFormat(QtCore.Qt.RichText)
-                self.label.setText(highlight_html(self.label_text, pattern))
+                self.label.setText(highlight_html(self.label_text, matcher))
             return
         if self._hl is None:
             return
         text = self._plain_check_text()
-        if pattern is None or not pattern.search(text):
+        if matcher is None or not matcher.spans(text):
             if self._hl.textFormat() != QtCore.Qt.PlainText:
                 self._hl.setTextFormat(QtCore.Qt.PlainText)
                 self._hl.setText(text)
             return
         self._hl.setTextFormat(QtCore.Qt.RichText)
-        self._hl.setText(highlight_html(text, pattern))
+        self._hl.setText(highlight_html(text, matcher))
 
     def _plain_check_text(self) -> str:
         text = str(self.field.property("ctgText") or "")
@@ -619,7 +606,6 @@ class SettingsPages(QtWidgets.QWidget):
         text, modified_only = self.query()
         m = self.search.matcher(text)
         searching = not m.empty or modified_only
-        pattern = _pattern(text, self.search.regex) if not m.empty else None
         any_page = False
         first = -1
         for k, p in enumerate(self.pages):
@@ -629,7 +615,7 @@ class SettingsPages(QtWidgets.QWidget):
                 for r in s.rows:
                     ok = (m.empty or m(r.search_text, p.title)) and (not modified_only or r.modified)
                     r.setVisible(bool(ok))
-                    r.highlight(pattern if ok else None)
+                    r.highlight(m if ok and not m.empty else None)
                     shown += bool(ok)
                 s.setVisible(shown > 0 or not searching)
                 hits += shown

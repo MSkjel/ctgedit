@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..main_window_base import QtCore, QtWidgets
 from ..notify import say
+from ..panels.panel_nav import show_panel
 from ..prefs.keymap import key_text, menu_path
 
 
@@ -22,7 +23,7 @@ class TextEditMixin:
             return "Select a text or a button first."
         obj = self.doc.page.objects[index]
         if obj.kind is ObjectKind.NUMBER:
-            return "Change a number's expression on the Display Value tab of Object Properties."
+            return "Change a number's expression in Object Properties."
         if obj.kind not in (ObjectKind.TEXT, ObjectKind.BUTTON):
             return "Only a text or a button caption can be edited in place."
         if self.doc.page.nearest_genie(index) is not None:
@@ -47,9 +48,17 @@ class TextEditMixin:
             return "This object is locked. Turn on %s to change it." % menu_path(self.act_break_lock, self)
         return None
 
+    def _value_shown(self, index: int) -> bool:
+        """Does the text show an expression's value (a number, a string) in place of a caption?"""
+        from ...format import dspval
+
+        if self.doc.parsed.page.objects[index].type_code != 0x05:
+            return False
+        return self.doc.text_display(index).mode in (dspval.NUMERIC, dspval.STRING)
+
     def edit_text_in_place(self, index: int | None = None) -> bool:
         """F2 / Edit Text in Place: type the selected text's (or button's)
-        caption on the page; Enter starts a new line, Ctrl+Enter or a click
+        caption on the page (a number's expression in the Properties panel); Enter starts a new line, Ctrl+Enter or a click
         elsewhere stores it (one undo step), Esc cancels."""
         if self.doc is None:
             return False
@@ -72,7 +81,12 @@ class TextEditMixin:
             index = self._sel[0]
         why = self._inplace_refusal(index)
         if why is not None:
-            say(self, why, "warning")
+            if self._value_shown(index) and not self._read_only_reason(index):
+                # a number's text is its expression, in the panel
+                show_panel(self, "dock_props", focus=False)
+                self.props.reveal_field("TXT_STR")
+            else:
+                say(self, why, "warning")
             return False
         obj = self.doc.page.objects[index]
         g = obj.geometry
@@ -87,7 +101,7 @@ class TextEditMixin:
         return self.view.begin_text_edit(QtCore.QPointF(g.x, g.y), target["orig"], font, target)
 
     def _ask_number_expression(self):
-        """The Number tool's prompt: the TXT_STR ('expr' or 'expr:format') a
+        """The Number tool's prompt: the TXT_STR ('expr' or '(expr):format') a
         new numeric display shows, or None when cancelled."""
         from ..dialog.dialogs import NumberExpressionDialog
 

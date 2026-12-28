@@ -48,7 +48,8 @@ def shipped_library(path: str) -> Optional[str]:
 
 
 class CopyToLibraryDialog(QtWidgets.QDialog):
-    """Pick a project, library and element name."""
+    """Pick a project, library and element name. ``exts``: the library kinds; with both genies
+    and symbols the dialog asks which (the first is chosen)."""
 
     def __init__(
         self,
@@ -78,8 +79,18 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
         page.addLayout(outer, 1)
         left = QtWidgets.QVBoxLayout()
         form = QtWidgets.QFormLayout()
+        from ..segmented import SegmentedControl
         from .library_field import LibraryField
 
+        self.kind = None
+        if set(exts) == {"ctl", "ctm"}:
+            self.kind = SegmentedControl(accessible_name="Kind")
+            self.kind.add_segment("ctm", "Genie", tip="Keeps tags, commands and inputs")
+            self.kind.add_segment("ctl", "Symbol", tip="A drawing")
+            self.kind.set_current(exts[0], emit=False)
+            self.kind.changed.connect(self._kind_picked)
+            form.addRow("Kind:", self.kind)
+            exts = exts[:1]
         #: the project and the library
         self.library = LibraryField(start_dir, exts, self, more_projects=projects)
         for label, w in self.library.rows():
@@ -151,8 +162,25 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
     def _library_path(self) -> str:
         return self.library.library_path()
 
+    # -- the kind ------------------------------------------------------------------------
+    def _kind_picked(self, ext: str) -> None:
+        """The libraries listed are of the kind chosen; the name typed stays."""
+        name, old = os.path.splitext(self.library.text())
+        self._list_kind(ext, name if old.lower() in (".ctl", ".ctm") else self.library.text())
+
+    def _list_kind(self, ext: str, text: str) -> None:
+        self.library.set_exts((ext,))
+        self.library.set_text(text)
+        self._library_changed()
+
     # -- the element list --------------------------------------------------------------
     def _library_changed(self, _t=None) -> None:
+        text = self.library.text()
+        ext = os.path.splitext(text)[1].lower().lstrip(".")
+        if self.kind is not None and ext in ("ctl", "ctm") and ext != self.kind.current():
+            self.kind.set_current(ext, emit=False)  # (a library of the other kind typed)
+            self._list_kind(ext, text)
+            return
         self._fill_elements()
         self._update_hint()
 

@@ -385,6 +385,7 @@ class GenieFormEditor(QtWidgets.QDialog):
         pl.addWidget(self.btn_add_param)
         # (at a large text size on a small screen the settings scroll: the window still fits)
         scroll = Q.QScrollArea()
+        scroll.setFocusPolicy(QtCore.Qt.NoFocus)  # (Tab goes to its fields)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(Q.QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
@@ -419,7 +420,7 @@ class GenieFormEditor(QtWidgets.QDialog):
             self, close=self.close, extra=(("Revert", self.revert, "Go back to the form as it is saved"),)
         )
         self.btn_revert = box.extra[0]
-        self.btn_save = box.addButton("Save", Q.QDialogButtonBox.ApplyRole)
+        self.btn_save = box.addButton("Save", Q.QDialogButtonBox.AcceptRole)
         self.btn_save.clicked.connect(self.save)
         self.btn_close = box.button(Q.QDialogButtonBox.Close)
         theme.set_primary(self.btn_save).setDefault(True)

@@ -172,7 +172,7 @@ when the user has it.
 The Inputs panel lists the tags the page reads, grouped by equipment. Click an object on the page
 to list its tags first. Held tags stay above them.
 
-- **Search tags** finds tags by name, type, equipment or comment
+- **Search tags** finds tags by name or equipment, and the page's tags by type or comment too
   ([regular expressions](the-window.md#searching-with-a-regular-expression) too).
 - Tags the page's Cicode reads while it runs are added under **Read by the page's Cicode**.
 - Clear **Only tags this page reads** to list every tag in the simulation.

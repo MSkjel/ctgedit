@@ -25,9 +25,17 @@ from qtkit import app as _app
             {"Tag": "P201_RUN", "Label": "P-201", "Line": "Line 2"},
             {"Tag": "P202_RUN", "Label": "P-202"},
         ),
-        # defaults, references, expressions and numbers stay
+        # a dotted name counts on its last number, whatever its levels hold
+        ({"Equipment": "Site1.Line2.PMP01"}, {"Equipment": "Site1.Line2.PMP02"}),
+        (
+            {"Equipment": "Site.Line2.PMP01", "Label": "L2", "Note": "P-01"},
+            {"Equipment": "Site.Line2.PMP02", "Note": "P-02"},
+        ),
+        ({"Tag": "Site.PMP09.Speed"}, {"Tag": "Site.PMP10.Speed"}),
+        # defaults, expressions and numbers stay
         ({"Size": "HD1080"}, {}),
-        ({"State": "lib.state1"}, {}),
+        ({"Limit": "3.5 bar"}, {}),
+        ({"Limit": "3.5"}, {}),
         ({"Scale": "A*10"}, {}),
         ({"When": "PUMP1 > 5"}, {}),
         ({"Limit": "1E5"}, {}),
@@ -143,3 +151,102 @@ def test_a_series_counts_the_shared_number_and_leaves_defaults_alone():
     assert {v["Mode"] for v in got} == {"MODE1"}
     # with nothing typed, the default is what the series counts
     assert [v["Mode"] for v in series_values(decl, 2, 1, decl)] == ["MODE1", "MODE2"]
+
+
+PUMP = "FxCo.FxSite.Line1.FXPMP"
+
+
+@pytest.fixture()
+def pumps(fx_install, win, monkeypatch):
+    """Two copies of an equipment genie, placed on a blank page through the real form: the
+    window and what the form's keys did (where the focus was)."""
+    from PySide6 import QtCore, QtTest
+
+    from ctgedit.ui.dialog import genie_dialogs as G
+    from ctgedit.ui.window import new_object_colours as N
+
+    seen = []
+
+    def use(self):
+        self.show()
+        self.activateWindow()
+        QtWidgets.QApplication.processEvents()
+        edit = self.params_form.editor("Equipment").edit
+        seen.append(QtWidgets.QApplication.focusWidget() is edit)
+        QtTest.QTest.keyClicks(QtWidgets.QApplication.focusWidget(), PUMP + "1")
+        edit.completer().popup().hide()
+        self.copies_field.setFocus()
+        self.copies_field.selectAll()
+        QtTest.QTest.keyClicks(self.copies_field, "2")
+        QtTest.QTest.keyClick(self.copies_field, QtCore.Qt.Key_Tab)
+        seen.append(self.step_field.hasFocus())
+        self.hide()
+        return QtWidgets.QDialog.Accepted
+
+    monkeypatch.setattr(G.GeniePasteDialog, "exec", use)
+    monkeypatch.setattr(N, "shift_held", lambda: False)
+    win.open_document(fx_install.page("FxSaBlank", "FxSa"))
+    win._place_library("fxparts", "fx_alarm", "ctm", (100, 100))
+    return win, seen
+
+
+def test_the_form_opens_in_its_first_field_and_tab_goes_from_copies_to_step(pumps):
+    assert pumps[1] == [True, True]
+
+
+def test_copies_of_an_equipment_genie_count_and_name_the_unknown_one(pumps):
+    win, _seen = pumps
+    assert [_bindings(win, i)["equipment"] for i in win._sel] == [PUMP + "1", PUMP + "2"]
+    assert win.statusBar().currentMessage().endswith("Not in the project: %s2." % PUMP)
+
+
+def test_the_inputs_table_counts_equipment_and_enter_goes_down(pumps):
+    from PySide6 import QtCore, QtTest
+
+    from ctgedit.ui.dialog.inputs_table import InputsTableDialog
+    from ctgedit.ui.objprops.expression import ExpressionContext
+
+    win, _seen = pumps
+    context = ExpressionContext.for_document(win.doc)
+    dlg = InputsTableDialog(win.doc, list(win._sel), context, win)
+    dlg.show()
+    t, c = dlg.table, dlg.names.index("Equipment")
+
+    def key(k):
+        app = QtWidgets.QApplication.instance()
+        QtTest.QTest.keyClick(app.activePopupWidget() or app.focusWidget(), k)
+        app.processEvents()
+
+    try:
+        assert dlg.note.text() == "1 unknown" and t.item(1, c).toolTip().endswith(PUMP + "2")
+        t.selectColumn(c)
+        dlg.number_series()
+        assert [dlg.value(r, c) for r in (0, 1)] == [PUMP + "1", PUMP + "2"]
+        assert dlg.note.text() == "1 unknown"  # (a series already there is no missing number)
+        t.setFocus()
+        t.setCurrentCell(0, c)
+        t.editItem(t.item(0, c))
+        QtWidgets.QApplication.processEvents()
+        editor = QtWidgets.QApplication.focusWidget()
+        editor.selectAll()
+        QtTest.QTest.keyClicks(editor, "FxCo.FxSite.Line1")
+        key(QtCore.Qt.Key_Return)
+        key(QtCore.Qt.Key_Escape)
+        assert [dlg.value(r, c) for r in (0, 1)] == ["FxCo.FxSite.Line1", PUMP + "2"]
+        assert t.currentRow() == 1
+    finally:
+        dlg.close()
+        dlg.deleteLater()
+
+
+def test_equipment_names_are_looked_up_with_their_levels(fx_install):
+    from ctgedit.ui.panels.sa_pickers import unknown_equipment
+
+    folder = fx_install.project("FxSa")
+
+    def bad(*names):
+        return unknown_equipment(folder, [{"Equipment": n} for n in names])
+
+    assert bad("fxco.fxsite", "FxCo", PUMP + "1", "?Equip?", "") == []
+    assert bad(PUMP + "7", PUMP, PUMP + "7") == [PUMP + "7", PUMP]
+    assert unknown_equipment(folder, [{"Label": "nothing"}]) == []

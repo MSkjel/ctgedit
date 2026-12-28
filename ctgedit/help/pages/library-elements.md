@@ -44,15 +44,20 @@ hot spot.
 
 ## Copy to library
 
-Select objects and choose Tools > Genies and Symbols > Copy to Library…:
+Select objects and choose Tools > Genies and Symbols > Copy to Library…, or right-click a group:
 
-1. **Project**: this project or one it includes.
-2. **Library**: pick one, type a new name, or **New Library…**.
-3. Click an element to replace it, or **New** to type a new name. **Delete…** deletes the selected
+1. **Kind**: **Genie** or **Symbol**. It is Genie when the objects have a tag, a command, an input
+   or a genie in them.
+2. **Project**: this project or one it includes.
+3. **Library**: pick one, type a new name, or **New Library…**.
+4. Click an element to replace it, or **New** to type a new name. **Delete…** deletes the selected
    element after listing the pages that use it.
-4. **Name**: at most 31 characters.
+5. **Name**: at most 31 characters.
 
 The objects become one element with its hot spot at their centre.
+
+A new genie takes the place of the objects on the page, after you fill in its inputs. Cancel keeps
+the objects as drawn. Edit > Undo ([[Ctrl+Z]]) brings them back too.
 
 > **Coming from the Graphics Builder:** its Copy To only makes symbols. ctgedit can also make a
 > genie or super genie.

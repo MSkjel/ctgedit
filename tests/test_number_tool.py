@@ -1,5 +1,6 @@
 """Defaults for new objects from the drawing tools."""
 
+import dataclasses
 import os
 
 import pytest
@@ -33,7 +34,7 @@ def _answer(monkeypatch, expr=None, fmt=""):
         if expr is None:
             return QtWidgets.QDialog.Rejected
         dlg._expr.setText(expr)
-        dlg._fmt.setText(fmt)
+        dlg._fmt.set_format(fmt)
         return QtWidgets.QDialog.Accepted
 
     monkeypatch.setattr(NumberExpressionDialog, "exec", fake_exec)
@@ -52,8 +53,14 @@ def test_number_prompt_dialog():
     dlg._expr.setText("LOOP_1_PV")
     assert ok.isEnabled()
     assert dlg.txt_str() == "LOOP_1_PV"
-    dlg._fmt.setText(":###.#")
-    assert dlg.txt_str() == "LOOP_1_PV:###.#"
+    # the sheet's format list, its check and what it writes
+    assert dlg._fmt.findText("#!") > 0
+    dlg._fmt.setEditText("###.#")
+    assert ok.isEnabled() and dlg.txt_str() == "(LOOP_1_PV):###.#"
+    dlg._fmt.setEditText("abc")
+    assert not ok.isEnabled() and "not a number format" in dlg._error.text()
+    dlg._fmt.setEditText("<default>")
+    assert ok.isEnabled() and dlg.txt_str() == "LOOP_1_PV"
     # an expression field: the Wizard, completion of the name under the cursor
     from ctgedit.ui.objprops.expression import ExpressionField
 
@@ -63,7 +70,6 @@ def test_number_prompt_dialog():
     assert "LOOP_1_SP" in dlg._expr.completion_names("LOOP_1")
     assert dlg.windowTitle() == "New Number"
     assert dlg._expr.placeholderText() == "For example LOOP_1_PV"
-    assert NumberExpressionDialog.compose(" Tag1 ", " #.## EU ") == "Tag1:#.## EU"
     assert "NumberExpressionDialog" in DIALOG_TOPICS
     # a character the page code page cannot store is named, OK stays off
     dlg._expr.setText("LOOP_1_PV☃")
@@ -94,11 +100,19 @@ def test_number_tool_writes_the_expression(win, monkeypatch):
     (i,) = win._sel
     po = win.doc.parsed.page.objects[i]
     p = po.raw_properties()
-    assert p["TXTMODE"] == "3" and p["TXT_STR"] == "LOOP_1_PV:###.#"
+    assert p["TXTMODE"] == "3" and p["TXT_STR"] == "(LOOP_1_PV):###.#"
+    # it shows its format from the start, as wide as after the next edit of it
+    obj = win.doc.page.objects[i]
+    width = obj.geometry.extent_x
+    assert obj.style.text == "###.#"
+    before = win.doc.text_display(i)
+    assert win.doc.apply_text_display(i, before, dataclasses.replace(before, expression="LOOP_1_SP"))
+    assert win.doc.page.objects[i].geometry.extent_x == width
+    assert win.doc.apply_text_display(i, win.doc.text_display(i), before)
     rows = [
         r
         for r in PR.page_rows(win.doc.parsed, "FxShapes")["pgdynobj"]
-        if r.get("TXT_STR") == "LOOP_1_PV:###.#"
+        if r.get("TXT_STR") == "(LOOP_1_PV):###.#"
     ]
     assert len(rows) == 1 and rows[0]["TYPE"] == "0x0005"
     assert win.tool_actions["select"].isChecked()  # back to Select

@@ -223,7 +223,13 @@ def test_the_right_click_menu_is_short_with_the_properties_first(mixer):
     assert named(_menu(w, [a, b]))[-6:] == ["Order", w.act_group, w.act_lock_toggle, *tail]
     group = w.doc.group_objects([a, b])
     w._refresh()
-    assert named(_menu(w, [group]))[-6:] == ["Order", w.act_ungroup, w.act_lock_toggle, *tail]
+    assert named(_menu(w, [group]))[-7:] == [
+        "Order",
+        w.act_ungroup,
+        w.act_copy_to_lib,
+        w.act_lock_toggle,
+        *tail,
+    ]
     # a genie: its parameters and its definition
     objs = w.doc.page.objects
     genie = next(i for i in w.doc.page.roots() if objs[i].is_genie)

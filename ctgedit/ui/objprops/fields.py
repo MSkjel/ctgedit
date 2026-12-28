@@ -73,6 +73,25 @@ SL_ON, SL_CONTINUOUS = 0x1, 0x1000
 
 LINE_STYLES = ["Solid", "Dash", "Dot", "Dash Dot", "Dash Dot Dot"]
 
+
+def takes_line_style(width: int, pen: int = 0) -> bool:
+    """A line of ``width`` px shows its dashes: at 1 px only, or with a geometric pen (the
+    high bits of the stored style byte ``pen``) at any width."""
+    return width <= 1 or bool(pen & 0xF0)
+
+
+class LineStyleField(QtWidgets.QComboBox):
+    """The line style; grey for a line that is drawn solid whatever its style."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.addItems(LINE_STYLES)
+
+    def set_usable(self, usable: bool, read_only: bool = False) -> None:
+        self.setEnabled(usable and not read_only)
+        self.setToolTip("" if usable else "Dashed and dotted lines need a width of 1")
+
+
 #: the Wizard menu entries an expression field offers by default
 WIZARD_DEFAULT = ("tag", "function")
 

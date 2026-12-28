@@ -752,6 +752,12 @@ def tool_tip_text(text: str) -> str:
     return "<qt>%s</qt>" % html.escape(text).replace("\n", "<br>")
 
 
+def longest_width(view, texts) -> int:
+    """The width a column of ``view`` needs for the longest of ``texts`` (all of them, not only
+    the rows a fit samples)."""
+    return view.fontMetrics().horizontalAdvance(max(texts, key=len, default="")) + 16
+
+
 def make_resizable(
     view,
     key: str,
@@ -787,6 +793,14 @@ def make_resizable(
         state = _Columns(view, key, stretch, fit_on_first_fill, max_width, caps, grow, text_columns)
     setattr(view, ATTR, state)
     return state
+
+
+def fit_rows_to_fields(view: QtWidgets.QTableView) -> None:
+    """Rows as high as a field: the cells hold one, or are typed in (after make_resizable)."""
+    ed = QtWidgets.QLineEdit()
+    ed.ensurePolished()
+    height = ed.sizeHint().height() + 1  # (the grid's line)
+    view.verticalHeader().setDefaultSectionSize(height)
 
 
 def state_of(view):

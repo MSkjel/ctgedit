@@ -340,6 +340,8 @@ def test_the_genie_form_editor_takes_the_canvas_keys(tmp_path, fx_install, monke
     ed.show()
     _pump()
     try:
+        # (the action, then Close, as in every other dialog)
+        assert ed.btn_save.x() < ed.btn_close.x()
         fields = [it for it in ed.items if it.kind == "field"]
         last = fields[-1]
         ed.design.select([last])

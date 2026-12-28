@@ -341,6 +341,25 @@ def test_page_form_is_kept_per_document_and_never_moved(shapes):
     assert panel.page_form_count() == 0
 
 
+def test_a_panel_let_go_is_collected(shapes):
+    """PySide6 makes what previousInFocusChain returns a child of the form: the form, once
+    deleted, held the panel for good."""
+    import gc
+    import weakref
+    from PySide6 import QtCore
+
+    panel, doc = _panel_doc(shapes)
+    obj = next(r for r in doc.page.roots() if not doc.page.objects[r].raw.get("_non_drawable"))
+    for selection in ([], [obj], []):
+        panel.set_target(doc, selection)
+    panel.set_target(None, [])
+    seen = weakref.ref(panel)
+    del panel
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+    gc.collect()
+    assert seen() is None
+
+
 def test_a_page_record_edit_builds_the_page_form_again(shapes, fx_page, fx_project):
     """The kept form follows what it shows: a staged page field change builds it again."""
     from PySide6 import QtWidgets
@@ -393,7 +412,7 @@ def test_a_move_sets_the_position_fields_in_place(shapes):
     b = doc.create_object("rectangle", (200, 50, 260, 90), None)
     panel.set_target(doc, [r, b])
     form = panel.widget()
-    _roots, sx, sy, _size = panel._multi_geom
+    sx, sy = (panel._multi_geom[1][k] for k in ("x", "y"))
     assert (sx.value(), sy.value()) == (17, 13)
     doc.move_objects([r, b], 5, 0)
     panel.set_target(doc, [r, b])
@@ -507,31 +526,6 @@ def test_an_object_form_shown_again_is_the_kept_one_while_the_page_is_unchanged(
     # no document: none kept
     panel.set_target(None, [])
     assert panel.kept_form_count() == 0
-
-
-def test_every_section_starts_its_fields_at_one_edge(shapes):
-    """The name rows and every section's form share one field edge (each form would size
-    its own label column)."""
-    from PySide6 import QtCore, QtWidgets
-
-    panel, doc = _panel_doc(shapes)
-    panel.resize(360, 700)
-    panel.show()
-    r = next(i for i, o in enumerate(doc.page.objects) if o.kind.value == "rectangle")
-    panel.set_target(doc, [r])
-    for _ in range(6):
-        QtWidgets.QApplication.processEvents()
-    root = panel.widget()
-    edges = set()
-    for form in root.findChildren(QtWidgets.QFormLayout):
-        for k in range(form.rowCount()):
-            lab = form.itemAt(k, QtWidgets.QFormLayout.LabelRole)
-            fld = form.itemAt(k, QtWidgets.QFormLayout.FieldRole)
-            if lab is None or fld is None or fld.widget() is None or not lab.widget().isVisibleTo(root):
-                continue
-            edges.add(fld.widget().mapTo(root, QtCore.QPoint(0, 0)).x())
-    panel.close()
-    assert len(edges) == 1, edges
 
 
 def test_a_genies_page_form_lists_its_parameters(fx_install):

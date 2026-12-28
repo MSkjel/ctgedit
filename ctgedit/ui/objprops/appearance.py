@@ -9,7 +9,7 @@ from PySide6 import QtGui, QtWidgets
 from ..number_field import NumberField
 
 from .colour_field import ColourPairField
-from .fields import L_COND, LINE_STYLES, Field, Sub
+from .fields import L_COND, Field, LineStyleField, Sub, takes_line_style
 from ...infra.logsetup import note_exception as _note_exc
 
 VISIBILITY_SUB = Sub("Visibility", [Field("Hidden when:", "VISIBLE", limit=L_COND)], family=("VISIBLE",))
@@ -153,8 +153,7 @@ class _LineSection(_Section):
             s._col_lolight.setToolTip("The colour of the shaded side of the pipe")
             f.addRow("Lowlight colour:", s._col_lolight)
         else:
-            s._cb_lstyle = self.add(QtWidgets.QComboBox())
-            s._cb_lstyle.addItems(LINE_STYLES)
+            s._cb_lstyle = self.add(LineStyleField())
             f.addRow("Style:", s._cb_lstyle)
             # (Transparent = no line: CtDraw's shape pages keep their selectors'
             # Transparent -- only the text / button pages turn it off)
@@ -169,7 +168,7 @@ class _LineSection(_Section):
         s = self.sheet
         fl, slots = stored["flags"], stored["slots"]
         # (before the width: its change signal runs _sync, which reads it)
-        self._geometric = bool(fl and fl[1] & 0xF0)
+        self._pen = fl[1] if fl else 0
         s._sp_width.setValue(max(1, (fl[4] if fl else 0) or st.line_width or 1))
         if stored["tc"] == _PIPE_TC:
             s._col_hilight.set_pair(*(slots[3] if slots else (None, None)))
@@ -181,9 +180,7 @@ class _LineSection(_Section):
 
     def _sync(self, *_a):
         s = self.sheet
-        wide = s._sp_width.value() > 1 and not self._geometric
-        s._cb_lstyle.setEnabled(not wide and not self.editor.read_only)
-        s._cb_lstyle.setToolTip("Dashed and dotted lines need a width of 1" if wide else "")
+        s._cb_lstyle.set_usable(takes_line_style(s._sp_width.value(), self._pen), self.editor.read_only)
 
     def apply(self, doc, i, stored) -> bool:
         from ...format import geometry as G

@@ -17,13 +17,13 @@ from ..style.theme import px
 from ...format.cnum import is_digits
 from ... import cicode_names as _cicode_names
 from . import validators as V
+from .checked_field import CheckedField
+from ..completion import names_completer
 from .range_field import RangeField, default_range, join_range, split_range
 from ...infra.logsetup import note_exception as _note_exc
 
 #: Qt's roles, read once (an attribute of QtCore.Qt costs about 1 us)
 _DISPLAY_ROLE = QtCore.Qt.DisplayRole
-#: the pause in the typing after which the text is checked (ms)
-CHECK_PAUSE_MS = 700
 _EDIT_ROLE = QtCore.Qt.EditRole
 _FOREGROUND_ROLE = QtCore.Qt.ForegroundRole
 _TOOLTIP_ROLE = QtCore.Qt.ToolTipRole
@@ -188,6 +188,15 @@ class TagCompletionModel(QtCore.QAbstractTableModel):
     def is_level_row(self, name: str) -> bool:
         """``name`` is an equipment row of the list shown (it has items below it)."""
         return (name or "").lower() in self._level_names
+
+    def is_whole(self, name: str) -> bool:
+        """``name`` is typed in full: a name of the scope, an equipment or one of its levels.
+        Not a function: taking its row adds the bracket."""
+        low = name.lower()
+        if low in self._function_names:
+            return False
+        idx = self.tag_index()
+        return any(r[0].lower() == low for r in self._rows) or idx.find(low) is not None or idx.is_level(low)
 
     def _equipment_rows(self, idx, low: str) -> List[tuple]:
         """The rows of the level below the equipment before the last '.' of ``low`` that
@@ -665,7 +674,7 @@ BOX_KEY = "Shift+F2"
 _TOKEN = re.compile(r"[%s.]*$" % _cicode_names.PART_CHARS)  # the name before the cursor
 
 
-class ExpressionField(QtWidgets.QLineEdit):
+class ExpressionField(CheckedField, QtWidgets.QLineEdit):
     """An expression field with Wizard, completion, advice and Specify range; an
     expression or command field also colours its Cicode, underlines what is wrong, shows
     the arguments of the function being typed and says what a name is on hover
@@ -696,14 +705,9 @@ class ExpressionField(QtWidgets.QLineEdit):
         self._advice = ""  # (the advice the mark shows: advice_text)
         #: more advice on the value: value -> [Problem] (set_advice)
         self._more_advice = None
-        # the Cicode check (ui/expression_check): at every pause in typing; the mark at the
-        # end of the field shows what it found (_update_advice)
-        self._checker = None
+        # the Cicode check: the mark at the end of the field shows what it found
         self._check_result: Optional[dict] = None
-        self._checked_text: Optional[str] = None
-        self._check_timer = QtCore.QTimer(self)
-        self._check_timer.setSingleShot(True)
-        self._check_timer.timeout.connect(self.check_now)
+        self._init_check()
         self._wizard_entries = tuple(wizard or ())
         if wizard:
             self._wizard = self.addAction(_wizard_icon(), QtWidgets.QLineEdit.TrailingPosition)
@@ -724,39 +728,19 @@ class ExpressionField(QtWidgets.QLineEdit):
         return self._assist
 
     # -- the Cicode check ---------------------------------------------------------------
-    def set_checker(self, checker) -> None:
-        """Give the field a checker (expression_check.ExpressionChecker, or anything with
-        ``check(text, kind, callback)``): what is typed is compiled at every pause."""
-        self._checker = checker
-
-    def checker(self):
-        return self._checker
-
-    def check_now(self) -> bool:
-        """Compile the text now. False when there is no checker or nothing to check."""
-        self._check_timer.stop()
-        text = self.value().strip()
-        if self._checker is None or not text:
-            self._check_result = None
-            self._checked_text = None
-            self._update_advice()
-            return False
-        kind = "command" if self._kind == "command" else "expression"
-        self._checker.check(text, kind, lambda result, t=text: self._checked(t, result))
-        return True
+    def _check_kind(self) -> str:
+        return "command" if self._kind == "command" else "expression"
 
     def check_result(self) -> Optional[dict]:
         """The last check's result for the text as it is now (None: not checked)."""
-        return self._check_result if self._checked_text == self.value().strip() else None
+        return self._check_result if self._checked_text == self._check_text() else None
 
-    def _checked(self, text: str, result: dict) -> None:
-        if text != self.value().strip():
-            return  # (typed on meanwhile: the next check says)
+    def _show_result(self, text: str, result: Optional[dict]) -> None:
         self._check_result = result
-        self._checked_text = text
-        if self._assist is not None:
+        if result is not None and self._assist is not None:
             self._assist.set_check_result(self.inner_text(), result)
-        self._update_advice()
+        if result is not None or not text:
+            self._update_advice()
 
     # -- the stored value -------------------------------------------------------------
     def inner_text(self) -> str:
@@ -783,8 +767,9 @@ class ExpressionField(QtWidgets.QLineEdit):
         finally:
             self._quiet = False
         self._update_hint()
-        if self._advice_action is not None:
+        if self._advice_action is not None and self.check_result() is None:
             self._advice_action.setVisible(False)  # advice follows the user's edits
+        self._check_filled()
         self.valueChanged.emit(self.value())
 
     def text(self) -> str:  # noqa: D102 -- the stored value (see the class doc)
@@ -976,20 +961,14 @@ class ExpressionField(QtWidgets.QLineEdit):
             if not names.rowCount():
                 self._completer = None
                 return
-            c = QtWidgets.QCompleter(names, self)
-            c.setFilterMode(QtCore.Qt.MatchContains)
+            c = names_completer(names, self, rows=12)
         else:
             names = list(names or ())
             if not names:
                 self._completer = None
                 return
-            c = QtWidgets.QCompleter(names, self)
-            c.setFilterMode(QtCore.Qt.MatchContains)
+            c = names_completer(names, self, rows=12)
         c.setWidget(self)
-        c.setCaseSensitivity(QtCore.Qt.CaseInsensitive)
-        if self._dynamic is None:
-            c.setCompletionMode(QtWidgets.QCompleter.PopupCompletion)
-        c.setMaxVisibleItems(12)
         c.activated[str].connect(self._complete_with)
         self._completer = c
 
@@ -1070,10 +1049,11 @@ class ExpressionField(QtWidgets.QLineEdit):
         ):
             event.ignore()  # the popup takes them
             return
+        was = self.inner_text()
         super().keyPressEvent(event)
-        if not event.text() and event.key() not in (QtCore.Qt.Key_Backspace, QtCore.Qt.Key_Delete):
-            return
-        self._update_completion()
+        # (Enter and Escape finish the field: only typing opens the list)
+        if event.key() not in (QtCore.Qt.Key_Enter, QtCore.Qt.Key_Return) and self.inner_text() != was:
+            self._update_completion()
 
     def _update_completion(self) -> None:
         """Offer the names that start like the one before the cursor."""
@@ -1092,7 +1072,9 @@ class ExpressionField(QtWidgets.QLineEdit):
             if not n:
                 c.popup().hide()
                 return
-            show_completion(c, self.cursorRect())
+            rect = self.cursorRect()  # (moved to where the name starts)
+            rect.moveLeft(max(0, rect.left() - self.fontMetrics().horizontalAdvance(tok)))
+            show_completion(c, rect)
             return
         c.setCompletionPrefix(tok)
         n = c.completionCount()
@@ -1110,14 +1092,13 @@ class ExpressionField(QtWidgets.QLineEdit):
         self._menu.popup(self.mapToGlobal(QtCore.QPoint(self.width() - 20, self.height())))
 
     def _inner_changed(self, _t: str) -> None:
-        if self._check_result is not None and self._checked_text != self.value().strip():
+        if self._check_result is not None and self._checked_text != self._check_text():
             self._update_advice()  # (the old verdict is not this text's)
         if self._quiet:
             return
         self._update_hint()
         self.valueChanged.emit(self.value())
-        if self._checker is not None and not self.isReadOnly():
-            self._check_timer.start(CHECK_PAUSE_MS)  # (a pause: the check)
+        self._check_typed()
 
     def _finished(self) -> None:
         # a range typed the old way ('(Tag)^(0,100)') moves into the range fields
@@ -1189,7 +1170,7 @@ class ListPickerDialog(QtWidgets.QDialog):
 
         self._context = context if context is not None else ExpressionContext()
         self.setWindowTitle(self.TITLE)
-        self.resize(px(640), px(460))
+        self.resize(px(900), px(560))
         lay = QtWidgets.QVBoxLayout(self)
         top = QtWidgets.QHBoxLayout()
         self.search = search_field(
@@ -1234,8 +1215,7 @@ class ListPickerDialog(QtWidgets.QDialog):
             self.load()
         self.view.selectionModel().currentChanged.connect(lambda cur, _p: self._show(cur))
         self._apply_filter()
-        # (the least each column gets; the helper fits them when the list is first shown)
-        self.fit_columns()
+        self.fit_columns()  # (the helper fits the others when the list is first shown)
         from ..tables import make_resizable
 
         make_resizable(self.view, "%s/list" % type(self).__name__)
@@ -1256,8 +1236,7 @@ class ListPickerDialog(QtWidgets.QDialog):
         self.model.set_rows(self.rows())
 
     def fit_columns(self) -> None:
-        for c in range(len(self.HEADERS)):
-            self.view.resizeColumnToContents(c)
+        """Set the least width of a column."""
 
     def rows(self) -> list:
         """[(columns tuple, payload), ...]"""
@@ -1340,7 +1319,7 @@ class TagPickerDialog(ListPickerDialog):
         ("Local variables", ("local",)),
         ("Equipment items", ("equipment",)),
     )
-    SEARCH_TIP = "Searches the names, types, projects and comments"
+    SEARCH_TIP = "Searches the names, types, equipment and comments"
 
     def make_model(self):
         from ..pick_fields import WideCombo
@@ -1389,11 +1368,13 @@ class TagPickerDialog(ListPickerDialog):
         self.project.setVisible(self.project.count() > 2)
 
     def fit_columns(self) -> None:
-        self.view.resizeColumnToContents(1)
-        self.view.resizeColumnToContents(2)
-        self.view.resizeColumnToContents(3)
-        if self.view.columnWidth(0) < 240:
-            self.view.setColumnWidth(0, px(240))
+        from ..tables import longest_width
+
+        for c in (1, 2, 3):
+            self.view.resizeColumnToContents(c)
+        idx = self.model.index_
+        name = longest_width(self.view, map(idx.name_of, idx.order(idx.KINDS)))
+        self.view.setColumnWidth(0, min(max(name, px(240)), self.width() // 2))
 
     def filter_rows(self, text: str) -> None:
         kinds = self.FILTERS[self.kind.currentIndex()][1] if self.FILTERS else None

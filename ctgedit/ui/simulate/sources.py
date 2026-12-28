@@ -224,8 +224,9 @@ def severity_of(e) -> str:
     return "info"
 
 
-#: the tip of a tag search box (the editor's Tags panel and the Simulate Inputs panel)
-TAG_SEARCH_TIP = "Searches the tag names, types, equipment, projects and comments"
+#: the tip of the Inputs panel's search box (over every tag of the simulation, the simulator
+#: searches: it takes the name and the equipment)
+TAG_SEARCH_TIP = "Searches the tag names and equipment, and the types and comments of the page's tags"
 
 
 def tag_matches(t: TagInfo, m) -> bool:
@@ -236,23 +237,23 @@ def tag_matches(t: TagInfo, m) -> bool:
         t.type or "",
         equip,
         "%s.%s" % (equip, t.item or "") if equip else "",
-        t.project or "",
         t.comment or "",
     )
 
 
 def engine_filter(text: str, regex: bool):
     """(filter, regex) for the simulator's tag, alarm and equipment searches, so they match
-    as the search boxes do (TextMatch): the simulator reads '*' and '?' in a plain filter as
-    wildcards, so a plain text with one goes as a regular expression of that text."""
-    text = (text or "").strip()
-    if not text:
-        return None, False
-    if not regex and ("*" in text or "?" in text):
-        import re
+    as the search boxes do (TextMatch): the simulator takes a plain filter as one part of a
+    name, and '*' and '?' in it as wildcards, so several words, or one with those, go as a
+    regular expression."""
+    from ...infra.textmatch import TextMatch
 
-        return re.escape(text), True
-    return text, bool(regex)
+    m = TextMatch(text, regex)
+    if m.empty:
+        return None, False
+    if not regex and (m.words != (m.text.lower(),) or "*" in m.text or "?" in m.text):
+        return m.expression, True
+    return m.text, m.regex
 
 
 class StateSource(Protocol):

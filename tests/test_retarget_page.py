@@ -8,7 +8,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
-from PySide6 import QtCore, QtWidgets  # noqa: E402
+from PySide6 import QtCore, QtTest, QtWidgets  # noqa: E402
 from qtkit import app as _app
 
 
@@ -140,11 +140,16 @@ def win(fx_page):
 
 
 def test_the_dialog_fills_applies_and_shows_what_changed(win, monkeypatch):
+    from ctgedit.ui import messages
     from ctgedit.ui.dialog.retarget_page import RetargetPageDialog
 
     ok = QtWidgets.QDialogButtonBox.Ok
+    asked = []
+    monkeypatch.setattr(messages, "choose", lambda _p, _t, text, actions, *_a: asked.append(text) or answer)
+    answer = None
 
     def use(dlg):
+        nonlocal answer
         button = dlg.buttons.button(ok)
         assert not button.isEnabled() and not dlg.selected_box.isVisibleTo(dlg)
         dlg.find_edit.setText("P101")
@@ -154,6 +159,9 @@ def test_the_dialog_fills_applies_and_shows_what_changed(win, monkeypatch):
         assert dlg.table.item(by_old["P-101"], 2).text() == "P-102"
         assert dlg.table.item(by_old["P101_RUN"], 3).text() == "Unknown tag"
         assert button.isEnabled()
+        button.click()  # (an unknown tag: it asks, and Cancel changes nothing)
+        assert asked == ["1 name is not in the project. Retarget anyway?"] and not dlg.changed
+        answer = "Retarget"
         button.click()
         assert {dlg.table.item(r, 3).text() for r in range(dlg.table.rowCount())} <= {
             "Changed",
@@ -167,6 +175,30 @@ def test_the_dialog_fills_applies_and_shows_what_changed(win, monkeypatch):
     steps = len(win.doc._undo)
     win.act_retarget_page.trigger()
     assert len(win.doc._undo) == steps + 1
+
+
+def test_enter_in_find_and_replace_with_only_fills(win):
+    from ctgedit.ui.dialog.retarget_page import RetargetPageDialog
+
+    app = _app()
+    dlg = RetargetPageDialog(win.doc, (), win)
+    dlg.show()
+    dlg.activateWindow()
+    app.processEvents()
+    dlg.find_edit.setText("P101")
+    dlg.replace_edit.setText("P102")
+    dlg.replace_edit.setFocus()
+    QtTest.QTest.keyClick(dlg.replace_edit, QtCore.Qt.Key_Return)
+    app.processEvents()
+    assert any(r.new == "P-102" for r in dlg.model.rows) and not dlg.changed
+    # (the texts of State are in full)
+    width = dlg.table.fontMetrics().horizontalAdvance("Unknown tag")
+    assert dlg.table.columnWidth(3) > width
+    # elsewhere Enter is the window's own button
+    dlg.table.setFocus()
+    assert dlg.buttons.button(QtWidgets.QDialogButtonBox.Ok).isDefault()
+    dlg.close()
+    dlg.deleteLater()
 
 
 def test_the_tags_panel_finds_and_replaces_its_tag(win, monkeypatch):

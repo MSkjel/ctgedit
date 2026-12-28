@@ -203,6 +203,56 @@ def test_page_field_lists_its_names_when_the_list_opens_or_it_takes_the_focus():
     assert h.pages() == ["Mixer", "Genies", "Pump"] and h.is_filled()
 
 
+def test_typing_replaces_the_text_that_stands_for_no_value():
+    """A click or a key in '<None>' selects it; a name is not selected."""
+    app = _app()
+    from PySide6 import QtCore
+    from PySide6.QtTest import QTest
+    from ctgedit.ui.pick_fields import PageField
+
+    f = PageField(pages=["Mixer", "Pump"])
+    f.show()
+    f.fill()
+    edit = f.lineEdit()
+    QTest.mouseClick(edit, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, QtCore.QPoint(30, 8))
+    assert edit.selectedText() == "<None>"
+    QTest.keyClicks(edit, "Mi")
+    assert f.value() == "Mi" and f.completer().completionCount() == 1
+    QTest.mouseClick(edit, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, QtCore.QPoint(8, 8))
+    assert edit.selectedText() == ""
+    f.set_value("")
+    edit.setCursorPosition(3)
+    QTest.keyClicks(edit, "Pump")
+    assert f.value() == "Pump"
+    f.hide()
+    app.processEvents()
+
+
+def test_page_field_marks_a_page_that_does_not_exist():
+    app = _app()
+    from PySide6 import QtCore
+    from PySide6.QtTest import QTest
+    from ctgedit.ui.pick_fields import PageField
+
+    def marked(field):
+        app.processEvents()
+        return field.lineEdit().toolTip() == "Unknown page: %s" % field.value()
+
+    f = PageField(pages=["Mixer", "Pump"], value="Mixer")
+    assert not marked(f)
+    f.lineEdit().selectAll()
+    QTest.keyClicks(f.lineEdit(), "Nowhere")
+    assert not marked(f)  # (not while it is typed)
+    QTest.keyClick(f.lineEdit(), QtCore.Qt.Key_Return)
+    assert marked(f) and f.value() == "Nowhere"
+    QTest.keyClick(f.lineEdit(), QtCore.Qt.Key_Backspace)
+    assert not marked(f)
+    # as it is opened; the case does not matter; none is no page
+    assert marked(PageField(pages=["Mixer"], value="Gone"))
+    assert not marked(PageField(pages=["Mixer"], value="mixer"))
+    assert not marked(PageField(pages=["Mixer"]))
+
+
 def test_page_field_width_does_not_follow_the_longest_page_name():
     """The field is not sized to its longest name (50-character page names), so it does not
     widen the Properties panel or move the canvas zoom."""

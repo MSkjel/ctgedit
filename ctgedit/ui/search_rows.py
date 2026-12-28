@@ -253,6 +253,8 @@ def _match(
     if len(q) >= max(1, substring_min) and q in t:
         i = t.index(q)
         return 30 + i, list(range(i, i + len(q)))
+    if len(words) > 1 and all(len(w) >= substring_min and w in t for w in words):  # (any order)
+        return 90, sorted({p for w in words for p in range(t.index(w), t.index(w) + len(w))})
     if not loose:
         return None
     letters = q.replace(" ", "")

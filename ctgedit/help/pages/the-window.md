@@ -272,6 +272,9 @@ Pump_Line2). A page is found by its title too. The [Search](#search) prefixes wo
 
 ## Searching with a regular expression
 
+A search box finds the rows that hold every word you type, in any order. Words in quotes stay
+together: `"main pump"`.
+
 The **.\*** button of a search box switches it to regular expressions (not case-sensitive;
 `^` and `$` anchor). An invalid one gets a red frame. In Find and Replace, **Replace with** can
 use `\1` or `\g<name>`.

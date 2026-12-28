@@ -329,3 +329,62 @@ def test_a_project_without_templates_names_a_style_project_and_offers_one(catalo
         assert dlg.tpl_none.isHidden() and dlg.tpl_picker.catalog.styles()
     finally:
         _close(dlg)
+
+
+def test_new_starts_on_the_template_most_pages_of_the_project_use(catalog, fx_install):
+    """No page open: the project's usual template (its popups do not count); with a page open
+    the one used last; one chosen here stays when the project changes."""
+    import shutil
+
+    from ctgedit.ui.prefs.settings import app_settings
+
+    proj = fx_install.project("FxSa")
+    content = os.path.join(proj, "FxSaContent.ctg")
+    for k in range(6):
+        shutil.copyfile(content, os.path.join(proj, "!Popup%d.ctg" % k))
+    ref = lambda d: d.tpl_picker.template_ref().lower()  # noqa: E731
+    app_settings().setValue("pagebrowser/new/template", "fx_sa|normal@-HD1080|HD1080|0")
+    dlg = _new(catalog, start=os.path.join(proj, "NewPage.ctg"))
+    try:
+        dlg.set_kind("page")
+        assert ref(dlg) == "fx_sa.blank@-hd1080.<ctt" and dlg.tpl_picker.resolution() == "HD1080"
+    finally:
+        _close(dlg)
+    dlg = _new(catalog, start=content)
+    try:
+        dlg.set_kind("page")
+        assert ref(dlg) == "fx_sa.normal@-hd1080.<ctt"
+    finally:
+        _close(dlg)
+    # another project, then this one: its own template again, not what the first list began with
+    app_settings().remove("pagebrowser/new/scope")
+    dlg = _new(catalog, start=os.path.join(catalog.fx_second, "NewPage.ctg"))
+    try:
+        dlg.set_kind("page")
+        assert ref(dlg).startswith("fx_style.")
+        dlg.set_target_project("FxSa")
+        assert ref(dlg) == "fx_sa.blank@-hd1080.<ctt"
+    finally:
+        _close(dlg)
+
+
+def test_the_template_chosen_stays_in_sight_when_the_window_gets_its_size(fx_install):
+    from ctgedit.ui.pick_fields import TemplatePicker
+
+    _app()
+    p = TemplatePicker(fx_install.project(FIRST), style="fx_style", resolution="")
+    try:
+        p.set_card_width(320, remember=False)
+        p.resize(1000, 1600)
+        p.show()
+        p.list.setCurrentRow(p.list.count() - 1)
+        _app().processEvents()
+        p.resize(p.minimumSizeHint().width(), 330)
+        for _k in range(3):
+            _app().processEvents()
+        r = p.list.visualItemRect(p.list.currentItem())
+        assert p.list.verticalScrollBar().maximum() > 0
+        assert p.list.viewport().rect().contains(r.center()) and r.bottom() <= p.list.viewport().height()
+    finally:
+        p.deleteLater()
+        _app().processEvents()

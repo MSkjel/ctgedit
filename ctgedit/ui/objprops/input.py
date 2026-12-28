@@ -14,6 +14,7 @@ from PySide6 import QtCore, QtWidgets
 from ..number_field import NumberField
 
 from ...format import inputs as IN
+from .checked_field import CheckedField
 from .scroll import FitTabWidget, LinesMixin, ensure_visible, scroll_page
 from ..style.theme import note_label, px, set_note_role
 from ...infra.logsetup import note_exception as _note_exc
@@ -118,7 +119,7 @@ def command_argument_warnings(seq: str, command: str) -> List[str]:
     return out
 
 
-class CommandEdit(LinesMixin, QtWidgets.QPlainTextEdit):
+class CommandEdit(LinesMixin, CheckedField, QtWidgets.QPlainTextEdit):
     """A multi-line Cicode command field."""
 
     def __init__(self, value: str = "", limit: int = IN.MAX_COMMAND, parent=None, min_lines: int = 2):
@@ -133,41 +134,21 @@ class CommandEdit(LinesMixin, QtWidgets.QPlainTextEdit):
         self.counter.setWordWrap(False)
         self.textChanged.connect(self._update_counter)
         self._update_counter()
-        # the Cicode check (ui/expression_check): the command is compiled as the page
-        # compiler would at every pause in typing; the verdict shows under the field
-        self._checker = None
+        # the Cicode check: the verdict shows under the field
         self.verdict = QtWidgets.QLabel()
         self.verdict.setWordWrap(True)
         self.verdict.hide()
-        self._checked_text: Optional[str] = None
-        self._check_timer = QtCore.QTimer(self)
-        self._check_timer.setSingleShot(True)
-        self._check_timer.timeout.connect(self.check_now)
+        self._filling = False
+        self._init_check()
         self.textChanged.connect(self._text_edited)
 
-    def set_checker(self, checker) -> None:
-        self._checker = checker
-
-    def checker(self):
-        return self._checker
-
-    def check_now(self) -> bool:
-        """Compile the command now; the verdict under the field. False without a checker."""
-        self._check_timer.stop()
-        text = self.value().replace("\r\n", "\n").strip()
-        if self._checker is None or not text:
+    def _show_result(self, text: str, result: Optional[dict]) -> None:
+        if result is None:
             self.verdict.hide()
-            return False
-        self._checker.check(text, "command", lambda result, t=text: self._checked(t, result))
-        return True
-
-    def _checked(self, text: str, result: dict) -> None:
-        if text != self.value().replace("\r\n", "\n").strip():
             return
         from ..expression_check import summary
 
         said = summary(result)
-        self._checked_text = text
         assist = getattr(self, "cicode_assist", None)
         if assist is not None and "\n" not in text:
             # (the compiler's column is a place in a one-line text)
@@ -187,12 +168,11 @@ class CommandEdit(LinesMixin, QtWidgets.QPlainTextEdit):
         self.verdict.show()
 
     def _text_edited(self) -> None:
-        if self._checked_text is not None and self.verdict.isVisible():
+        if self._checked_text != self._check_text():
+            self._checked_text = None
             self.verdict.hide()  # (the verdict was the old text's)
-        if self._checker is not None and not self.isReadOnly():
-            from .expression import CHECK_PAUSE_MS
-
-            self._check_timer.start(CHECK_PAUSE_MS)  # (a pause: the check)
+        if not self._filling:
+            self._check_typed()
 
     def value(self) -> str:
         text = self.toPlainText()
@@ -202,7 +182,12 @@ class CommandEdit(LinesMixin, QtWidgets.QPlainTextEdit):
 
     def set_value(self, value: str) -> None:
         self._orig = value or ""
-        self.setPlainText(self._orig.replace("\r\n", "\n"))
+        self._filling = True
+        try:
+            self.setPlainText(self._orig.replace("\r\n", "\n"))
+        finally:
+            self._filling = False
+        self._check_filled()
 
     def changed(self) -> bool:
         return self.value() != self._orig

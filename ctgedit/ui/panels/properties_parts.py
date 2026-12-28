@@ -6,8 +6,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from .. import pixmaps
+from ..style.theme import px
 from ..style.theme import sp as _sp
 import contextlib
+import re
 import weakref
 from PySide6 import QtCore, QtGui, QtWidgets
 from ...format import inputs as IN
@@ -19,7 +21,6 @@ if TYPE_CHECKING:
 
 NO_COLOUR = 0xFF000000
 panel_INPUT_TCS = IN.INPUT_TCS  # Touch / Keyboard child records
-LINE_STYLES = ["Solid", "Dash", "Dot", "Dash Dot", "Dash Dot Dot"]
 
 
 def panel_qss() -> str:
@@ -32,6 +33,7 @@ def panel_qss() -> str:
     return """
 QScrollArea { background: %(field)s; border: none; }
 #propRoot { background: %(field)s; }
+QPlainTextEdit:read-only { background: %(field)s; border-color: %(border)s; }
 QGroupBox#panelSection {
     background: transparent; border: none; border-top: 1px solid %(border)s;
     margin-top: 0px; padding-top: 0px;
@@ -66,7 +68,7 @@ QToolButton#chain[kbdFocus="true"], QToolButton#swatchValue[kbdFocus="true"] {
 
 
 #: the dock width under which 'props/label_layout' Automatic puts the labels above the
-#: fields (px)
+#: fields (px at 100 % text)
 LABELS_ABOVE_UNDER = 300
 #: the narrowest a field gets (px): the panel fits its dock, fields shrink to this
 FIELD_MIN_WIDTH = 60
@@ -355,7 +357,6 @@ def parse_colour_pair(value: str) -> list[int]:
 
 def is_colour_pair(value) -> bool:
     """``value`` is a stored '0x%08x,0x%08x' colour pair."""
-    import re
 
     return bool(re.fullmatch(r"\s*0x[0-9a-fA-F]{8}\s*,\s*0x[0-9a-fA-F]{8}\s*", str(value or "")))
 
@@ -977,8 +978,24 @@ class FieldKeys(QtCore.QObject):
         except RuntimeError:
             return ""
 
+    def _focus_moved(self, t, e) -> None:
+        """A field got or lost the focus: a press in the panel keeps the form (FormHold)."""
+        panel = self._panel()
+        if panel is None:
+            return
+        panel.focus_reason = None
+        if t == QtCore.QEvent.FocusOut:
+            panel.focus_reason = e.reason()
+            to = QtWidgets.QApplication.focusWidget()
+            if e.reason() == QtCore.Qt.MouseFocusReason and to is not None:
+                if to is panel or panel.isAncestorOf(to):
+                    panel._hold.press()
+
     def eventFilter(self, obj, e) -> bool:  # noqa: N802 -- Qt API
         t = e.type()
+        if t in (QtCore.QEvent.FocusOut, QtCore.QEvent.FocusIn):
+            self._focus_moved(t, e)
+            return False
         if t in (QtCore.QEvent.ShortcutOverride, QtCore.QEvent.KeyPress) and e.matches(
             QtGui.QKeySequence.Find
         ):
@@ -992,6 +1009,14 @@ class FieldKeys(QtCore.QObject):
         search = (
             self._search_text(obj) if t in (QtCore.QEvent.KeyPress, QtCore.QEvent.ShortcutOverride) else None
         )
+        if (
+            search is not None
+            and t == QtCore.QEvent.KeyPress
+            and e.key() in (QtCore.Qt.Key_Down, QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter)
+        ):
+            obj.flush()  # (the rows of what is typed)
+            panel = self._panel()
+            return panel is not None and panel.focus_first_found()
         if search:
             # a search box with text keeps its own keys: Esc clears it,
             # Ctrl+Z undoes the typing
@@ -1060,30 +1085,39 @@ def show_value_starts(form) -> None:
             continue
 
 
-def align_label_columns(root, beside: bool = True) -> None:
-    """Every form of ``root`` starts its fields at one edge, the widest label's over all its
-    sections (each form would size its own label column: three edges in one panel). Labels
-    above their fields (``beside`` False) take no width of their own. Run once laid out."""
-    labels = []
+def breakable(name: str) -> str:
+    """A stored key or a parameter's name as a label: a long one may take two lines
+    ('EmbeddedSymbolName', 'RBUTTON_CMD_UP')."""
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[_.])", "\u200b", name) if len(name) > 12 else name
+
+
+def label_column(width: int) -> int:
+    """How wide the labels beside their fields are in a panel ``width`` px wide: the same for
+    every object, so the fields stay where they are from one to the next."""
+    return max(px(96), width * 32 // 100)
+
+
+def align_label_columns(root, column: int) -> None:
+    """Every form under ``root`` (a form of the panel, or a section) starts its fields at one
+    edge, past a label ``column`` px wide; a longer label takes two lines. ``column`` 0:
+    labels above their fields, as wide as they need."""
     for form in root.findChildren(QtWidgets.QFormLayout):
-        pw = form.parentWidget()
-        if pw is None:
-            continue
-        try:
-            left = pw.mapTo(root, form.geometry().topLeft()).x() + form.contentsMargins().left()
-        except RuntimeError:  # swallow-ok: a form being replaced
-            continue
+        # (from the margins: the form is not laid out yet)
+        left, w = form.contentsMargins().left(), form.parentWidget()
+        while w is not None:
+            if w.layout() is not None and w.layout() is not form:
+                left += w.layout().contentsMargins().left()
+            w = None if w.objectName() == "propRoot" else w.parentWidget()
         for r in range(form.rowCount()):
             item = form.itemAt(r, QtWidgets.QFormLayout.LabelRole)
             w = item.widget() if item is not None else None
             if isinstance(w, QtWidgets.QLabel):
-                w.setMinimumWidth(0)
-                labels.append((left, w))
-    if not beside or not labels:
-        return
-    edge = max(left + w.sizeHint().width() for left, w in labels)
-    for left, w in labels:
-        w.setMinimumWidth(max(0, edge - left))
+                w.setWordWrap(bool(column))
+                if column:
+                    w.setFixedWidth(max(1, 2 * _sp(1) + column - left))
+                else:
+                    w.setMinimumWidth(0)
+                    w.setMaximumWidth(16777215)
 
 
 def field_place(key: str) -> tuple:

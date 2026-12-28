@@ -198,9 +198,9 @@ def element_hits(project_dir: str, kind: str, scope: str = "project") -> list:
 def tag_hits(
     project_dir: str, text: str, limit: Optional[int] = None, built_only: bool = False, regex: bool = False
 ) -> list:
-    """Up to ``limit`` (None: the setting's) tags and equipment items whose name starts with
-    ``text``, or (``regex``) whose name the regular expression ``text`` finds, by name (the
-    tag index of the page folder's scope; built now when it is not yet, unless
+    """Up to ``limit`` (None: the setting's) tags and equipment items whose name holds
+    ``text`` or each of its words, or (``regex``) whose name the regular expression ``text``
+    finds (the tag index of the page folder's scope; built now when it is not yet, unless
     ``built_only``)."""
     if not text:
         return []
@@ -213,13 +213,12 @@ def tag_hits(
         idx = PR.cached_tag_index(project_dir) if built_only else PR.tag_index(project_dir)
         if idx is None:
             return []
-        if regex:
+        m = TextMatch(text, regex)
+        if regex or len(m.words) > 1:
+            codes = idx.filter(idx.order(), text, columns=("name",), regex=regex)
             # (an equipment item's text holds its tag's name too: the name decides)
-            m = TextMatch(text, True)
-            codes = [
-                c for c in idx.filter(idx.order(), text, columns=("name",), regex=True) if m(idx.name_of(c))
-            ]
-            codes = codes[:limit]
+            codes = [c for c in codes if m(idx.name_of(c))]
+            codes = (codes if regex else idx.best_first(codes, text))[:limit]
         else:
             codes = idx.search(text, limit=limit)
         for code in codes:

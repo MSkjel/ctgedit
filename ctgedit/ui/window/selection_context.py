@@ -12,9 +12,8 @@ class SelectionContext:
     """The selection's kinds, its context menu and commands, and the selection toolbar."""
 
     def _classify_selection(self) -> set:
-        """What the selection holds: 'TEXT' (a text, number or button), 'GENIE'."""
-        from ...model.document import ObjectKind
-
+        """What the selection holds: 'TEXT' (a text, number or button the Text commands
+        change, also in a group), 'GENIE'."""
         traits = set()
         if self.doc is None:
             return traits
@@ -22,8 +21,7 @@ class SelectionContext:
         for i in self._sel:
             if not 0 <= i < len(page.objects):
                 continue
-            kind = page.objects[i].kind
-            if "TEXT" not in traits and kind in (ObjectKind.TEXT, ObjectKind.NUMBER, ObjectKind.BUTTON):
+            if "TEXT" not in traits and self._text_targets([i], quiet=True):
                 traits.add("TEXT")
             if "GENIE" not in traits and page.nearest_genie(i) is not None:
                 traits.add("GENIE")

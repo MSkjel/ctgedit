@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from typing import Dict, List
 
-from .properties_parts import KEY_LABELS, LINE_STYLES, TOUCH_ROWS, is_colour_pair, parse_colour_pair
+from ..objprops.fields import LINE_STYLES
+from .properties_parts import KEY_LABELS, TOUCH_ROWS, is_colour_pair, parse_colour_pair
 
 #: (Style field, words) of a style change
 _STYLE_WORDS = (

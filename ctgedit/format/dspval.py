@@ -119,6 +119,16 @@ def is_format(fmt: str) -> bool:
     )
 
 
+def format_problem(fmt: str) -> str:
+    """What is wrong with the format typed ('' = nothing, or none typed)."""
+    if not fmt or is_format(fmt):
+        return ""
+    return (
+        "Format '%s' is not a number format. Use # for each digit (at most %d characters), "
+        "for example ####.#, #.## or #! for the tag's engineering units." % (fmt, FORMAT_MAX)
+    )
+
+
 def split_numeric(text: str) -> Tuple[str, str]:
     """A numeric display's TXT_STR -> (expression, format)."""
     text = text or ""
@@ -373,15 +383,8 @@ def problems(td: TextDisplay, before: Optional[TextDisplay] = None) -> List[Tupl
             long("array:%d" % i, "The text for value %d" % i, td.array[i], TEXT_MAX)
     elif m == NUMERIC:
         kept = before is not None and before.fmt == td.fmt
-        if td.fmt and not kept and not is_format(td.fmt):
-            out.append(
-                (
-                    "format",
-                    "Format '%s' is not a number format. Use # for each digit "
-                    "(at most %d characters), for example ####.#, #.## or #! "
-                    "for the tag's engineering units." % (td.fmt, FORMAT_MAX),
-                )
-            )
+        if not kept and format_problem(td.fmt):
+            out.append(("format", format_problem(td.fmt)))
         long(
             "expression",
             "Numeric expression with its format",

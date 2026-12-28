@@ -921,11 +921,8 @@ def test_multi_selection_skips_genie_roots_and_keeps_the_user_mark(tmp_path):
         for w in box.findChildren(QtWidgets.QLineEdit)
         if box.layout().labelForField(w) is not None
     }
-    tip = edits["Tool tip"]  # the genie roots are not targets:
-    assert any(
-        lab.text() == "2 of 4 objects"  # it says how many it sets
-        for lab in box.findChildren(QtWidgets.QLabel)
-    )
+    tip = edits["Tool tip"]  # the genie roots are not targets: it says how many it sets
+    assert box.title() == "Animation (2 of 4 objects)"
     assert tip.text() == "Hello" and not tip.placeholderText()
     n = len(doc._undo)
     tip.setText("Bye")

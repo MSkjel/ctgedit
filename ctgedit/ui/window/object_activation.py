@@ -23,7 +23,9 @@ class ObjectActivation:
             # a symbol set opens its Symbol Set sheet (object_properties picks
             # it unless read-only); an object's own Touch / Keyboard records
             # are its commands, not members
-            self.object_properties(top)
+            sheet = self.object_properties(top)
+            if sheet is not None and self._value_shown(top):
+                sheet.show_page("display_value")
 
     def _on_row_activated(self, index: int) -> None:
         """A double-click on an Objects panel row: the genie that row is or belongs to (one

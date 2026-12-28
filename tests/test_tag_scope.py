@@ -572,7 +572,7 @@ def test_tags_panel_filter_refines_the_last_matches_and_equals_a_full_filter(tmp
     m.set_source(idx, idx.order())
     full = TagTableModel(DOCK_COLUMNS)
     full.set_source(idx, idx.order())
-    for text in ("w", "wt", "wtp", "wtp_t", "wtp_t2", "wtp", "p_t", ""):
+    for text in ("w", "wt", "wtp", "wtp_t", "wtp_t2", "wtp", "p_t", "p_t 1", "p_t 1 real", "real 1", ""):
         m.set_filter(text)
         full._last_filter = None
         full.set_filter(text)

@@ -3,16 +3,21 @@
 from __future__ import annotations
 from ...format.cnum import c_atoi, is_digits
 from ..style.theme import font as _type_font
+from ..style.theme import px
 from ..style.theme import sp as _sp  # (the spacing scale)
 
 import contextlib
 import math
+from collections import Counter
 
+import shiboken6
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...format import inputs as IN
+from ...format.dspval import EXPRESSION_MAX
 from ...model.document import ObjectKind
 from ..number_field import NumberField, ScrubLabel, evaluate, round_half_away
+from ..objprops.fields import LineStyleField, takes_line_style
 from . import animation as A
 from .properties_parts import (
     ADDABLE,
@@ -44,7 +49,6 @@ from .properties_parts import (
     LABELS_ABOVE_UNDER,
     LABEL_LAYOUTS,
     LABEL_LAYOUT_KEY,
-    LINE_STYLES,
     LOCK_ASPECT_KEY,
     MULTI_APPLY_KEY,
     PRIVATE_KEYS_KEY,
@@ -76,6 +80,8 @@ from .properties_parts import (
     show_private_keys,
     show_value_starts,
     align_label_columns,
+    breakable,
+    label_column,
 )
 from .properties_widgets import (
     AddAnimationCombo,
@@ -84,10 +90,12 @@ from .properties_widgets import (
     PanelSwatch,
     ValueSwatch,
     sheet_labels,
+    sheet_limits,
 )
+from .properties_hold import FormHold
 from .properties_search import PanelSearch
 from .properties_kept import KeptForms, ObjectControls, ObjectTarget
-from .properties_multi import MultiAnimation, picked_pair
+from .properties_multi import MIXED, MultiAnimation, choose, picked_pair
 from .properties_tool import ToolSection
 from .properties_page import PageForm
 
@@ -105,6 +113,10 @@ def _common_value(vals):
     """The value all of ``vals`` share, else None (shown as Mixed)."""
     vals = set(vals)
     return next(iter(vals)) if len(vals) == 1 else None
+
+
+def _takes_line_style(st) -> bool:
+    return takes_line_style(st.line_width or 1, st.style_flags[1] if st.style_flags else 0)
 
 
 # --------------------------------------------------------------------------- the panel
@@ -169,10 +181,15 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         #: one :meth:`_kept_state`, dropped when that changes (see :meth:`_kept_form`)
         self._kept_forms: dict = {}
         self._kept_for = None
-        # the X / Y fields of a selection of several objects: (roots, x, y, (w, h))
+        # the X, Y, W, H fields of several objects: (roots, fields, each object's own?)
         self._multi_geom = None
         self._keys = FieldKeys(self)
+        self._hold = FormHold(self)
+        self._held_back = False  # the form is built again once it is no longer in use
+        #: how the focus reached the widget that has it (a field that took it: None)
+        self.focus_reason = None
         self._label_mode = None  # 'beside' / 'above' as the forms are laid out
+        self._label_column = 0  # (the width of the labels beside their fields)
         self._pending_focus = None  # (section title, field key) after Add animation
         #: the widget the sections of the form being built are made in (_build_root)
         self._form_parent = None
@@ -247,12 +264,16 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         elif isinstance(indices, int):
             indices = [indices]
         indices = [int(i) for i in indices]
-        if doc is not self._doc or indices != self._indices:
+        other = doc is not self._doc or indices != self._indices
+        if other:
             # arrow steps still waiting for their pause belong to the form shown: they are
             # committed while the panel still points at its document and selection (else a
             # tab switch inside the pause edits the page switched to, a selection change the
-            # objects selected now)
-            self.flush_pending_steps()
+            # objects selected now). A page left keeps what was typed for it.
+            if doc is self._doc:
+                self.flush_pending_steps()
+            else:
+                self.store_typing()
             self.preview_end()
         self._doc = doc
         self._indices = indices
@@ -268,7 +289,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         if self._moved_in_place(key):
             self._built_key = key
             return
-        self._rebuild()
+        self._rebuild(now=other)
 
     def show_pending(self) -> None:
         """Show nothing until the window asks for a document's form again (a large page's
@@ -316,7 +337,8 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         tool keys, the arrows and Esc work at once)."""
         from .. import colour_picker
 
-        got = colour_picker.choose_colour(self, *args, **options)
+        with self._hold.picking():
+            got = colour_picker.choose_colour(self, *args, **options)
         if got is not None:
             self.focus_canvas(QtCore.Qt.OtherFocusReason)
         return got
@@ -335,8 +357,18 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         from ..style.theme import icon
 
         row = QtWidgets.QWidget()
-        # (a narrow dock wraps the alignment under B I U S)
-        sh = FlowLayout(row, spacing=2)
+        # (two groups: a narrow dock puts the alignment under B I U S)
+        flow = FlowLayout(row, spacing=_sp(2))
+
+        def joined():
+            part = QtWidgets.QWidget()
+            lay = QtWidgets.QHBoxLayout(part)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.setSpacing(2)
+            flow.addWidget(part)
+            return lay
+
+        sh = joined()
         mixed = mixed or {}
         for flag, glyph, tip in (
             ("bold", "bold", "Bold"),
@@ -353,10 +385,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             tb.setProperty("propKey", flag)
             tb.toggled.connect(lambda v, fl=flag: on_flag(fl, v))
             sh.addWidget(tb)
-        sep = QtWidgets.QFrame()
-        sep.setFrameShape(QtWidgets.QFrame.VLine)
-        sep.setFixedSize(6, 20)
-        sh.addWidget(sep)
+        sh = joined()
         group = QtWidgets.QButtonGroup(row)
         group.setExclusive(justify is not None)
         for name, tip, glyph in JUSTIFY:
@@ -428,7 +457,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         """'beside' or 'above': how the forms lay out their labels now."""
         mode = label_layout()
         if mode == "auto":
-            return "above" if self._width_now() < LABELS_ABOVE_UNDER else "beside"
+            return "above" if self._width_now() < px(LABELS_ABOVE_UNDER) else "beside"
         return mode
 
     def style_form(self, form: QtWidgets.QFormLayout, mode: str = "") -> None:
@@ -452,20 +481,22 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         return out
 
     def _apply_label_mode(self, force: bool = False) -> None:
-        mode = self.label_mode()
-        if mode == self._label_mode and not force:
+        mode, column = self.label_mode(), label_column(self._width_now())
+        restyle = mode != self._label_mode or force
+        if not restyle and (column == self._label_column or mode == "above"):
             return
-        self._label_mode = mode
+        self._label_mode, self._label_column = mode, column
         for root in self._roots():
             with contextlib.suppress(RuntimeError):
-                for form in root.findChildren(QtWidgets.QFormLayout):
-                    self.style_form(form, mode)
-                align_label_columns(root, mode != "above")
+                if restyle:
+                    for form in root.findChildren(QtWidgets.QFormLayout):
+                        self.style_form(form, mode)
+            self._align_labels(root)
 
     def _align_labels(self, root) -> None:
-        """One field edge over the form's sections (properties_parts.align_label_columns)."""
+        """One field edge for every form (properties_parts.align_label_columns)."""
         with contextlib.suppress(RuntimeError):
-            align_label_columns(root, self.label_mode() != "above")
+            align_label_columns(root, 0 if self.label_mode() == "above" else label_column(self._width_now()))
 
     def set_label_layout(self, value: str) -> None:
         """Settings > the label layout ('auto' / 'beside' / 'above'), from a section menu."""
@@ -507,14 +538,19 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             or key[8:] != old[8:]
         ):
             return False
-        if not self._geom and self._multi_geom is None:
-            return False
         try:
             if not self._doc.pending_moves(old[3]):
                 return False
         except Exception:  # noqa: BLE001  # swallow-ok: not known, the form is built again
             return False
+        return self._show_positions()
+
+    def _show_positions(self) -> bool:
+        """The X, Y, W and H fields of the form shown as the objects are now; False when it
+        has none."""
         doc = self._doc
+        if doc is None or (not self._geom and self._multi_geom is None):
+            return False
         self._building = True
         try:
             if self._geom:
@@ -527,17 +563,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
                     if sp is not None and sp.value() != int(v):
                         sp.load(int(v))
                 return True
-            roots, sx, sy, size = self._multi_geom
-            box = doc.selection_extent(roots)
-            if box is None:
-                return False
-            left, top, right, bottom = box
-            shown = self._shown_geometry(left, top, right - left, bottom - top)
-            for sp, v in zip((sx, sy) + tuple(size), shown):
-                sp.setProperty("base", int(v))
-                if sp.value() != int(v):
-                    sp.load(int(v))
-            return True
+            return self._load_multi_geometry(*self._multi_geom)
         except RuntimeError, IndexError, AttributeError:
             return False  # (a field gone with its form: build it again)
         finally:
@@ -592,13 +618,60 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             for w in root.findChildren(QtWidgets.QWidget)
             if w.focusPolicy() & QtCore.Qt.TabFocus
             and w.isEnabled()
+            and root.isAncestorOf(w)  # (not a combo box's list: a window of its own)
             and not isinstance(w.parentWidget(), QtWidgets.QAbstractSpinBox)
         ]
 
+    @staticmethod
+    def _line_edit(w):
+        """The line edit field ``w`` is or holds, else None."""
+        return w if isinstance(w, QtWidgets.QLineEdit) else w.findChild(QtWidgets.QLineEdit)
+
+    @classmethod
+    def _caret(cls, w):
+        """(text, anchor, caret) of the field ``w``, None for a widget without text."""
+        if isinstance(w, QtWidgets.QPlainTextEdit):
+            c = w.textCursor()
+            return w.toPlainText(), c.anchor(), c.position()
+        ed = cls._line_edit(w)
+        if ed is None:
+            return None
+        anchor = at = ed.cursorPosition()
+        if ed.hasSelectedText():
+            anchor = ed.selectionStart() + ed.selectionEnd() - at
+        return ed.text(), anchor, at
+
+    @classmethod
+    def _put_caret(cls, w, caret) -> None:
+        now = cls._caret(w)
+        if caret is None or now is None or now[0] != caret[0]:
+            return
+        _text, anchor, at = caret
+        if isinstance(w, QtWidgets.QPlainTextEdit):
+            c = w.textCursor()
+            c.setPosition(anchor)
+            c.setPosition(at, QtGui.QTextCursor.KeepAnchor)
+            w.setTextCursor(c)
+        elif anchor != at:
+            cls._line_edit(w).setSelection(anchor, at - anchor)
+        else:
+            cls._line_edit(w).setCursorPosition(at)
+
+    @staticmethod
+    def _names(fs: list) -> list:
+        """What each of the widgets ``fs`` is called in any form: (class, key, how many of
+        that name come before it)."""
+        out: list = []
+        seen: dict = {}
+        for w in fs:
+            what = type(w).__name__, str(w.property("propKey") or w.objectName() or w.accessibleName())
+            seen[what] = seen.get(what, -1) + 1
+            out.append((*what, seen[what]))
+        return out
+
     def _focus_key(self):
-        """Which field has focus (its position among the panel's focusable
-        widgets) -- a commit rebuilds the panel, and this keeps the focus
-        (and Tab to the next field) after an edit."""
+        """Which field has the focus, how it got it and its caret: a commit builds the form
+        again, and the keyboard goes on in the same field."""
         old = self.widget()
         fw = QtWidgets.QApplication.focusWidget()
         if old is None or fw is None or not old.isAncestorOf(fw):
@@ -609,17 +682,39 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             w = w.parentWidget()
         if w is None:
             return None
-        return fs.index(w), len(fs), type(w).__name__
+        k = fs.index(w)
+        return self._names(fs)[k], k, self._caret(w), self.focus_reason
 
-    def _restore_focus(self, key, scroll: int) -> None:
-        self.verticalScrollBar().setValue(scroll)
-        root = self.widget()
-        if key is None or root is None:
+    def _restore_focus(self, key) -> None:
+        name, k, caret, reason = key
+        fs = self._focusables(self.widget())
+        names = self._names(fs)
+        if name in names:
+            k = names.index(name)
+        elif k >= len(fs):
             return
-        fs = self._focusables(root)
-        k, n, cls = key
-        if len(fs) == n and type(fs[k]).__name__ == cls:
-            fs[k].setFocus(QtCore.Qt.OtherFocusReason)
+        if reason in (QtCore.Qt.TabFocusReason, QtCore.Qt.BacktabFocusReason):
+            fs[k].setFocus(reason)  # (which selects the whole value)
+            return
+        fs[k].setFocus(QtCore.Qt.OtherFocusReason)
+        self._put_caret(fs[k], caret)
+
+    def _search_before(self, root) -> None:
+        """Tab goes from the search down ``root`` (made last, it stands after every panel)."""
+        # (not by previousInFocusChain: PySide6 makes what it returns a child of ``root``)
+        self._in_tab_order([self.search] + self._focusables(root))
+
+    @staticmethod
+    def _in_tab_order(widgets: list) -> None:
+        for a, b in zip(widgets, widgets[1:]):
+            QtWidgets.QWidget.setTabOrder(a, b)
+
+    def _scroll_back(self, scroll: int) -> None:
+        """The form built again where it was, its field with the keyboard in view."""
+        self.verticalScrollBar().setValue(scroll)
+        fw = QtWidgets.QApplication.focusWidget()
+        if fw is not None and self.widget().isAncestorOf(fw):
+            self.ensureWidgetVisible(fw, 0, 0)
 
     @staticmethod
     def _new_root() -> QtWidgets.QWidget:
@@ -645,8 +740,11 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
 
     def _finish_section(self, sec: "PanelSection") -> None:
         """A lazy section's rows, added on its first unfold: what :meth:`_finish_root`
-        gives the others, and read-only like the rest of a read-only object."""
+        gives the others, their place in the Tab order, and read-only like the rest of a
+        read-only object."""
         self._finish_fields(sec)
+        self._align_labels(sec)
+        self._in_tab_order(self._focusables(sec))
         if self._ro_reason:
             self._make_read_only(sec, self._ro_reason)
 
@@ -705,9 +803,33 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
                     done = True
         return done
 
-    def _rebuild(self) -> None:
+    def store_typing(self) -> None:
+        """Store what is typed in a field of the form, as leaving the field does: a command,
+        a save or another page comes next."""
+        self.flush_pending_steps()
+        root, w = self.widget(), QtWidgets.QApplication.focusWidget()
+        if self._building or root is None or w is None or not root.isAncestorOf(w):
+            return
+        combo = w.parentWidget()
+        if self._keys.modified(combo if isinstance(combo, QtWidgets.QComboBox) else w):
+            for t in (QtCore.QEvent.FocusOut, QtCore.QEvent.FocusIn):
+                if shiboken6.isValid(w):
+                    QtWidgets.QApplication.sendEvent(w, QtGui.QFocusEvent(t, QtCore.Qt.OtherFocusReason))
+
+    def hold_over(self) -> None:
+        """The form shown is no longer in use (FormHold): build it again when it is stale."""
+        if self._held_back:
+            self._held_back = False
+            self._refresh_if_stale()
+
+    def _rebuild(self, now: bool = False) -> None:
         """Build the form; while the window hides the panel, drop it: it is built when the
-        panel shows."""
+        panel shows. A form in use stays (FormHold) unless ``now``."""
+        if not now and self._hold.held():
+            self._held_back = True
+            self._show_positions()
+            return
+        self._held_back = False
         if not self.isVisible() and self.window().isVisible():
             if not self._due:
                 self.show_pending()
@@ -774,10 +896,14 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             kept = any(ent[2] is root for ent in self._page_forms.values())
             if not kept and not root.property("ctgObjectForm"):
                 root.layout().addStretch(1)
+            self._align_labels(root)
             self._stack.setCurrentWidget(root)
+            self._search_before(root)
+            if focus is not None:
+                # (before the old form goes: no key typed meanwhile reaches the page)
+                self._restore_focus(focus)
             # (laid out first: then each field's width is known)
             QtCore.QTimer.singleShot(0, root, lambda r=root: show_value_starts(r))
-            QtCore.QTimer.singleShot(0, root, lambda r=root: self._align_labels(r))
             # the object form shown before goes (a kept page form stays in the stack)
             old, self._object_root = self._object_root, (None if kept else root)
             if old is not None and old is not root:
@@ -791,7 +917,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         if pending is not None:
             QtCore.QTimer.singleShot(0, self, lambda p=pending: self._reveal(*p))
         elif focus is not None or scroll:
-            QtCore.QTimer.singleShot(0, self, lambda: self._restore_focus(focus, scroll))
+            QtCore.QTimer.singleShot(0, root, lambda: self._scroll_back(scroll))
 
     def _build_root(self, root: QtWidgets.QWidget, doc, idx: list) -> None:
         """The object form (or the 'No page open' note) in ``root``. Its sections are made
@@ -1068,7 +1194,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
 
         identity = not self._ro_reason and self._class_has(index, "access")
         head = QtWidgets.QHBoxLayout()
-        head.setContentsMargins(0, 0, 0, 0)
+        head.setContentsMargins(_sp(1), 0, 0, 0)
         head.setSpacing(_sp(2))
         title = QtWidgets.QLabel("%s%s" % (kind_name(obj), (" · " + obj.cls) if obj.cls else ""))
         title.setObjectName("objectHead")
@@ -1174,9 +1300,10 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
                 from ..editor.caption_edit import CaptionEdit
 
                 caption = controls.text.findChild(CaptionEdit)
-                value = str(obj.style.text or "")
-                caption.setText(value)
-                caption.setProperty("orig", value)
+                if caption is not None:
+                    value = str(obj.style.text or "")
+                    caption.setText(value)
+                    caption.setProperty("orig", value)
         self._form_parent._controls = controls
 
     def _appearance_section(self, obj, target):
@@ -1228,8 +1355,9 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             wsp.setProperty("propKey", "line_width")
             wsp.valueCommitted.connect(lambda v: self._on_line_width(target.index, v))
             aform.addRow(self._scrub("Line width", wsp), wsp)
-            scb = QtWidgets.QComboBox()
-            scb.addItems(LINE_STYLES)
+        if is_shape and obj.kind is not ObjectKind.PIPE:
+            scb = LineStyleField()
+            scb.set_usable(_takes_line_style(st))
             scb.setCurrentIndex(st.line_style if 0 <= st.line_style < 5 else 0)
             scb.activated.connect(lambda v: self._on_line_style(target.index, v))
             scb.setProperty("propKey", "line_style")
@@ -1265,6 +1393,13 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         else:
             show(box.primary_swatch, st.fill_colour if st.filled else st.line_colour, None)
 
+    def _shows_value(self, index: int, obj) -> bool:
+        """Is ``obj`` a number or a string value (an expression, no caption of its own)?"""
+        from ...format import dspval as DV
+
+        mode = c_atoi(self._doc.object_properties(index).get("TXTMODE"))
+        return obj.kind is ObjectKind.NUMBER or mode in (DV.NUMERIC, DV.STRING)
+
     def _text_section(self, obj, target):
         """The Text section (caption, font, size, style); None for an object without text."""
         index = target.index
@@ -1274,14 +1409,15 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         if is_text or obj.style.text:
             tbox = self._section("Text", target, "general")
             tform = tbox.form()
-            # several lines: Enter starts a new one (CtDraw's text entry)
-            from ..editor.caption_edit import CaptionEdit
+            if not self._shows_value(index, obj):
+                # several lines: Enter starts a new one (CtDraw's text entry)
+                from ..editor.caption_edit import CaptionEdit
 
-            ted = CaptionEdit(str(obj.style.text or ""))
-            ted.setProperty("orig", str(obj.style.text or ""))
-            ted.setProperty("propKey", "caption")
-            ted.editingFinished.connect(lambda e=ted: self._on_text(target.index, e))
-            tform.addRow("Caption", ted)
+                ted = CaptionEdit(str(obj.style.text or ""))
+                ted.setProperty("orig", str(obj.style.text or ""))
+                ted.setProperty("propKey", "caption")
+                ted.editingFinished.connect(lambda e=ted: self._on_text(target.index, e))
+                tform.addRow("Caption", ted)
             if is_text:
                 fc = QtWidgets.QFontComboBox()
                 # (Enter on a name no font has must not add it to the list)
@@ -1398,7 +1534,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         doc = self._doc
         form = QtWidgets.QFormLayout()
         form.setObjectName("identityRows")
-        form.setContentsMargins(0, _sp(0), _sp(1), _sp(1))
+        form.setContentsMargins(_sp(1), _sp(0), _sp(1), _sp(1))
         self.style_form(form)
         drops = getattr(doc, "_genie_root_drops", None)
 
@@ -1644,11 +1780,12 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         th.addWidget(cap, 1)
         form.addRow(th)
         tips = tips or {}
-        rows = [th]
+        gap = px(20)  # (the chain's, between two equal columns)
         for pair in (("x", "y"), ("w", "h")):
             h = QtWidgets.QHBoxLayout()
             h.setContentsMargins(0, 0, 0, 0)
             h.setSpacing(_sp(1))
+            form.addRow(h)
             for k in pair:
                 lo = lo_w if k in ("w", "h") else -32000
                 sp = (field_cls or NumberField)(
@@ -1664,25 +1801,25 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
                 if k in tips:
                     sp.setToolTip(tips[k])
                 lab = ScrubLabel(k.upper(), sp)
-                lab.setMinimumWidth(lab.fontMetrics().horizontalAdvance("W") + 2)
+                lab.setFixedWidth(lab.fontMetrics().horizontalAdvance("W") + 2)
                 h.addWidget(lab)
                 h.addWidget(sp, 1)
                 fields[k] = sp
-                if k == "w":
-                    chain = QtWidgets.QToolButton()
-                    chain.setObjectName("chain")
-                    chain.setCheckable(True)
-                    chain.setChecked(lock_aspect())
-                    chain.setIcon(chain_icon())
-                    chain.setAutoRaise(True)
-                    chain.setToolTip("Keep the proportions: a new width or height changes the other in step")
-                    chain.setAccessibleName("Keep the proportions")
-                    chain.toggled.connect(lambda on: set_setting(LOCK_ASPECT_KEY, bool(on)))
-                    h.addWidget(chain)
-                    fields["chain"] = chain
-            rows.append(h)
-            form.addRow(h)
-        return rows
+            if k == "y":
+                h.insertSpacing(2, gap + _sp(1))
+        # (added last: after H in the Tab order)
+        chain = QtWidgets.QToolButton()
+        chain.setObjectName("chain")
+        chain.setFixedWidth(gap)
+        chain.setCheckable(True)
+        chain.setChecked(lock_aspect())
+        chain.setIcon(chain_icon())
+        chain.setAutoRaise(True)
+        chain.setToolTip("Keep the proportions: a new width or height changes the other in step")
+        chain.setAccessibleName("Keep the proportions")
+        chain.toggled.connect(lambda on: set_setting(LOCK_ASPECT_KEY, bool(on)))
+        h.insertWidget(2, chain)
+        fields["chain"] = chain
 
     def _load_geometry(self, g):
         """The X, Y, W and H fields show ``g``, from the chosen reference point."""
@@ -1846,21 +1983,17 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         if "TXTMODE" in props:
             form.addRow("Type", self._ro_label(DV.TYPE_LABELS.get(mode, str(props.get("TXTMODE") or ""))))
         if mode in (DV.NUMERIC, DV.STRING):
-            expr = (
-                DV.split_numeric(props.get("TXT_STR") or "")[0]
-                if mode == DV.NUMERIC
-                else (props.get("TXT_STR") or "")
-            )
+            expr, fmt = props.get("TXT_STR") or "", ""
+            if mode == DV.NUMERIC:
+                expr, fmt = DV.split_numeric(expr)
             ed = self._expr_line(expr, "expr")
             ed.setProperty("propKey", "TXT_STR")
-            ed.setToolTip(
-                "The value the text shows" + (" (its format is kept)" if mode == DV.NUMERIC else "")
-            )
+            ed.setToolTip("The value the text shows")
             ed.editingFinished.connect(lambda e=ed, i=index: self._on_display_expression(i, e))
             form.addRow("Numeric expression" if mode == DV.NUMERIC else "String expression", ed)
-            fmt = DV.split_numeric(props.get("TXT_STR") or "")[1] if mode == DV.NUMERIC else ""
-            if fmt:
-                form.addRow("Format", self._ro_label(fmt))
+            if mode == DV.NUMERIC:
+                ff = self._format_field(fmt, form, lambda f, i=index: self._set_display(i, fmt=f.format()))
+                form.addRow("Format", ff)
         for key, label, kind in FAMILY_DISPLAY:
             if key not in props or key == "TXTMODE":
                 continue
@@ -1884,7 +2017,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         box = self._section("Metadata", index, "metadata")
         form = box.form()
         for name, value in rows:
-            form.addRow(name, self._ro_label(value))
+            form.addRow(breakable(name), self._ro_label(value))
         form.addRow(self._link("Edit in Object Properties…", index, "metadata"))
         lay.addWidget(box)
 
@@ -1895,22 +2028,58 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             return
         if ed.text() == ed.property("orig"):
             return
+        was = ed.property("orig")
+        ed.setProperty("orig", ed.text())  # (first: the edit may build the form again)
+        if not self._set_display(index, expression=ed.text()):
+            ed.setProperty("orig", was)
+
+    def _set_display(self, index: int, **values) -> bool:
+        """``values`` of the Display Value page set as the sheet does. False when refused."""
         import dataclasses
 
         doc = self._doc
         try:
             before = doc.text_display(index)
-            after = dataclasses.replace(before, expression=ed.text())
-            ok = doc.apply_text_display(index, before, after)
+            ok = doc.apply_text_display(index, before, dataclasses.replace(before, **values))
         except Exception as exc:  # noqa: BLE001  # swallow-ok: reported
             self._say(str(exc), "error")
-            return
+            return False
         if ok is False:
             self._say(self._not_stored(index, "TXT_STR"))
-            return
-        ed.setProperty("orig", ed.text())
+            return False
         if ok:
             self.changed.emit()
+        return True
+
+    def _format_field(self, fmt: str | None, form, store):
+        """A number's Format (None: several numbers differ); ``store(field)`` when another is
+        picked or typed."""
+        from ...format import dspval as DV
+        from ..objprops.display_value import FormatField
+
+        f = FormatField(fmt or "")
+        if fmt is None:
+            f.setEditText("")
+            f.lineEdit().setPlaceholderText(MIXED)
+        f.setProperty("orig", f.currentText())
+        f.setProperty("propKey", "format")
+        self._note_later(f, form)
+
+        def commit(*_a):
+            was = f.property("orig")
+            if self._building or f.currentText() == was:
+                return
+            problem = DV.format_problem(f.format())
+            self._show_problem(f, problem)
+            if problem:
+                return
+            f.setProperty("orig", f.currentText())
+            if store(f) is False:
+                f.setProperty("orig", was)
+
+        f.activated.connect(commit)
+        f.lineEdit().editingFinished.connect(commit)
+        return f
 
     def _add_fill_level_rows(self, form, index: int, props: dict) -> None:
         """Fill level: the direction (FILMODE: Up = no key, 1 Down, 2 Left,
@@ -2468,10 +2637,10 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
                 if name and name != key:
                     lab.setText(
                         "%s<br><span style='color:%s; font-size:%dpx'>%s</span>"
-                        % (html.escape(name), dim, theme.type_px("caption"), html.escape(key))
+                        % (html.escape(name), dim, theme.type_px("caption"), html.escape(breakable(key)))
                     )
                 else:
-                    lab.setText(html.escape(key))
+                    lab.setText(html.escape(breakable(key)))
                 lab.setToolTip(key)
                 if is_colour_pair(val):
                     pair = parse_colour_pair(val)
@@ -3065,6 +3234,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         roots = sorted({doc.root_of(i) for i in idx})
         head = QtWidgets.QLabel("%d objects selected" % len(roots))
         head.setFont(_type_font("body_strong"))
+        head.setIndent(_sp(1))
         head.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
         lay.addWidget(head)
         arrange = self._arrange_row()
@@ -3083,7 +3253,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             idx = [i for i in idx if i not in members]
         box = doc.selection_extent(roots) if hasattr(doc, "selection_extent") else None
         if box is not None:
-            lay.addWidget(self._multi_geometry_section(doc, roots, chosen, box))
+            lay.addWidget(self._multi_geometry_section(doc, roots, chosen))
         objs = doc.page.objects
         shapes = [
             i
@@ -3163,16 +3333,22 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             )
         )
         aform.addRow(self._scrub("Line width", wsp), wsp)
-        scb = QtWidgets.QComboBox()
-        scb.addItems(LINE_STYLES)
-        scb.setPlaceholderText("Mixed")
-        style = _common_value(st.line_style if 0 <= st.line_style < 5 else 0 for st in sts)
-        scb.setCurrentIndex(style if style is not None else -1)
-        scb.setProperty("propKey", "line_style")
-        scb.activated.connect(
-            lambda v: self._multi_apply("line style", shapes, lambda i: self._doc.set_line_style(i, v))
-        )
-        aform.addRow("Line style", scb)
+        lined = [i for i in shapes if objs[i].kind is not ObjectKind.PIPE]
+        if lined:
+            # (the ones that show it; none does: grey)
+            usable = [i for i in lined if _takes_line_style(objs[i].style)]
+            scb = LineStyleField()
+            scb.set_usable(bool(usable))
+            style = _common_value(
+                st.line_style if 0 <= st.line_style < 5 else 0
+                for st in (objs[i].style for i in usable or lined)
+            )
+            choose(scb, style if style is not None else -1)
+            scb.setProperty("propKey", "line_style")
+            scb.activated.connect(
+                lambda v: self._multi_apply("line style", usable, lambda i: self._doc.set_line_style(i, v))
+            )
+            self._add_multi_row(aform, "Line style", scb, usable or lined, shapes)
         lay.addWidget(abox)
 
     def _multi_text_section(self, lay: QtWidgets.QVBoxLayout, objs: list, texts: list[int]) -> None:
@@ -3184,14 +3360,14 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         fc = QtWidgets.QFontComboBox()
         fc.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
         face = _common_value(st.font or "" for st in sts)
-        fc.setPlaceholderText("Mixed")
+        fc.setPlaceholderText(MIXED)
         if face:
             fc.setCurrentFont(QtGui.QFont(face))
             fc.setEditText(face)
         elif face is None:
             fc.setCurrentIndex(-1)
             fc.setEditText("")
-            fc.lineEdit().setPlaceholderText("Mixed")
+            fc.lineEdit().setPlaceholderText(MIXED)
         fc.setProperty("orig", fc.currentText())
         fc.setProperty("propKey", "font")
         fc.activated.connect(lambda pos, c=fc: self._on_multi_font(texts, c, c.itemText(pos)))
@@ -3261,7 +3437,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         row.setProperty("propKey", "arrange")
         return row
 
-    def _multi_geometry_section(self, doc, roots: list, chosen: list, box):
+    def _multi_geometry_section(self, doc, roots: list, chosen: list):
         """'Selection': the switch 'Whole selection | Each object' (props/multi_apply), the
         reference point and X / Y / W / H. Whole selection: they are the selection box's
         (a change moves or scales the selection as one); each object: they are each
@@ -3298,29 +3474,16 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
                 "h": "Scales %s" % verb,
             },
         )
+        self._multi_geom = (roots, fields, each)
+        self._load_multi_geometry(roots, fields, each)
         if each:
-            shown = []
-            for r in roots:
-                b = doc.selection_extent([r])
-                if b is not None:
-                    shown.append(self._shown_geometry(b[0], b[1], b[2] - b[0], b[3] - b[1]))
-            for k, col in zip(("x", "y", "w", "h"), zip(*shown) if shown else ()):
-                vals = set(int(v) for v in col)
-                fields[k].set_mixed(len(vals) > 1, int(col[0]))
             for k in ("x", "y", "w", "h"):
                 fields[k].valueCommitted.connect(
                     lambda _v, key=k, f=fields, d=doc, sel=list(chosen): self._on_each_geometry(
                         key, f, d, sel
                     )
                 )
-            self._multi_geom = None
         else:
-            l, t, r, b = box
-            for k, v in zip(("x", "y", "w", "h"), self._shown_geometry(l, t, r - l, b - t)):
-                sp = fields[k]
-                sp.load(int(v))
-                # (the position the move starts from: a move sets it in place)
-                sp.setProperty("base", int(v))
             # (the document and selection the form was built for, not the panel's at the
             # commit: arrow steps commit after a pause)
             for k in ("x", "y"):
@@ -3333,9 +3496,21 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
                 fields[k].valueCommitted.connect(
                     lambda _v, key=k, f=fields, d=doc, sel=chosen: self._on_multi_size(key, f, d, sel)
                 )
-            self._multi_geom = (roots, fields["x"], fields["y"], (fields["w"], fields["h"]))
-        self._multi_fields = fields
         return gbox
+
+    def _load_multi_geometry(self, roots: list, fields: dict, each: bool) -> bool:
+        """The X, Y, W and H fields of several objects as the objects are now."""
+        boxes = [b for b in map(self._doc.selection_extent, [[r] for r in roots] if each else [roots]) if b]
+        if not boxes:
+            return False
+        shown = [self._shown_geometry(l, t, r - l, b - t) for l, t, r, b in boxes]
+        for k, col in zip(("x", "y", "w", "h"), zip(*shown)):
+            f, v, mixed = fields[k], int(col[0]), len(set(col)) > 1
+            # (the position a move starts from)
+            f.setProperty("base", v)
+            if f.orig() is None or f.value() != v or f.is_mixed() != mixed:
+                f.set_mixed(mixed, v)
+        return True
 
     def _set_multi_apply(self, value: str) -> None:
         if value == multi_apply():
@@ -3405,7 +3580,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             sw.setToolTip("Mixed: %d colours. A colour picked here goes on all of them" % len(distinct))
             value = getattr(btn, "value_text", None)
             if value is not None:
-                value.setText("Mixed")
+                value.setText(MIXED)
         return btn
 
     @staticmethod
@@ -3504,7 +3679,6 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         ("access", "AREA", "Area", False),
         ("access", "PRIV", "Privilege level", False),
     ]
-    _MULTI_LIMITS = {"VISIBLE": 254, "DISABLED": 254, "COMMENT": 48, "DESC": 128, "AREA": 16, "PRIV": 16}
 
     def _add_multi_animation(self, lay, roots: list) -> bool:
         """Shared animation settings for several objects."""
@@ -3539,7 +3713,10 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
                 rows.append((key, label, expr, targets))
         if not rows:
             return False
-        box = self._section("Animation (%d objects)" % len(ctxs))
+        # (the heading says the number most rows have)
+        said = Counter(len(targets) for *_row, targets in rows).most_common(1)[0][0]
+        most = "%d of %d" % (said, len(ctxs)) if said != len(ctxs) else "%d" % said
+        box = self._section("Animation (%s objects)" % most)
         form = box.form()
         for key, label, expr, targets in rows:
             vals = {self._multi_shown(key, ctxs[r].props.get(key)) for r in targets}
@@ -3547,8 +3724,8 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             ed = self._expr_line("") if expr else QtWidgets.QLineEdit()
             ed.setText(next(iter(vals)) if same else "")
             if not same:
-                ed.setPlaceholderText("Mixed")
-            ed.setMaxLength(max(self._MULTI_LIMITS.get(key, 254), len(ed.text())))
+                ed.setPlaceholderText(MIXED)
+            ed.setMaxLength(max(sheet_limits().get(key, EXPRESSION_MAX), len(ed.text())))
             ed.setProperty("orig", ed.text())
             ed.setToolTip(
                 "Sets this on the %d selected objects that have it. Empty removes it." % len(targets)
@@ -3556,11 +3733,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             ed.editingFinished.connect(
                 lambda e=ed, k=key, lab=label, t=list(targets): self._on_multi_prop(k, lab, t, e)
             )
-            form.addRow(label, ed)
-            if len(targets) != len(ctxs):
-                cover = self._dim_label("%d of %d objects" % (len(targets), len(ctxs)))
-                cover.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
-                form.setWidget(form.rowCount(), QtWidgets.QFormLayout.FieldRole, cover)
+            self._add_multi_row(form, label, ed, targets, ctxs, said)
         lay.addWidget(box)
         return True
 
@@ -3719,7 +3892,8 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         try:
             from ..expression_check import checker_for_document
 
-            ed.set_checker(checker_for_document(self._doc))
+            # (a click on an object starts no simulator)
+            ed.set_checker(checker_for_document(self._doc), starts=False)
         except Exception:  # noqa: BLE001  # swallow-ok: no checker, the field works as before
             pass
         ed.set_value(str(value))
@@ -3754,6 +3928,9 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         else:
             ed = self._line(value)
         ed.setProperty("propKey", key)
+        limit = sheet_limits().get(key.upper()) or (EXPRESSION_MAX if kind else 0)
+        if limit:
+            ed.setMaxLength(max(limit, len(ed.text())))
         if kind == "range":
             ed.editingFinished.connect(lambda e=ed, i=index, k=key: self._on_ranged_prop(i, k, e))
         else:

@@ -7,6 +7,8 @@ from typing import Callable, Dict, NamedTuple
 
 from PySide6 import QtCore, QtWidgets
 
+from ...model.document import ObjectKind
+
 
 class Section(NamedTuple):
     name: str
@@ -163,13 +165,16 @@ def _submenu(menu, title: str, actions) -> None:
 
 
 def _arrange(win, menu, ctx) -> None:
-    """The stacking order, Group and Ungroup where they can run, and the lock."""
+    """The stacking order, Group, Ungroup and Copy to Library where they can run,
+    and the lock."""
     if not ctx["indices"]:
         return
     _submenu(menu, "Order", (win.act_front, win.act_fwd, win.act_bwd, win.act_back))
     for a in (win.act_group, win.act_ungroup):
         if a.isEnabled():
             menu.addAction(a)
+    if any(win.doc.page.objects[u].kind is ObjectKind.GROUP for u in ctx["units"]):
+        menu.addAction(win.act_copy_to_lib)
     menu.addAction(win.act_lock_toggle)
 
 

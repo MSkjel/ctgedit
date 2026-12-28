@@ -30,7 +30,9 @@ Processes:
 - A simulation belongs to a compiled project (`io/tagscope.compiled_unit`): the pages of every
   project compiled with it share one `ctsim serve`. The last page's close ends it.
 - The checks use a private server per compiled project (`serve --private`), which no simulation
-  joins.
+  joins. Typing in a field, an object's sheet, New Number and Check Page start it. A field the
+  Properties panel only shows starts none: it is checked once that server or a simulation of the
+  project runs.
 - `client.PROTOCOL_REVISION` is the oldest protocol taken; there is no fallback for an older one.
 
 ## Tests

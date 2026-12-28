@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from ..style.theme import sp as _sp
-from .properties_parts import GEOMETRY_MIN_WIDTH, LINE_STYLES, panel_option
+from ..objprops.fields import LineStyleField, takes_line_style
+from .properties_parts import GEOMETRY_MIN_WIDTH, panel_option
 from PySide6 import QtCore, QtGui, QtWidgets
 
 
@@ -135,8 +136,8 @@ class ToolSection:
             w.valueCommitted.connect(lambda v: self._set_new(kind, tool, "line_width", int(v)))
             form.addRow(self._scrub("Pipe width" if kind == "pipe" else "Line width", w), w)
         if "line_style" in fields:
-            scb = QtWidgets.QComboBox()
-            scb.addItems(LINE_STYLES)
+            scb = LineStyleField()
+            scb.set_usable(takes_line_style(int(vals.get("line_width") or 1)))
             scb.setCurrentIndex(int(vals.get("line_style") or 0) % 5)
             scb.setProperty("propKey", "line_style")
             scb.activated.connect(lambda v: self._set_new(kind, tool, "line_style", int(v)))

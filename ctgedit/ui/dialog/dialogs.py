@@ -1154,6 +1154,8 @@ class NumberExpressionDialog(QtWidgets.QDialog):
     def __init__(self, tag_names=None, parent=None, expression: str = "", fmt: str = "", *, doc=None):
         super().__init__(parent)
         from ..style import theme
+        from ..expression_check import checker_for_document
+        from ..objprops.display_value import FormatField
         from ..objprops.expression import ExpressionContext, ExpressionField
 
         self.setWindowTitle("New Number")
@@ -1175,61 +1177,52 @@ class NumberExpressionDialog(QtWidgets.QDialog):
             ctx = ExpressionContext(None, extra)
         self._context = ctx
         self._expr = ExpressionField(ctx, self)
+        self._expr.set_checker(checker_for_document(doc))
         self._expr.set_value(expression)
         self._expr.setPlaceholderText("For example LOOP_1_PV")
         self._expr.set_names(ctx.completion_model())
         form.addRow("Expression:", self._expr)
-        self._fmt = QtWidgets.QLineEdit(fmt)
-        self._fmt.setPlaceholderText("Tag format")
-        self._fmt.setToolTip("# for each digit. Empty: the format of the tag.")
+        self._fmt = FormatField(fmt)
         form.addRow("Format:", self._fmt)
         lay.addLayout(form)
-        lay.addWidget(theme.note_label("Example: ###.# or #.## EU"))
         self._error = theme.note_label("", "danger")
         self._error.hide()
         lay.addWidget(self._error)
         self._buttons = dialog_buttons(self, ok="Place")
         lay.addWidget(self._buttons)
         self._expr.valueChanged.connect(self._sync_ok)
-        self._fmt.textChanged.connect(self._sync_ok)
+        self._fmt.editTextChanged.connect(self._sync_ok)
         self._sync_ok()
         self._expr.setFocus()
 
     def _sync_ok(self) -> None:
         # the page stores text in the Windows code page: a character outside
         # it would be saved as '?', so say which and keep OK disabled
-        from ...format import textcodec
-
-        bad = textcodec.unencodable(self._expr.text() + self._fmt.text())
-        if bad:
-            self._error.setText(
-                "%s cannot be stored in a page. Remove it or use another character."
-                % ", ".join("'%s'" % c for c in bad)
-            )
-        self._error.setVisible(bool(bad))
+        from ...format import dspval, textcodec
         from ..style import theme
 
-        # the field that holds the character is framed (the line above says why)
-        theme.mark_invalid(
-            self._expr, self._error.text() if bad and textcodec.unencodable(self._expr.text()) else ""
+        bad = textcodec.unencodable(self._expr.text())
+        why = (
+            "%s cannot be stored in a page. Remove it or use another character."
+            % ", ".join("'%s'" % c for c in bad)
+            if bad
+            else ""
         )
-        theme.mark_invalid(
-            self._fmt, self._error.text() if bad and textcodec.unencodable(self._fmt.text()) else ""
-        )
+        wrong = dspval.format_problem(self._fmt.format())
+        self._error.setText(why or wrong)
+        self._error.setVisible(bool(why or wrong))
+        # the field at fault is framed (the line says why)
+        theme.mark_invalid(self._expr, why)
+        theme.mark_invalid(self._fmt, wrong)
         self._buttons.button(QtWidgets.QDialogButtonBox.Ok).setEnabled(
-            bool(self._expr.text().strip()) and not bad
+            bool(self._expr.text().strip()) and not why and not wrong
         )
-
-    @staticmethod
-    def compose(expression: str, fmt: str = "") -> str:
-        """TXT_STR = ``expression`` or ``expression:format`` (a leading ':'
-        typed in the format field is not doubled)."""
-        expression = expression.strip()
-        fmt = fmt.strip().lstrip(":").strip()
-        return "%s:%s" % (expression, fmt) if fmt else expression
 
     def txt_str(self) -> str:
-        return self.compose(self._expr.text(), self._fmt.text())
+        """The number's TXT_STR, as the Display Value page writes it."""
+        from ...format import dspval
+
+        return dspval.join_numeric(self._expr.text().strip(), self._fmt.format())
 
 
 class ZoomWindow(QtWidgets.QDialog):

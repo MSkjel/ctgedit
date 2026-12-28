@@ -32,6 +32,17 @@ class PanelSearch:
         self.search.setFocus(QtCore.Qt.ShortcutFocusReason)
         self.search.selectAll()
 
+    def focus_first_found(self) -> bool:
+        """Down or Enter in the search: the keyboard in the first field it shows. False when
+        there is none."""
+        root = self.widget()
+        for w in self._focusables(root) if root is not None else ():
+            if w.isVisibleTo(root) and w.objectName() not in ("sectionChevron", "sectionMenu"):
+                w.setFocus(QtCore.Qt.TabFocusReason)
+                self.ensureWidgetVisible(w, 0, 0)
+                return True
+        return False
+
     def _on_search(self, _text: str = "") -> None:
         self._apply_search()
 
@@ -72,7 +83,7 @@ class PanelSearch:
                 elif isinstance(x, QtWidgets.QComboBox):
                     out.append(x.currentText())
                 elif isinstance(x, QtWidgets.QLabel):
-                    out.append(re.sub(r"<[^>]+>", " ", x.text()))
+                    out.append(re.sub(r"<[^>]+>", " ", x.text()).replace("\u200b", ""))
                 elif isinstance(x, QtWidgets.QAbstractButton):
                     out.append(x.text() or x.accessibleName())
                 elif isinstance(x, QtWidgets.QPlainTextEdit):

@@ -665,7 +665,7 @@ def _new_texts(po: PageObject, kind: str, rect, text: Optional[str]) -> None:
             writer.ensure_object_property(po, "TEXT", text)
     if kind == "number":
         # a numeric display value: TXTMODE 3 + the expression in TXT_STR
-        # ('expr:format', or a bare tag = the tag's own format), as CtDraw
+        # ('(expr):format', or a bare tag = the tag's own format), as CtDraw
         # writes it (no TXT_A / FORMAT); the caption is CtDraw's '####.#' placeholder
         writer.set_plain_caption(po, "####.#")  # plain, not @(...)
         writer.ensure_object_property(po, "TXTMODE", "3")

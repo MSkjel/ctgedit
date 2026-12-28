@@ -113,6 +113,86 @@ def test_a_pause_in_typing_checks():
         f.deleteLater()
 
 
+def _wait(until, ms=2000):
+    deadline = QtCore.QDeadlineTimer(ms)
+    while not until() and not deadline.hasExpired():
+        QtWidgets.QApplication.processEvents()
+    return until()
+
+
+def test_a_filled_field_is_checked_once_when_it_is_in_sight(monkeypatch):
+    """The check comes after the fill, only for a field in sight, and shows only a problem."""
+    _app()
+    from ctgedit.ui.objprops import checked_field
+    from ctgedit.ui.objprops.expression import ExpressionField
+    from ctgedit.ui.objprops.input import CommandEdit
+
+    monkeypatch.setattr(checked_field, "CHECK_PAUSE_MS", 1)
+    chk = _FakeChecker()
+    box = QtWidgets.QTabWidget()
+    bad, good, hidden, cmd = (
+        ExpressionField(None),
+        ExpressionField(None),
+        ExpressionField(None),
+        CommandEdit(""),
+    )
+    first = QtWidgets.QWidget()
+    lay = QtWidgets.QVBoxLayout(first)
+    for w, text in ((bad, "IntToStr(1 + )"), (good, "Tag1 + 1"), (hidden, "Tag2 + )"), (cmd, "Beep(1 + )")):
+        w.set_checker(chk)
+        w.set_value(text)
+        if w is not hidden:
+            lay.addWidget(w)
+    lay.addWidget(cmd.verdict)
+    box.addTab(first, "1")
+    box.addTab(hidden, "2")
+    assert not bad._check_timer.isActive()
+    box.show()
+    assert chk.asked == []  # (showing it does not wait for the check)
+    assert _wait(lambda: len(chk.asked) == 3)
+    assert ("Tag2 + )", "expression") not in chk.asked
+    assert _mark(bad) == "error" and _mark(good) is None and "E2031" in cmd.verdict.text()
+    # the same value again, and the tab shown again: the mark stays, nothing is checked again
+    bad.set_value("IntToStr(1 + )")
+    assert _mark(bad) == "error"
+    box.setCurrentIndex(1)
+    assert _wait(lambda: len(chk.asked) == 4) and _mark(hidden) == "error"
+    box.setCurrentIndex(0)
+    _wait(lambda: False, 50)
+    assert len(chk.asked) == 4
+    bad.set_value("IntToStr(2 + 2)")
+    assert _mark(bad) is None
+    box.deleteLater()
+
+
+def test_a_verdict_for_a_field_that_is_gone_is_dropped():
+    _app()
+    from shiboken6 import delete
+
+    from ctgedit.ui.objprops.expression import ExpressionField
+
+    late = []
+    chk = type("Late", (), {"check": lambda self, text, kind, callback: late.append(callback)})()
+    f = ExpressionField(None)
+    f.set_checker(chk)
+    f.set_value("Tag1 + 1")
+    f.check_now()
+    delete(f)
+    late[0]({"ok": False, "errors": [{"message": "x"}], "warnings": []})
+
+
+def test_the_new_number_dialog_checks_its_expression(fx_install, monkeypatch):
+    _app()
+    from ctgedit.ui import expression_check as EC
+    from ctgedit.ui.dialog.dialogs import NumberExpressionDialog
+
+    chk = _FakeChecker()
+    monkeypatch.setattr(EC, "checker_for_document", lambda _doc: chk)
+    dlg = NumberExpressionDialog(["FX_T1"], expression="Abs(1 + )")
+    assert dlg._expr.check_now() and _mark(dlg._expr) == "error"
+    dlg.deleteLater()
+
+
 def test_a_command_box_checks_at_a_pause():
     _app()
     from ctgedit.ui.objprops.input import CommandEdit
@@ -178,6 +258,33 @@ def test_the_checker_is_one_per_project(tmp_path):
     while new.alive and not deadline.hasExpired():
         QtWidgets.QApplication.processEvents()
     assert not new.alive
+
+
+def test_checks_asked_at_once_share_one_thread(tmp_path):
+    """A sheet asks for all its fields at once: starting a thread each would hold the window."""
+    import threading
+
+    _app()
+    from ctgedit.ui import expression_check as EC
+
+    go, seen, got = threading.Event(), set(), []
+
+    class Slow:
+        def check(self, text, kind, project_dir):
+            go.wait(5)
+            seen.add(threading.get_ident())
+            return {"ok": True, "text": text}
+
+    c = EC.ExpressionChecker(str(tmp_path))
+    c.simulator = Slow()
+    for k in range(20):
+        c.check(str(k), "expression", got.append)
+    assert len([t for t in threading.enumerate() if t.name == "expression-check"]) == 1
+    go.set()
+    assert _wait(lambda: len(got) == 20)
+    assert [r["text"] for r in got] == [str(k) for k in range(20)] and len(seen) == 1
+    c.check("20", "expression", got.append)  # (a later one starts it again)
+    assert _wait(lambda: len(got) == 21)
 
 
 def test_genie_parameters_and_associations_are_compiled_as_names(tmp_path):

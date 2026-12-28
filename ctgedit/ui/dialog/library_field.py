@@ -92,7 +92,7 @@ class LibraryField(QtCore.QObject):
         self.combo = QtWidgets.QComboBox()
         self.combo.setEditable(True)
         self.combo.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
-        self.combo.lineEdit().setPlaceholderText("A library name (a new name makes the library)")
+        self.combo.lineEdit().setPlaceholderText("Library name")
         self.combo.setAccessibleName("Library")
         self.combo.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
         self.btn_new = QtWidgets.QPushButton("New Library…")
@@ -193,6 +193,13 @@ class LibraryField(QtCore.QObject):
         self.combo.setCurrentIndex(-1)
         self.combo.setEditText(keep if not os.path.dirname(keep) else "")
         self.combo.blockSignals(False)
+
+    def set_exts(self, exts: Iterable[str]) -> None:
+        """List and make libraries of the kinds ``exts`` from now on."""
+        self.exts = tuple(exts)
+        if self.scope is not None:
+            self._describe_projects()
+        self.fill()
 
     def text(self) -> str:
         return self.combo.currentText().strip()

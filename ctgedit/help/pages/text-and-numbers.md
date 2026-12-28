@@ -12,7 +12,8 @@ Double-click a text or button, or select it and press [[F2]] (Text > Edit Text i
 its caption on the page. [[F2]] again finishes. Settings > Editing can make double-click open the
 properties instead.
 
-Numbers, value displays, genie texts and template texts can't be edited in place.
+On a number or a string value [[F2]] goes to its expression in the Properties panel. On/off,
+multi-state and array texts, genie texts and template texts can't be edited in place.
 
 ## Fonts
 
@@ -46,7 +47,8 @@ first state.
 ## Numbers
 
 The Number tool ([[N]]) asks for the **Expression** and an optional **Format**. Change them later
-on its Display Value page.
+in the Properties panel, for one number or for several at once. Double-click a number to open its
+Display Value page.
 
 ## Labels in several languages
 
