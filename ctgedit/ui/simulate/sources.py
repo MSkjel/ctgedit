@@ -87,6 +87,13 @@ class TagInfo:
     configured: Dict[str, str] = field(default_factory=dict)  # FIELD -> project's
     source_path: str = ""
 
+    def names(self) -> Tuple[str, ...]:
+        """What an expression may call it, in lower case: its name, Equipment.Item."""
+        name = self.name.lower()
+        if self.equipment and self.item:
+            return name, ("%s.%s" % (self.equipment, self.item)).lower()
+        return (name,)
+
     def is_digital(self) -> bool:
         return self.type.upper() in ("DIGITAL", "BOOL", "BOOLEAN")
 

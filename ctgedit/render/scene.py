@@ -1614,7 +1614,7 @@ class PageScene(QtWidgets.QGraphicsScene):
         self._collect_pane_labels(page)
         if not spans:
             if self._sim is not None:
-                self._sim.rebind()
+                self._sim.rebind(gone)
             return True
         for s, e in spans:
             for i in range(s, e):
@@ -1699,7 +1699,7 @@ class PageScene(QtWidgets.QGraphicsScene):
             # every scene-rect change re-indexes the scene; a kept item is inside it)
             self._update_work_area(grow_only=True, items=[it for _i, it in new_items])
         if self._sim is not None:
-            self._sim.rebind()
+            self._sim.rebind(gone)
         return True
 
     def _kept_units(self, page: Page, spans, kept) -> dict:

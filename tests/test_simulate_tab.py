@@ -254,6 +254,68 @@ def test_inputs_panel_groups_searches_and_writes():
         QtWidgets.QApplication.processEvents()
 
 
+def _cell_text(view, index):
+    """What the cell shows."""
+    from PySide6 import QtWidgets
+
+    opt = QtWidgets.QStyleOptionViewItem()
+    opt.initFrom(view)
+    opt.widget, opt.rect = view, view.visualRect(index)
+    view.itemDelegateForIndex(index).initStyleOption(opt, index)
+    return opt.text
+
+
+def test_names_in_the_narrow_lists_keep_the_part_that_differs():
+    _app()
+    from PySide6 import QtWidgets
+    from ctgedit.ui.simulate.alarm_panels import AlarmsPanel
+    from ctgedit.ui.simulate.panels import InputsPanel
+    from ctgedit.ui.simulate.sources import FakeSimulation, TagInfo
+
+    site = "Northern_Works.Second_Building.Ventilation_Plant."
+    long = site.replace(".", "_")
+    tags = [
+        TagInfo("%s%s_PV" % (long, e), "REAL", 0.0, equipment=site + e, item="PV", page_reads=True)
+        for e in ("Fan_101", "Pump_7")
+    ]
+    tags += [TagInfo(long + "Total_Power", "REAL", 0.0, page_reads=True)]
+    sim = FakeSimulation(clock=_Clock(), tags=tags)
+    sim.start("", _rect_page())
+    sim.alarm_rows = lambda text="", page_only=False, regex=False: (
+        [
+            {"tag": long + n, "state": "off", "priority": 1, "equipment": site + n, "name": "", "desc": ""}
+            for n in ("High_Alarm", "Low_Alarm")
+        ],
+        2,
+    )
+    p, al = InputsPanel(), AlarmsPanel()
+    try:
+        for w in (p, al):
+            w.resize(260, 700)
+            w.show()
+        p.set_source(sim)
+        al.set_source(sim)
+        QtWidgets.QApplication.processEvents()
+        m = p.model
+        shown = [_cell_text(p.tree, m.index(r, 0)) for r in range(m.rowCount())]
+        assert shown[:2] == ["…Fan_101", "…Pump_7"]
+        assert shown[2].startswith("Nor") and "…" in shown[2] and shown[2].endswith("ower")
+        # a group's title has the whole row
+        assert [p.tree.isFirstColumnSpanned(r, p.tree.rootIndex()) for r in range(3)] == [True, True, False]
+        # the name over the editor, without its start; the whole name is its text and its tool tip
+        assert p.select_tag(tags[0].name)
+        QtWidgets.QApplication.processEvents()
+        assert p.tag_name.text() == tags[0].name and tags[0].name in p.tag_name.toolTip()
+        cut = QtWidgets.QLabel.text(p.tag_name)
+        assert cut.startswith("…") and cut.endswith("101_PV")
+        assert [_cell_text(al.tree, al.model.index(r, 0)) for r in range(2)] == ["…High_Alarm", "…Low_Alarm"]
+    finally:
+        for w in (p, al):
+            w.close()
+            w.deleteLater()
+        QtWidgets.QApplication.processEvents()
+
+
 def test_outputs_panel_lists_filters_and_counts():
     _app()
     from PySide6 import QtWidgets

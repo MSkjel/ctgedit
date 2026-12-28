@@ -315,3 +315,52 @@ def test_a_new_line_the_filter_hides_comes_hidden_in_both_modes():
         p.add_entries([_err(1.0), LogEntry(2.0, "log", "Pump started")])
         shown = [r.text(P.COL_MSG) for r in p.entries() if not r.isHidden()]
         assert shown == ["Bad tag (274)"], (grouped, shown)
+
+
+def test_a_batch_fills_each_row_once():
+    p = _panel()
+    changes = []
+    p.log.model().dataChanged.connect(lambda *_a: changes.append(1))
+    p.add_entries([_err(k * 0.01, an=k % 5 + 1) for k in range(200)])
+    assert len(p.entries()) == 5
+    new = len(changes)
+    p.add_entries([_err(3 + k * 0.01, an=k % 5 + 1) for k in range(200)])
+    assert {r.text(P.COL_COUNT) for r in p.entries()} == {"80"}
+    # (a row's few cells that change, not once per line)
+    assert new <= 5 and len(changes) - new <= 5 * 10
+
+
+def test_lines_that_differ_in_the_task_number_are_one_group():
+    p = _panel()
+
+    def line(t, task):
+        return LogEntry(t, "log", "Name does not exist (289) in task %d UpdateLimits" % task, level="warning")
+
+    p.add_entries([line(1.0, 117), line(2.0, 118)])
+    p.add_entries([line(3.0, 240), LogEntry(4.0, "log", "Name does not exist (290)", level="warning")])
+    assert [r.text(P.COL_COUNT) for r in p.entries()] == ["3", ""]
+    assert "task 240" in p.entries()[0].text(P.COL_MSG)  # (the latest one)
+    p.hide_message(line(3.0, 240), everywhere=True)
+    p.add_entries([line(5.0, 300)])
+    assert [r.text(P.COL_MSG) for r in p.visible_entries()] == ["Name does not exist (290)"]
+    p.unhide()
+
+
+def test_the_error_count_leads_to_its_line_whatever_the_filters_are():
+    p = _panel()
+    p.set_type_shown("task", False)
+    p.add_entries(
+        [_err(1.0), LogEntry(2.0, "error", "task 4 halted: recursion", level="error", category="task")]
+    )
+    p.search.setText("something else")
+    p.search.flush()
+    assert p.error_count() == 2 and not p.visible_entries()
+    p.show_errors()
+    row = p.log.currentItem()
+    assert not row.isHidden() and row.text(P.COL_MSG) == "task 4 halted: recursion"
+    # a message the user hid is not counted, and the click goes to the one that is left
+    p.hide_message(p.selected_entry())
+    assert p.error_count() == 1
+    p.show_errors()
+    assert p.log.currentItem().text(P.COL_MSG) == "Bad tag (274)"
+    p.unhide()

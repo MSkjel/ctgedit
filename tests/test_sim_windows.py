@@ -476,3 +476,54 @@ def test_a_popup_scales_on_its_own(servers, hub, project):
         assert abs(pop.canvas.transform().m11() - sp.canvas.zoom() * content) < 1e-6
     finally:
         _close(win, srv, app)
+
+
+def test_an_event_of_the_simulation_is_one_line_however_many_panes_show(servers, hub, project):
+    app = _app()
+    main, pages = project
+    srv, win, sim, sp, pump = _open(app, servers, hub, main)
+    try:
+        for k, name in enumerate(("PaneA", "PaneB"), 1):
+            srv.open_window(k, name, pages[name], parent=sim.window, mode=PINNED, x=40, y=30, w=200, h=120)
+        assert wait_for(
+            lambda: (win.tick(), [v.sim.page_active() for v in win.embedded()] == [True, True])[1], pump=pump
+        )
+        win.tick()
+        pane = win.embedded()[0]
+        an = pane.page.objects[0].an
+        srv.broadcast(
+            "ctsim/log",
+            {"level": "error", "text": "a mistake", "window": pane.attach_window, "page": "PaneA", "an": an},
+        )
+        srv.broadcast("ctsim/notSimulated", {"function": "Beep2", "count": 1})
+        lines = lambda: [
+            g for g in win.outputs.groups() if g.latest.text in ("a mistake", "Beep2 is not simulated")
+        ]  # noqa: E731
+        assert wait_for(lambda: (win.tick(), len(lines()) == 2)[1], pump=pump)
+        wait_for(lambda: (win.tick(), False)[1], timeout=0.5, pump=pump)
+        assert [g.count for g in lines()] == [1, 1]
+        # (its object is marked on the pane's page)
+        assert list(pane.canvas.errors()) == [an]
+        assert not sp.canvas.errors()
+    finally:
+        _close(win, srv, app)
+
+
+def test_a_burst_of_lines_comes_into_the_log_over_a_few_refreshes(servers, hub, project, monkeypatch):
+    from ctgedit.ui.simulate import window as W
+
+    app = _app()
+    main, _pages = project
+    srv, win, sim, _sp, pump = _open(app, servers, hub, main)
+    try:
+        monkeypatch.setattr(W, "PANEL_PERIOD_S", 0.0)
+        batches = []
+        add = win.outputs.add_entries
+        monkeypatch.setattr(win.outputs, "add_entries", lambda es: (batches.append(len(es)), add(es)))
+        for k in range(700):
+            sim._add_log(W.S.LogEntry(k * 0.001, "log", "line %d" % k, category="message"))
+        for _k in range(4):
+            win.tick()
+        assert sum(batches) >= 700 and max(batches) <= W.LOG_BATCH
+    finally:
+        _close(win, srv, app)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import html
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
@@ -79,6 +79,29 @@ def format_widths(widths, view_w: int) -> str:
     return ",".join(str(int(w)) for w in widths) + ",v%d" % int(view_w)
 
 
+def tree_indent(view, idx) -> int:
+    """The indent of ``idx``'s row in a tree, as Qt's own measure; 0 in a table."""
+    if not isinstance(view, QtWidgets.QTreeView):
+        return 0
+    depth = 1 if view.rootIsDecorated() else 0
+    p = idx.parent()
+    while p.isValid():
+        depth += 1
+        p = p.parent()
+    return view.indentation() * depth
+
+
+def rows_on_screen(view) -> Iterator[QtCore.QModelIndex]:
+    """An index of each row the viewport shows, top to bottom."""
+    y = 0
+    while y < view.viewport().height():
+        idx = view.indexAt(QtCore.QPoint(0, y))
+        if not idx.isValid():
+            return
+        yield idx
+        y = max(y, view.visualRect(idx).bottom()) + 1
+
+
 def text_width(view, c: int, sample: Optional[int] = None) -> int:
     """Column ``c``'s widest text over a sample of rows."""
     model = view.model()
@@ -99,12 +122,7 @@ def text_width(view, c: int, sample: Optional[int] = None) -> int:
         f = idx.data(font)
         w = (QtGui.QFontMetrics(f) if f else fm).horizontalAdvance(str(v))
         if tree and idx.column() == 0:
-            depth = 0
-            p = idx.parent()
-            while p.isValid():
-                depth += 1
-                p = p.parent()
-            w += view.indentation() * (depth + (1 if view.rootIsDecorated() else 0))
+            w += tree_indent(view, idx)
         if w > widest:
             widest = w
         if first and idx.data(deco) is not None:
@@ -468,7 +486,7 @@ class _Columns(_Header):
         self.base = before
         #: a list that keeps getting rows (a log): columns widen to new rows' text
         self.grow = grow
-        self.grow_rows: list = []
+        self.growing = False
         #: the fitted content width per column
         self.content: dict = {}
         #: per column: the most a fit gives it (a float = a share of the view's width)
@@ -482,6 +500,10 @@ class _Columns(_Header):
         if self.user_set():
             self.apply_user()
         self.hook_model()
+        if grow:
+            view.verticalScrollBar().valueChanged.connect(self._queue_grow)
+            # (Qt's measure too takes the rows on screen only)
+            self.header.setResizeContentsPrecision(0)
 
     # -- model ------------------------------------------------------------------
     def hook_model(self) -> None:
@@ -491,9 +513,9 @@ class _Columns(_Header):
         for sig in (model.rowsInserted, model.modelReset, model.layoutChanged):
             sig.connect(self._maybe_fit)
         if self.grow:
-            model.rowsInserted.connect(self._rows_inserted)
+            model.rowsInserted.connect(self._queue_grow)
             # (text that comes later into rows already there: the page browser's summaries)
-            model.dataChanged.connect(self._data_changed)
+            model.dataChanged.connect(self._queue_grow)
         model.columnsInserted.connect(lambda *_a: self._columns_changed())
         model.headerDataChanged.connect(lambda *_a: self._columns_changed())
         self._maybe_fit()
@@ -542,54 +564,36 @@ class _Columns(_Header):
             # (the width this column has now; the next drag remembers it with the others)
             self.user[0][c] = self.fit_one(c)
 
-    def _rows_inserted(self, parent, first, last) -> None:
+    def _queue_grow(self, *_a) -> None:
         try:
-            self._queue_grow(parent, first, last)
-        except RuntimeError:  # swallow-ok: the view is being deleted
-            pass
-
-    def _data_changed(self, top, bottom, *_roles) -> None:
-        try:
-            if top.isValid():
-                self._queue_grow(top.parent(), top.row(), bottom.row())
-        except RuntimeError:  # swallow-ok: the view is being deleted
-            pass
-
-    def _queue_grow(self, parent, first, last) -> None:
-        if not self.fitted or self.user_set():
-            return  # the first fit measures them all
-        if not self.grow_rows:
+            if self.growing or not self.fitted or self.user_set():
+                return  # (the first fit measures them all)
+            self.growing = True
             QtCore.QTimer.singleShot(0, self, lambda: _safe(self._grow_now))
-        self.grow_rows.append((QtCore.QPersistentModelIndex(parent), first, last))
+        except RuntimeError:  # swallow-ok: the view is being deleted
+            pass
 
     def _grow_now(self) -> None:
-        pending, self.grow_rows = self.grow_rows, []
-        if self.user_set():
-            return
-        model = self.view.model()
-        if model is None:
-            return
+        """The columns widen to the rows on screen, each measured once however often it
+        changed; a row further off is measured when it is scrolled into view."""
+        self.growing = False
         view = self.view
+        if self.user_set() or not view.isVisible():
+            return
         fm = view.fontMetrics()
+        icon = view.style().pixelMetric(QtWidgets.QStyle.PM_SmallIconSize, None, view) + 6
         hdr = self.header
         want = {}
-        tree = isinstance(view, QtWidgets.QTreeView)
-        for parent, first, last in pending:
-            par = QtCore.QModelIndex(parent)
-            indent = 0
-            if tree:
-                # (the first column of a tree: the rows' indent, as Qt's own measure)
-                depth, p = 0, par
-                while p.isValid():
-                    depth += 1
-                    p = p.parent()
-                indent = view.indentation() * (depth + (1 if view.rootIsDecorated() else 0))
-            for r in range(first, min(last, first + 500) + 1):
-                for c in self.visible_columns():
-                    v = model.index(r, c, par).data(QtCore.Qt.DisplayRole)
-                    if v:
-                        w = fm.horizontalAdvance(str(v)) + 16 + (indent if c == 0 else 0)
-                        want[c] = max(want.get(c, 0), w)
+        columns = self.visible_columns()
+        for idx in rows_on_screen(view):
+            for c in columns:
+                cell = idx.siblingAtColumn(c)
+                v = cell.data(QtCore.Qt.DisplayRole)
+                if v:
+                    w = fm.horizontalAdvance(str(v)) + 16 + (tree_indent(view, idx) if c == 0 else 0)
+                    if cell.data(QtCore.Qt.DecorationRole) is not None:
+                        w += icon
+                    want[c] = max(want.get(c, 0), w)
         main = self.main()
         for c, w in want.items():
             w = min(w, self.cap(c))
@@ -731,6 +735,8 @@ class _Columns(_Header):
                 QtCore.QTimer.singleShot(0, self, lambda: _safe(self.fit_unsized))
         elif self.fit and not self.fitted:
             QtCore.QTimer.singleShot(0, self, lambda: _safe(self.fit_now))
+        elif self.grow:
+            self._queue_grow()
 
 
 def is_cut(view, idx, text: str) -> bool:

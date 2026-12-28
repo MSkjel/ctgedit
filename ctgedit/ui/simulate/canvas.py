@@ -208,12 +208,14 @@ class SimCanvas(QtWidgets.QGraphicsView):
 
     # -- debugging -----------------------------------------------------------------
     def note_error(self, an: int, text: str, level: str) -> None:
-        """An error (or warning) of the code of object ``an``: marked on the page."""
-        n, _t, lv = self._errors.get(an, (0, "", ""))
-        if lv == "error":
-            level = "error"
-        self._errors[an] = (n + 1, text, level)
-        self.viewport().update()
+        """An error of the code of object ``an``, marked on the page, or a warning, told by the
+        tool tip of an object without errors."""
+        n, _t, was = self._errors.get(an, (0, "", level))
+        if was == "error" != level:
+            return
+        self._errors[an] = (n + 1 if was == level else 1, text, level)
+        if level == "error":
+            self.viewport().update()
 
     def clear_errors(self) -> None:
         self._errors = {}
@@ -303,20 +305,21 @@ class SimCanvas(QtWidgets.QGraphicsView):
         super().drawForeground(painter, rect)
         if self.dimmed:
             painter.fillRect(rect, theme.fixed("sim_ended"))
-        if not self._errors and self._shown_an is None:
+        errors = {an: n for an, (n, _text, level) in self._errors.items() if level == "error"}
+        if not errors and self._shown_an is None:
             return
         painter.save()
         try:
-            if self._errors:
-                # (the editor's change marks: their red and amber, a bold caption)
+            if errors:
+                # (the editor's change mark: its red, a bold caption)
                 font = theme.font("caption_strong")
                 font.setPixelSize(max(1, int(round(10 / max(self._zoom, 0.05)))))
                 painter.setFont(font)
-                for an, (n, _text, level) in self._errors.items():
+                col = theme.fixed("change_gone")
+                for an, n in errors.items():
                     r = self._area_of(an)
                     if r is None or not r.intersects(rect.adjusted(-40, -40, 40, 40)):
                         continue
-                    col = theme.fixed("change_gone" if level == "error" else "change_edit")
                     pen = QtGui.QPen(col, 2)
                     pen.setCosmetic(True)
                     pen.setStyle(QtCore.Qt.DashLine)
@@ -972,8 +975,8 @@ class SimCanvas(QtWidgets.QGraphicsView):
         if self._errors:
             for an in self.ans_at(viewpos):
                 if an in self._errors:
-                    n, text, _lv = self._errors[an]
-                    extra.append("AN %d: %s. Last: %s" % (an, plural(n, "error"), text))
+                    n, text, level = self._errors[an]
+                    extra.append("AN %d: %s. Last: %s" % (an, plural(n, level), text))
         if extra:
             return "\n\n".join(([tip] if tip else []) + extra)
         return tip

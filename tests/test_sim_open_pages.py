@@ -30,7 +30,7 @@ def window(servers, hub, page_file, monkeypatch):
     from PySide6 import QtWidgets
     from ctgedit.ui.simulate import window as W
 
-    monkeypatch.setattr(W, "runtime_page", lambda path, parsed=None, doc=None: _rect_page())
+    monkeypatch.setattr(W, "runtime_page", lambda *_a: _rect_page())
     srv = F.FakeServer(
         os.path.dirname(page_file),
         servers,
@@ -100,3 +100,70 @@ def test_a_page_shown_in_a_pane_is_not_opened_again_in_a_tab(window):
     win._views.remove(pane)
     sp.child_views.remove(pane)
     pane.stop()
+
+
+def _picture(scene):
+    from PySide6 import QtCore, QtGui
+
+    img = QtGui.QImage(1024, 768, QtGui.QImage.Format_ARGB32_Premultiplied)
+    img.fill(0)
+    p = QtGui.QPainter(img)
+    scene.render(p, QtCore.QRectF(0, 0, 1024, 768), QtCore.QRectF(0, 0, 1024, 768))
+    p.end()
+    return img
+
+
+def test_an_edit_derives_and_draws_only_the_object_it_changed(fx_page):
+    """A pause in the editor's work reloads the simulated page: what the edit left alone keeps
+    its model and its items, and the page is the one a full reload gives."""
+    app = _app()
+    from ctgedit.editing import EditableDocument
+    from ctgedit.io import reader
+    from ctgedit.sim.state import ObjectState
+    from ctgedit.ui.simulate import window as W
+    from ctgedit.ui.simulate.sources import FakeSimulation
+
+    path = fx_page("FxParts")
+    doc = EditableDocument.open(path)
+
+    def tab():
+        page = W.runtime_page(path, doc.parsed, doc)
+        return W.SimulatedPage(path, page=page, doc=doc, sim=FakeSimulation())
+
+    sp, whole = tab(), tab()
+    an = {i: doc.page.objects[i].an for i in doc.page.roots() if sp.scene._items.get(i) is not None}
+    one, hidden, other = [i for i in an if (an[i] or 0) > 0][:3]
+    states = {an[one]: ObjectState(an[one], move=(9, 4)), an[hidden]: ObjectState(an[hidden], shown=False)}
+
+    def same_as_a_full_reload():
+        whole.reload_page()
+        assert not reader.model_difference(sp.page, whole.page)
+        whole.scene.apply_states(states)
+        assert _picture(sp.scene) == _picture(whole.scene)
+
+    try:
+        sp.scene.apply_states(states)
+        for edit, at in (
+            (lambda: doc.move_object(one, 7, 3), one),
+            (doc.undo, one),
+            (lambda: doc.move_object(hidden, 5, 5), hidden),
+            (lambda: doc.move_object(other, 2, 2), other),
+        ):
+            model, items = list(sp.page.objects), dict(sp.scene._items)
+            edit()
+            sp.reload_page(edited=True)
+            unit = set(doc.page.subtree(at))
+            for i, item in items.items():
+                assert (sp.scene._items[i] is item) == (i not in unit)
+            assert all((o is sp.page.objects[i]) == (i not in unit) for i, o in enumerate(model))
+            same_as_a_full_reload()
+        # (records that go and come back: the ones after them have other numbers)
+        for edit in (lambda: doc.delete_objects([other]), doc.undo):
+            edit()
+            sp.reload_page(edited=True)
+            same_as_a_full_reload()
+    finally:
+        for p in (sp, whole):
+            p.stop()
+            p.deleteLater()
+        app.processEvents()

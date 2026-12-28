@@ -486,9 +486,8 @@ class LiveReload(QtCore.QObject):
             )
 
     def _answer(self, session, path: str, body: dict, sim=None) -> None:
-        """The reload's answer (the reader thread): a compile error per line; a refusal
-        without errors as one line (the simulator logs the compiled ones itself)."""
-        base = os.path.basename(path)
+        """The reload's answer (the reader thread): a line per compile error, with its place.
+        The simulator logs the reload itself, a refused one too."""
         if body.get("compiled"):
             return
         errs = [e for e in body.get("errors") or () if isinstance(e, dict)]
@@ -512,18 +511,6 @@ class LiveReload(QtCore.QObject):
                 ),
                 sim,
             )
-        reason = str(body.get("reason") or "").rstrip(".")
-        self._log(
-            session,
-            S.LogEntry(
-                now,
-                "error",
-                "%s was not reloaded: %s." % (base, reason or "the simulation keeps its old code"),
-                level="error",
-                file=path,
-            ),
-            sim,
-        )
 
     # -- where the lines go ------------------------------------------------------------------
     def _log(self, session, entry, sim=None) -> None:

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from ..names import plural
+from ..elide import NameDelegate
+from ..names import ElidedLabel, plural
 from ...infra.logsetup import note_exception as _note_exc
 from ...format.cnum import is_digits
 from ..style.theme import sp as _sp
@@ -12,7 +13,7 @@ import re
 import collections
 import html
 import math
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
@@ -174,6 +175,8 @@ class InputsPanel(QtWidgets.QWidget):
         self.tree.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self.tree.setAccessibleName("Tags")
         self.tree.setColumnHidden(3, True)
+        self._cut = NameDelegate(self.tree)
+        self.tree.setItemDelegateForColumn(0, self._cut)
         # the columns always fit the panel (docked it is narrow): the tag takes what is left,
         # Quality is as wide as its longest word. The widths the
         # user sets are remembered and give way when the panel is narrower (fit_view).
@@ -256,11 +259,9 @@ class InputsPanel(QtWidgets.QWidget):
         g.setContentsMargins(0, _sp(0), 0, 0)
         g.setHorizontalSpacing(_sp(1))
         g.setVerticalSpacing(_sp(0))
-        self.tag_name = QtWidgets.QLabel("")
+        self.tag_name = ElidedLabel()
+        self.tag_name.elide_mode = QtCore.Qt.ElideLeft  # (tags differ at their end)
         self.tag_name.setFont(theme.font("body_strong"))
-        self.tag_name.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
-        # (a long name is cut to the panel's width; the whole name is in the tool tip)
-        self.tag_name.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
         g.addWidget(self.tag_name, 0, 0)
         self.quality = QtWidgets.QComboBox()
         self.quality.addItems(list(QUALITIES))
@@ -843,7 +844,7 @@ class InputsPanel(QtWidgets.QWidget):
             return
         self._src = src
         self._serial = None
-        self._object = (0, frozenset())
+        self._object = (0, ())
         fn = getattr(src, "set_simulate_undefined", None)
         if fn is not None:
             fn(self.simulate_undefined.isChecked())
@@ -857,16 +858,18 @@ class InputsPanel(QtWidgets.QWidget):
         self._show_selected()
 
     def set_object(self, an: int, names) -> None:
-        """The object clicked on the page (0: none): its tags (their lower-case ``names``) come
-        first in the list."""
-        new = (an, frozenset(names))
+        """The object clicked on the page (0: none): its tags (``names``) come first in the
+        list, the first of them selected."""
+        new = (an, tuple(names))
         if new != self._object:
             self._object = new
             self.rebuild()
             self.tree.scrollToTop()
+        if new[1]:
+            self.select_tag(new[1][0])
 
     def _of_object(self, t: TagInfo) -> bool:
-        return t.name.lower() in self._object[1] and not (t.param or t.page_var)
+        return t.name in self._object[1] and not (t.param or t.page_var)
 
     def _group_opened(self, idx, on: bool) -> None:
         if not self._busy:
@@ -900,7 +903,8 @@ class InputsPanel(QtWidgets.QWidget):
         tags = [t for t in tags if not (t.page_var or t.param)]
         total = len(tags) if server_total is None or len(tags) < cap else max(len(tags), server_total)
         # (the held ones and the clicked object's first: the row limit never hides them)
-        first = [t for t in tags if t.held] + [t for t in tags if not t.held and self._of_object(t)]
+        mine = [t for t in tags if not t.held and self._of_object(t)]
+        first = [t for t in tags if t.held] + sorted(mine, key=lambda t: self._object[1].index(t.name))
         taken = {id(t) for t in first}
         rest = [t for t in tags if id(t) not in taken][: max(0, cap - len(first))]
         shown = first + sorted(rest, key=lambda t: not t.defined) + sorted(pvars, key=lambda t: not t.held)
@@ -920,6 +924,7 @@ class InputsPanel(QtWidgets.QWidget):
                 root.appendRow([g, QtGui.QStandardItem(""), QtGui.QStandardItem(""), QtGui.QStandardItem("")])
             return g
 
+        self._cut.set_names(0, {t.equipment for t in shown if t.equipment})
         for t in shown:
             self._tags[_key(t)] = t
             parent = root
@@ -960,6 +965,8 @@ class InputsPanel(QtWidgets.QWidget):
             )
             if t.param:
                 tip = _parameter_tip(t)
+            if t.equipment and t.item:
+                tip += "\n%s.%s" % (t.equipment, t.item)
             if t.via:
                 tip += "\nFrom the association '%s' (%s)" % (t.via, t.ref or "?%s?" % t.via)
             if t.cicode_used:
@@ -986,6 +993,7 @@ class InputsPanel(QtWidgets.QWidget):
         was_busy, self._busy = self._busy, True
         try:
             for title, g in groups.items():
+                self.tree.setFirstColumnSpanned(g.row(), QtCore.QModelIndex(), True)
                 self.tree.setExpanded(g.index(), self._open_groups.get(title, True) or not m.empty)
         finally:
             self._busy = was_busy
@@ -1103,7 +1111,7 @@ def call_text(e) -> str:
 
 def details_text(e, expressions=None) -> str:
     """Everything a log line says, for the details box: the text, the failing call, the page
-    object and its expression (``expressions(an, source)`` = ['KEY = value', ...]), the Cicode
+    object and its expression (``expressions(an, source)`` = ['Hidden when: value', ...]), the Cicode
     traceback with each function's arguments."""
     lines = [e.text or ""]
     if getattr(e, "call", ""):
@@ -1300,9 +1308,17 @@ _SEVERITY_LABELS = {
 GROUP_KEEP = 200
 
 
+_TASK_NUMBER_RE = re.compile(r"\b(task )\d+", re.I)
+
+
+def same_text(e) -> str:
+    """The message without the number of the task it came from: a new one each run."""
+    return _TASK_NUMBER_RE.sub(r"\1#", e.text or "")
+
+
 def group_key(e) -> tuple:
     """What makes two log lines 'the same thing from the same place': the kind, the
-    message, its code, where it happened (the page object and what ran, or the Cicode
+    message (same_text), its code, where it happened (the page object and what ran, or the Cicode
     function, file and line) and the built-in that failed. The values a call was made with
     (and the tag it read) may differ between occurrences: they are kept per occurrence."""
     call = getattr(e, "call", "") or ""
@@ -1311,7 +1327,7 @@ def group_key(e) -> tuple:
         e.kind,
         getattr(e, "level", ""),
         getattr(e, "code", 0),
-        e.text or "",
+        same_text(e),
         e.function or "",
         e.file or "",
         e.line or 0,
@@ -1404,9 +1420,9 @@ class _TimeOrder:
         return order
 
     def add(self, row, time) -> None:
-        """A new group's row (its Time set next, as _fill_row sets it)."""
+        """A new group's row."""
         key = float(time)
-        self._put(bisect.bisect_left(self.keys, key), row, key)
+        self._put(bisect.bisect_right(self.keys, key), row, key)
 
     def move(self, row, time) -> None:
         """A group's row whose Time becomes ``time``."""
@@ -1445,38 +1461,43 @@ def _fill_row(
     from the group's row shows (the time, the call with its values), the rest is the
     group's."""
     short, where = where_text(e)
-    call = call_text(e)
     sev = severity_of(e)
-    cat = category_of(e)
-    it.setText(COL_TIME, "%.2f s" % time)
-    it.setData(COL_TIME, _SORT_ROLE, float(time))
-    it.setText(COL_COUNT, "" if count is None else ("%d" % count if count > 1 else ""))
-    it.setData(COL_COUNT, _SORT_ROLE, int(count or 1))
+    label = CATEGORY_LABELS.get(category_of(e), "")
     it.setTextAlignment(COL_COUNT, QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-    it.setText(COL_KIND, CATEGORY_LABELS.get(cat, cat))
-    it.setData(COL_KIND, _SORT_ROLE, (SEVERITIES.index(sev), CATEGORY_LABELS.get(cat, cat)))
-    it.setToolTip(COL_KIND, "%s, %s" % (CATEGORY_LABELS.get(cat, cat), sev))
-    # (the Type column says Startup already)
-    it.setText(COL_MSG, _one_line(e.text[9:] if e.text.startswith("Startup: ") else e.text))
-    it.setText(COL_WHERE, short)
-    it.setText(COL_CALL, call)
+    it.setData(COL_KIND, _SORT_ROLE, (SEVERITIES.index(sev), label))
+    it.setToolTip(COL_KIND, "%s, %s" % (label, sev))
     it.setData(0, QtCore.Qt.UserRole, e.kind)
-    it.setData(0, _ENTRY_ROLE, e)
-    it.setData(COL_MSG, QtCore.Qt.UserRole, e.text)
     it.setData(COL_WHERE, QtCore.Qt.UserRole, where)
-    it.setToolTip(COL_MSG, tables.tool_tip_text(e.text))
     if where:
         it.setToolTip(COL_WHERE, where)
-    if call:
-        it.setToolTip(COL_CALL, call)
-    if occurrence:
-        for col in (COL_KIND, COL_MSG, COL_WHERE):
-            it.setText(col, "")
-    else:
+    if not occurrence:
+        it.setText(COL_KIND, label)
+        it.setText(COL_WHERE, short)
         it.setIcon(COL_KIND, _icon(sev))
     colour = {"error": "danger", "warning": "warn"}.get(sev)
     if colour:
         it.setForeground(COL_MSG, QtGui.QBrush(theme.color(colour)))
+    _fill_latest(it, e, time, count, occurrence)
+
+
+def _fill_latest(
+    it: QtWidgets.QTreeWidgetItem, e, time: float, count: Optional[int], occurrence: bool = False
+) -> None:
+    """What of a row the next line of its group can change."""
+    call = call_text(e)
+    it.setText(COL_TIME, "%.2f s" % time)
+    it.setData(COL_TIME, _SORT_ROLE, float(time))
+    it.setText(COL_COUNT, "%d" % count if (count or 1) > 1 else "")
+    it.setData(COL_COUNT, _SORT_ROLE, int(count or 1))
+    it.setText(COL_CALL, call)
+    it.setToolTip(COL_CALL, call)
+    it.setData(0, _ENTRY_ROLE, e)
+    if e.text != it.data(COL_MSG, QtCore.Qt.UserRole):
+        it.setData(COL_MSG, QtCore.Qt.UserRole, e.text)
+        it.setToolTip(COL_MSG, tables.tool_tip_text(e.text))
+        if not occurrence:
+            # (the Type column says Startup already)
+            it.setText(COL_MSG, _one_line(e.text.removeprefix("Startup: ")))
 
 
 class OutputsPanel(QtWidgets.QWidget):
@@ -1824,7 +1845,7 @@ class OutputsPanel(QtWidgets.QWidget):
                     key = list(group_key(e))
                 if r.get("key") == key:
                     return r
-            elif r.get("text") == (e.text or "") and r.get("category") == category_of(e):
+            elif r.get("text") == same_text(e) and r.get("category") == category_of(e):
                 return r
         return None
 
@@ -1836,7 +1857,7 @@ class OutputsPanel(QtWidgets.QWidget):
             rule = {
                 "scope": "text",
                 "category": category_of(e),
-                "text": e.text or "",
+                "text": same_text(e),
                 "label": "%s (everywhere)" % label,
             }
         else:
@@ -1933,14 +1954,18 @@ class OutputsPanel(QtWidgets.QWidget):
             self.log.setSortingEnabled(False)
         done = False
         try:
+            # (a group's row is filled once however many of the lines are its own)
+            lines: Dict[tuple, List[LogEntry]] = {}
             for e in entries:
                 self._all.append(e)
                 g = self._add_to_group(e)
                 if grouped:
-                    self._show_group(g, e, order)
+                    lines.setdefault(g.key, []).append(e)
                 else:
                     self._add_flat(e)
                 self._count_not_simulated(e)
+            for key, new in lines.items():
+                self._show_group(self._groups[key], new, order)
             if not grouped:
                 extra = self.log.topLevelItemCount() - self._all.maxlen
                 for _k in range(max(0, extra)):
@@ -1971,19 +1996,16 @@ class OutputsPanel(QtWidgets.QWidget):
         g.add(e)
         return g
 
-    def _show_group(self, g: _Group, e, order: Optional[_TimeOrder] = None) -> None:
-        """``order``: the batch's row order (add_entries), the tree's sorting off meanwhile."""
+    def _show_group(self, g: _Group, new: List[LogEntry], order: Optional[_TimeOrder] = None) -> None:
+        """The row of ``g`` with its ``new`` lines. ``order``: the batch's row order
+        (add_entries), the tree's sorting off meanwhile."""
         it = g.item
-        if it is None:
+        # (filled before it joins the tree: each value set after that is a change of the model)
+        fresh = it is None
+        if fresh:
             it = g.item = _Row()
             it.setData(0, _GROUP_ROLE, g)
-            self.log.addTopLevelItem(it)
-            it.setHidden(not self._passes(e))
-            if order is not None:
-                order.add(it, g.last)
-        elif order is not None:
-            order.move(it, g.last)
-        _fill_row(it, e, g.last, g.count)
+        (_fill_row if fresh else _fill_latest)(it, g.latest, g.last, g.count)
         it.setChildIndicatorPolicy(
             QtWidgets.QTreeWidgetItem.ShowIndicator
             if g.count > 1
@@ -1992,11 +2014,17 @@ class OutputsPanel(QtWidgets.QWidget):
         if g.count > 1:
             it.setToolTip(COL_COUNT, "%d times, first at %.2f s, last at %.2f s" % (g.count, g.first, g.last))
             it.setToolTip(COL_TIME, "Last at %.2f s (first at %.2f s)" % (g.last, g.first))
+        if fresh:
+            self.log.addTopLevelItem(it)
+            it.setHidden(not self._passes(g.latest))
+        if order is not None:
+            (order.add if fresh else order.move)(it, g.last)
         if it.isExpanded():
-            # an open group shows its new occurrence too (the oldest kept goes)
-            ch = _Row()
-            _fill_row(ch, e, e.time, None, occurrence=True)
-            it.addChild(ch)
+            # an open group shows its new occurrences too (the oldest kept go)
+            for e in new:
+                ch = _Row()
+                _fill_row(ch, e, e.time, None, occurrence=True)
+                it.addChild(ch)
             if order is not None and it.childCount() > GROUP_KEEP:
                 self._occurrences_in_order(it)
             while it.childCount() > GROUP_KEEP:
@@ -2092,9 +2120,8 @@ class OutputsPanel(QtWidgets.QWidget):
         try:
             if self.grouped:
                 for g in self._groups.values():
-                    e = g.latest
-                    if e is not None:
-                        self._show_group(g, e)
+                    if g.latest is not None:
+                        self._show_group(g, [])
             else:
                 for e in self._all:
                     self._add_flat(e)
@@ -2105,35 +2132,39 @@ class OutputsPanel(QtWidgets.QWidget):
         self.log.scrollToBottom()
 
     # -- which rows show -------------------------------------------------------------------
-    def _why_hidden(self, e) -> str:
-        """'' when the line shows, else why not: 'severity', 'type', 'hidden', 'filter'."""
-        if severity_of(e) not in self.shown_severities():
-            return "severity"
-        if category_of(e) in self._types_off:
-            return "type"
-        if self._hidden_by(e) is not None:
-            return "hidden"
+    def _filter(self) -> Callable[[LogEntry], str]:
+        """The filters as they are now: a line gives '' when it shows, else why not:
+        'severity', 'type', 'hidden', 'filter'."""
+        shown = self.shown_severities()
         m = self.search.matcher()
-        if not m.empty:
-            _short, where = where_text(e)
-            if not m(
+
+        def why(e) -> str:
+            if severity_of(e) not in shown:
+                return "severity"
+            if category_of(e) in self._types_off:
+                return "type"
+            if self._hidden_by(e) is not None:
+                return "hidden"
+            if m.empty or m(
                 e.text or "",
-                where or "",
+                where_text(e)[1] or "",
                 call_text(e),
                 getattr(e, "page", "") or "",
                 CATEGORY_LABELS.get(category_of(e), ""),
             ):
-                return "filter"
-        return ""
+                return ""
+            return "filter"
+
+        return why
 
     def _passes(self, e) -> bool:
-        return not self._why_hidden(e)
+        return not self._filter()(e)
 
     def _apply_filter(self) -> None:
-        for k in range(self.log.topLevelItemCount()):
-            it = self.log.topLevelItem(k)
+        why = self._filter()
+        for it in self.entries():
             e = it.data(0, _ENTRY_ROLE)
-            it.setHidden(e is not None and not self._passes(e))
+            it.setHidden(e is not None and bool(why(e)))
         self._show_summary()
 
     def show_all(self) -> None:
@@ -2159,17 +2190,27 @@ class OutputsPanel(QtWidgets.QWidget):
             self.unhide(None)
 
     def error_count(self) -> int:
-        """The error lines of the log."""
-        return sum(g.count for g in self._groups.values() if g.severity == "error")
+        """The error lines of the log, without the messages the user hid."""
+        return sum(g.count for g in self._groups.values() if self._counts(g.latest))
+
+    def _counts(self, e) -> bool:
+        return severity_of(e) == "error" and self._hidden_by(e) is None
 
     def show_errors(self) -> None:
-        """The log with its errors in view: the latest one selected."""
+        """The log with its latest error selected, in view whatever the filters are."""
         self.tabs.setCurrentIndex(0)
         self.set_severity_shown("error", True)
-        rows = [r for r in self.visible_entries() if severity_of(r.data(0, _ENTRY_ROLE)) == "error"]
-        if rows:
-            self.log.setCurrentItem(rows[-1])
-            self.log.scrollToItem(rows[-1])
+        rows = [r for r in self.entries() if self._counts(r.data(0, _ENTRY_ROLE))]
+        if not rows:
+            return
+        row = rows[-1]
+        if row.isHidden():
+            self.set_type_shown(category_of(row.data(0, _ENTRY_ROLE)), True)
+        if row.isHidden():
+            self.search.setText("")
+            self.search.flush()
+        self.log.setCurrentItem(row)
+        self.log.scrollToItem(row)
 
     def _show_summary(self) -> None:
         """The severity counts on their buttons, and while the filters hide lines the line below
@@ -2177,12 +2218,13 @@ class OutputsPanel(QtWidgets.QWidget):
         sev_lines = collections.Counter()
         why = collections.Counter()
         rows_shown = rows_total = 0
+        why_hidden = self._filter()
         for g in self._groups.values():
             sev_lines[g.severity] += g.count
             e = g.latest
             if e is None:
                 continue
-            w = self._why_hidden(e)
+            w = why_hidden(e)
             if w:
                 why[w] += g.count
         for sev, b in self.severity_buttons.items():

@@ -127,8 +127,8 @@ def test_restart_starts_a_new_simulation_with_the_projects_tags(engine, fx_insta
         assert not win.tags_row.isVisibleTo(win) and not engine[0].running()
         # it dies: the status holds its exit code
         engine[-1].proc.kill()
-        assert wait(lambda: sim.ended)
-        assert "exit code" in sim.status().detail and "ended by itself" in win.strip.banner.text()
+        assert wait(lambda: sim.ended and "ended by itself" in win.strip.banner.text())
+        assert "exit code" in sim.status().detail
         win.strip.act_restart.trigger()
         assert wait(lambda: sim.page_active())
         # Stop ends it and leaves the page as it is
@@ -175,6 +175,12 @@ def test_a_clicked_object_lists_its_tags_first(sim_win):
     w.sp.canvas.inputEvent.emit(InputEvent("down", an=11, ans=(11,), x=120, y=120))
     title, tags = w.groups()[0]
     assert title == "Object AN 11" and sorted(tags) == ["Pump1.Run", "Tank1.Level"]
+    # the first of them is ready for a value, also after another row was chosen
+    inp = w.win.inputs
+    assert inp.selected_tag().name == tags[0] and inp.tag_name.text() == tags[0]
+    assert inp.select_tag(tags[1])
+    w.sp.canvas.inputEvent.emit(InputEvent("down", an=11, ans=(11,), x=120, y=120))
+    assert inp.selected_tag().name == tags[0]
     # each tag has one row
     names = [n for _t, rows in w.groups() for n in rows]
     assert len(names) == len(set(names))

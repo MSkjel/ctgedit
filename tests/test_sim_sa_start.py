@@ -56,6 +56,31 @@ def test_the_startup_page_that_builds_a_workspace_is_found(fx_project, tmp_path,
     assert sa_start.workspace_start(none, "X") is None
 
 
+def test_the_startup_page_is_read_from_the_projects_parameters(fx_project, tmp_path, monkeypatch):
+    from ctgedit.format import dbf
+    from ctgedit.io import citect_config
+    from ctgedit.ui.simulate import sa_start
+
+    # (the computer's citect.ini names the page of another project)
+    monkeypatch.setattr(
+        citect_config,
+        "ini_value",
+        lambda sec, key, default="": "NoSuchPage" if key == "StartupPageScreen1" else default,
+    )
+    proj = _project(tmp_path, "SA", "", [(fx_project("FxSa"), MASTER)])
+    fields = [("SECTION", 48), ("NAME", 64), ("DATA", 254)]
+    dbf.create_table(
+        os.path.join(proj, "param.dbf"),
+        fields,
+        [
+            {"SECTION": "Page", "NAME": "StartupPageScreen1", "DATA": PLAIN},
+            {"SECTION": "MULTIMONITORS", "NAME": "startuppagescreen1", "DATA": MASTER},
+        ],
+    )
+    assert sa_start.startup_candidates(proj) == ["NoSuchPage", MASTER, "Startup"]
+    assert sa_start.workspace_start(proj, "FxSaContent") == (MASTER, os.path.join(proj, MASTER + ".ctg"))
+
+
 def test_the_client_asks_for_the_start_and_the_navigation():
     s = C.Session.__new__(C.Session)
     s.project, s.requested_root, s.hello = "X", "", {}
@@ -165,7 +190,7 @@ def test_an_sa_page_opens_in_its_workspace_and_the_tab_shows_window_0(servers, h
             wait_for(lambda: False, timeout=0.02)
         assert nav and nav["page"] == "Master" and nav["window"] == 0, nav
         log.extend(e.text for e in sim.drain())
-        assert any("Startup page Master in window 0" in t for t in log), log
+        assert any(t == "Content opens in the workspace of Master." for t in log), log
     finally:
         sim.stop()
 

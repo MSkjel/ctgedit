@@ -57,3 +57,23 @@ def test_a_later_real_navigation_is_still_taken():
     sim._windows_changed(later, gen)
     nav = sim.take_navigation()
     assert nav is not None and nav["page"] == "FxSim3"
+
+
+def test_a_page_state_that_names_another_page_is_followed():
+    # the pages changed while the state was asked: its answer is of the next page already
+    sim = _sim()
+    gen = sim._gen
+    asked = []
+
+    def request_async(command, args, callback=None):
+        asked.append(command)
+        if command == "windows":
+            callback(NAV, None)
+
+    sim._session.request_async = request_async
+    sim._windows_seen = True
+    sim._page_state_done(gen, sim._session, 0)({"page": "FxSim2", "objects": []}, None)
+    assert asked == ["windows"]
+    assert sim._window == 0
+    nav = sim.take_navigation()
+    assert nav is not None and nav["page"] == "FxSim2"

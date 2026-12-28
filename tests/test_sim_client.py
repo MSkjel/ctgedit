@@ -428,6 +428,112 @@ def test_a_session_opened_ahead_that_nobody_took_is_ended(project, servers):
     hub.shutdown()
 
 
+class _StubSession:
+    alive, closing, server = True, False, None
+
+    def leave(self):
+        pass
+
+    def close(self, fast=False):
+        self.alive, self.closing = False, True
+
+
+class _SlowHub(C.Hub):
+    """A hub whose servers start when ``go`` is set; a tab that asks for one gets its turn
+    when the opening ahead is over."""
+
+    def __init__(self):
+        super().__init__(self._open)
+        self.opened, self.fail = [], False
+        self.go, self.begun, self.asked = threading.Event(), threading.Event(), threading.Event()
+
+    def _open(self, project, **_kw):
+        self.begun.set()
+        assert self.go.wait(10)
+        if self.fail:
+            raise C.ServerUnavailable("it did not start")
+        self.opened.append(_StubSession())
+        return self.opened[-1]
+
+    def _take(self, key, project, root, refs, kw):
+        if refs:
+            self.asked.set()
+            for t in threading.enumerate():
+                if t.name == "ctsim-prestart":
+                    t.join(10)
+        return super()._take(key, project, root, refs, kw)
+
+    def ask(self, project):
+        """acquire on a worker, as a tab does: (its thread, [the session or the error])."""
+        got = []
+
+        def run():
+            try:
+                got.append(self.acquire(project))
+            except C.CtsimError as e:
+                got.append(e)
+
+        t = threading.Thread(target=run)
+        t.start()
+        assert self.asked.wait(10)
+        return t, got
+
+
+def test_a_tab_takes_the_server_started_ahead_for_it(project):
+    hub = _SlowHub()
+    hub.prestart(project)
+    assert hub.begun.wait(10)
+    t, got = hub.ask(project)
+    hub.go.set()
+    t.join(10)
+    assert len(hub.opened) == 1 and got == hub.opened and got[0].alive
+
+
+def test_a_window_closed_while_its_server_starts_ends_one_server(project):
+    hub = _SlowHub()
+    hub.prestart(project)
+    assert hub.begun.wait(10)
+    t, got = hub.ask(project)
+    hub.close_unused()
+    hub.go.set()
+    t.join(10)
+    assert len(hub.opened) == 1 and got[0].alive
+    hub.release(got[0])  # (the tab stopped meanwhile)
+    assert wait_for(lambda: not got[0].alive) and not hub.sessions()
+
+
+def test_a_server_started_ahead_for_another_project_stays(project):
+    hub = _SlowHub()
+    hub.go.set()
+    hub.prestart(project)
+    assert wait_for(lambda: hub.sessions())
+    (first,) = hub.sessions()
+    other = project + "2"
+    hub.go.clear()
+    hub.begun.clear()
+    hub.prestart(other)
+    assert hub.begun.wait(10)
+    t, got = hub.ask(other)
+    hub.go.set()
+    t.join(10)
+    assert first.alive and got[0].alive and got[0] is not first and len(hub.opened) == 2
+
+
+def test_a_server_that_does_not_start_leaves_nothing_waiting(project):
+    hub = _SlowHub()
+    hub.fail = True
+    hub.go.set()
+    hub.prestart(project)
+    t, got = hub.ask(project)
+    t.join(10)
+    assert isinstance(got[0], C.ServerUnavailable)
+    hub.fail = False
+    hub.prestart(project)
+    assert wait_for(lambda: hub.sessions())
+    hub.close_unused()
+    assert wait_for(lambda: not hub.opened[0].alive) and not hub.sessions()
+
+
 def test_restart_ends_a_server_another_program_joined(project, servers):
     hub = C.Hub()
     s = hub.acquire(project, location=fake_engine())

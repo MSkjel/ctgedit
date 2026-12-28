@@ -227,7 +227,7 @@ def _sim_window(tmp_path, monkeypatch, lib):
     with open(page_file, "wb"):
         pass
 
-    def page(path, parsed=None, doc=None):
+    def page(*_a):
         p = _rect_page()
         p._sim_libraries = [lib]
         return p

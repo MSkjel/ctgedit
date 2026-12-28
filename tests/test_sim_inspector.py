@@ -94,7 +94,7 @@ def test_objects_details_tags_and_the_filter():
         # the details: the expressions, the tags they name with values, the state
         ins._object_selected(11)
         d = ins.details.toPlainText()
-        assert "MVX = (Tank1.Level)^(0,200)" in d
+        assert "  Horizontal movement: (Tank1.Level)^(0,200)" in d
         assert "Tank1.Level = " in d and "Pump1.Run = " in d
         assert "State now: " in d and "Error: Hardware error (424)" in d
         # Tags: where each comes from, the objects that name it
@@ -340,3 +340,66 @@ def test_the_tables_sort_by_their_kept_keys_as_by_the_values():
     for p in proxies:
         p.sort(3, QtCore.Qt.DescendingOrder)
     assert order(proxies[0]) == order(proxies[1])
+
+
+def test_the_tags_of_a_clicked_object_by_either_name_the_shown_value_first():
+    from ctgedit.ui.simulate.inspector import PageIndex, object_tags
+    from ctgedit.ui.simulate.sources import TagInfo
+
+    page = _rect_page()
+    page.objects[0].raw["_props"] = {
+        "VISIBLE": "Hide_All = 1",
+        "TXT_STR": "(Line1.Pump.Speed):##.#",
+        "COL_A": "Pump_Run",
+    }
+    tags = [
+        TagInfo("Hide_All"),
+        TagInfo("Pump_Other", equipment="Line1.Pump", item="Other"),
+        TagInfo("Pump_Run", equipment="Line1.Pump", item="Run"),
+        TagInfo("Pump_Speed", equipment="Line1.Pump", item="Speed"),
+    ]
+    assert object_tags(page, (11,), tags) == (11, ("Pump_Speed", "Pump_Run", "Hide_All"))
+    assert object_tags(page, (11,), tags[1:2]) == (0, ())
+    assert PageIndex(page).users_of(*tags[3].names()) == [11]
+
+
+def test_an_object_is_told_in_the_words_of_its_sheet(fx_page):
+    """The names of the sheet's fields, none of the record's own keys; a composite genie by its
+    template's name, not by its cache's folder."""
+    from ctgedit.ui.simulate.inspector import PageIndex
+    from ctgedit.ui.simulate.window import runtime_page
+
+    win, sp = _window()
+    try:
+        sp.page.objects[0].raw["_props"].update(
+            {
+                "VISIBLE": "Hide = 1",
+                "COL_B": "Pump1.Fault",
+                "METADATA_0": "Speed=5",
+                "TXTMODE": "2",
+                "MVXMINPT": "-2000",
+                "!*PropSheet.Focus": "#1403.#1404",
+            }
+        )
+        ins = win.open_inspector()
+        ins._object_selected(11)
+        d = ins.details.toPlainText().splitlines()
+        at = d.index("Properties:")
+        assert d[0] == "AN 11  (no name)  Rectangle"
+        assert sorted(d[at + 1 : at + 7]) == [
+            '  Command: PageDisplay("FxSim2"); Beep(1)',
+            "  Fill colour condition B: Pump1.Fault",
+            "  Fill colour condition: Pump1.Run",
+            "  Hidden when: Hide = 1",
+            "  Horizontal movement: (Tank1.Level)^(0,200)",
+            "  Metadata Speed: 5",
+        ]
+        assert not d[at + 7].startswith("  ")
+        # the log's details name the field the same way
+        assert sp.expressions_of(11, "visible") == ["Hidden when: Hide = 1"]
+    finally:
+        win.close()
+        win.deleteLater()
+    idx = PageIndex(runtime_page(fx_page("FxComposites")))
+    names = {idx.element[a] for a in idx.by_an if idx.kind[a] == "Composite genie"}
+    assert names and not any("{" in n or "cache" in n.lower() for n in names)

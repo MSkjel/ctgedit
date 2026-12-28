@@ -133,16 +133,13 @@ def _key_words(key: str) -> str:
     genie member's metadata ('METADATA_Speed' -> 'Metadata Speed'), else the key's parts
     ('DOWN_KEY' -> 'Down key')."""
     import re
-    from ..features.find_replace import FIELD_NAMES
+    from ..features.find_replace import field_name
 
     k = key.strip().strip("%")
-    up = k.upper()
-    if up in FIELD_NAMES:
-        return FIELD_NAMES[up]
-    m = re.match(r"^(STATE|ARRAY)_(\d+)$", up)
-    if m:
-        return "%s %s text" % ("State" if m.group(1) == "STATE" else "Array row", m.group(2))
-    if up.startswith("METADATA_"):
+    name = field_name(k)
+    if name:
+        return name
+    if k.upper().startswith("METADATA_"):
         return "Metadata " + k[len("METADATA_") :]
     parts = [p for p in re.split(r"[_\s]+", k) if p]
     return " ".join(p.lower() if p.isupper() else p for p in parts).capitalize() or "Property"

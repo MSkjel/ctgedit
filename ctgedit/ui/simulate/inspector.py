@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..names import name_list, plural
+from ..names import element_label, library_link_label, library_ref_of, name_list, plural
 from ..style.theme import sp as _sp
 
 import re
@@ -13,6 +13,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from .. import help as _help
 from ..banner import Banner
 from ..style import theme
+from ...features.find_replace import named_fields
 from ...infra.logsetup import note_exception as _note_exc
 
 #: Qt's roles, read once (an attribute of QtCore.Qt costs about 1 us)
@@ -241,21 +242,31 @@ def _props(obj) -> Dict[str, str]:
     return {str(k): str(v) for k, v in props.items() if str(v or "").strip()}
 
 
-def object_tags(page, ans: Sequence[int], tags) -> Tuple[int, Set[str]]:
-    """The tags of the object clicked: (its number, their lower-case names). ``ans`` = the object
-    under the pointer, then the groups it is in: the first of them whose fields use one of
-    ``tags`` (TagInfo), a group with the objects in it; (0, none) without one."""
+def object_tags(page, ans: Sequence[int], tags) -> Tuple[int, Tuple[str, ...]]:
+    """The tags of the object clicked: (its number, their names, what it shows before what
+    hides or disables it). ``ans`` = the object under the pointer, then the groups it is in: the
+    first of them whose fields use one of ``tags`` (TagInfo), a group with the objects in it;
+    (0, none) without one."""
     index = {o.an: i for i, o in enumerate(page.objects) if (o.an or 0) > 0}
     for an in ans:
         if an not in index:
             continue
-        text = [v for j in page.subtree(index[an]) for v in _props(page.objects[j]).values()]
-        words = {m.group(0).lower() for v in text for m in _WORD.finditer(v)}
-        assoc = {m.group(1).split()[-1].lower() for v in text for m in _ASS.finditer(v) if m.group(1).strip()}
-        used = {t.name.lower() for t in tags if t.name.lower() in words or (t.via or "").lower() in assoc}
+        fields = [f for j in page.subtree(index[an]) for f in _props(page.objects[j]).items()]
+        at = {}
+        for _k, v in sorted(fields, key=lambda f: f[0] in ("VISIBLE", "DISABLED")):
+            for m in _WORD.finditer(v):
+                at.setdefault(m.group(0).lower(), len(at))
+            for m in _ASS.finditer(v):
+                if m.group(1).strip():
+                    at.setdefault("?" + m.group(1).split()[-1].lower(), len(at))
+        used = {}
+        for t in tags:
+            first = min((at[n] for n in t.names() + ("?" + t.via.lower(),) if n in at), default=None)
+            if first is not None:
+                used.setdefault(t.name, first)
         if used:
-            return an, used
-    return 0, set()
+            return an, tuple(sorted(used, key=used.get))
+    return 0, ()
 
 
 def _state_text(st) -> str:
@@ -400,14 +411,12 @@ def kind_text(o) -> str:
 def owner_genie(page, o) -> str:
     """The genie the object is part of (itself or the nearest genie above it), or ''. A placed
     symbol or the page template links an element too (.ctl, .ctt): it is not a genie."""
-    from ..names import library_link_label
-
     objs = getattr(page, "objects", None) or ()
     seen = 0
     while o is not None and seen < 64:
         g = getattr(o, "genie_template", "") or ""
         if g and library_link_label(g)[0] not in ("Symbol", "Template"):
-            return g
+            return element_label(o, page, short=False)
         p = getattr(o, "parent", None)
         o = objs[p] if isinstance(p, int) and 0 <= p < len(objs) else None
         seen += 1
@@ -424,6 +433,8 @@ class PageIndex:
             o for o in (getattr(page, "objects", None) or ()) if (getattr(o, "an", 0) or 0) > 0
         ]
         self.by_an: Dict[int, Any] = {o.an: o for o in self.objects}
+        self.kind: Dict[int, str] = {o.an: kind_text(o) for o in self.objects}
+        self.element: Dict[int, str] = {o.an: element_label(o, page, short=False) for o in self.objects}
         self.props: Dict[int, Dict[str, str]] = {}
         self.words: Dict[str, Set[int]] = {}
         self.assoc: Dict[str, Set[int]] = {}
@@ -439,8 +450,8 @@ class PageIndex:
                         name = name.split(None, 1)[1]
                     self.assoc.setdefault(name.lower(), set()).add(o.an)
 
-    def users_of(self, name: str) -> List[int]:
-        return sorted(self.words.get((name or "").lower(), ()))
+    def users_of(self, *names: str) -> List[int]:
+        return sorted(set().union(*(self.words.get(n.lower(), ()) for n in names)))
 
 
 def _ans_text(ans: Sequence[int], most: int = 6) -> str:
@@ -998,13 +1009,8 @@ class PageInspector(QtWidgets.QWidget):
                 err_text = "%s%s" % (err[1], " (%d times)" % err[0] if err[0] > 1 else "")
             elif st is not None and st.error:
                 err_text = st.error
-            kind = getattr(getattr(o, "kind", None), "name", "") or ""
-            if kind == "UNKNOWN":
-                kind = ""
-            genie = getattr(o, "genie_template", "") or ""
-            rows.append(
-                ("%d" % o.an, getattr(o, "name", "") or "", kind.title(), genie, _state_text(st), err_text)
-            )
+            what = (idx.kind[o.an], idx.element[o.an], _state_text(st), err_text)
+            rows.append(("%d" % o.an, getattr(o, "name", "") or "") + what)
             data.append(o.an)
         self.objects.set_rows(rows, data)
         if self._shown_an is not None:
@@ -1019,22 +1025,19 @@ class PageInspector(QtWidgets.QWidget):
             return
         self._shown_an = an
         o = idx.by_an[an]
-        lines = [
-            "AN %d  %s  %s"
-            % (an, getattr(o, "name", "") or "(no name)", getattr(getattr(o, "kind", None), "name", ""))
-        ]
-        if getattr(o, "genie_template", ""):
-            lines.append("Genie: %s" % o.genie_template)
+        lines = ["AN %d  %s  %s" % (an, getattr(o, "name", "") or "(no name)", idx.kind[an])]
+        if idx.element[an]:
+            lines.append("%s: %s" % (library_link_label(library_ref_of(o))[0], idx.element[an]))
         subs = getattr(o, "substitutions", None) or getattr(o, "genie_params", None) or {}
         if subs:
             lines.append("Genie values:")
             for k, v in sorted(subs.items()):
                 lines.append("  %s = %s" % (k, v))
         props = idx.props.get(an) or {}
-        if props:
+        fields = named_fields(props)
+        if fields:
             lines.append("Properties:")
-            for k, v in props.items():
-                lines.append("  %s = %s" % (k, v))
+            lines += ["  %s: %s" % f for f in fields]
         tags = self._tags_named(sp, props)
         if tags:
             lines.append("Tags it names (value, quality):")
@@ -1056,7 +1059,7 @@ class PageInspector(QtWidgets.QWidget):
                 lines.append("Tool tip: %s" % st.tooltip)
         err = self._errors(sp).get(an)
         if err:
-            lines.append("Error: %s" % err[1])
+            lines.append("%s: %s" % (err[2].capitalize(), err[1]))
         lines += self._parts_lines(sp, an)
         text = "\n".join(lines)
         if text != self.details.toPlainText():
@@ -1073,7 +1076,7 @@ class PageInspector(QtWidgets.QWidget):
         except Exception:  # noqa: BLE001
             _note_exc("sim.inspector")
             return []
-        return [t for t in tags if t.name.lower() in words]
+        return [t for t in tags if not words.isdisjoint(t.names())]
 
     def _engine_windows(self, sp) -> list:
         """The simulation's open windows (the last windowsChanged): the page's own source's,
@@ -1108,7 +1111,7 @@ class PageInspector(QtWidgets.QWidget):
             _note_exc("sim.inspector")
             tags = []
         rows, data = [], []
-        defined = {t.name.lower() for t in tags if t.defined}
+        defined = {n for t in tags if t.defined for n in t.names()}
         for t in tags:
             if t.page_var or t.param:
                 continue
@@ -1125,7 +1128,7 @@ class PageInspector(QtWidgets.QWidget):
                 frm = "Cicode at runtime"
             else:
                 frm = "the page"
-            users = idx.users_of(t.name) if idx is not None else []
+            users = idx.users_of(*t.names()) if idx is not None else []
             if not users and t.ref and idx is not None:
                 users = sorted(idx.assoc.get((t.via or "").lower(), ()))
             rows.append(

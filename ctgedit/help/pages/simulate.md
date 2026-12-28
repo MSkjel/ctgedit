@@ -238,7 +238,8 @@ Both boxes suggest tags and functions as you type, like an expression field (see
 
 - **Record** records your tag writes and clicks; choose it again to save them.
 - **Play Scenario…** plays a scenario file. **Stop Scenario** stops it.
-- **Save Snapshot…** and **Load Snapshot…** save and restore tags, overrides and page variables.
+- **Save Snapshot…** and **Load Snapshot…** save and restore tag values, held
+  tags, overrides and page variables. The windows stay as they are.
 
 ## Simulate settings
 
@@ -282,7 +283,8 @@ Select a line to see all of it below the list, with the call stack.
 
 ## Debugging on the page
 
-- Objects whose code reported an error (red) or warning (orange) are marked, with a count.
+- Objects whose code reported an error are marked in red, with a count. The tool tip has the
+  last error or warning.
 - **Not Simulated** lists the functions the page called that the simulator doesn't simulate.
 
 ## The Inspector

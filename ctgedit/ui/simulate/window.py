@@ -30,10 +30,12 @@ from .canvas import SimCanvas
 from .controls import ControlFields
 from .panels import InputsPanel, OutputsPanel
 from ...editing import ui_state
+from ...features.find_replace import named_fields
 from ...infra import logsetup
 from ..banner import Banner
 from ..command_buttons import CommandButton, MenuButton
 from ..overflow_row import OverflowRow, RowBar
+from ..panels.doc_tabs import TabCloseButton
 from .strip import Shown, StatusStrip, set_tip as _set_tip
 from ..messages import DISCARD, ask_save, choose, confirm, warn
 
@@ -293,14 +295,28 @@ def _auto_only(sp) -> bool:
     return all(id(c) in auto or getattr(c, "view_only", False) for c in undo[n:])
 
 
-def runtime_page(page_path: str, parsed=None, doc=None):
-    """The page model the Simulate window draws."""
+def runtime_page(page_path: str, parsed=None, doc=None, before=None):
+    """The page model the Simulate window draws. ``before`` = the one made of the document
+    ``doc`` earlier: only what the document changed since is derived again."""
+    from ...editing import LIBRARY_GENERATION
     from ...io import reader
 
     with reader.derive_options(label_mode=runtime_label_mode()):
-        if parsed is not None:
-            der0 = getattr(doc, "_derivation", None) if doc is not None else None
-            page, der = reader.derive_page(parsed, page_path, shadows=der0)
+        if parsed is not None and doc is not None:
+            previous, serial, touch = getattr(before, "_sim_derived", None) or (None, None, 0)
+            roots = doc.model_changes_since(serial, touch)
+            records = parsed.page.objects
+            page, der = reader.derive_page(
+                parsed,
+                page_path,
+                previous if roots is not None else None,
+                generation=LIBRARY_GENERATION[0],
+                touched={id(records[i]) for r in roots or () for i in doc.page.subtree(r)},
+                shadows=getattr(doc, "_derivation", None),
+            )
+            page._sim_derived = (der, doc.derive_serial, doc.touch_serial)
+        elif parsed is not None:
+            page, der = reader.derive_page(parsed, page_path)
         else:
             page, der = reader.derive_page(reader.parse_ctg(page_path), page_path, records_fresh=True)
         # the library files its drawing came from (live reload: a saved library reloads the
@@ -672,10 +688,11 @@ class SimulatedPage(QtWidgets.QWidget):
         self.sim.take_page(page_path, page, model)
         self.titleChanged.emit()
 
-    def reload_page(self) -> None:
+    def reload_page(self, edited: bool = False) -> None:
         """Show and simulate the page again: as the editor has it (its document), else as its
         file is now (a library it uses changed); its open events run again, the simulation
-        (tags, alarms, clock) goes on."""
+        (tags, alarms, clock) goes on. ``edited`` = only the editor's document changed: the
+        objects it did not change keep their drawing."""
         self.show_reloading()
         doc = self.doc
         path = (getattr(doc, "path", "") if doc is not None else "") or self.page_path
@@ -683,7 +700,7 @@ class SimulatedPage(QtWidgets.QWidget):
             # (made in a helper process while this thread derives the page; the reload's
             # connection thread waits for it, P7)
             model = page_model_job(path, doc)
-            page = runtime_page(path, getattr(doc, "parsed", None), doc)
+            page = runtime_page(path, getattr(doc, "parsed", None), doc, self.page if edited else None)
         else:
             if not path or not os.path.isfile(path):
                 self.show_reloading(False)
@@ -693,7 +710,9 @@ class SimulatedPage(QtWidgets.QWidget):
         self.page = page
         self.canvas.clear_errors()
         self.scene.set_runtime_look(True)
-        self.scene.set_page(page)
+        der = getattr(page, "_sim_derived", (None,))[0]
+        if der is None or der.full or not self.scene.update_units(page, der.changed_roots):
+            self.scene.set_page(page)
         self.fields.rebuild(page)
         if doc is not None:
             self.doc_key = _doc_key(doc)
@@ -836,13 +855,12 @@ class SimulatedPage(QtWidgets.QWidget):
                 self.log.extend(new)
                 if len(self.log) > options.LOG_LINES:
                     del self.log[: len(self.log) - options.LOG_LINES]
-                self._mark_errors(new)
                 return new
         return []
 
     def expressions_of(self, an: int, source: str = "") -> List[str]:
         """The page's own properties of object ``an`` that match the code ``source`` named
-        ('disable' -> DISABLED, 'visible' -> VISIBLE ...), as 'KEY = value'; every
+        ('disable' -> DISABLED, 'visible' -> VISIBLE ...), as 'Hidden when: value'; every
         expression-like property when none match."""
         layer = self.scene.sim_layer() if hasattr(self.scene, "sim_layer") else None
         i = layer.index_of(an) if layer is not None else None
@@ -853,8 +871,8 @@ class SimulatedPage(QtWidgets.QWidget):
         want = (source or "").split(".")[0].lower()
         hit = [k for k in props if want and (k.lower() == want or k.lower().startswith(want))]
         if not hit:
-            hit = [k for k in props if str(props[k] or "").strip() and "(" in str(props[k])]
-        return ["%s = %s" % (k, props[k]) for k in hit[:8]]
+            hit = [k for k in props if "(" in str(props[k] or "")]
+        return ["%s: %s" % f for f in named_fields({k: props[k] for k in hit})[:8]]
 
     def owns(self, e) -> bool:
         """The log line ``e`` comes from this tab's page (its window and page)."""
@@ -864,7 +882,7 @@ class SimulatedPage(QtWidgets.QWidget):
         page = getattr(e, "page", "") or ""
         return not page or page.lower() == (self.title() or "").lower()
 
-    def _mark_errors(self, entries) -> None:
+    def mark_errors(self, entries) -> None:
         for e in entries:
             lv = getattr(e, "level", "") or ("error" if e.kind == "error" else "")
             if (getattr(e, "an", -1) or -1) > 0 and lv in ("error", "warning") and self.owns(e):
@@ -1103,6 +1121,8 @@ class PageBar(RowBar):
 
 #: how often the Inputs / Outputs / alarm panels and the status line follow the simulation
 PANEL_PERIOD_S = 0.2
+#: the most lines the log takes in one refresh: a burst comes in over a few
+LOG_BATCH = 300
 
 
 class _SimTabBar(QtWidgets.QTabBar):
@@ -1115,6 +1135,16 @@ class _SimTabBar(QtWidgets.QTabBar):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._middle = -1
+
+    def tabInserted(self, k: int) -> None:  # noqa: N802 -- Qt naming
+        super().tabInserted(k)
+        b = TabCloseButton(self)
+        b.clicked.connect(lambda: self.tabCloseRequested.emit(self._tab_of(b)))
+        self.setTabButton(k, QtWidgets.QTabBar.RightSide, b)
+
+    def _tab_of(self, button) -> int:
+        side = QtWidgets.QTabBar.RightSide
+        return next((k for k in range(self.count()) if self.tabButton(k, side) is button), -1)
 
     def mousePressEvent(self, e) -> None:  # noqa: N802 -- Qt naming
         if e.button() == QtCore.Qt.MiddleButton:
@@ -1280,10 +1310,9 @@ class SimulateWindow(QtWidgets.QMainWindow):
         """The tabs of the simulated pages and the note shown when none is simulated."""
         self.tabs = _SimTabs(central)
         self.tabs.setDocumentMode(True)
-        self.tabs.setTabsClosable(True)
         self.tabs.setMovable(True)
         self.tabs.setAccessibleName("Simulated pages")
-        self.tabs.tabCloseRequested.connect(self.close_tab)
+        self.tabs.tabBar().tabCloseRequested.connect(self.close_tab)
         self.tabs.currentChanged.connect(self._tab_changed)
         self.tabs.tabBar().tabMenuRequested.connect(self._tab_menu)
         v.addWidget(self.tabs, 1)
@@ -1379,6 +1408,8 @@ class SimulateWindow(QtWidgets.QMainWindow):
         self.addDockWidget(QtCore.Qt.LeftDockWidgetArea, self.dock_inputs)
         _help.set_help(self.dock_inputs, "simulate#inputs")
         self.outputs = OutputsPanel(self)
+        #: the current tab's lines the log has not taken yet
+        self._pending_outputs: List[S.LogEntry] = []
         self.dock_outputs = QtWidgets.QDockWidget("Outputs", self)
         self.dock_outputs.setObjectName("SimulateOutputs")
         # (not in a scroll area: its own table scrolls, and its height is modest; the Inputs
@@ -2606,6 +2637,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
             for p in self.pages()
             if self._tab_key(p) is None
         }
+        opened = more = False
         for p in list(self.pages()):
             if p not in self.pages():
                 continue
@@ -2655,8 +2687,12 @@ class SimulateWindow(QtWidgets.QMainWindow):
                         or n in before
                     ):
                         continue
+                if opened:
+                    more = True
+                    break
                 if self.open_window(p, w) is not None:
                     shown.add((key, n))
+                    opened = True
             # an SA page opened in its workspace (sa_start.py): the tab of the window it went
             # to is the one shown, not the last pane opened
             focus = getattr(p.sim, "focus_window", None)
@@ -2668,6 +2704,9 @@ class SimulateWindow(QtWidgets.QMainWindow):
                     self._tab_changed(self.tabs.currentIndex())
         self._layout_views()
         self._show_popups()
+        if more:
+            # (one at a time: all the panes of a workspace at once stop the window for a second)
+            QtCore.QTimer.singleShot(0, self, self._follow_windows)
 
     def close_tab(self, k: int) -> None:
         w = self.tabs.widget(k)
@@ -3063,9 +3102,9 @@ class SimulateWindow(QtWidgets.QMainWindow):
     def _auto_reload(self, sp: "SimulatedPage") -> None:
         why = sp.reload_why or "it changed"
         sp.reload_due = None
-        sp.reload_lib = False
+        library, sp.reload_lib = sp.reload_lib, False
         try:
-            sp.reload_page()
+            sp.reload_page(edited=not library)
         except Exception as exc:  # noqa: BLE001 -- say why, keep the simulation
             from ...infra import logsetup
 
@@ -3120,6 +3159,7 @@ class SimulateWindow(QtWidgets.QMainWindow):
         cur = self.current()
         self._set_panel_sources()
         self.outputs.clear()
+        self._pending_outputs = []  # (they are in their tab's log)
         if cur is not None:
             # the tab's log and the logs of the windows shown in it or opened from it
             fam = self.family(cur)
@@ -3601,7 +3641,6 @@ class SimulateWindow(QtWidgets.QMainWindow):
 
     def tick(self) -> None:
         """Poll every tab's simulation; the panels follow the current tab."""
-        cur = self.current()
         try:
             # before the tabs follow the engine's windows: a window that asked for its
             # drawing gets it now, and no tab sends it a second time
@@ -3610,18 +3649,24 @@ class SimulateWindow(QtWidgets.QMainWindow):
             from ...infra import logsetup
 
             logsetup.note_exception("sim.window.serve_viewers")
-        pending = self.__dict__.setdefault("_pending_outputs", [])
         for p in self.pages():
+            root = self.root_of(p)
+            p.sim.logs_events = p is root
             new = p.tick()
-            if new and cur is not None and (p is cur or self.root_of(p) is cur):
-                pending.extend(new)
+            if not new:
+                continue
+            for v in self.family(p):  # (none but the tab itself unless ``p`` is a tab)
+                v.mark_errors(new)
+            if root is self.current():
+                self._pending_outputs.extend(new)
         # the panels follow at 5 Hz, not every tick: each refresh re-sorts the log and walks
         # every line and tag
         now = time.monotonic()
         panels = now - getattr(self, "_panels_at", 0.0) >= PANEL_PERIOD_S
+        pending = self._pending_outputs
         if panels and pending:
-            self.outputs.add_entries(pending)
-            self._pending_outputs = []
+            self.outputs.add_entries(pending[:LOG_BATCH])
+            self._pending_outputs = pending[LOG_BATCH:][-options.LOG_LINES :]
         try:
             self._follow_windows()
         except Exception:  # noqa: BLE001 -- a window list problem must not stop the polling

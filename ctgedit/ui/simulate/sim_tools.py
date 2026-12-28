@@ -236,8 +236,8 @@ class SimTools:
     # -- snapshots ----------------------------------------------------------------------------
     def save_snapshot(self, path: str, done: Callable[[Optional[str]], None]) -> bool:
         """Write the simulation's state to ``path``: the tags written since the start with
-        their values (ctsim/scenario save), the tag property overrides, the window's page
-        variables. ``done(error)`` on the reader thread."""
+        their values (ctsim/scenario save), what is held, the tag property overrides, the
+        window's page variables. ``done(error)`` on the reader thread."""
         props: Dict[str, Dict[str, str]] = {}
         try:
             for t in self.sim.tags(page_only=False):
@@ -245,7 +245,8 @@ class SimTools:
                     props[t.name] = dict(t.overrides)
         except Exception:  # noqa: BLE001 -- the snapshot still saves the tags
             logsetup.note_exception("sim.sim_tools.save_snapshot")
-        page_vars = {t.name: {"value": t.value, "type": t.type} for t in self.sim.page_vars()}
+        page_vars = {t.name: {"value": t.value, "type": t.type, "held": t.held} for t in self.sim.page_vars()}
+        held = self.sim.held_names(page_vars=False)
 
         def got(body, err):
             if err is not None:
@@ -257,6 +258,7 @@ class SimTools:
                 "page": self.sim.page_name,
                 "project": self.sim.project,
                 "scenario": sc or {},
+                "held": held,
                 "tagProperties": props,
                 "pageVars": page_vars,
             }
@@ -278,8 +280,9 @@ class SimTools:
         return self._request("scenario", {"action": "save"}, got)
 
     def load_snapshot(self, path: str) -> str:
-        """Put a snapshot back: its tag values (its scenario played), its property overrides,
-        its page variables. '' when sent, else why not."""
+        """Put a snapshot back: its tag values (its scenario played), what it holds, its
+        property overrides, its page variables. The windows stay as they are. '' when sent,
+        else why not."""
         try:
             with open(path, encoding="utf-8") as fh:
                 snap = json.load(fh)
@@ -294,10 +297,20 @@ class SimTools:
         sc = snap.get("scenario") or {}
         if sc:
             sc = dict(sc)
-            sc.pop("clock", None)  # (the clock goes on: only the values come back)
+            for part in ("clock", "page"):  # (only the values come back)
+                sc.pop(part, None)
             sc.setdefault("description", "Snapshot %s" % path)
             if not self.play(sc):
                 return "its tag values could not be sent to the simulation, so nothing was changed"
+        # (a scenario does not write a held tag: its value is set by hand, once it is held)
+        values = {k.lower(): v for k, v in (sc.get("tags") or {}).items()}
+        held = list(snap.get("held") or ())
+        for name in held:
+            self.sim.set_held(name, True)
+        for name in dict.fromkeys(held + self.sim.held_names(page_vars=False)):
+            v = values.get(name.lower())
+            if v:
+                self.sim.set_tag(name, v.get("value"), v.get("quality"))
         # (from here a part that fails is named: the tag values are already on their way)
         failed: List[str] = []
         for name, fields in (snap.get("tagProperties") or {}).items():
@@ -308,16 +321,15 @@ class SimTools:
                     failed.append("%s.%s (%s)" % (name, field_, e))
         for name, v in (snap.get("pageVars") or {}).items():
             if isinstance(v, dict):
-                fn = getattr(self.sim, "set_page_var", None)
-                if fn is not None:
-                    try:
-                        fn(
-                            name,
-                            v.get("value"),
-                            "string" if str(v.get("type")).upper() == "STRING" else "int",
-                        )
-                    except Exception as e:  # noqa: BLE001  # swallow-ok: named in the result and the log
-                        failed.append("%s (%s)" % (name, e))
+                value = v.get("value")
+                type_ = "string" if str(v.get("type")).upper() == "STRING" else "int"
+                try:
+                    if v.get("held"):
+                        self.sim.set_held(name, True, page_var=True, type_=type_, value=value)
+                    else:
+                        self.sim.set_page_var(name, value, type_)
+                except Exception as e:  # noqa: BLE001  # swallow-ok: named in the result and the log
+                    failed.append("%s (%s)" % (name, e))
         if failed:
             self._log("error", "Snapshot partly loaded (%s): not set: %s." % (path, ", ".join(failed)))
             return "the tag values were put back, but these were not: %s" % ", ".join(failed)

@@ -9,7 +9,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
-from PySide6 import QtCore, QtWidgets  # noqa: E402
+from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
 from qtkit import app as _app
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1152,3 +1152,86 @@ def test_the_tag_and_equipment_windows_show_the_whole_name_and_the_comment(tmp_p
         dlg.close()
         dlg.deleteLater()
     PR.clear_scope_caches()
+
+
+def test_a_list_that_grows_measures_the_rows_on_screen_once(monkeypatch):
+    """A log's batch sets a row's cells one by one: each row on screen is measured once for
+    all of it, a row further down when it is scrolled into view."""
+    _app()
+    from ctgedit.ui import tables
+
+    t = _tree([("1.0 s", "a message", "here")], ("Time", "Message", "Where"))
+    tables.make_resizable(t, "Probe/growonce", stretch=1, caps={2: 400}, grow=True)
+    t.resize(900, 200)
+    t.show()
+    _pump()
+    measured = []
+    rows = tables.rows_on_screen
+
+    def spy(view):
+        for idx in rows(view):
+            measured.append(idx.row())
+            yield idx
+
+    monkeypatch.setattr(tables, "rows_on_screen", spy)
+    long = "a_long_function_name, a_file_name.ci:1234"
+    try:
+        for k in range(300):
+            it = QtWidgets.QTreeWidgetItem(["1.0 s", "b", "here"])
+            t.addTopLevelItem(it)
+            for c in range(3):
+                it.setText(c, "changed %d" % c)
+        t.topLevelItem(250).setText(2, long)
+        narrow = t.header().sectionSize(2)
+        _pump()
+        assert (
+            0 < len(measured) == len(set(measured)) <= 200 // t.visualItemRect(t.topLevelItem(0)).height() + 1
+        )
+        need = t.fontMetrics().horizontalAdvance(long)
+        assert t.header().sectionSize(2) < need
+        t.scrollToItem(t.topLevelItem(250))
+        _pump()
+        assert t.header().sectionSize(2) >= need > narrow
+    finally:
+        t.close()
+        t.deleteLater()
+
+
+def test_a_list_that_grows_fits_its_icons_and_measures_only_what_it_shows():
+    """The first fit of a long list does not read the rows below the view, and a cell that
+    comes later is given the room of its icon."""
+    _app()
+    from ctgedit.ui import tables
+
+    asked = set()
+
+    class Item(QtWidgets.QTreeWidgetItem):
+        def data(self, column, role):
+            if role == QtCore.Qt.DisplayRole:
+                asked.add(self.text_of)
+            return super().data(column, role)
+
+    t = _tree([], ("Time", "Type", "Message"))
+    t.setUniformRowHeights(True)
+    for k in range(400):
+        it = Item(["1.0 s", "Info", "a message"])
+        it.text_of = k
+        t.addTopLevelItem(it)
+    tables.make_resizable(t, "Probe/growicons", stretch=2, grow=True)
+    t.resize(900, 200)
+    asked.clear()
+    t.show()
+    try:
+        _pump()
+        assert asked and max(asked) < 60
+        pm = QtGui.QPixmap(16, 16)
+        pm.fill(QtCore.Qt.red)
+        first = t.topLevelItem(0)
+        first.setText(1, "A longer type")
+        first.setIcon(1, QtGui.QIcon(pm))
+        _pump()
+        idx = t.indexFromItem(first, 1)
+        assert t.header().sectionSize(1) >= t.sizeHintForIndex(idx).width()
+    finally:
+        t.close()
+        t.deleteLater()

@@ -475,6 +475,8 @@ def test_event_bodies_become_log_lines(hub, monkeypatch):
             "haltReason": "Array overrun",
         },
     )
+    page_task = {"task": 1, "function": "", "name": "page.entry", "state": "Halt", "haltCode": 0}
+    on("ctsim/taskExited", dict(page_task, haltReason="page closed", closed=True))
     on("ctsim/notSimulated", {"function": "PageDisplay", "count": 3})
     on(
         "ctsim/scenarioFinished",
@@ -494,6 +496,7 @@ def test_event_bodies_become_log_lines(hub, monkeypatch):
     assert ("error", "Tag not found (424)") in lines  # (the plain reading of the hardware error)
     assert any(e.call == 'TagRead("X", 0, "")' for e in entries)
     assert ("error", "Task 6 ended (PageDisplay): Array overrun (hardware error 259)") in lines
+    assert ("log", "Task 1 ended (page.entry): page closed") in lines  # (no error)
     assert ("not_simulated", "PageDisplay is not simulated") in lines
     assert ("error", "The scenario ended: 1 passed, 1 failed, 0 skipped, 0 errors") in lines
     assert ("error", "Scenario: expect WTP_T201_LT wanted 99, got 85") in lines
@@ -828,6 +831,27 @@ def test_used_tags_of_another_page_are_not_taken_and_the_page_list_starts_again(
     answers["usedTags"] = ("Mixer", ["Lim_LimitLow"])
     sim._poll_used(s, sim._gen)
     assert sim._used_from == 0
+
+
+def test_a_tag_cicode_names_by_its_equipment_is_that_tag(hub):
+    sim = _sim(hub)
+    sim.page_name, sim._window, sim._page_tags = "Mixer", 0, []
+
+    class Stub:
+        def request_async(self, name, args, cb, **kw):
+            if name == "usedTags":
+                names = ["Nowhere", "Line1.Pump.Speed", "Pump_Speed"]
+                by = [{"function": f, "file": "", "line": 0} for f in ("A", "B", "C")]
+                cb({"window": 0, "page": "Mixer", "count": 3, "names": names, "by": by}, None)
+            elif name == "tags":
+                assert args["names"] == ["Nowhere", "Line1.Pump.Speed", "Pump_Speed"]
+                tag = {"name": "Pump_Speed", "equipment": "Line1.Pump", "item": "Speed", "type": "REAL"}
+                cb({"tags": [tag, dict(tag)], "unknown": ["Nowhere"]}, None)
+
+    sim._subscribe = lambda *a: None
+    sim._poll_used(Stub(), sim._gen)
+    assert [(t.name, t.defined) for t in sim._page_tags] == [("Pump_Speed", True), ("Nowhere", False)]
+    assert sim._page_tags[1].used_by == "A" and sim._page_tags[0].used_by in ("B", "C")
 
 
 def test_used_where_says_the_function_file_and_line():

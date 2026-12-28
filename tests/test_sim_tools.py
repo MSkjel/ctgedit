@@ -40,6 +40,7 @@ class _Sim:
         self.clock = _Clock()
         self.props = []
         self.vars = []
+        self.held = []
 
     def _add_log(self, e):
         self.logs.append(e.text)
@@ -64,6 +65,17 @@ class _Sim:
 
     def set_page_var(self, name, value, type_=""):
         self.vars.append((name, value, type_))
+
+    def held_names(self, page_vars=True):
+        return list(self.held)
+
+    def set_held(self, name, held, page_var=False, type_="", value=None):
+        self._session.sent.append(("hold", name, value))
+        if not page_var:
+            self.held.append(name)
+
+    def set_tag(self, name, value, quality=None):
+        self._session.sent.append(("set", name, value, quality))
 
 
 def test_each_generator_is_a_scenario_step():
@@ -172,7 +184,7 @@ def test_a_snapshot_saves_the_tags_the_overrides_and_the_page_variables(tmp_path
     snap = json.load(open(path, encoding="utf-8"))
     assert snap["format"] == T.SNAPSHOT_FORMAT
     assert snap["tagProperties"] == {"Level": {"ENG_FULL": "500"}}
-    assert snap["pageVars"] == {"Mode": {"value": 2, "type": "INT"}}
+    assert snap["pageVars"] == {"Mode": {"value": 2, "type": "INT", "held": False}}
     # loaded: the tags played (no clock: time goes on), the overrides and page variables set
     assert t.load_snapshot(path) == ""
     played = s.sent[-1][1]["scenario"]
@@ -182,6 +194,35 @@ def test_a_snapshot_saves_the_tags_the_overrides_and_the_page_variables(tmp_path
     other = tmp_path / "x.json"
     other.write_text('{"format": "ctsim-scenario/0"}', encoding="utf-8")
     assert "not a ctgedit snapshot" in t.load_snapshot(str(other))
+
+
+def test_a_snapshot_holds_again_what_it_held_and_opens_no_page(tmp_path):
+    """The scenario it plays writes no held tag, so those are set by hand, after they are held
+    (Cicode writes nothing in between); the page of the first window stays as it is."""
+    scenario = {
+        "page": {"window": 0, "name": "FxMaster"},
+        "tags": {n: {"value": v, "quality": "good"} for n, v in (("LEVEL", 7), ("Run", 1), ("Speed", 5))},
+    }
+    s = _Session({("scenario", "save"): {"scenario": scenario}})
+    sim = _Sim(s)
+    sim.held = ["Level"]
+    mode = TagInfo("Mode", type="INT", value=2, page_var=True, held=True)
+    sim.page_vars = lambda: [mode]
+    t = T.SimTools(sim)
+    path = str(tmp_path / "snap.json")
+    assert t.save_snapshot(path, lambda err: None)
+    # another day: nothing of it is held, another tag is
+    del s.sent[:]
+    sim.held = ["Run"]
+    assert t.load_snapshot(path) == ""
+    assert "page" not in s.sent[0][1]["scenario"]
+    assert s.sent[1:] == [
+        ("hold", "Level", None),
+        ("set", "Level", 7, "good"),
+        ("set", "Run", 1, "good"),
+        ("hold", "Mode", 2),
+    ]
+    assert sim.vars == []
 
 
 def test_a_call_runs_in_the_tabs_window_and_its_outcome_is_kept():

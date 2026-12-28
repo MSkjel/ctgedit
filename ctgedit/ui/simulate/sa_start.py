@@ -30,14 +30,47 @@ def _ini_has(path: str, section: str, key: str) -> Tuple[bool, str]:
     return False, ""
 
 
+def _project_dirs(project_dir: str) -> List[str]:
+    """The project's folder, then its included projects'."""
+    try:
+        from ...format.projects import include_search_dirs
+
+        return [project_dir] + include_search_dirs(project_dir)
+    except Exception:  # noqa: BLE001
+        logsetup.note_exception("sim.sa_start._project_dirs")
+        return [project_dir]
+
+
+def _parameter(dirs: List[str], section: str, key: str) -> str:
+    """The value of a parameter of the project (the Parameters table, param.dbf)."""
+    from ...format.dbf import Dbf
+
+    for d in dirs:
+        try:
+            with Dbf(os.path.join(d, "param.dbf"), writable=False) as table:
+                for i in range(table.nrec):
+                    r = table.read(i)
+                    if (
+                        r[:1] != b"*"
+                        and table.field(r, "SECTION").strip().lower() == section.lower()
+                        and table.field(r, "NAME").strip().lower() == key.lower()
+                        and table.field(r, "DATA").strip()
+                    ):
+                        return table.field(r, "DATA").strip()
+        except OSError, ValueError, KeyError:  # swallow-ok: no Parameters table to read
+            continue
+    return ""
+
+
 def startup_candidates(project_dir: str) -> List[str]:
     """The startup page names in the engine's order (engine Sim/RuntimeStartup.cs
     StartupPage): [MultiMonitors] StartupPageScreen1, [Page] Startup, then the default
     'Startup'. Each from the project folder's citect.ini when it has the key, else the active
-    install's citect.ini (the computer's: ParameterGet)."""
+    install's citect.ini (the computer's: ParameterGet); then from the project's Parameters."""
     from ...io import citect_config
 
     own = os.path.join(project_dir, "citect.ini")
+    dirs = _project_dirs(project_dir)
     out: List[str] = []
     for sec, key in (("MultiMonitors", "StartupPageScreen1"), ("Page", "Startup")):
         has, v = _ini_has(own, sec, key) if os.path.isfile(own) else (False, "")
@@ -46,9 +79,9 @@ def startup_candidates(project_dir: str) -> List[str]:
                 v = citect_config.ini_value(sec, key, "")
             except OSError:
                 v = ""
-        v = (v or "").strip()
-        if v and v.lower() not in (x.lower() for x in out):
-            out.append(v)
+        for name in ((v or "").strip(), _parameter(dirs, sec, key)):
+            if name and name.lower() not in (x.lower() for x in out):
+                out.append(name)
     if "startup" not in (x.lower() for x in out):
         out.append("Startup")
     return out
@@ -85,13 +118,7 @@ def workspace_start(project_dir: str, page_name: str = "") -> Optional[Tuple[str
     include chain decides (the engine shows that one)."""
     if not project_dir or not os.path.isdir(project_dir):
         return None
-    try:
-        from ...format.projects import include_search_dirs
-
-        dirs = [project_dir] + include_search_dirs(project_dir)
-    except Exception:  # noqa: BLE001
-        logsetup.note_exception("sim.sa_start.workspace_start")
-        dirs = [project_dir]
+    dirs = _project_dirs(project_dir)
     for name in startup_candidates(project_dir):
         path = _find_page(name, dirs)
         if not path:

@@ -410,7 +410,7 @@ def test_simulate_reloads_once_after_the_editors_genie_update_landed(tmp_path, m
     with open(lib, "w") as fh:
         fh.write("a")
 
-    def page(path, parsed=None, doc=None):
+    def page(*_a):
         p = _rect_page()
         p._sim_libraries = [lib]
         return p

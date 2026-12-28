@@ -54,6 +54,7 @@ def test_log_entry_keeps_the_traceback_and_the_object():
 def test_errors_marked_on_the_page_and_show_on_page():
     _app()
     from PySide6 import QtCore, QtWidgets
+    from qtkit import canvas_picture
     from ctgedit.ui.simulate.ctsim_source import log_entry
     from ctgedit.ui.simulate.sources import FakeSimulation
     from ctgedit.ui.simulate.window import SimulateWindow
@@ -67,13 +68,23 @@ def test_errors_marked_on_the_page_and_show_on_page():
         e = log_entry(1.0, _BODY)
         other = log_entry(1.0, dict(_BODY, page="AnotherPage"))
         info = log_entry(1.0, dict(_BODY, level="info"))
-        sp._mark_errors([e, e, other, info])
+        sp.mark_errors([e, e, other, info])
         assert sp.canvas.errors() == {11: (2, e.text, "error")}
         # the mark draws (a grab paints drawForeground) and the tool tip says it
         assert not sp.canvas.grab().isNull()
         at = sp.canvas.mapFromScene(QtCore.QPointF(140, 130))
         tip = sp.canvas.tooltip_at(at)
         assert "AN 11: 2 errors. Last: Tag not found (424)" in tip
+        # a warning is told by the tool tip alone, and says nothing over an error
+        warn = log_entry(1.0, dict(_BODY, level="warning", text="Late"))
+        sp.canvas.clear_errors()
+        plain = canvas_picture(sp.canvas)
+        sp.mark_errors([warn])
+        assert canvas_picture(sp.canvas) == plain
+        assert "AN 11: 1 warning. Last: " in sp.canvas.tooltip_at(at)
+        sp.mark_errors([e, warn, e])
+        assert sp.canvas.errors() == {11: (2, e.text, "error")}
+        assert canvas_picture(sp.canvas) != plain
         # Outputs: the details and Show on Page
         win.outputs.add_entries([e])
         win.outputs.log.setCurrentItem(win.outputs.log.topLevelItem(0))
@@ -81,7 +92,7 @@ def test_errors_marked_on_the_page_and_show_on_page():
         assert "Traceback" in win.outputs.details.toPlainText()
         assert win.outputs.log.topLevelItem(0).text(P.COL_CALL) == 'TagRead("NoSuch", 0, "")'
         # the page's own expression of the object (the rect's MVX / COL_A / CMD)
-        assert "MVX = (Tank1.Level)^(0,200)" in win.outputs.details.toPlainText()
+        assert "Horizontal movement: (Tank1.Level)^(0,200)" in win.outputs.details.toPlainText()
         win.outputs.show_button.click()
         assert sp.canvas._shown_an == 11
         assert not win.show_log_object(log_entry(1.0, dict(_BODY, an=999)))
@@ -96,7 +107,7 @@ def test_errors_marked_on_the_page_and_show_on_page():
         # (the Not simulated list, another tab, stays)
         assert win.outputs.not_sim.topLevelItemCount() == not_sim
         assert win.outputs.clear_button.text() == "Clear Log"
-        sp._mark_errors([e])
+        sp.mark_errors([e])
         assert sp.canvas.errors() == {11: (1, e.text, "error")}
         # a new page in the tab: its marks go
         sp.canvas.clear_errors()

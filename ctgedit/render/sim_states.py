@@ -1044,8 +1044,9 @@ class SimLayer:
         self._map_serial = None
         self._keys_serial = None
 
-    def rebind(self) -> None:
-        """Draw the states again over the scene's (new) items."""
+    def rebind(self, rebuilt: Optional[set] = None) -> None:
+        """Draw the states again over the scene's new items: those of the records ``rebuilt``,
+        by default all."""
         if self._page() is None:
             return
         self._map_serial = None
@@ -1057,7 +1058,7 @@ class SimLayer:
             idx = self._index_of.get(an)
             if idx is not None:
                 todo.update(self._subtree(idx))
-        for i in sorted(todo):
+        for i in sorted(todo if rebuilt is None else todo & rebuilt):
             self._refresh(i, force=i not in self._applied)
         if self._runtime:
             self._runtime = False

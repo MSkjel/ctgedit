@@ -634,8 +634,12 @@ class EngineSimulation:
             return self._page_tags is not None
 
     # -- StateSource ------------------------------------------------------------------
+    def _start_demo(self, page_path: str, page) -> None:
+        if self.demo_values:
+            self.fake.start(page_path, page)
+
     def start(self, page_path: str, page) -> None:
-        self.fake.start(page_path, page)
+        self._start_demo(page_path, page)
         self.page_path = page_path or ""
         self.page = page
         self.project = self._project or (os.path.dirname(os.path.abspath(page_path)) if page_path else "")
@@ -685,7 +689,7 @@ class EngineSimulation:
             self.page = page
             self.model = model
             self.page_name = page_name or os.path.splitext(os.path.basename(page_path))[0]
-        self.fake.start(page_path, page)
+        self._start_demo(page_path, page)
 
     def same_simulation(self, other) -> bool:
         """``other`` (another tab's source) is of the same simulation: it shares the session, or
@@ -1122,8 +1126,7 @@ class EngineSimulation:
             S.LogEntry(
                 self._now(),
                 "log",
-                "Startup page %s in window 0 (%s); %s "
-                "opens in its workspace." % (master, sp.get("source") or "", self.page_name),
+                "%s opens in the workspace of %s." % (self.page_name, master),
             )
         )
         with self._lock:
@@ -1206,8 +1209,7 @@ class EngineSimulation:
             S.LogEntry(
                 self._now(),
                 "log",
-                "Startup page %s in window 0 (%s); %s shows "
-                "once the startup code has run." % (start, sp.get("source") or "", self.page_name),
+                "%s shows once the startup code has run." % self.page_name,
             )
         )
         try:
@@ -1414,13 +1416,7 @@ class EngineSimulation:
                     function=fn,
                 )
             )
-        if not tasks and body.get("pending"):
-            self._add_log(
-                S.LogEntry(
-                    self._now(), "log", "Startup: the project's startup code runs once window 0 shows a page."
-                )
-            )
-        elif not tasks:
+        if not tasks and not body.get("pending"):  # (waiting: the notes say so)
             self._add_log(S.LogEntry(self._now(), "log", "Startup: the project has no startup code."))
         for n in body.get("notes") or ():
             # (the notes about code that did not compile were logged at connect)
@@ -1466,7 +1462,7 @@ class EngineSimulation:
         again (the whole set first); its drawing summary goes to the engine. ``model`` = the
         model, or the helper's job that makes it (window.page_model_file_job: waited for on a
         thread of its own, then sent)."""
-        self.fake.start(page_path, page)
+        self._start_demo(page_path, page)
         with self._lock:
             self.page_name = page_name
             self.page_path = page_path or self.page_path
@@ -1516,7 +1512,7 @@ class EngineSimulation:
         """The page changed in the editor: open it again in its window with the new model
         (its rows run from now on; the page's open events run again)."""
         if page is not None:
-            self.fake.start(self.page_path, page)
+            self._start_demo(self.page_path, page)
             self.page = page
         self.model = model
         with self._lock:
@@ -1685,7 +1681,7 @@ class EngineSimulation:
                 return
             got = str(body.get("page") or "") if isinstance(body, dict) else ""
             if got and not self._same_page(got):
-                self._page_taken(gen, window, got)
+                self._other_page_shown(gen, window, got)
                 return
             st = page_state_from_json(body, page=self.page_name, replace=True)
             st.window = window
@@ -2678,14 +2674,18 @@ class EngineSimulation:
             else:
                 self.set_held(w, False)
 
-    def held_names(self) -> List[str]:
-        """What the simulation holds at its value, by name."""
+    def held_names(self, page_vars: bool = True) -> List[str]:
+        """What the simulation holds at its value, by name; its tags alone without
+        ``page_vars``."""
         with self._lock:
             s = self._session
             if s is None:
                 return []
-            names = {w[1] if isinstance(w, tuple) else w for w in s.held.values()}
-            names |= {t.name for t in list(self._page_tags or ()) + self._page_vars if t.held}
+            names = {w for w in s.held.values() if not isinstance(w, tuple)}
+            names |= {t.name for t in self._page_tags or () if t.held}
+            if page_vars:
+                names |= {w[1] for w in s.held.values() if isinstance(w, tuple)}
+                names |= {t.name for t in self._page_vars if t.held}
         return sorted(names, key=str.lower)
 
     def clear_held(self) -> None:
@@ -3054,6 +3054,14 @@ class EngineSimulation:
         return sorted(names, key=str.lower)
 
     # -- the log -----------------------------------------------------------------------------
+    #: the simulation's own lines go to this log too. Off for a window shown inside a tab's
+    #: page or over it: every view of a simulation gets its events, the tab's log takes them.
+    logs_events = True
+
+    def _add_event_log(self, entry: S.LogEntry) -> None:
+        if self.logs_events:
+            self._add_log(entry)
+
     def _add_log(self, entry: S.LogEntry) -> None:
         with self._lock:
             self._log.append(entry)
@@ -3156,7 +3164,7 @@ class EngineSimulation:
         start, _n, left, fns = b
         top = sorted(fns.items(), key=lambda kv: -kv[1])[:3]
         names = ", ".join("%s %d" % (f or "?", n) for f, n in top)
-        self._add_log(
+        self._add_event_log(
             S.LogEntry(
                 self._now(),
                 "log",
@@ -3195,14 +3203,14 @@ class EngineSimulation:
             elif ev == "userChanged":
                 self._take_user(body, gen)
             elif ev == "log":
-                self._add_log(log_entry(self._event_time(body), body))
+                self._add_event_log(log_entry(self._event_time(body), body))
             elif ev == "notSimulated":
                 fn = str(body.get("function") or "")
                 try:
                     count = int(body.get("count") or 1)
                 except TypeError, ValueError:
                     count = 1
-                self._add_log(
+                self._add_event_log(
                     S.LogEntry(
                         self._event_time(body),
                         "not_simulated",
@@ -3234,7 +3242,7 @@ class EngineSimulation:
             if self._session is not None:
                 self._session.held_by_debugger = paused
         if paused and was is None:
-            self._add_log(
+            self._add_event_log(
                 S.LogEntry(
                     self._now(),
                     "log",
@@ -3280,10 +3288,10 @@ class EngineSimulation:
         if body.get("stopped"):
             text += " (stopped)"
         bad = bool(body.get("failed") or body.get("errors"))
-        self._add_log(S.LogEntry(self._now(), "error" if bad else "log", text))
+        self._add_event_log(S.LogEntry(self._now(), "error" if bad else "log", text))
         for f in (body.get("failures") or ())[:20]:
             if isinstance(f, dict):
-                self._add_log(
+                self._add_event_log(
                     S.LogEntry(
                         self._now(),
                         "error",
@@ -3321,13 +3329,13 @@ class EngineSimulation:
                 why,
                 " (hardware error %s)" % code if code else "",
             )
-            kind = "error"
+            kind = "log" if body.get("closed") else "error"
         else:
             text = "%s ended%s" % (what, " (%s)" % fn if fn else "")
             if "result" in body and body["result"] not in (None, ""):
                 text += ", returned %s" % body["result"]
             kind = "log"
-        self._add_log(S.LogEntry(self._event_time(body), kind, text, function=fn, category="task"))
+        self._add_event_log(S.LogEntry(self._event_time(body), kind, text, function=fn, category="task"))
 
     def _task_burst_full(self, fn: str) -> bool:
         """Count a plain task event; True when this second already listed TASK_BURST (the
@@ -3406,31 +3414,24 @@ class EngineSimulation:
             self._used_busy = True
 
         def got_rows(names, where, body, err):
-            rows = []
-            if err is None:
-                rows = [_tag_info(r, page_reads=True) for r in C.tag_page_from(body).tags]
-            seen = {t.name.lower() for t in rows}
-            for n in names:
-                if n.lower() not in seen:
-                    rows.append(
-                        S.TagInfo(
-                            name=n,
-                            type="REAL",
-                            page_reads=True,
-                            defined=False,
-                            comment="Used by the page's Cicode",
-                        )
-                    )
-            for t in rows:
+            if err is not None:
+                return
+            # (the tag of each name, in their order, but the names it does not know: Cicode may
+            # call one Equipment.Item)
+            unknown = {str(n) for n in body.get("unknown") or ()}
+            names = [n for n in names if n not in unknown] + [n for n in names if n in unknown]
+            rows = [_tag_info(r, page_reads=True) for r in C.tag_page_from(body).tags]
+            rows += [S.TagInfo(name=n, page_reads=True, defined=False) for n in names if n in unknown]
+            for n, t in zip(names, rows):
                 t.cicode_used = True
-                t.used_by = where.get(t.name.lower(), "")
+                t.used_by = where.get(n.lower(), "")
                 if not t.comment:
                     t.comment = "Used by the page's Cicode"
             with self._lock:
                 if gen != self._gen or self._used_for != key:
                     return
                 have = {t.name.lower() for t in (self._page_tags or ())}
-                rows = [t for t in rows if t.name.lower() not in have]
+                rows = [t for k, t in {t.name.lower(): t for t in rows}.items() if k not in have]
                 self._used_rows += rows
                 if self._page_tags is not None:
                     self._page_tags = list(self._page_tags) + rows
@@ -3469,7 +3470,7 @@ class EngineSimulation:
                     self._used_from = 0
                     return
                 self._used_from = max(self._used_from, frm + len(names))
-                have = {t.name.lower() for t in (self._page_tags or ())}
+                have = {n for t in (self._page_tags or ()) for n in t.names()}
             new = [n for n in names if n.lower() not in have]
             if new:
                 try:
@@ -3657,31 +3658,7 @@ class EngineSimulation:
             if mine and serial is not None and self._base is not None and serial <= self._base:
                 return  # older than the whole state drawn: in it already
         if page and not self._same_page(page):
-            # the server shows another page in this window now: a navigation (PageDisplay from
-            # the page's code) the windowsChanged that follows names with its drawing file, so
-            # the tab follows it; a server that sends no windowsChanged (or a page without a
-            # file): another tab took the window, back to the demo
-            with self._lock:
-                # (a tab on a window Cicode opened always follows: a pane or popup that
-                # shows another page is a navigation, never another tab's page)
-                follow = self._windows_seen or self.attach_window is not None
-                s = self._session
-                # once per page shown there (every scan of it sends one)
-                ask = follow and self._other_page.lower() != page.lower()
-                if follow:
-                    self._other_page = page
-                    self._live = False
-                    self._held = True
-                    self._changes = {}
-                    # (what was kept of the tab's page there is of a display that ended)
-                    self._buffers.pop(window, None)
-            if not follow:
-                self._page_taken(gen, window, page)
-            elif s is not None and ask:
-                # the windows say which: a navigation the tab follows, or a state of another
-                # page sent before this page opened in the window (no windowsChanged follows
-                # then: the windows are the same as the last ones sent)
-                self._ask_windows(s, gen)
+            self._other_page_shown(gen, window, page)
             return
         objs = object_states_from_json(body.get("objects") or ())
         # every pageChanged carries the page's whole drawn list (none = nothing drawn); the
@@ -3702,6 +3679,34 @@ class EngineSimulation:
         # (no clock from it: PAGE's 'scan' counts the page's scans, it carries no time)
         if live and s is not None:
             self._fill_trends(s, gen, window, objs)  # (pens the page's code gave a trend)
+
+    def _other_page_shown(self, gen: int, window: int, page: str) -> None:
+        """The server shows another page in this tab's window (a pageChanged or a page state
+        names it): a navigation the windows name with its drawing file, so the tab follows it.
+        A server that sends no windowsChanged: another tab took the window, back to the demo."""
+        with self._lock:
+            if gen != self._gen or window != self._window:
+                return
+            # (a tab on a window Cicode opened always follows: a pane or popup that shows
+            # another page is a navigation, never another tab's page)
+            follow = self._windows_seen or self.attach_window is not None
+            s = self._session
+            # once per page shown there (every scan of it sends one)
+            ask = follow and self._other_page.lower() != page.lower()
+            if follow:
+                self._other_page = page
+                self._live = False
+                self._held = True
+                self._changes = {}
+                # (what was kept of the tab's page there is of a display that ended)
+                self._buffers.pop(window, None)
+        if not follow:
+            self._page_taken(gen, window, page)
+        elif s is not None and ask:
+            # the windows say which: a navigation the tab follows, or a state of another page
+            # sent before this page opened in the window (no windowsChanged follows then: the
+            # windows are the same as the last ones sent)
+            self._ask_windows(s, gen)
 
     def _keep(self, window: int, page: str, n: int, serial: Optional[int], body: Dict[str, Any]) -> None:
         """Keep a pageChanged of ``window`` until its whole state is taken (the lock is

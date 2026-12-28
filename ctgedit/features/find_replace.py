@@ -91,6 +91,10 @@ FIELD_NAMES = {
     "AI_EXPR": "Alarm equipment",
     "EXPR": "Expression",
     "MSG_LOG": "Log message",
+    **{"COL_" + c: "Fill colour condition " + c for c in "BCDE"},
+    **{"TXT_" + c: "Display value condition " + c for c in "BCDE"},
+    **{"VAR_" + c: "Symbol condition " + c for c in "ABCDE"},
+    **{"PEN%d" % n: "Pen %d" % n for n in range(1, 9)},
 }
 PAGE_COLUMNS = (
     "TITLE",
@@ -700,13 +704,34 @@ def _traced_params(r, key: str, levels: int) -> Optional[frozenset]:
     return frozenset(names)
 
 
-def field_label(key: str) -> str:
+def field_name(key: str) -> str:
+    """The object sheet's name of a record key ('VISIBLE' -> 'Hidden when'), '' without one."""
     up = key.upper()
-    name = FIELD_NAMES.get(up)
     m = _ROW_KEY.match(up)
     if m:
-        name = "%s %s text" % ("State" if m.group(1) == "STATE" else "Array row", m.group(2))
+        return "%s %s text" % ("State" if m.group(1) == "STATE" else "Array row", m.group(2))
+    return FIELD_NAMES.get(up, "")
+
+
+def field_label(key: str) -> str:
+    name = field_name(key)
     return "%s (%s)" % (name, key) if name else key
+
+
+def named_fields(props) -> list:
+    """(name, value) of the fields of ``props`` ({key: text}) an object's sheet has a name for;
+    the rest are the record's own."""
+    out = []
+    for k, v in props.items():
+        v = str(v or "")
+        if k.upper().startswith("METADATA_"):
+            name, _eq, v = v.partition("=")
+            name = "Metadata " + name
+        else:
+            name = field_name(k)
+        if name and v.strip():
+            out.append((name, v))
+    return out
 
 
 def own_fields(doc, index: int) -> list:

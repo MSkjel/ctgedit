@@ -97,7 +97,7 @@ def test_the_startup_page_and_its_code_come_before_the_page(servers, hub, page_f
         # is asked for once
         assert "openPage" not in names
         assert names.count("load") == 1
-        assert any("Startup page Menu in window 0" in t for t in log), log
+        assert any(t == "Mixer shows once the startup code has run." for t in log), log
         assert any("Startup: _CitectBegin runs as task 1" in t for t in log), log
         assert any("the startup code ran (1.0 s simulated) before the page showed" in t for t in log), log
     finally:

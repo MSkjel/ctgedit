@@ -427,6 +427,16 @@ def test_simulate_tabs_close_on_a_middle_click_and_have_a_menu(sim, monkeypatch)
     _pump()
     assert win.tabs.count() == 2
     bar = win.tabs.tabBar()
+    # (each tab has the editor's close button, and it closes its own tab after a move)
+    from ctgedit.ui.panels.doc_tabs import TabCloseButton
+
+    side = QtWidgets.QTabBar.RightSide
+    third = win.open_page("", page=_page(name="mid"), sim=FakeSimulation(), run=False)
+    assert all(isinstance(bar.tabButton(k, side), TabCloseButton) for k in range(bar.count()))
+    bar.moveTab(win.tabs.indexOf(third), 0)
+    bar.tabButton(0, side).click()
+    _pump()
+    assert [win.tabs.widget(k) for k in range(win.tabs.count())] == [sp, sp2]
     asked = []
     bar.tabMenuRequested.disconnect(win._tab_menu)  # (its menu would wait for a click)
     bar.tabMenuRequested.connect(lambda k, pos: asked.append(k))

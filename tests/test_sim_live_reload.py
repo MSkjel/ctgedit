@@ -159,7 +159,7 @@ def test_a_saved_ci_file_is_reloaded_after_the_last_change(tmp_path):
         assert wait_for(lambda: len(s.sent) == 2, timeout=15, pump=_pump)
         errs = [e for e in sim.log if e.kind == "error"]
         assert errs[0].file == f and errs[0].line == 12 and "E2041" in errs[0].text, errs
-        assert errs[-1].text == "Pumps.ci was not reloaded: 1 compile error(s)."
+        assert len(errs) == 1  # (the simulator says itself that it refused the file)
         # the setting off: no reload
         from ctgedit.ui.simulate import options
 
@@ -274,7 +274,7 @@ def test_a_page_edited_in_the_editor_reloads_a_second_after_the_last_edit(page_f
     from ctgedit.ui.simulate import window as W
     from ctgedit.ui.simulate.live_reload import PAGE_DEBOUNCE_S
 
-    monkeypatch.setattr(W, "runtime_page", lambda path, parsed=None, doc=None: _rect_page())
+    monkeypatch.setattr(W, "runtime_page", lambda *_a: _rect_page())
     doc = _Doc(page_file)
     win = W.SimulateWindow()
     try:
@@ -329,7 +329,7 @@ def test_a_saved_library_reloads_the_pages_that_use_it(tmp_path, page_file, monk
     _write(lib, "a")
     _write(other, "a")
 
-    def page(path, parsed=None):
+    def page(*_a):
         p = _rect_page()
         p._sim_libraries = [lib]
         return p
@@ -369,7 +369,7 @@ def test_a_page_saved_by_another_program_reloads_from_its_file(page_file, monkey
     from ctgedit.ui.simulate import options
     from ctgedit.ui.simulate import window as W
 
-    monkeypatch.setattr(W, "runtime_page", lambda path, parsed=None, doc=None: _rect_page())
+    monkeypatch.setattr(W, "runtime_page", lambda *_a: _rect_page())
     monkeypatch.setattr(W, "page_model", lambda path, doc=None: {"page": "FxPage"})
     win = W.SimulateWindow()
     try:
@@ -409,7 +409,7 @@ def test_a_tab_follows_the_document_the_editor_reloaded(page_file, monkeypatch):
     from ctgedit.ui.simulate import live_reload as L
     from ctgedit.ui.simulate import window as W
 
-    monkeypatch.setattr(W, "runtime_page", lambda path, parsed=None, doc=None: _rect_page())
+    monkeypatch.setattr(W, "runtime_page", lambda *_a: _rect_page())
     old, new = _Doc(page_file), _Doc(page_file)
     open_docs = [old]
     monkeypatch.setattr(L, "editor_documents", lambda path: list(open_docs))
@@ -502,7 +502,7 @@ def test_the_pane_takes_the_document_of_the_sa_page(tmp_path, monkeypatch):
     master = str(proj / "Master.ctg")
     for p in (content, master):
         open(p, "wb").close()
-    monkeypatch.setattr(W, "runtime_page", lambda path, parsed=None, doc=None: _rect_page())
+    monkeypatch.setattr(W, "runtime_page", lambda *_a: _rect_page())
     monkeypatch.setattr(W, "page_model_cached", lambda path: None)
     monkeypatch.setattr(W, "page_model_file_job", lambda path: None)
     win = W.SimulateWindow()
@@ -533,7 +533,7 @@ def test_the_editors_own_update_does_not_reload_a_running_simulation(page_file, 
     import types
     from ctgedit.ui.simulate import window as W
 
-    monkeypatch.setattr(W, "runtime_page", lambda path, parsed=None, doc=None: _rect_page())
+    monkeypatch.setattr(W, "runtime_page", lambda *_a: _rect_page())
     doc = _Doc(page_file)
     doc._undo = []
     doc.ui = types.SimpleNamespace(auto_changes=[])

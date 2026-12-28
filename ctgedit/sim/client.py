@@ -2913,6 +2913,8 @@ class Hub:
         self._opening: Dict[Tuple[str, str], threading.Lock] = {}
         #: opened ahead (prestart) for a page whose tab has not asked yet
         self._ahead: set = set()
+        #: acquires under way: they may wait for an opening in progress
+        self._waiting: collections.Counter = collections.Counter()
 
     @staticmethod
     def _key(project: str, root: Optional[str]) -> Tuple[str, str]:
@@ -2925,7 +2927,12 @@ class Hub:
         key = self._key(project, root)
         with self._lock:
             self._ahead.discard(key)
-        return self._take(key, project, root, 1, kw)
+            self._waiting[key] += 1
+        try:
+            return self._take(key, project, root, 1, kw)
+        finally:
+            with self._lock:
+                self._waiting[key] -= 1
 
     def _take(self, key, project: str, root: Optional[str], refs: int, kw) -> Session:
         root = (root or "").strip() or None
@@ -2963,14 +2970,14 @@ class Hub:
             self._ahead.add(key)
 
         def run():
+            with self._lock:
+                if key not in self._ahead:
+                    return  # (its acquire came first and opens it, or nobody wants it now)
             try:
                 self._take(key, project, root, 0, kw)
             except Exception:  # noqa: BLE001 -- swallow-ok: the real acquire reports it
                 return
-            with self._lock:
-                wanted = key in self._ahead or self._refs.get(key, 0) > 0
-            if not wanted:
-                self.close_unused()
+            self._end_unwanted()
 
         gcguard.before_worker()
         threading.Thread(target=run, daemon=True, name="ctsim-prestart").start()
@@ -2979,7 +2986,16 @@ class Hub:
         """End the sessions opened ahead that nobody took."""
         with self._lock:
             self._ahead.clear()
-            idle = [k for k in self._sessions if self._refs.get(k, 0) <= 0]
+        self._end_unwanted()
+
+    def _end_unwanted(self) -> None:
+        """End the sessions nobody has, waits for or expects."""
+        with self._lock:
+            idle = [
+                k
+                for k in self._sessions
+                if self._refs.get(k, 0) <= 0 and not self._waiting[k] and k not in self._ahead
+            ]
             gone = [self._forget(k) for k in idle]
         self._close_soon(gone)
 

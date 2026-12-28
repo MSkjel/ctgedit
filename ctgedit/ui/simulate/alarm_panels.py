@@ -10,6 +10,7 @@ from typing import Any, Dict, Optional
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from .. import tables
+from ..elide import NameDelegate
 from ..style import theme
 
 #: the states the Alarms tab sets (ctsim/setAlarm's words) and how it names them
@@ -95,6 +96,8 @@ class _ListPanel(QtWidgets.QWidget):
     #: the columns that hide while the list is narrower than this (the main ones get the room)
     WIDE_COLUMNS: tuple = ()
     WIDE = 420
+    #: the columns of names, cut where they do not differ
+    NAME_COLUMNS = (0,)
     #: column -> its width in text (tables.make_resizable ``fixed``)
     FIXED: dict = {}
 
@@ -118,6 +121,9 @@ class _ListPanel(QtWidgets.QWidget):
         self.tree.setUniformRowHeights(True)
         self.tree.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self.tree.setAccessibleName(self.KEY)
+        self._cut = NameDelegate(self.tree)
+        for c in self.NAME_COLUMNS:
+            self.tree.setItemDelegateForColumn(c, self._cut)
         # (the columns fit the panel)
         tables.make_resizable(
             self.tree, "SimulateWindow/" + self.KEY.lower(), stretch=0, fit_view=True, fixed=self.FIXED
@@ -173,6 +179,12 @@ class _ListPanel(QtWidgets.QWidget):
         it = self.model.item(idx.row(), 0)
         return it.data(_ROW_ROLE) if it is not None else None
 
+    def _names_changed(self) -> None:
+        """The rows are filled: what their names share."""
+        for c in self.NAME_COLUMNS:
+            texts = {self.model.item(r, c).text() for r in range(self.model.rowCount())}
+            self._cut.set_names(c, texts - {""})
+
     def _select(self, key: str, col: int = 0) -> None:
         for r in range(self.model.rowCount()):
             it = self.model.item(r, 0)
@@ -184,6 +196,7 @@ class _ListPanel(QtWidgets.QWidget):
 class AlarmsPanel(_ListPanel):
     COLUMNS = ("Alarm", "State", "Priority", "Equipment", "Name")
     WIDE_COLUMNS = (2, 3, 4)
+    NAME_COLUMNS = (0, 3)
     FIXED = {1: "Off unacknowledged"}
     KEY = "Alarms"
     THINGS = "alarms"
@@ -248,6 +261,7 @@ class AlarmsPanel(_ListPanel):
             for a in rows:
                 self.model.appendRow([QtGui.QStandardItem() for _c in self.COLUMNS])
                 self._fill(self.model.rowCount() - 1, a)
+            self._names_changed()
             if keep is not None:
                 self._select(keep["tag"])
         if total > len(rows):
@@ -394,6 +408,8 @@ class EquipmentPanel(_ListPanel):
                     if it.text() != text:
                         it.setText(text)
                 self.model.item(r, 0).setData(e, _ROW_ROLE)
+            if not same_rows:
+                self._names_changed()
             if not same_rows and keep is not None:
                 self._select(keep["name"])
         finally:
