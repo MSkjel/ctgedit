@@ -101,6 +101,7 @@ class CanvasEdits:
     def _on_text_edit_finished(self, target: dict, text: str) -> None:
         idx = self._apply_text_edit(target, text)
         if idx is None:
+            self._type_again(target, text)
             return
         self._refresh()
         if target.get("kind") == "place" and option("props_on_new"):
@@ -147,10 +148,27 @@ class CanvasEdits:
                 return None
             return i
         except UnencodableTextError as exc:
-            warn(self, "Text Not Stored", "%s. Replace those characters and type the text again." % exc)
+            target["refused"] = True
+            warn(self, "Text Not Stored", "%s. Replace those characters." % exc)
         except Exception as exc:  # noqa: BLE001
             warn(self, "Text Not Stored", str(exc))
         return None
+
+    def _type_again(self, target: dict, text: str) -> None:
+        """A text the page could not store is back in the editor, once the command that
+        closed it is done."""
+        doc = self.doc
+        if not target.pop("refused", False) or doc is None:
+            return
+
+        def reopen():
+            gone = target.get("kind") == "edit" and not any(
+                o is target["po"] for o in doc.parsed.page.objects
+            )
+            if self.doc is doc and not gone and not self.view.text_editing():
+                self.view.begin_text_edit(target["look"][0], text, target["look"][1], target)
+
+        QtCore.QTimer.singleShot(0, self, reopen)
 
     def _flush_text_edit(self) -> bool:
         """Store an open in-place edit before the page is rebuilt, saved or
@@ -165,6 +183,7 @@ class CanvasEdits:
         if taken is None:
             return False
         done = self._apply_text_edit(*taken) is not None
+        self._type_again(*taken)
         # (a placed text keeps the Text tool with Settings 'Keep the tool after drawing or
         # placing an object')
         if (

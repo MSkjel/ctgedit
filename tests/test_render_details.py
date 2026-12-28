@@ -90,6 +90,37 @@ def test_text_frames_follow_ctdraws_aspect_tolerance(fx_page):
     assert G.text_needs_frame(_with_slot2(po, (-1, 0, 0, 1), (1, 1)))  # mirrored
 
 
+@pytest.mark.parametrize("mirrored", [False, True])
+@pytest.mark.parametrize("wide, high", [(1.7, 1), (1, 1.6), (2, 2)])
+def test_the_symbol_of_a_resized_set_fills_its_box(qapp, fx_page, wide, high, mirrored):
+    """The scale is the set's, not the symbol's own: it was drawn in its first shape, too small
+    one way and out of the box the other."""
+    from PySide6 import QtCore, QtWidgets
+
+    from ctgedit.editing import EditableDocument
+    from ctgedit.render.scene import PageScene
+
+    doc = EditableDocument.open(fx_page("FxShapes"))
+    genie = doc.place_library_element("fxgenie", "fx_lamp", "ctm", (300, 250), {})
+    lamp = next(i for i in doc.ungroup_objects([genie]) if doc.page.objects[i].kind.value == "symbol_set")
+    g = doc.page.objects[lamp].geometry
+    doc.set_object_rect(lamp, (300, 250, 300 + round(g.extent_x * wide), 250 + round(g.extent_y * high)))
+    if mirrored:
+        doc.mirror_objects([lamp])
+    scene = PageScene()
+    scene.set_page(doc.page)
+    g = doc.page.objects[lamp + 1].geometry
+    box = [
+        t.sceneBoundingRect()
+        for t in scene.items()
+        if isinstance(t, QtWidgets.QGraphicsPixmapItem)
+        and t.sceneBoundingRect().intersects(QtCore.QRectF(g.x, g.y, g.extent_x, g.extent_y))
+    ]
+    assert len(box) == 1
+    for now, want in zip(box[0].getRect(), (g.x, g.y, g.extent_x, g.extent_y)):
+        assert abs(now - want) <= 1
+
+
 def test_an_ordinary_genies_always_hidden_member_still_draws(qapp, fx_page):
     """Only a composite genie's cache folds a constant hidden-when away; an ordinary genie's
     blue base (VISIBLE '1') draws, as in CtDraw. FxParts' FxHiddenBase1

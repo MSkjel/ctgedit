@@ -1267,9 +1267,9 @@ def _expand_containers(page: Page, pobjs, resolver, mine, ctx) -> None:
                 except Exception:  # noqa: BLE001
                     _note_exc("reader._expand_containers/genie expand")
                     pass
-            elif not obj.children:
-                # kept INLINE (members carry substituted art): graft the template's STATIC fills
-                # onto any member rect that lost its style block.
+            if not obj.children:
+                # kept INLINE (members carry substituted art, or the only ones have commands of
+                # their own): graft the template's look onto the members that lost theirs.
                 try:
                     _pg.graft_template_member_colours(page, objs, pobjs, idx, resolver, ctx=ctx)
                 except Exception:  # noqa: BLE001
@@ -1760,19 +1760,14 @@ def _local_turn_and_scale(obj: GraphicObject, po, geo) -> None:
         rot = None
     if rot is not None:
         obj.raw["_local_xform"] = rot
-    # the slot-1 'Local' SCALE (A, D) of a placed symbol: a genuine anisotropic scale is how
-    # CtDraw stretches the art
+    # the scale of a placed symbol, its own and that of the set or genie around it (the Total
+    # slot; a record without one: its Local): a genuine anisotropic scale is how CtDraw
+    # stretches the art
     try:
-        (m1, L1, _o1, _n1), _s2, _s3 = _pl.read_slots_of(po)[0]
-        if (
-            m1
-            and (m1 & 0x2 or m1 > 3)
-            and abs(L1[1]) < 1e-9
-            and abs(L1[2]) < 1e-9
-            and L1[0] > 0
-            and L1[3] > 0
-        ):
-            obj.raw["_slot_scale"] = (L1[0], L1[3])
+        (m1, L, _o1, _n1), _s2, (m3, T, _o3, _n3) = _pl.read_slots_of(po)[0]
+        m, M = (m3, T) if m3 else (m1, L)
+        if m and (m & 0x2 or m > 3) and max(abs(M[1]), abs(M[2])) < 1e-9 and M[0] and M[3]:
+            obj.raw["_slot_scale"] = (abs(M[0]), abs(M[3]))
     except Exception:  # swallow-ok: a record without transform slots (input records, short bodies)
         pass
 

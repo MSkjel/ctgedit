@@ -269,6 +269,34 @@ def test_edit_text_in_place_still_opens_and_stores(win):
     assert win.act_undo.isEnabled()
 
 
+@pytest.mark.parametrize("new", [False, True])
+def test_a_text_the_page_cannot_store_stays_in_the_editor(win, new, monkeypatch):
+    """The message said to type it again: what was typed was gone."""
+    said = []
+    monkeypatch.setattr("ctgedit.ui.window.canvas_edits.warn", lambda *a, **k: said.append(a[1]))
+    doc, view = win.doc, win.view
+    before = doc.serialize()
+    if new:
+        win._set_tool("text")
+        view._begin_placement(QtCore.QPointF(300, 200))
+    else:
+        i = doc.find_objects_by_name("FxMasterText")[0]
+        win._set_selection([i])
+        assert win.edit_text_in_place()
+    view.text_edit_item().setPlainText("Level \u2126 high")
+    view.finish_text_edit(True)
+    assert not view.text_editing()
+    _pump()
+    assert said == ["Text Not Stored"] and doc.serialize() == before
+    item = view.text_edit_item()
+    assert item.toPlainText() == "Level \u2126 high"
+    item.setPlainText("Level high")
+    view.finish_text_edit(True)
+    _pump()
+    assert not view.text_editing() and len(said) == 1
+    assert any("Level high" in (o.style.text or "") for o in doc.page.objects)
+
+
 # ------------------------------------------------------------------ draw-02
 def test_a_polygon_being_drawn_with_a_rectangle_selected_is_not_filled(win):
     """The resize handles' solid brush does not fill the polygon preview: three points with a

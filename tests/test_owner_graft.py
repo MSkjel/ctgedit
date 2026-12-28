@@ -218,3 +218,37 @@ def test_a_duplicated_member_keeps_the_others_owned(fx_install):
     ctx1 = reader.GraftCtx(page1, recs, der1.resolver)
     moved = [j + 1 if j > k else j for j in kids]
     assert all(ctx1.twin(j) is not None for j in moved)
+
+
+def test_a_genie_of_one_object_with_a_command_takes_its_look(fx_install):
+    """A genie that is one text, or one hot spot, with a touch command: the object has the
+    font, the colours and the lines of the library element, not the reader's defaults."""
+    import os
+
+    from ctgedit.editing import EditableDocument, ElementDocument, libraries_changed
+
+    lib = os.path.join(fx_install.project("FxLib"), "fxone.ctm")
+    e = ElementDocument.new_element(lib, "value", "genie")
+    t = e.create_object("text", (0, 0, 60, 20), text="Set")
+    e.set_font(t, face="Courier New", size=18)
+    e.set_colour(t, 0x0000FF)
+    e.add_input(t, "touch", {"DOWN_CMD": "FX_A = 1"})
+    e.save()
+    e = ElementDocument.new_element(lib, "spot", "genie")
+    r = e.create_object("rectangle", (0, 0, 60, 20))
+    e.set_line_width(r, 3)
+    e.add_input(r, "touch", {"DOWN_CMD": "FX_A = 1"})
+    e.save()
+    libraries_changed()
+
+    path = fx_install.page("FxShapes")
+    d = EditableDocument.open(path)
+    first = len(d.page.objects)
+    d.place_library_element("fxone", "value", "ctm", (300, 200))
+    spot = d.place_library_element("fxone", "spot", "ctm", (300, 300))
+    for _ in range(2):
+        st = d.page.objects[first + 1].style
+        assert (st.font, st.font_size, st.text_colour) == ("Courier New", 18, 0x0000FF)
+        assert d.page.objects[spot + 1].style.line_width == 3
+        d.save()
+        d = EditableDocument.open(path)

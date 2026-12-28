@@ -1035,6 +1035,7 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
         self._inplace = item  # a Python reference keeps it alive
         self._inplace_target = dict(target)
         self._inplace_target.setdefault("orig", text)
+        self._inplace_target["look"] = (pos, font)
         self._inplace_follow = bool(follow)
         self._hover_unit = []
         self.setFocus(QtCore.Qt.OtherFocusReason)

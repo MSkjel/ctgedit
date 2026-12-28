@@ -456,6 +456,21 @@ def test_cut_deletes_the_object_not_its_nodes(win):
     assert po not in doc.parsed.page.objects
 
 
+def test_cut_leaves_a_locked_object_out_of_the_clipboard(win):
+    """It stays on the page: a paste made a second one."""
+    doc = win.doc
+    a, b = (doc.create_object("rectangle", (x, 300, x + 80, 380), None) for x in (300, 420))
+    doc.set_locked([a], True)
+    win._refresh()
+    win._on_canvas_selection([a, b])
+    n = len(doc.page.objects)
+    win.act_cut.trigger()
+    assert len(doc.page.objects) == n - 1 and doc.page.objects[a].geometry.x == 300
+    win.act_paste.trigger()
+    assert len(doc.page.objects) == n
+    assert [doc.page.objects[i].geometry.x for i in win._sel] == [430]
+
+
 def test_no_nodes_for_a_locked_object(win):
     i = _new(win, "polygon", [(300, 300), (400, 300), (400, 380)])
     assert win.view.reshape_target()[0] == i

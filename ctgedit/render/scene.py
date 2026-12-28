@@ -2410,10 +2410,8 @@ class PageScene(QtWidgets.QGraphicsScene):
             if k in _EFFECT_KINDS and obj.style.style_flags:
                 self._effects(item, obj)
             item.setData(0, None)  # page items are re-stamped with their index
+            # (every box and point above is a page one, and a text took its matrix in layout_text)
             item.setToolTip(self._tooltip(obj))
-            if not obj.geometry.transform.is_identity():
-                t = obj.geometry.transform
-                item.setTransform(QtGui.QTransform(t.a, t.b, t.c, t.d, t.h, t.k), True)
         return item
 
     # -- resolved symbol / genie ------------------------------------------

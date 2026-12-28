@@ -732,27 +732,29 @@ class NodeEditing:
         say(self, "%s %s." % (done, plural(units, "object")), "success", undo=True)
 
     def cut_selected(self) -> None:
-        if self.doc is None or not self._filter_template(self._sel, "cut"):
+        if self.doc is None:
             return
-        if self.copy_selected(quiet=True):
-            self._delete_indices(self._sel, done="Cut")
+        # (a locked object stays on the page, so it is not on the clipboard either)
+        sel = self._filter_template(self._sel, "cut")
+        if sel and self._copy_objects(sel):
+            self._delete_indices(sel, done="Cut")
 
-    def copy_selected(self, quiet: bool = False) -> bool:
-        """Edit > Copy: the selection onto the clipboard (``quiet``: Cut says what it did).
-        False: nothing was copied."""
+    def copy_selected(self) -> None:
+        """Edit > Copy: the selection onto the clipboard."""
+        if self.doc is not None and self._sel and self._copy_objects(self._sel):
+            say(self, "Copied %s." % plural(len(self.doc.copied_units(self._sel)), "object"))
+
+    def _copy_objects(self, indices: list) -> bool:
+        """The objects ``indices`` onto the clipboard. False: they cannot be copied."""
         self.commit_nudge()  # (the copy is taken from the page)
-        if self.doc is None or not self._sel:
-            return False
         try:
-            payload = self.doc.copy_payload(self._sel)
+            payload = self.doc.copy_payload(indices)
         except ValueError as e:  # (an object of a template that is not there or has changed)
             say(self, str(e), "warning")
             return False
         mime = QtCore.QMimeData()
         mime.setData(CLIPBOARD_MIME, payload.encode("utf-8"))
         # (another program gets the picture, on the page's colour: many show clear as black)
-        mime.setImageData(self._units_image(self.doc.copied_units(self._sel), page_colour=True)[0])
+        mime.setImageData(self._units_image(self.doc.copied_units(indices), page_colour=True)[0])
         QtWidgets.QApplication.clipboard().setMimeData(mime)
-        if not quiet:
-            say(self, "Copied %s." % plural(len(self.doc.copied_units(self._sel)), "object"))
         return True

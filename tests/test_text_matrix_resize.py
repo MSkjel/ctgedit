@@ -272,6 +272,37 @@ def test_a_resized_mirrored_text_draws_its_font_scaled(fx_install):
     assert abs(drawn.center().x() - (g.x + g.extent_x / 2.0)) < 1e-6
 
 
+@pytest.mark.parametrize("edit", ["mirror across", "mirror down", "wider", "taller"])
+def test_a_text_with_a_matrix_is_drawn_in_its_box(fx_install, edit):
+    """The whole scene, not layout_text alone: a page text that was mirrored or resized
+    unevenly is drawn where its box is."""
+    from PySide6 import QtWidgets
+    from ctgedit.editing import EditableDocument
+    from ctgedit.render.scene import PageScene
+
+    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    doc = EditableDocument.open(fx_install.page("FxShapes"))
+    t = doc.create_object("text", (300, 230, 350, 250))
+    doc.set_text(t, "Drawn here")
+    if edit.startswith("mirror"):
+        doc.mirror_objects([t], edit == "mirror across")
+    else:
+        g = doc.page.objects[t].geometry
+        w, h = (3, 1) if edit == "wider" else (1, 3)
+        doc.set_object_rect(t, (g.x, g.y, g.x + w * g.extent_x, g.y + h * g.extent_y))
+    scene = PageScene()
+    scene.set_page(doc.page)
+    item = next(
+        i
+        for i in scene.items()
+        if isinstance(i, QtWidgets.QGraphicsSimpleTextItem) and i.text() == "Drawn here"
+    )
+    drawn, g = item.mapRectToScene(item.boundingRect()), doc.page.objects[t].geometry
+    assert abs(drawn.center().x() - (g.x + g.extent_x / 2.0)) < 1.0
+    assert abs(drawn.center().y() - (g.y + g.extent_y / 2.0)) < 1.0
+    assert abs(drawn.width() - g.extent_x) < 0.1 * g.extent_x
+
+
 def test_a_placement_draws_the_genies_resized_mirrored_text_scaled(fx_install):
     """n0's text mirrored and resized to twice its box, n0 placed on a page: the member is
     drawn through its Total, the point size its twin's (11) and the scale the Total's (2)."""

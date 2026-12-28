@@ -134,7 +134,8 @@ def take_picture(clsid: str, state: bytes, width: int, height: int) -> str:
     folder = data_dir("controlhost", "pictures")
     os.makedirs(folder, exist_ok=True)
     png = os.path.join(folder, key + ".png")
-    with tempfile.TemporaryDirectory(prefix="ctgctl_") as tmp:
+    # (beside the pictures: a rename does not go from one drive to another)
+    with tempfile.TemporaryDirectory(prefix="ctgctl_", dir=folder) as tmp:
         stg = os.path.join(tmp, "state.stg")
         with open(stg, "wb") as f:
             f.write(state)
