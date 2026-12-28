@@ -526,8 +526,7 @@ def test_replace_all_in_closed_pages_names_the_backup_folder(win, tmp_path, monk
         saved = [{"project": str(tmp_path / "P"), "page": n, "tag": "t"} for n in ("p1", "p2")]
         plan = {"opts": dlg.options(), "repl": "", "docs": [], "backup": str(folder)}
         dlg._replaced_closed({"updated": ["p1", "p2"], "saved": saved, "replaced": 2}, plan)
-        text = dlg._status.text()
-        assert str(folder) in text
+        assert "each backed up first" in dlg._status.text()
         assert not dlg._b_backup.isHidden()
         opened = []
         from ctgedit.ui import messages
@@ -548,7 +547,7 @@ def test_replace_all_in_closed_pages_names_the_backup_folder(win, tmp_path, monk
                 or updatepages.RestoreReport(restored=[x["page"] for x in k["saved"]])
             ),
         )
-        assert not dlg._b_undo_all.isHidden() and "Undo Replace All" in text
+        assert not dlg._b_undo_all.isHidden()
         dlg.undo_replace_all()
         assert put == [(str(folder), ["p1", "p2"], False)]
         assert "undone in 2 pages" in dlg._status.text() and dlg._b_undo_all.isHidden()

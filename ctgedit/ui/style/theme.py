@@ -2066,11 +2066,11 @@ SEARCH_REGEX_SETTING = "ui/search_regex"
 from ...infra.textmatch import TextMatch  # noqa: E402,F401 -- the search boxes' rule
 
 
-def _regex_icon(on: bool) -> QtGui.QIcon:
-    """The '.*' toggle's face (after citect-tracker's filter boxes): dim when off; bold in the
-    accent colour on a tinted ground when on."""
+def toggle_icon(text: str, on: bool) -> QtGui.QIcon:
+    """The face of a text box's button: ``text`` ('.*'), dim when off; bold in the accent
+    colour on a tinted ground when on (after citect-tracker's filter boxes)."""
     # (by the colours too: a theme change paints it again)
-    key = "regex-%s-%s-%s" % ("on" if on else "off", COLORS["accent"], COLORS["text_dim"])
+    key = "toggle-%s-%s-%s-%s" % (text, "on" if on else "off", COLORS["accent"], COLORS["text_dim"])
     cached = _ICON_CACHE.get(key)
     if cached is not None:
         return cached
@@ -2093,7 +2093,7 @@ def _regex_icon(on: bool) -> QtGui.QIcon:
         f.setBold(True)
         p.setFont(f)
         p.setPen(QtGui.QColor(COLORS["accent"] if on else COLORS["text_dim"]))
-        p.drawText(QtCore.QRectF(0, -1, 16, 16), QtCore.Qt.AlignCenter, ".*")
+        p.drawText(QtCore.QRectF(0, -1, 16, 16), QtCore.Qt.AlignCenter, text)
         p.end()
         ic.addPixmap(pm)
     _ICON_CACHE[key] = ic
@@ -2111,9 +2111,12 @@ class RegexToggle(QtCore.QObject):
     TIP_OFF = "Use a regular expression (.*)"
     TIP_ON = "Regular expression on (.*): ^ and $ anchor it"
 
-    def __init__(self, edit: QtWidgets.QLineEdit, key: str = ""):
+    def __init__(self, edit: QtWidgets.QLineEdit, key: str = "", problem=None):
+        """``problem(text, on)``: why the text is wrong, for a box that takes more than text and
+        regular expressions."""
         super().__init__(edit)
         self._edit = edit
+        self._problem = problem
         self._key = key or edit.accessibleName() or edit.placeholderText()
         self._tip = edit.toolTip()
         self.action = QtGui.QAction(edit)
@@ -2160,13 +2163,16 @@ class RegexToggle(QtCore.QObject):
 
     def _show(self) -> None:
         on = self.on
-        self.action.setIcon(_regex_icon(on))
+        self.action.setIcon(toggle_icon(".*", on))
         self.action.setText(".*")
         self.action.setToolTip(self.TIP_ON if on else self.TIP_OFF)
         self._validate()
 
     def _validate(self) -> None:
-        show_regex_problem(self._edit, self.matcher().error, self._tip)
+        if self._problem is None:
+            show_regex_problem(self._edit, self.matcher().error, self._tip)
+        else:
+            mark_invalid(self._edit, self._problem(self._edit.text(), self.on))
 
 
 def show_regex_problem(edit: QtWidgets.QLineEdit, error: str, tip: str = "") -> None:

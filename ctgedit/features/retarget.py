@@ -24,7 +24,7 @@ _FIND = {
 _PAGE_LABELS = frozenset(("TITLE", "COMMENT"))
 _PAGE_COMMANDS = frozenset(("ENTRY_FUNC", "EXIT_FUNC", "BGND_FUNC", "READY_FUNC", "ACT_FUNC", "DEACT_FUNC"))
 
-_PART = re.compile(r"[^\W\d_]+|\d+|[^\w\s-]+")
+_PART = re.compile(r"[^\W\d_]+|\d+|[^\w\s.-]+")
 
 
 @dataclass
@@ -206,13 +206,13 @@ def _natural(text: str) -> list:
 
 def loose_replace(text: str, find: str, replacement: str) -> str:
     """``text`` with ``find`` replaced, also where it is written with other separators ('-',
-    '_', a space or none): P101 to P102 turns 'P-101' into 'P-102'. A number is matched
+    '_', '.', a space or none): P101 to P102 turns 'P-101' into 'P-102'. A number is matched
     whole (P10 is not in P101)."""
     parts = _PART.findall(find)
     if not parts:
-        return text
+        return text.replace(find, replacement) if find else text
     new_parts = _PART.findall(replacement)
-    body = r"([-_ ]?)".join(re.escape(p) for p in parts)
+    body = r"([-_. ]?)".join(re.escape(p) for p in parts)
     pattern = "%s%s%s" % (
         r"(?<!\d)" if parts[0].isdigit() else "",
         body,

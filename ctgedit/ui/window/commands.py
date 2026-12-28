@@ -188,7 +188,7 @@ class Commands:
                 (", %d not saved" % n_failed) if n_failed else "",
                 (", %d left when Save All was stopped" % left) if left else "",
             ),
-            "success",
+            "warning" if failed or warned else "success",
         )
         if failed or warned:
             from ..messages import list_box

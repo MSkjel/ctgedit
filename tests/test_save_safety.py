@@ -490,7 +490,7 @@ def test_truncated_page_is_reported_by_name_as_damaged(win, tmp_path, monkeypatc
     seen = _warnings(monkeypatch)
     assert win.open_page(bad) is False
     assert len(seen) == 1
-    assert "Half.ctg could not be opened" in seen[0] and "damaged" in seen[0]
+    assert "Half.ctg is damaged" in seen[0]
     assert win.doc is None
 
 

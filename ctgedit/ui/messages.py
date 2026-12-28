@@ -31,6 +31,8 @@ def details_text(exc: Optional[BaseException] = None, lines: int = LOG_LINES) ->
     out = []
     if exc is not None:
         out.append("%s: %s" % (type(exc).__name__, exc))
+        if exc.__cause__ is not None:
+            out.append("%s: %s" % (type(exc.__cause__).__name__, exc.__cause__))
         tb = traceback.extract_tb(exc.__traceback__)[-3:] if exc.__traceback__ else []
         for fr in tb:
             out.append(

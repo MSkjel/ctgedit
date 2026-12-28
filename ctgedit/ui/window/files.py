@@ -403,6 +403,7 @@ class PageFiles:
         self._library_cache_notice(getattr(doc, "save_warning", ""))
         self._propagate_element(doc)
         self._refresh()
+        self._page_saved()
         # a genie save creates the missing pages of its super genies (CtDraw)
         self._report_super_pages(getattr(doc, "super_pages", None) or [])
         if (doc.path or "").lower().endswith(".ctt"):

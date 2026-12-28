@@ -133,7 +133,9 @@ def batch_answer(fmt: str, backup: Optional[str] = None, **more) -> dict:
         "format": fmt,
         "updated": [],
         "failed": [],
+        # the pages open in an editor (their paths too: two projects can have a page of one name)
         "skipped_open": [],
+        "skipped_open_paths": [],
         "open_in_builder": [],
         "changed_meanwhile": [],
         "db_in_use": [],
@@ -164,6 +166,7 @@ def edit_pages(
             break
         if path_key(path) in skip or (skip_now is not None and skip_now(path)):
             out.setdefault("skipped_open", []).append(name)
+            out.setdefault("skipped_open_paths", []).append(path)
             continue
         proj = os.path.basename(os.path.dirname(os.path.abspath(path))).lower()
         try:

@@ -8,8 +8,8 @@ message says what went wrong:
 - **The file is read-only**: clear the attribute in Explorer, or use Save As.
 - **The file is locked by another program**: close the page there and save again.
 - **The disk is full**: free space, or save elsewhere.
-- **The page database is locked** (Studio has a database view open, or a compile is running):
-  close it or wait, then save again.
+- **A project table is in use** (Studio has a database view open, or a compile is running): the
+  page is saved, and the table is written as soon as it is free. Compile after that.
 
 A leftover `.ctgedit-tmp` file next to a page is from an interrupted save and can be deleted.
 

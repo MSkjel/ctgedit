@@ -130,7 +130,7 @@ def test_a_save_as_the_database_refuses_keeps_the_properties_for_the_next_save(t
     closers = [hold(os.path.join(p, "pages.DBF"), share=0) for p in ([dst, src] if source_too else [dst])]
     try:
         d.save(os.path.join(dst, "Copy.ctg"))
-        assert "not registered" in d.save_warning and d.dirty and d.record_refused
+        assert "pages.DBF is in use" in d.save_warning and d.dirty and d.record_refused
     finally:
         for close in closers:
             close()

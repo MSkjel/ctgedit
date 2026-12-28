@@ -1545,7 +1545,7 @@ def test_save_keeps_the_page_unsaved_when_the_database_refuses(tmp_path, monkeyp
         m.setattr(Project, "update_page_record", locked)
         doc.save()
     assert doc.dirty and doc.page_record()["TITLE"] == "Locked out"
-    assert "NOT written to the project database" in doc.save_warning
+    assert "pages.DBF is in use by another program" in doc.save_warning
     doc.save()
     assert not doc.dirty and Project(proj).page_record(PUMP)["TITLE"] == "Locked out"
 

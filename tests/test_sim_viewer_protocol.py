@@ -185,8 +185,7 @@ def test_pending_startup_and_notes_are_logged():
     sim = _sim(C.Hub())
     sim._startup_done({"startupTasks": [], "pending": True, "notes": ["waits for window 0"]})
     t = _texts(sim)
-    assert any("runs once window 0 shows a page" in x for x in t)
-    assert any(x == "Startup: waits for window 0" for x in t)
+    assert [x for x in t if x.startswith("Startup")] == ["Startup: waits for window 0"]
 
 
 # -- modelWanted ----------------------------------------------------------------------------

@@ -33,9 +33,11 @@ straight to the search box.
 
 ## Where the page uses a tag
 
-Choose a tag: **On this page** lists every field that uses it, and whether it **Reads** or
-**Writes** the tag. Double-click a use to select its object. **Mark on page** outlines the
-objects, blue where they read the tag and amber where they write it.
+Choose a tag: **On this page** lists every field that names it, by its tag name or its
+equipment reference (`Pump1.Speed`), and whether it **Reads** or **Writes** the tag.
+**May use** means the field makes the name when the page runs, or gives the tag or its
+equipment to a function or a popup. Double-click a use to select its object. **Mark on page**
+outlines the objects, blue where they read the tag and amber where they write it.
 
 Expression fields also complete tag names as you type (see
 [Expressions](properties.md#expressions)).

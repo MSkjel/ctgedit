@@ -7,7 +7,7 @@ import shutil
 import pytest
 
 
-@pytest.mark.parametrize("size, says", [(0, "empty"), (7, "only 7 bytes")])
+@pytest.mark.parametrize("size, says", [(0, "empty"), (7, "only 7 bytes|ends too early")])
 def test_a_page_or_library_too_short_says_so(fx_install, tmp_path, size, says):
     from ctgedit.editing import EditableDocument, ElementDocument
     from ctgedit.format.container import Container

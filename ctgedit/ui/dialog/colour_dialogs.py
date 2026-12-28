@@ -210,7 +210,7 @@ class _Strip(QtWidgets.QWidget):
         p = QtGui.QPainter(self)
         r = self.rect()
         if not self.isEnabled() or not self._colours:
-            p.fillRect(r, self.palette().color(QtGui.QPalette.Disabled, QtGui.QPalette.Text))
+            p.fillRect(r, _theme.color("disabled"))
             p.end()
             return
         n = len(self._colours)

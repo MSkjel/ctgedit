@@ -149,6 +149,13 @@ _CALLOUTS = {
     "Important": "important",
     "Coming from the Graphics Builder": "gb",
 }
+
+
+def _cells(row: str) -> list:
+    """The cells of a table's row; "\\|" is a | in one."""
+    return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", row.strip().strip("|"))]
+
+
 _CALLOUT = re.compile(r"^\*\*(%s):\*\*\s*(.*)$" % "|".join(re.escape(k) for k in _CALLOUTS), re.S)
 
 
@@ -273,11 +280,11 @@ def markdown_to_html(md: str) -> str:
             continue
         if s.startswith("|") and i + 1 < len(lines) and re.match(r"^\|?\s*:?-{2,}", lines[i + 1].strip()):
             flush_para()
-            header = [c.strip() for c in s.strip("|").split("|")]
+            header = _cells(s)
             i += 2
             rows = []
             while i < len(lines) and lines[i].strip().startswith("|"):
-                rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
+                rows.append(_cells(lines[i]))
                 i += 1
             t = ['<table class="grid" cellspacing="0" cellpadding="5" width="100%"><tr>']
             t += ["<th>%s</th>" % _inline(c) for c in header]
@@ -473,9 +480,7 @@ def plain_text(md: str) -> str:
         s = _LIST_MARK.sub("", s)
         if s.startswith("|"):
             flush()
-            out.append(
-                plain_inline(" · ".join(c.strip() for c in s.strip().strip("|").split("|") if c.strip()))
-            )
+            out.append(plain_inline(" · ".join(c for c in _cells(s) if c)))
             continue
         para.append(s)
     flush()

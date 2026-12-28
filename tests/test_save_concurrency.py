@@ -143,7 +143,7 @@ def test_a_held_table_refuses_a_batch_save_and_delays_an_editor_saves_rows(proj)
         doc = EditableDocument.open(page)
         doc.save()
         assert open(page, "rb").read() != ctg
-        assert "locked" in doc.save_warning and doc.rows_pending
+        assert "pgdynobj.DBF is in use by another program" in doc.save_warning and doc.rows_pending
         assert pendingrows.marked(page) is not None
     finally:
         close()

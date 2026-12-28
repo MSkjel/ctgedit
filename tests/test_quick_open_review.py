@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
 from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
-from qtkit import app as _app
+from qtkit import lists_read, app as _app
 
 
 def _pump(n=4):
@@ -50,6 +50,7 @@ def win(fx_install):
 def _popup(win, text=""):
     win.quick_open(prefill=text)
     _pump()
+    lists_read(win.quick_open_popup)
     return win.quick_open_popup
 
 

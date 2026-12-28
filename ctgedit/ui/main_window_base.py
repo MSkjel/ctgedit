@@ -583,6 +583,7 @@ class WindowState:
     _dialogs: Any  # ModelessWindows, set in main_window.py
     _disk_timer: Any  # QTimer, set in main_window.py
     _docs: list  # set in main_window.py
+    _table_waits: list  # saved pages whose project tables are in use (window/auto_changes.py)
     _grid_origin: tuple  # set in main_window.py, window/commands.py
     _grid_size: Any  # set in main_window.py, window/commands.py
     _grid_y: Any  # set in main_window.py, window/commands.py
@@ -745,6 +746,7 @@ class WindowState:
     insert_actions: list  # set in main_window.py
     justify_actions: list  # set in main_window.py
     legacy_actions: list  # set in main_window.py
+    history_dock: Any  # HistoryDock, set in main_window.py
     library_dock: Any  # LibraryPanel, set in main_window.py
     modern_v34_actions: list  # set in main_window.py
     objects_dock: Any  # ObjectsDock, set in main_window.py

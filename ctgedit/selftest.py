@@ -211,6 +211,10 @@ def run(pages: List[str], report: Optional[str] = None) -> int:
         if missing:
             out["missing_modules"] = missing
             raise RuntimeError("Object Properties modules not in the build: %s" % ", ".join(missing))
+        # (the template engine is read at the first template)
+        from .features import field_template as FT
+
+        FT.fill("{{ a }}", FT.Context({"a": "1"}))
         from .ui.main_window import MainWindow
 
         win = MainWindow()

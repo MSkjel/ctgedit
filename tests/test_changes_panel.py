@@ -152,3 +152,21 @@ def test_view_menu_has_the_change_commands(win):
     assert cd.next_btn.defaultAction() is win.act_next_change
     assert cd.prev_btn.defaultAction() is win.act_prev_change
     assert cd.select_btn.defaultAction() is win.act_select_changed
+
+
+def test_a_save_leaves_nothing_changed_in_the_panel_the_marks_and_history(win):
+    from ctgedit.ui.panels import changes_dock as CD
+
+    win.act_mark_changes.setChecked(True)
+    win._changes_mark()
+    win.dock_changes.show()
+    win.dock_history.show()
+    win.doc.move_objects(_genies(win.doc, 1), 5, 0)
+    win._refresh()
+    win._update_actions()
+    tree, history = win.changes_dock.tree, win.history_dock
+    assert tree.topLevelItemCount() == 1 and win._changes_chip.text() == "1 changed"
+    assert win.save()
+    assert tree.topLevelItemCount() == 0 and win._changes_chip.text() == "No changes"
+    assert not CD.marks_of(win.view)
+    assert "Saved at step 1." in history.note.text()

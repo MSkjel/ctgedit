@@ -538,9 +538,8 @@ class PageOpenChecks:
             return str(exc)  # the editor's own message names the file
         if isinstance(exc, OSError):
             return "%s could not be opened: %s." % (name, exc.strerror or exc)
-        # a parse error from a truncated / foreign file ('attributes block too
-        # small', struct.error ...): say what it means, keep the detail
-        return "%s could not be opened: the file is damaged or is not a graphics page (%s)." % (name, exc)
+        # (a parse error: what it says is behind Show Details)
+        return "%s is damaged or is not a graphics page." % name
 
     def report_open_failures(self, failures) -> None:
         """One box listing the pages that did not open ([(path, error)]), with Copy Details,
@@ -572,6 +571,8 @@ class PageOpenChecks:
             return "Open it from its new place with %s." % command_path(None, "act_open", "Open")
         if isinstance(exc, PermissionError):
             return "Close the program that has it open, then open it again."
+        if "backup" in str(exc):
+            return ""  # (said)
         return "Open a backup copy of the page, or ask for the page again."
 
     def open_files(self, paths) -> list:

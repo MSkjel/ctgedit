@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..infra.paths import lib_path_dirs
 
+import dataclasses
 import os
 import re
 import weakref
@@ -21,6 +22,7 @@ from ..format import genie_place as GP
 from ..format.genie_place import root_key_kept
 from ..format.symbols import reference_from_body
 from ..infra.logsetup import note_exception as _note_exc
+from . import field_template as FT
 
 #: what a search looks in (FindOptions.scopes)
 SCOPE_TEXT = "text"  # captions, display texts, button texts
@@ -49,6 +51,14 @@ _TEXT_KEY = re.compile(r"^(TXT_OFF|TXT_ON|TEXT|STATE_\d+|ARRAY_\d+)$", re.IGNORE
 #: a state / array row key (upper case): its kind and number
 _ROW_KEY = re.compile(r"^(STATE|ARRAY)_(\d+)$")
 _NAME_KEYS = frozenset(("__AN_NAME__", "NAME", "DESC", "COMMENT"))
+#: the settings that hold a number, not an expression
+_NUMBER_KEY = re.compile(
+    r"^((TXT|COL)MODE|WIDTH|HEIGHT|RPT_RATE|VERTEX_VERT(FROM|TO)[XY]\d+|AI_(?!EXPR$)\w+"
+    r"|(MV[XY]|SZ[XY]|ROT|FIL)(MINP[TC]|MAXP[TC]|[XY]?ORG|(SL)?MODE))$",
+    re.IGNORECASE,
+)
+_NUMBER = re.compile(r"-?\d+(\.\d+)?")
+_COLOUR = re.compile(r"0x[0-9a-f]{8}(,0x[0-9a-f]{8})*", re.IGNORECASE)
 _UNSET = "#\n"  # a blank state / array row (dspval.UNSET)
 _USER = "<User>"  # a genie member's own Access value (editing.USER_MARKED_KEYS)
 _INPUT_TCS = _codes.INPUT_TCS
@@ -129,6 +139,7 @@ TEMPLATE_REASON = (
     "template objects in Settings."
 )
 LOCK_REASON = "This object is locked. Unlock it or turn on Break Lock Mode."
+NO_TAG = "There is no tag %s."
 COMPOSITE_REASON = "This object is part of a composite genie. Change the genie's options instead."
 COMPOSITE_PARAM_REASON = "Change a composite genie's options with Edit Composite Genie."
 
@@ -200,11 +211,20 @@ class GenieCondition:
             return "Choose a Genie input comparison."
         if self.operator not in VALUELESS and not self.value:
             return "Enter a value for %s." % self.field
+        if self.operator not in VALUELESS and (error := FT.problem(self.value)):
+            return "Invalid template for %s (%s)." % (self.field, error)
         if self.operator == "regex":
             error = regex_problem(self.value)
             if error:
                 return "Invalid regular expression for %s (%s)." % (self.field, error)
         return ""
+
+    def filled(self, context: FT.Context) -> "GenieCondition":
+        """Its value filled in for the genie. Raises TemplateError."""
+        if not FT.is_template(self.value):
+            return self
+        kind = FT.PATTERN if self.operator == "regex" else FT.TEXT
+        return dataclasses.replace(self, value=FT.fill(self.value, context, kind))
 
     def matches(self, value: Optional[str]) -> bool:
         op = self.operator
@@ -235,13 +255,19 @@ class GenieCondition:
         return False
 
 
-def _condition_match(params, conditions, match_any: bool) -> str:
+def _condition_match(params, conditions, match_any: bool, context=None) -> str:
+    """The inputs of a genie that meet ``conditions`` ('' = it does not); ``context``: what
+    the conditions' templates are filled with."""
     values = {k.casefold(): v for k, v in params.items()}
     matched = {}
     for cond in conditions:
         field = cond.field.strip()
         value = values.get(field.casefold())
-        if cond.matches(value):
+        try:
+            meets = (cond.filled(context) if context is not None else cond).matches(value)
+        except FT.TemplateError:
+            meets = False
+        if meets:
             matched[field] = (
                 field + " (missing)" if value is None else "%s = %s" % (field, value or "(empty)")
             )
@@ -281,6 +307,14 @@ class FindOptions:
     objects: NameFilter = NO_FILTER
     conditions: Tuple[GenieCondition, ...] = ()
     match_any: bool = False
+    #: the other name of the tag ``text`` is (its Equip.Item, or the tag of an Equip.Item):
+    #: found too, as a whole name
+    also: str = ""
+    #: what a replacement puts in place of ``also`` (None: nothing, it stays)
+    also_to: Optional[str] = None
+    #: {{ }} in ``text``, a condition's value and the replacement is a template, filled in with
+    #: the inputs of the genie a field belongs to (features/field_template)
+    template: bool = False
 
     def filter_problem(self) -> str:
         """'<what>: <why>' for the first filter whose pattern does not compile ('' = none)."""
@@ -327,6 +361,7 @@ class Hit:
     params: Tuple[str, ...] = ()  # the genie parameters a member row's replacement changes
     sub: int = 0  # page keyboard row / association part
     matched_inputs: str = ""
+    context: FT.Context = FT.Context()  # what a template is filled with
 
     @property
     def replaceable(self) -> bool:
@@ -350,6 +385,8 @@ class ReplaceReport:
     docs: List[object] = field(default_factory=list)  # documents changed
     #: (document, the undo command the replace made there): what Undo Replace All reverses
     steps: List[tuple] = field(default_factory=list)
+    #: the fields changed, and the ones left (``reason``: why), each with its text before
+    rows: List[Hit] = field(default_factory=list)
 
     def add(self, other: "ReplaceReport") -> None:
         self.replaced += other.replaced
@@ -362,6 +399,16 @@ class ReplaceReport:
             if not any(d is x for x in self.docs):  # (documents compare by identity)
                 self.docs.append(d)
         self.steps.extend(other.steps)
+        self.rows.extend(other.rows)
+
+    def changed(self, hit: Hit, old: str) -> None:
+        self.replaced += 1
+        self.rows.append(dataclasses.replace(hit, value=old))
+
+    def left(self, hit: Hit, what: str, why: str) -> None:
+        """``hit`` could not be changed: ``what`` names it in the message."""
+        self.problems.append("%s: %s" % (what, why))
+        self.rows.append(dataclasses.replace(hit, reason=why))
 
 
 # --------------------------------------------------------------------------- matching
@@ -488,10 +535,54 @@ def _regex_matches(text: str, needle: str, match: str):
 def regex_problem(needle: str) -> str:
     """Why the Find box's regular expression does not compile ('' = it does)."""
     try:
-        re.compile(needle, re.IGNORECASE)
+        re.compile(FT.skeleton(needle, True) if FT.is_template(needle) else needle, re.IGNORECASE)
     except re.error as e:
         return str(e)
     return ""
+
+
+def held_text(opts: FindOptions, unicode: bool = False) -> str:
+    """A text (lower case) every field that matches ``opts.text`` holds ('' = none is known:
+    :func:`required_text`)."""
+    if opts.template and FT.is_template(opts.text):
+        return required_text(FT.skeleton(opts.text, opts.regex), unicode)
+    return required_text(opts.text, unicode) if opts.regex else opts.text.lower()
+
+
+def filled(opts: FindOptions, context: FT.Context) -> Optional[FindOptions]:
+    """``opts`` with its text filled in for the fields of ``context``; None when it cannot be
+    there (an input the genie does not have), or nothing is left to find."""
+    if not opts.template or not FT.is_template(opts.text):
+        return opts
+    try:
+        text = FT.fill(opts.text, context, FT.PATTERN if opts.regex else FT.TEXT)
+    except FT.TemplateError:
+        return None
+    return dataclasses.replace(opts, text=text) if text else None
+
+
+def filled_replacement(opts: FindOptions, replacement, context: FT.Context):
+    """(``opts``, ``replacement``) for the fields of ``context``: a template becomes a function
+    of the match, which raises TemplateError when it cannot be filled in."""
+    if not opts.template or not FT.is_template(replacement):
+        return opts, replacement
+
+    def put(match) -> str:
+        return FT.fill(replacement, context, FT.EXPAND if opts.regex else FT.TEXT, match)
+
+    return (dataclasses.replace(opts, also_to=put) if opts.also_to == replacement else opts), put
+
+
+def replaced_field(
+    text: str, opts: FindOptions, replacement, context: FT.Context, points: bool = False
+) -> Optional[tuple]:
+    """:func:`replaced_parts` of a field of ``context``, the templates filled in. Raises
+    TemplateError when the replacement cannot be."""
+    here = filled(opts, context)
+    if here is None:
+        return None
+    here, replacement = filled_replacement(here, replacement, context)
+    return replaced_parts(text, here, replacement, points)
 
 
 def _fold_field(text: str) -> str:
@@ -502,12 +593,29 @@ def _fold_field(text: str) -> str:
     return "".join(c.lower() if len(c.lower()) == 1 else c for c in text)
 
 
-def _field_test(opts: FindOptions):
-    text, how, rx = opts.text, opts.match, opts.regex
-    if not rx and how == MATCH_PART and text:
-        needle = text.lower()
+def field_test(opts: FindOptions):
+    if not opts.regex and opts.match == MATCH_PART and opts.text and not opts.also:
+        needle = opts.text.lower()
         return lambda value: bool(value) and needle in _fold_field(value)
-    return lambda value: bool(match_spans(value, text, how, rx))
+    return lambda value: bool(found_spans(value, opts))
+
+
+def _also_spans(text: str, opts: FindOptions) -> List[Tuple[int, int]]:
+    if not opts.also:
+        return []
+    return match_spans(text, opts.also, MATCH_WHOLE if opts.match == MATCH_WHOLE else MATCH_WORD)
+
+
+def _text_spans(text: str, opts: FindOptions, also) -> List[Tuple[int, int]]:
+    """The matches of the text itself, less the ones inside ``also`` (:func:`_also_spans`)."""
+    found = match_spans(text, opts.text, opts.match, opts.regex)
+    return [(a, b) for a, b in found if not any(a < d and c < b for c, d in also)] if also else found
+
+
+def found_spans(text: str, opts: FindOptions) -> List[Tuple[int, int]]:
+    """(start, end) of every match of ``opts`` in ``text``."""
+    also = _also_spans(text, opts)
+    return sorted(also + _text_spans(text, opts, also))
 
 
 def match_spans(
@@ -571,7 +679,11 @@ def replaced_parts(
             except re.error, IndexError:
                 pieces.append((m.span(), replacement))
     else:
-        pieces = [(s, replacement) for s in match_spans(text, opts.text, opts.match)]
+        also = _also_spans(text, opts)
+        pieces = [(s, replacement) for s in _text_spans(text, opts, also)]
+        if opts.also_to is not None:
+            pieces = sorted(pieces + [(s, opts.also_to) for s in also], key=lambda p: p[0])
+        pieces = [((a, b), new(text[a:b]) if callable(new) else new) for (a, b), new in pieces]
     if not pieces:
         return None
     out: List[str] = []
@@ -900,8 +1012,9 @@ def _member_route(
         routes[outer] = (
             tuple((n, n.lower()) for n in params),
             frozenset(n for n, v in params.items() if matches(v)),
+            params,
         )
-    names, holds = routes[outer]
+    names, holds, params = routes[outer]
     tkey = "TXT_OFF" if kind == K_CAPTION else key
     traced = pf.traced(e, slot, tkey) if tkey else frozenset()
     if traced is None:
@@ -918,6 +1031,14 @@ def _member_route(
         return "", ()
     link = pf.link(outer)
     what = "the genie %s" % link if link else "its genie"
+    # (a parameter that holds a part of the name, the genie the rest: '%Equipment%.Speed')
+    found = [t.lower() for t in (opts.text, opts.also) if t and not opts.regex]
+    parts = [n for n in uses if len(v := params[n].strip().lower()) > 2 and any(v in t for t in found)]
+    if parts:
+        return "%s puts this name together from %s. Change that parameter instead." % (
+            what[:1].upper() + what[1:],
+            " and ".join(parts),
+        ), ()
     if uses:
         return (
             "This object is part of %s, and the genie parameter%s of this field (%s) "
@@ -1105,8 +1226,17 @@ def _library_generation() -> int:
 
 
 #: one match: (record index; -1 = the page, scope, kind, key, value, label, reason, the genie
-#: whose parameters it is or is a member of, the parameters its replacement changes, sub, matching inputs)
-Match = Tuple[int, str, str, str, str, str, str, Optional[int], Tuple[str, ...], int, str]
+#: whose parameters it is or is a member of, the parameters its replacement changes, sub, matching
+#: inputs, the genie its templates are filled in from)
+Match = Tuple[int, str, str, str, str, str, str, Optional[int], Tuple[str, ...], int, str, Optional[int]]
+
+
+def context_of(pf, root: Optional[int]) -> FT.Context:
+    """What a template is filled with in the fields of the genie ``root`` of ``pf`` (None: a
+    field of no genie)."""
+    if root is None:
+        return FT.Context(page=pf.page_name)
+    return FT.Context(pf.params(root), pf.page_name, pf.link(root))
 
 
 def match_fields(pf, opts: FindOptions, page_rows=None) -> List[Match]:
@@ -1119,7 +1249,18 @@ def match_fields(pf, opts: FindOptions, page_rows=None) -> List[Match]:
         return []
     if opts.pages.on and not opts.pages.allows([pf.page_name]):
         return []
-    matches = _field_test(opts)
+    template = opts.template and FT.is_template(opts.text)
+    tests: Dict[Optional[int], tuple] = {}
+
+    def for_genie(root: Optional[int]) -> tuple:
+        """(the options, their test) in the fields of genie ``root``, the text filled in."""
+        got = tests.get(root if template else None)
+        if got is None:
+            here = filled(opts, context_of(pf, root)) if template else opts
+            got = (opts, lambda _v: False) if here is None else (here, field_test(here))
+            tests[root if template else None] = got
+        return got
+
     routes = {}
     out: List[Match] = []
     if opts.conditions and any(c.problem() for c in opts.conditions):
@@ -1132,7 +1273,9 @@ def match_fields(pf, opts: FindOptions, page_rows=None) -> List[Match]:
     ):
         rec, keys = page_rows() if page_rows is not None else (None, [])
         out.extend(
-            m for m in _page_matches(rec, keys, pf.associations(), opts) if opts.fields.allows((m[3], m[5]))
+            m
+            for m in _page_matches(rec, keys, pf.associations(), opts, pf.page_name)
+            if opts.fields.allows((m[3], m[5]))
         )
     own_scopes = bool(opts.text and opts.scopes - {SCOPE_PARAM, SCOPE_PAGE})
     with_text = SCOPE_TEXT in opts.scopes
@@ -1162,7 +1305,12 @@ def match_fields(pf, opts: FindOptions, page_rows=None) -> List[Match]:
             if root not in roots:
                 continue
             if root not in qualified:
-                qualified[root] = _condition_match(pf.params(root), opts.conditions, opts.match_any)
+                qualified[root] = _condition_match(
+                    pf.params(root),
+                    opts.conditions,
+                    opts.match_any,
+                    context_of(pf, root) if opts.template else None,
+                )
             matched = qualified[root]
             if not matched:
                 continue
@@ -1183,6 +1331,7 @@ def match_fields(pf, opts: FindOptions, page_rows=None) -> List[Match]:
                         (),
                         0,
                         matched,
+                        i,
                     )
                 )
             continue
@@ -1194,14 +1343,17 @@ def match_fields(pf, opts: FindOptions, page_rows=None) -> List[Match]:
             # CtDraw's load re-composes a composite from its cache.<hash>
             # element and restores every option, root and members alike
             p_reason = reason or (COMPOSITE_PARAM_REASON if pf.composite(i) else "")
+            matches = for_genie(i)[1]
             for name, value in pf.params(i).items():
                 label = "Genie parameter %s" % name
                 if filter_fields and not opts.fields.allows((name, label)):
                     continue
                 if matches(value):
-                    out.append((i, SCOPE_PARAM, K_PARAM, name, value, label, p_reason, i, (), 0, matched))
+                    out.append((i, SCOPE_PARAM, K_PARAM, name, value, label, p_reason, i, (), 0, matched, i))
         if not own_scopes:
             continue
+        own = e.outer if e.outer is not None else i if e.root else None
+        here, matches = for_genie(own)
         for slot, (scope, kind, key, value, label) in enumerate(pf.fields(e, with_text)):
             if scope not in opts.scopes or (filter_fields and not opts.fields.allows((key, label))):
                 continue
@@ -1209,8 +1361,8 @@ def match_fields(pf, opts: FindOptions, page_rows=None) -> List[Match]:
                 continue
             why, params = reason, ()
             if not why and e.outer is not None:
-                why, params = _member_route(pf, e, slot, kind, key, opts, matches, routes)
-            out.append((i, scope, kind, key, value, label, why, e.outer, params, 0, matched))
+                why, params = _member_route(pf, e, slot, kind, key, here, matches, routes)
+            out.append((i, scope, kind, key, value, label, why, e.outer, params, 0, matched, own))
     return out
 
 
@@ -1221,6 +1373,9 @@ def find_hits(doc, opts: FindOptions) -> List[Hit]:
     if opts.pages.on and not opts.pages.allows([_doc_page_name(doc)]):
         return []
     objs = doc.parsed.page.objects
+    pf = page_fields(doc)
+    found = match_fields(pf, opts, lambda: page_rows(doc))
+    contexts = {root: context_of(pf, root) for root in {m[-1] for m in found}}
     return [
         Hit(
             doc,
@@ -1237,10 +1392,9 @@ def find_hits(doc, opts: FindOptions) -> List[Hit]:
             params=params,
             sub=sub,
             matched_inputs=matched,
+            context=contexts[root],
         )
-        for i, scope, kind, key, value, label, reason, g, params, sub, matched in match_fields(
-            page_fields(doc), opts, lambda: page_rows(doc)
-        )
+        for i, scope, kind, key, value, label, reason, g, params, sub, matched, root in found
     ]
 
 
@@ -1335,14 +1489,16 @@ def closed_page_rows(path: str) -> tuple:
     return dict(got[0]) if got[0] is not None else None, [dict(r) for r in got[1]]
 
 
-def _page_matches(rec, keys, assocs, opts: FindOptions) -> List[Match]:
-    """The matches in the page's own properties: its pages.DBF row ``rec``, its page keyboard
-    commands ``keys`` and its associations ``assocs``."""
-    text, how, rx = opts.text, opts.match, opts.regex
+def _page_matches(rec, keys, assocs, opts: FindOptions, page: str) -> List[Match]:
+    """The matches in the properties of the page named ``page``: its pages.DBF row ``rec``, its
+    page keyboard commands ``keys`` and its associations ``assocs``."""
     out: List[Match] = []
+    opts = filled(opts, FT.Context(page=page))
+    if opts is None:
+        return out
     for col in PAGE_COLUMNS:
         v = ((rec or {}).get(col) or "").rstrip()
-        if v and match_spans(v, text, how, rx):
+        if v and found_spans(v, opts):
             out.append(
                 (
                     -1,
@@ -1356,20 +1512,21 @@ def _page_matches(rec, keys, assocs, opts: FindOptions) -> List[Match]:
                     (),
                     0,
                     "",
+                    None,
                 )
             )
     for n, row in enumerate(keys or ()):
         for col in ("CMD", "MSG_LOG"):
             v = (row.get(col) or "").rstrip()
-            if v and match_spans(v, text, how, rx):
+            if v and found_spans(v, opts):
                 seq = (row.get("KEY_SEQ") or "").strip()
                 label = "Page keyboard %s (%s)" % ("command" if col == "CMD" else "log message", seq or n + 1)
-                out.append((-1, SCOPE_PAGE, K_PAGEKEY, col, v, label, "", None, (), n, ""))
+                out.append((-1, SCOPE_PAGE, K_PAGEKEY, col, v, label, "", None, (), n, "", None))
     for name, *parts in assocs or ():
         for p, v in enumerate(parts):
-            if v and match_spans(v, text, how, rx):
+            if v and found_spans(v, opts):
                 label = "Association %s (%s)" % (name, _ASSOC_PARTS[p])
-                out.append((-1, SCOPE_PAGE, K_ASSOC, name, v, label, "", None, (), p, ""))
+                out.append((-1, SCOPE_PAGE, K_ASSOC, name, v, label, "", None, (), p, "", None))
     return out
 
 
@@ -1381,11 +1538,11 @@ class PagePrefilter:
         from ..format.page import ASCII_FAST
         from ..format.textcodec import MULTIBYTE
 
-        text = opts.text or ""
-        # (a regular expression: the text each of its matches holds)
-        self.needle = required_text(text) if opts.regex else text.lower() if text.isascii() else ""
-        self.on = bool(self.needle) and not MULTIBYTE and ASCII_FAST
-        self.needle_bytes = self.needle.encode("ascii") if self.on else b""
+        texts = [held_text(opts)]
+        if opts.also:
+            texts.append(opts.also.lower())
+        self.on = all(t and t.isascii() for t in texts) and not MULTIBYTE and ASCII_FAST
+        self.needles = [t.encode("ascii") for t in texts] if self.on else []
         self.opts = opts
         self.scopes = frozenset(opts.scopes)
         self._resolvers: Dict[str, object] = {}  # project dir -> SymbolResolver
@@ -1396,20 +1553,24 @@ class PagePrefilter:
         if not self.on:
             return True
         try:
-            if self.needle_bytes in data.lower():
-                return True
+            if self._in(data) or int.from_bytes(data[2:4], "little") < 0x0C:
+                return True  # (an old page's sizes are only numbers in the file)
             d = os.path.dirname(os.path.abspath(path))
             if SCOPE_PAGE in self.scopes:
                 # the page's own rows (the pages.DBF row, else the one its registration
                 # writes, and its page keyboard commands)
                 rec, keys = closed_page_rows(path)
-                if _page_matches(rec, keys, (), self.opts):
+                if _page_matches(rec, keys, (), self.opts, page_name_of(path)):
                     return True
             if SCOPE_PARAM in self.scopes and self._elements_have(path, d):
                 return True
         except Exception:  # noqa: BLE001  # swallow-ok: may (the page is opened and searched)
             return True
         return False
+
+    def _in(self, data: bytes) -> bool:
+        low = data.lower()
+        return any(n in low for n in self.needles)
 
     def _elements_have(self, path: str, d: str) -> bool:
         """An element the page links (or one nested in it) holds the text: a genie row's
@@ -1458,7 +1619,7 @@ class PagePrefilter:
                 )
                 if blk is None:
                     hit = False
-                elif self.needle_bytes in bytes(blk.data).lower():
+                elif self._in(bytes(blk.data)):
                     hit = True
                 else:
                     pb = L.element(blk.name)
@@ -1552,6 +1713,7 @@ def replace_hits(
     for h in hits:
         if h.reason:
             rep.read_only += 1
+            rep.rows.append(h)
             continue
         if h.po is None:
             page.append(h)
@@ -1597,9 +1759,24 @@ def replace_hits(
     undo = getattr(doc, "_undo", None)
     if undo and undo[-1] is not top:
         rep.steps.append((doc, undo[-1]))
+        _settle(doc, rep.rows)
+    rep.rows.sort(key=lambda h: h.index)
     if rep.replaced and (rep.steps or undo is None):
         rep.docs.append(doc)
     return rep
+
+
+def _settle(doc, rows: List[Hit]) -> None:
+    """Point ``rows`` at the records as they are after the replace (a genie composed again has
+    new ones)."""
+    objs = doc.parsed.page.objects
+    at = {id(o): k for k, o in enumerate(objs)}
+    for h in rows:
+        if h.po is not None:
+            i = at.get(id(h.po))
+            i = G.successor_index(objs, h.po, h.index) if i is None else i
+            if i is not None:
+                h.index, h.po = i, objs[i]
 
 
 def _current(doc, i: int, h: Hit) -> Optional[str]:
@@ -1628,20 +1805,59 @@ def _current(doc, i: int, h: Hit) -> Optional[str]:
     return v
 
 
+def _not_replaced(
+    rep: ReplaceReport, h: Hit, what: str, text: Optional[str], opts: FindOptions, replacement: str
+) -> None:
+    """Nothing of ``text``, the field of ``h`` now, was replaced: it no longer holds the text,
+    or it holds the tag's other name and the new tag has none."""
+    if text and _also_spans(text, opts):
+        rep.left(h, what, NO_TAG % replacement)
+    else:
+        rep.gone += 1
+
+
+def _new_text(
+    rep: ReplaceReport, h: Hit, what: str, text: Optional[str], opts: FindOptions, replacement
+) -> Tuple[bool, Optional[str]]:
+    """(the field ``h`` can go on, its text ``text`` with every match replaced; None when it has
+    none): a template that cannot be filled in leaves the field, and says why."""
+    if text is None:
+        return True, None
+    try:
+        parts = replaced_field(text, opts, replacement, h.context)
+    except FT.TemplateError as exc:
+        rep.left(h, what, str(exc))
+        return False, None
+    return True, None if parts is None else parts[0]
+
+
+def _misfit(key: str, cur: str, new: str) -> str:
+    """Why the field ``key`` with the number or colour ``cur`` cannot hold ``new`` ('': it can)."""
+    if _COLOUR.fullmatch(cur) and not _COLOUR.fullmatch(new):
+        return "the field holds a colour."
+    if _NUMBER_KEY.match(key) and _NUMBER.fullmatch(cur) and not _NUMBER.fullmatch(new):
+        return "the field holds a number."
+    return ""
+
+
 def _replace_own(doc, i: int, h: Hit, opts: FindOptions, replacement: str, rep: ReplaceReport) -> None:
     cur = _current(doc, i, h)
-    new = replaced(cur, opts, replacement) if cur is not None else None
+    what = "%s of AN %s" % (h.label, _an(h.po))
+    ok, new = _new_text(rep, h, what, cur, opts, replacement)
+    if not ok:
+        return
     if new is None:
-        rep.gone += 1
+        _not_replaced(rep, h, what, cur, opts, replacement)
         return
     if new == cur:
         return  # (the same text: nothing to change)
     lim = _limit(h.kind, h.key)
     if len(new) > lim:
-        rep.problems.append(
-            "%s of AN %s: the new text would be %d characters long; the "
-            "field holds %d." % (h.label, _an(h.po), len(new), lim)
-        )
+        rep.left(h, what, "the new text would be %d characters long; the field holds %d." % (len(new), lim))
+        return
+    why = _misfit(h.key, cur, new) if h.kind == K_KEY else ""
+    if why:
+        rep.left(h, what, why)
         return
     try:
         if h.kind == K_CAPTION:
@@ -1661,12 +1877,14 @@ def _replace_own(doc, i: int, h: Hit, opts: FindOptions, replacement: str, rep: 
         else:
             ok = doc.set_property(i, h.key, new)
     except ValueError as exc:
-        rep.problems.append("%s of AN %s: %s" % (h.label, _an(h.po), exc))
+        rep.left(h, what, str(exc))
         return
-    if ok:
-        rep.replaced += 1
+    if ok and h.kind == K_KEY and _COLOUR.fullmatch(cur) and _current(doc, i, h) != new:
+        rep.left(h, what, "it follows the colour of the object.")
+    elif ok:
+        rep.changed(h, cur)
     elif ok is False:
-        rep.problems.append("%s of AN %s could not be stored." % (h.label, _an(h.po)))
+        rep.left(h, what, "it could not be stored.")
 
 
 def _replace_params(
@@ -1675,35 +1893,55 @@ def _replace_params(
     params = genie_params(doc, gi)
     low = {k.lower(): k for k in params}
     vals = {}
+    po = doc.parsed.page.objects[gi]
+    an = _an(po)
+    context = FT.Context(params, _doc_page_name(doc), _link_name(po))
+
+    def hit(k: str) -> Hit:
+        label = "Genie parameter %s" % k
+        return Hit(
+            doc,
+            po,
+            gi,
+            SCOPE_PARAM,
+            K_PARAM,
+            k,
+            params[k],
+            label,
+            genie=gi,
+            genie_po=po,
+            context=context,
+        )
+
     for n in names:
         k = low.get(n.lower())
-        new = replaced(params[k], opts, replacement) if k is not None else None
+        ok, new = True, None
+        if k is not None:
+            what = "Genie parameter %s of AN %s" % (k, an)
+            ok, new = _new_text(rep, hit(k), what, params[k], opts, replacement)
+        if not ok:
+            continue
         if new is None:
-            rep.gone += 1
+            if k is None:
+                rep.gone += 1
+            else:
+                what = "Genie parameter %s of AN %s" % (k, an)
+                _not_replaced(rep, hit(k), what, params[k], opts, replacement)
             continue
         if new == params[k]:
             continue
         if len(new) > LIMIT_EXPR:
-            rep.problems.append(
-                "Genie parameter %s of AN %s: the new value would be %d "
-                "characters long; a parameter holds %d."
-                % (k, _an(doc.parsed.page.objects[gi]), len(new), LIMIT_EXPR)
-            )
+            why = "the new value would be %d characters long; a parameter holds %d." % (len(new), LIMIT_EXPR)
+            rep.left(hit(k), "Genie parameter %s of AN %s" % (k, an), why)
             continue
         vals[k] = new
     if not vals:
         return
-    try:
-        ok = doc.set_genie_bindings(gi, vals, label="replace")
-    except ValueError as exc:
-        rep.problems.append("Genie AN %s: %s" % (_an(doc.parsed.page.objects[gi]), exc))
+    changes = [(hit(k), params[k]) for k in vals]
+    if not _store(
+        rep, "Genie AN %s" % an, changes, lambda: doc.set_genie_bindings(gi, vals, label="replace")
+    ):
         return
-    if not ok:
-        rep.problems.append(
-            "The parameters of genie AN %s could not be changed." % _an(doc.parsed.page.objects[gi])
-        )
-        return
-    rep.replaced += len(vals)
     rep.parameters += len(vals)
     try:
         composite = doc.page.objects[gi].kind.value == "composite_genie"
@@ -1722,6 +1960,7 @@ def _replace_params(
 def _replace_page(doc, hits: List[Hit], opts: FindOptions, replacement: str, rep: ReplaceReport) -> None:
     rec = {}
     cur = {}
+    changes: Dict[str, List[Tuple[Hit, str]]] = {K_PAGEREC: [], K_PAGEKEY: [], K_ASSOC: []}
     try:
         if doc.page_record_available():
             cur = doc.page_record() or {}
@@ -1729,14 +1968,14 @@ def _replace_page(doc, hits: List[Hit], opts: FindOptions, replacement: str, rep
         _note_exc("find_replace._replace_page")
         cur = {}
     keys = None
-    n_keys = 0
     assocs = None  # [name, stored packed value, its parts] -- list2 order
-    n_assocs = 0
     for h in hits:
         if h.kind == K_PAGEREC:
-            new = replaced((cur.get(h.key) or "").rstrip(), opts, replacement)
+            ok, new = _new_text(rep, h, h.label, (cur.get(h.key) or "").rstrip(), opts, replacement)
+            if not ok:
+                continue
             if new is None:
-                rep.gone += 1
+                _not_replaced(rep, h, h.label, cur.get(h.key), opts, replacement)
                 continue
             if new == (cur.get(h.key) or "").rstrip():
                 continue
@@ -1744,28 +1983,32 @@ def _replace_page(doc, hits: List[Hit], opts: FindOptions, replacement: str, rep
             # keep the page's other fields from changing)
             err = doc.page_record_problem(h.key, new)
             if err:
-                rep.problems.append("%s: %s" % (h.label, err))
+                rep.left(h, h.label, err)
                 continue
             rec[h.key] = new
+            changes[h.kind].append((h, h.value))
         elif h.kind == K_PAGEKEY:
             if keys is None:
                 keys = [dict(r) for r in doc.page_keyboard_commands()]
             if h.sub >= len(keys):
                 rep.gone += 1
                 continue
-            new = replaced((keys[h.sub].get(h.key) or "").rstrip(), opts, replacement)
+            now = (keys[h.sub].get(h.key) or "").rstrip()
+            ok, new = _new_text(rep, h, h.label, now, opts, replacement)
+            if not ok:
+                continue
             if new is None:
-                rep.gone += 1
+                _not_replaced(rep, h, h.label, keys[h.sub].get(h.key), opts, replacement)
                 continue
             if new == (keys[h.sub].get(h.key) or "").rstrip():
                 continue
             row = dict(keys[h.sub], **{h.key: new})
             err = doc.page_keyboard_problem(row)
             if err:
-                rep.problems.append("%s: %s" % (h.label, err))
+                rep.left(h, h.label, err)
                 continue
             keys[h.sub] = row
-            n_keys += 1
+            changes[h.kind].append((h, h.value))
         elif h.kind == K_ASSOC:
             if assocs is None:
                 at = doc.parsed.attributes
@@ -1773,9 +2016,11 @@ def _replace_page(doc, hits: List[Hit], opts: FindOptions, replacement: str, rep
             row = next((a for a in assocs if a[0] == h.key), None)
             parts = row[2] if row is not None else []
             cur_v = parts[h.sub] if h.sub < len(parts) else ""
-            new = replaced(cur_v, opts, replacement) if row is not None else None
+            ok, new = _new_text(rep, h, h.label, cur_v if row is not None else None, opts, replacement)
+            if not ok:
+                continue
             if new is None:
-                rep.gone += 1
+                _not_replaced(rep, h, h.label, cur_v, opts, replacement)
                 continue
             if new == cur_v:
                 continue
@@ -1786,25 +2031,38 @@ def _replace_page(doc, hits: List[Hit], opts: FindOptions, replacement: str, rep
             # stores (list2 keeps 'Tag' as 'Tag', not 'Tag\n\n'); the others
             # keep their stored value
             row[1] = "\n".join(parts)
-            n_assocs += 1
-    if rec:
-        try:
-            if doc.set_page_record(rec, label="replace"):
-                rep.replaced += len(rec)
-        except ValueError as exc:
-            rep.problems.append("Page properties: %s" % exc)
-    if n_keys:
-        try:
-            if doc.set_page_keyboard_commands(keys, label="replace"):
-                rep.replaced += n_keys
-        except ValueError as exc:
-            rep.problems.append("Page keyboard commands: %s" % exc)
-    if n_assocs:
-        try:
-            if doc.set_associations([(a[0], a[1]) for a in assocs], label="replace"):
-                rep.replaced += n_assocs
-        except ValueError as exc:
-            rep.problems.append("Associations: %s" % exc)
+            changes[h.kind].append((h, h.value))
+    for kind, what, store in (
+        (K_PAGEREC, "Page properties", lambda: doc.set_page_record(rec, label="replace")),
+        (
+            K_PAGEKEY,
+            "Page keyboard commands",
+            lambda: doc.set_page_keyboard_commands(keys, label="replace"),
+        ),
+        (
+            K_ASSOC,
+            "Associations",
+            lambda: doc.set_associations([(a[0], a[1]) for a in assocs], label="replace"),
+        ),
+    ):
+        if changes[kind]:
+            _store(rep, what, changes[kind], store)
+
+
+def _store(rep: ReplaceReport, what: str, changes: List[Tuple[Hit, str]], store) -> bool:
+    """Write ``changes`` (hit, its text before) at once with ``store``; ``what`` names them."""
+    try:
+        ok = store()
+        why = "" if ok else "it could not be changed."
+    except ValueError as exc:
+        ok, why = False, str(exc)
+    if ok:
+        for h, old in changes:
+            rep.changed(h, old)
+    else:
+        rep.problems.append("%s: %s" % (what, why))
+        rep.rows.extend(dataclasses.replace(h, reason=why) for h, _old in changes)
+    return bool(ok)
 
 
 def _an(po) -> str:

@@ -321,6 +321,8 @@ def test_open_tabs_follow_their_renamed_page(fx_install):
     """A renamed page's tab stays, unsaved changes and all, and shows the new file; while it
     is being renamed it is not saved."""
     _app()
+    from PySide6.QtWidgets import QLabel
+
     from ctgedit.ui.main_window import MainWindow
 
     pdir = os.path.dirname(fx_install.page("FxGenies"))
@@ -338,6 +340,8 @@ def test_open_tabs_follow_their_renamed_page(fx_install):
         assert w.doc is doc and doc.path == new and doc.dirty and len(w._docs) == 1
         assert not SharedState.renaming and new in w._watcher.files()
         assert "FxPumps" in w._tab_title(doc)
+        assert doc.page.name == "FxPumps"  # (what its genies take for %page% too)
+        assert "FxPumps" in [label.text() for label in w.props.findChildren(QLabel)]
         assert w._save_to() and os.path.isfile(new) and not os.path.exists(old)
     finally:
         for e in list(w._docs):

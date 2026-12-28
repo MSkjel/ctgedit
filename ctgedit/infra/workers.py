@@ -10,6 +10,8 @@ from typing import List, Optional
 
 #: CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
 CREATION_FLAGS = (0x08000000 | 0x00004000) if os.name == "nt" else 0
+#: CREATE_NO_WINDOW | IDLE_PRIORITY_CLASS
+IDLE_FLAGS = (0x08000000 | 0x00000040) if os.name == "nt" else 0
 
 
 def command(option: str, module: str, function: str, args: List[str]) -> List[str]:
@@ -47,16 +49,34 @@ def start(
     stderr=subprocess.DEVNULL,
     kill_on_close: bool = True,
     low_priority: bool = True,
+    idle: bool = False,
 ) -> subprocess.Popen:
     """Start a helper process (no window, below normal unless ``low_priority`` is False,
-    ended with the editor)."""
+    ended with the editor). ``idle``: it works only while no other helper does (the next one
+    ends it, :func:`end_idle`), so it changes nothing that must be finished."""
+    end_idle()
     flags = CREATION_FLAGS if low_priority else (0x08000000 if os.name == "nt" else 0)
+    flags = IDLE_FLAGS if idle else flags
     proc = subprocess.Popen(
         cmd, env=environment(), stdin=stdin, stdout=stdout, stderr=stderr, creationflags=flags, close_fds=True
     )
     if kill_on_close:
         KillOnClose.assign(proc)
+    if idle:
+        _IDLE.append(proc)
     return proc
+
+
+def end_idle() -> None:
+    """End the helper that was started ``idle``: another needs the machine."""
+    while _IDLE:
+        proc = _IDLE.pop()
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(5)
+
+
+_IDLE: List[subprocess.Popen] = []
 
 
 class KillOnClose:
@@ -162,6 +182,8 @@ def track(kind: str, proc: subprocess.Popen) -> subprocess.Popen:
 
 def set_busy(kind: str, on: bool) -> None:
     """A long-lived helper (the genie worker) is working for ``kind`` now, or idle."""
+    if on:
+        end_idle()
     with _RUNNING_LOCK:
         if on:
             _BUSY.add(kind)

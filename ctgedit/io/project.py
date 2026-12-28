@@ -1135,6 +1135,34 @@ class TagIndex:
         low = (name or "").lower()
         return bool(low) and (self._is_equipment(low) or self._equipment_below(low))
 
+    def both_names(self, name: str) -> Tuple[str, str]:
+        """(tag name, Equip.Item) of the tag that ``name`` is either of ('' = it has none)."""
+        code = self.find(name)
+        if code is None:
+            return "", ""
+        c = -code - 1 if code < 0 else code
+        s, r = self._src[c >> _SHIFT], c & _ROWMASK
+        item = s.kind == "variable" and s.equip[r] and s.item[r]
+        return s.name[r], "%s.%s" % (s.equip[r], s.item[r]) if item else ""
+
+    def other_name(self, name: str) -> str:
+        """The Equip.Item of a tag, or the tag of an Equip.Item ('' = none)."""
+        tag, item = self.both_names(name)
+        return item if tag.lower() == (name or "").strip().lower() else tag
+
+    def tag_of(self, name: str) -> str:
+        """The tag that ``name`` in an expression reads: its name or its Equip.Item, after a
+        cluster and before a field ('Cluster1.Pump1.V'); '' = none."""
+        parts = (name or "").strip().split(".")
+        for first in (0, 1):
+            for end in range(len(parts), first, -1):
+                tag, item = self.both_names(".".join(parts[first:end]))
+                if tag or item:
+                    return tag or item
+            if self._is_equipment(parts[0].lower()) or self._equipment_below(parts[0].lower()):
+                break  # (no cluster)
+        return ""
+
     def _is_equipment(self, low: str) -> bool:
         for _k, s in self._item_sources():
             if low in _equipment_names(s.table)[1]:

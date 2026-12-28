@@ -63,6 +63,9 @@ def restore_root_choices() -> None:
         pass
 
 
+NOT_NAMED = "No field on this page names %s."
+
+
 def _tag_key(path: str) -> tuple:
     """What a panel's list is for: the page folder and the compiled project chosen."""
     from ...io import tagscope as TS
@@ -916,7 +919,7 @@ class TagsDock(QtWidgets.QWidget):
             if name:
                 from .. import notify
 
-                notify.say(self, "This page does not use %s." % name)
+                notify.say(self, NOT_NAMED % name)
 
     def _copy(self, index) -> None:
         """Copy Name (Ctrl+C, the menu): the tag name to the clipboard, said in the status
@@ -960,8 +963,7 @@ class TagsDock(QtWidgets.QWidget):
         v.setSpacing(_sp(1))
         head = QtWidgets.QHBoxLayout()
         head.setContentsMargins(0, 0, 0, 0)
-        self._uses_title = section_heading("On this page", box)
-        head.addWidget(self._uses_title, 1)
+        head.addWidget(section_heading("On this page", box), 1)
         self._marks = QtWidgets.QCheckBox("Mark on page")
         self._marks.setChecked(True)
         self._marks.setToolTip(
@@ -1002,27 +1004,34 @@ class TagsDock(QtWidgets.QWidget):
             self._chosen_tag = name
             self.currentTagChanged.emit(name)
 
-    def show_uses(self, tag: str, uses, summary: str = "") -> None:
-        """The uses of ``tag`` on the page (features/tag_uses.TagUse), or the hint."""
+    def show_uses(self, tag: str, uses, summary: str = "", open_fields: int = 0) -> None:
+        """The uses of ``tag`` on the page (features/tag_uses.TagUse), or the hint;
+        ``open_fields``: the fields whose tag is only known when the page runs."""
         tree = self._uses
         tree.clear()
         self._use_indices = [u.index for u in uses] if tag else []
-        self._uses_title.setText("On this page")
         if not tag:
             tree.hide()
             self._uses_note.setText("Choose a tag to see where this page reads and writes it.")
             return
-        self._uses_title.setText("On this page: %s" % (summary or "not used"))
         if not uses:
             tree.hide()
-            self._uses_note.setText("This page does not use %s." % tag)
+            note = NOT_NAMED % tag
+            if open_fields:
+                note += " %s when the page runs." % (
+                    "One field gets its tag" if open_fields == 1 else "%d fields get their tag" % open_fields
+                )
+            self._uses_note.setText(note)
             return
         tree.show()
-        self._uses_note.setText("Double-click a use to select its object, or the tag to select them all.")
-        from ...features.tag_uses import WRITES, BOTH
+        self._uses_note.setText(
+            "%s. Double-click a use to select its object, or the tag to select them all." % summary
+        )
+        from ...features.tag_uses import BOTH, MAY, READS, WRITES
 
+        words = {READS: "Reads", WRITES: "Writes", BOTH: "Reads, writes", MAY: "May use"}
         for u in uses:
-            access = "Writes" if u.access == WRITES else "Reads, writes" if u.access == BOTH else "Reads"
+            access = words[u.access]
             it = QtWidgets.QTreeWidgetItem([access, u.label])
             it.setData(0, QtCore.Qt.UserRole, u.index)
             one = " ".join(u.text.split())
@@ -1036,6 +1045,10 @@ class TagsDock(QtWidgets.QWidget):
             self.usesChosen.emit([i])
 
     # -- for the window ------------------------------------------------------------------------
+    def index(self):
+        """The names of the tag scope shown (io.project.TagIndex), None while they load."""
+        return self._model.index_
+
     def tag_names(self) -> list:
         """Every tag the panel lists (read now when it is not yet)."""
         self.ensure_loaded()

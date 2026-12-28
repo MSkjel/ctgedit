@@ -65,11 +65,8 @@ class TabMoves:
             shown[0]._entry_to_new_window(shown[1])
             return
         win = self._new_window()
-        try:
-            win.open_document(path)
-        finally:
-            if not win._docs:
-                win.close()  # (the page did not open)
+        if not win.open_page(path):
+            win.close()
 
     def _place_new_window(self, win, at: QtCore.QPoint | None = None) -> None:
         screens = QtGui.QGuiApplication.screens()

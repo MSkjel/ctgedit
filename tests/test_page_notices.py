@@ -262,6 +262,31 @@ def test_the_toast_sits_above_the_navigation_bar_and_esc_closes_it(pages, win, t
 
 
 # ======================================================================= error boxes
+@pytest.mark.parametrize(
+    "keep, says",
+    [
+        (0, "is damaged: the file is empty. Restore it from a backup."),
+        (9, "is damaged: the file ends too early. Restore it from a backup."),
+        (900, "is damaged: the file ends too early. Restore it from a backup."),
+        (-1, "is not a graphics page, or its start is damaged."),
+    ],
+)
+def test_quick_open_and_open_give_the_same_box_for_a_damaged_page(
+    pages, win, tmp_path, monkeypatch, keep, says
+):
+    from ctgedit.ui import messages
+    from ctgedit.ui.dialog import quick_open as QO
+
+    bad = str(tmp_path / "Half.ctg")
+    data = open(pages.small, "rb").read()
+    open(bad, "wb").write(b"<html></html>" * 50 if keep < 0 else data[:keep])
+    boxes = []
+    monkeypatch.setattr(messages, "_exec", lambda box: boxes.append(box) or None)
+    assert win.open_page(bad) is False
+    QO.run_hit(win, QO.Hit("page", "Half", "", bad))
+    assert [(b.windowTitle(), b.text()) for b in boxes] == [("Open Page", "Half.ctg " + says)] * 2
+
+
 def test_a_page_that_does_not_open_has_copy_details_and_show_in_explorer(pages, win, tmp_path, monkeypatch):
     bad = str(tmp_path / "Half.ctg")
     data = open(pages.small, "rb").read()
@@ -274,8 +299,9 @@ def test_a_page_that_does_not_open_has_copy_details_and_show_in_explorer(pages, 
     box = boxes[0]
     labels = [b.text() for b in box.buttons()]
     assert "Copy Details" in labels and "Open Log" in labels and "Show in Explorer" in labels
-    assert "Half.ctg could not be opened" in box.text()
-    assert box.informativeText()  # the next step
+    assert box.text() == "Half.ctg is damaged: the file ends too early. Restore it from a backup."
+    assert not box.informativeText()  # (said once)
+    assert "ValueError" in box.details  # (what the loader said)
     assert "see the log" not in (box.text() + box.informativeText()).lower()
     box._help_clicked(box.copy_btn)
     clip = QtWidgets.QApplication.clipboard().text()

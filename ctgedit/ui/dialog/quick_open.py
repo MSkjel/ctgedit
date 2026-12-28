@@ -687,7 +687,7 @@ def run_hit(window, h, mode: str = "default", listed=()) -> None:
     w = window
     try:
         if h.kind == "page":
-            (w.open_in_new_window if mode == "new_window" else w.open_document)(h.data)
+            (w.open_in_new_window if mode == "new_window" else w.open_page)(h.data)
         elif h.kind == "tab":
             k = next((i for i, e in enumerate(getattr(w, "_docs", ())) if e["doc"] is h.data), -1)
             if k >= 0:

@@ -65,6 +65,7 @@ STATE = {
     "ctgedit.help._GENERATED": "the generated help topics the editor registers",
     "ctgedit.infra.logsetup._DETAIL_SOURCES": "the providers of the diagnostics detail",
     "ctgedit.infra.paths._OWN_START": "this process's start, read once",
+    "ctgedit.infra.workers._IDLE": "the idle helper that runs now",
     "ctgedit.infra.workers._RUNNING": "the helper processes running",
     "ctgedit.ui.jobs.helper_budget._POOLS": "the open windows' genie helper pools (weak)",
     "ctgedit.infra.workers._BUSY": "the helpers working now",

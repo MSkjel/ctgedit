@@ -63,15 +63,17 @@ def test_the_answers_equal_a_search_of_every_page(main, monkeypatch):
     pages = FW.pages_of([main], [])[:24]
     assert len(pages) == 24
     monkeypatch.setattr(FW, "pages_of", lambda projects, failed: pages)
-    hits = 0
+    hits = left_out = 0
     for text, scopes, match in NEEDLES:
         req = _req(text, scopes, match, [main])
         with monkeypatch.context() as m:
             old = _find(req, False, m)
         new = _find(req, True, monkeypatch)
+        assert not old.pop("out")
+        left_out += len(new.pop("out"))
         assert json.dumps(new, sort_keys=True) == json.dumps(old, sort_keys=True), text
         hits += bool(old.get("rows"))
-    assert hits >= 4  # (most needles find something: the equality is not empty)
+    assert hits >= 4 and left_out  # (most needles find something: the equality is not empty)
 
 
 REGEX_NEEDLES = [

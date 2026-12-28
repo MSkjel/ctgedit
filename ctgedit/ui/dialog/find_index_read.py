@@ -17,7 +17,9 @@ class IndexRead(QtCore.QObject):
     index holds the pages as they are now (features/find_index). A run as ui/jobs/helper_job's
     DialogJob takes one. :attr:`answer`: {'pages': the project's pages in order, 'unread': the
     projects whose pages could not be listed, 'rows': {path key: a page's rows}, 'stale': the
-    pages a helper has to read, 'more': the rows went past find_worker.MAX_ROWS}. ``kept_only``: it ends at the first page a helper has to read."""
+    pages a helper has to read, 'more': the rows went past find_worker.MAX_ROWS, 'tables': the
+    rows of the projects' tables and Cicode files}. ``kept_only``: it ends at the first page a
+    helper has to read."""
 
     progress = QtCore.Signal(int, int, str)
     finished = QtCore.Signal(dict)
@@ -31,7 +33,7 @@ class IndexRead(QtCore.QObject):
         self.key, self.kept_only = key, kept_only
         self.stopping = False
         self.done = False  # (its answer holds every page)
-        self.answer: dict = {"pages": [], "unread": [], "rows": {}, "stale": [], "more": False}
+        self.answer: dict = {"pages": [], "unread": [], "rows": {}, "stale": [], "more": False, "tables": []}
         self._pages = self._each_page()
 
     def read(self) -> bool:
@@ -90,3 +92,5 @@ class IndexRead(QtCore.QObject):
             if n > FW.MAX_ROWS:
                 ans["more"] = True  # (the list is full by this page: the later ones are not read)
                 return
+        for path in FW.table_rows(projects, opts, ans["tables"], ans["unread"]):
+            yield len(ans["pages"]) - 1, path

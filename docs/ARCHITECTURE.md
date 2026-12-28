@@ -70,6 +70,10 @@ deliberate exceptions are listed in that test.
   process matches the kept fields of the pages that have not changed, a slice of the pages a
   turn of the event loop (`ui/dialog/find_index_read.py`; no record is parsed there), and
   sends only the others to the helper.
+- `{{ }}` in Find what, Replace with or a genie condition is a Jinja template
+  (`features/field_template.py`), filled in with the inputs of the genie a field belongs to. A
+  match carries them (`Hit.context`; the helper's rows: `find_index.row_contexts`), so a
+  replacement typed after the search can be shown. One that cannot be filled in leaves the field.
 - Threads may only read page summaries, thumbnails and library directories (the names Quick
   Open lists), build tag indexes or look whether the project tables can be written
   (`JobProgress.aside`). Garbage

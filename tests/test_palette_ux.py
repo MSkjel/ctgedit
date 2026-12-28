@@ -453,6 +453,7 @@ def test_the_settings_are_listed_without_building_their_window(win, monkeypatch)
     from ctgedit.ui.prefs import settings_dialog as SD
 
     dlg = SD.SettingsDialog(win)
+    dlg._tabs.build(None)  # (every page)
     try:
         rows = [
             (p.title, s.title, palette._row_label(r))

@@ -545,7 +545,7 @@ def test_move_to_a_new_window_keeps_the_document_and_its_undo(win, tmp_path):
     assert win._docs[0]["doc"] is doc and not win2._docs
 
 
-def test_a_page_opened_in_a_new_window_takes_its_tab_with_it(win, tmp_path):
+def test_a_page_opened_in_a_new_window_takes_its_tab_with_it(win, tmp_path, monkeypatch):
     from ctgedit.ui.main_window import MainWindow
 
     a, b, c = _copies(tmp_path, ["A", "B", "C"])
@@ -563,8 +563,10 @@ def test_a_page_opened_in_a_new_window_takes_its_tab_with_it(win, tmp_path):
     _pump()
     assert not win._docs and [len(w._docs) for w in new()] == [1, 1, 1]
     # a page that does not open leaves no window
-    with pytest.raises(Exception):  # noqa: B017 -- what the reader raises
-        win.open_in_new_window(str(tmp_path / "None.ctg"))
+    said = []
+    monkeypatch.setattr(MainWindow, "report_open_failures", lambda _w, failed: said.extend(failed))
+    win.open_in_new_window(str(tmp_path / "None.ctg"))
+    assert [p for p, _why in said] == [str(tmp_path / "None.ctg")]
     _pump()
     assert len(new()) == 3
 

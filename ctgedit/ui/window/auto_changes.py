@@ -26,9 +26,20 @@ from .files import NESTED_DONE
 from .open_genie_updates import (
     REDO_WAIT_S,
 )
-from ..messages import OVERWRITE, SAVE_AS, ask_save_over, confirm_destructive, notice_box, warn
+from ..messages import (
+    OVERWRITE,
+    SAVE_AS,
+    ask_save_over,
+    ask_with_again,
+    confirm_destructive,
+    notice_box,
+    warn,
+)
 from ..notify import hint, say
 from ..prefs.keymap import menu_path
+
+#: how often the project's tables that a save found in use are looked at
+TABLES_MS = 3000
 
 
 class AutoChanges:
@@ -908,8 +919,12 @@ class AutoChanges:
         if warning:
             if errors is not None:
                 errors.append("%s: %s" % (os.path.basename(self.doc.path), warning))
+            elif self.doc.tables_wait:
+                self._ask_tables_again(self.doc)
             else:
                 warn(self, "Save", warning)
+        if self.doc.tables_wait:
+            self._tables_later(self.doc)
         self._refresh_runtime_page()
         with contextlib.suppress(Exception):  # page browser listings
             from ...io.catalog import catalog_for
@@ -919,4 +934,86 @@ class AutoChanges:
             self._follow_used_by_windows()
         with contextlib.suppress(Exception):  # a report only: never fails a save
             self._after_save_checks(errors)
+        self._page_saved()
         return True
+
+    def _ask_tables_again(self, doc) -> None:
+        """The page is saved and its project's tables are in use: try them again, or leave them
+        to :meth:`_tables_later`."""
+        again = "Try Again"
+        while doc.tables_wait:
+            got, _tick = ask_with_again(
+                self, "Save", doc.save_warning, [again], "Close", default=again, icon="warning", again=False
+            )
+            if got != again:
+                return
+            with self._busy("Saving %s…" % self._doc_name(doc)):
+                doc.finish_tables()
+
+    def _tables_later(self, doc) -> None:
+        """Write the project's tables of the saved page ``doc`` as soon as they can be."""
+        waits = self.__dict__.setdefault("_table_waits", [])
+        if not any(d is doc for d in waits):
+            waits.append(doc)
+        timer = self.__dict__.get("_table_timer")
+        if timer is None:
+            timer = self._table_timer = QtCore.QTimer(self)
+            timer.setInterval(TABLES_MS)
+            timer.timeout.connect(self._try_tables)
+        timer.start()
+
+    def _try_tables(self) -> None:
+        from ...format import projectlock
+        from ...io import pgregister
+        from ..jobs.update_run import UpdatePagesRun
+
+        if UpdatePagesRun.writer():
+            return
+        waits = self._table_waits
+        shown = {id(e["doc"]) for w in type(self).editor_windows() for e in w._docs}
+        for doc in list(waits):
+            if id(doc) not in shown:
+                doc.restore_staged_page_state({})  # (its tab was closed without them)
+            if doc.tables_wait:
+                folder = os.path.dirname(os.path.abspath(doc.path))
+                try:
+                    pgregister.probe_writable(folder)
+                    with projectlock.page(doc.path, 0), projectlock.project(folder, 0):
+                        doc.finish_tables()
+                except OSError:
+                    continue  # (still in use)
+                if doc.tables_wait:
+                    continue
+                self._tables_written(doc)
+            waits[:] = [d for d in waits if d is not doc]
+        if not waits:
+            self._table_timer.stop()
+
+    def _tables_written(self, doc) -> None:
+        """The project's tables that a save of ``doc`` found in use took it, or failed."""
+        if doc.save_warning:
+            say(self, doc.save_warning, "warning", key="save:%s" % doc.path)
+        elif not doc.record_refused:  # (else its Page Properties were changed since: not saved)
+            text = "The project's tables have the changes to %s now." % self._doc_name(doc)
+            say(self, text, "success", key="save:%s" % doc.path)
+        self._update_title()
+
+    def _tables_note(self) -> str:
+        """For the message of a save: what it left of the project's tables, or ''."""
+        doc = self.doc
+        if doc.tables_wait:
+            return "%s, so a compile would not see the changes" % doc.tables_wait
+        return "The project's tables were not updated" if doc.rows_pending or doc.record_refused else ""
+
+    def _page_saved(self) -> None:
+        """What shows the difference from the save follows it: Changes, the marks, History and
+        Find's list of a Replace All."""
+        find = self.__dict__.get("_find_dlg")
+        if find is not None:
+            with contextlib.suppress(RuntimeError):
+                find.pages_saved()
+        if self.__dict__.get("_refresh_hold") is not None:
+            return  # (a tab not shown: _save_document refreshes the one shown)
+        self._changes_refresh()
+        if not self.dock_history.isHidden():
+            self.history_dock.show_document(self.doc)

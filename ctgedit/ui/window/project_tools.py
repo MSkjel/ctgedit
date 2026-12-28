@@ -180,12 +180,14 @@ class ProjectTools:
 
             sw = simulate_window(create=False)
         for w in self._windows():
+            shown = False
             with contextlib.suppress(RuntimeError):  # a window being destroyed
                 for e in w._docs:
                     doc = e["doc"]
                     new = new_of.get(path_key(doc.path)) if doc.path else None
                     if new is not None:
-                        doc.path = new
+                        doc.moved_to(new)
+                        shown = shown or doc is w.doc
                         doc._project_cache = None
                         doc._tag_formats = None
                         if sw is not None:
@@ -195,6 +197,8 @@ class ProjectTools:
                         w._watch(doc.path)
                 w.library_dock.refresh()
                 w._update_title()
+                if shown:
+                    w.props.refresh()  # (the page's name)
         SharedState.renaming.difference_update(path_key(p) for p in held)
         if new_of:
             st = app_settings()

@@ -70,11 +70,20 @@ def test_the_merge_cuts_at_the_limit_and_where_a_part_stopped():
     m = FW.merge([a, b])
     assert [r["page"] for r in m["rows"]] == ["p0", "p0", "p3", "p3", "p3", "p4"]
     assert (m["searched"], m["failed"], m["more"]) == (3, ["P2: bad"], False)
-    # a part stopped (Stop) after its first page: the list ends where its pages end
+    # a part stopped (Stop) after its first page, another was ended before it answered: what
+    # was found so far
     b2 = dict(b, records=[[1, "skip"]], stopped=True)
     m = FW.merge([a, b2])
-    assert [r["page"] for r in m["rows"]] == ["p0", "p0"] and m["stopped"]
-    assert m["searched"] == 1 and m["failed"] == ["P2: bad"]
+    assert [r["page"] for r in m["rows"]] == ["p0", "p0", "p4"] and m["stopped"]
+    assert m["searched"] == 2 and m["failed"] == ["P2: bad"]
+    ended = {
+        "format": FW.FORMAT,
+        "stopped": True,
+        "streamed": [{"record": [1, "out"]}, {"record": [3, "hits", rows(3, 1)]}],
+    }
+    m = FW.merge([ended, a])
+    assert [r["page"] for r in m["rows"]] == ["p0", "p0", "p3", "p4"] and m["stopped"]
+    assert m["searched"] == 4 and m["out"] == [1]
     # an error of a part is the answer
     assert FW.merge([a, {"format": FW.FORMAT, "error": "boom"}])["error"] == "boom"
 

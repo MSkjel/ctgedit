@@ -17,6 +17,8 @@ from ...workers.batchjob import read_records
 
 #: ms between looks at a helper's progress
 POLL_MS = 300
+#: ms a helper that only reads has to stop by itself (HelperJob ``reads``)
+STOP_MS = 300
 
 
 class HelperJob(QtCore.QObject):
@@ -37,11 +39,18 @@ class HelperJob(QtCore.QObject):
         stream: bool = False,
         tell: bool = True,
         writes: str = "",
+        reads: bool = False,
+        idle: bool = False,
     ):
         """``writes``: the name of a job that writes pages, libraries or tables (the other
-        runs wait for it: UpdatePagesRun.writers)."""
+        runs wait for it: UpdatePagesRun.writers). ``reads``: it writes none, so Stop ends its
+        process when it does not stop at once; the answer is then {'format', 'stopped'} and
+        what it streamed. ``idle``: a job that reads, ended when another helper starts
+        (infra/workers.start)."""
         super().__init__(parent)
+        assert not (writes and (reads or idle))
         self.writes = writes
+        self._reads, self._idle = reads or idle, idle
         self._command, self._request, self._folder = command, dict(request), folder
         self._skip = skip_paths or (lambda: [])
         self._skip_written: Optional[str] = None
@@ -82,7 +91,9 @@ class HelperJob(QtCore.QObject):
                 json.dump(dict(self._request, **self._files), fh)
             self._answer = base + ".answer.json"
             self._paths = [req, self._answer] + list(self._files.values())
-            self._proc = workers.track("pages", workers.start(self._command(req, self._answer)))
+            self._proc = workers.start(self._command(req, self._answer), idle=self._idle)
+            if not self._idle:
+                workers.track("pages", self._proc)
         except Exception:  # noqa: BLE001
             from ...infra import logsetup
 
@@ -120,15 +131,22 @@ class HelperJob(QtCore.QObject):
         return out
 
     def stop(self) -> None:
-        """Ask the helper to stop after the page it is on."""
+        """Ask the helper to stop after the page it is on; one that only reads is ended."""
         if self.busy():
             self.stopping = True
             with contextlib.suppress(OSError):
                 open(self._files["cancel_file"], "w").close()
+            if self._reads:
+                QtCore.QTimer.singleShot(STOP_MS, self, self._end)
             if self.task is not None:
                 from . import tasks
 
                 tasks.progress(self.task, 0, 0, "Stopping %s…" % self.label.lower())
+
+    def _end(self) -> None:
+        if self.busy():
+            self._proc.kill()
+        self.finish_now()
 
     def wait(self, seconds: float = 30) -> None:
         if self._proc is not None:
@@ -168,7 +186,10 @@ class HelperJob(QtCore.QObject):
             with open(self._answer, encoding="utf-8") as fh:
                 res = json.load(fh)
         except OSError, ValueError:
-            res = {"error": "the helper gave no answer"}
+            if self._idle or (self._reads and self.stopping):
+                res = {"format": self._request.get("format"), "stopped": True}
+            else:
+                res = {"error": "the helper gave no answer"}
         if self._stream:
             # (read before the files go: the records of a helper that died are all there is)
             res["streamed"] = read_records(self._files.get("records_file", ""))
@@ -209,6 +230,7 @@ class HelperJobs(QtCore.QObject):
         task: bool = True,
         tell: bool = True,
         fewer_ok: bool = False,
+        reads: bool = False,
     ):
         super().__init__(parent)
         self.label = label
@@ -223,6 +245,7 @@ class HelperJobs(QtCore.QObject):
                 label="%s (%d of %d)" % (label, k + 1, parts),
                 task=False,
                 stream=stream,
+                reads=reads,
             )
             for k in range(parts)
         ]

@@ -461,7 +461,9 @@ def test_dialog_find_next_both_directions_and_replace_all(fx_install):
     dlg.replace_all()
     assert len(changed) == 1 and [d is doc for d in changed[0]] == [True]
     assert len(doc._undo) == n + 1
-    assert dlg.hits() == [] and "changed" in dlg._status.text()
+    # (the one input the matches come from)
+    assert [h.key for h in dlg.hits()] == ["TAG"] and "1 field changed" in dlg._status.text()
+    assert dlg.find_all() == []
     # one way back: Undo Replace All undoes the replace step it made
     assert not dlg._b_undo_all.isHidden()
     dlg.undo_replace_all()
@@ -1002,3 +1004,54 @@ def test_dialog_marks_the_matches_and_the_changes(fx_install):
         kind, spans = it.data(BECOMES, FM.MARKS_ROLE)
         assert kind == FM.PUT and [it.text(BECOMES)[a:b] for a, b in spans] == ["3"] * len(spans)
     dlg.close()
+
+
+def test_a_number_or_a_colour_is_not_replaced_by_something_else(fx_install):
+    """A tag '100' renamed 'P100' also hit the button's width and the movement's range (stored
+    as text, so read as 0), and a colour with '0000' in it."""
+    doc = _doc(fx_install, "FxAnim")
+    assert doc.ensure_property(0, "COL_A", "FX_100 > 0")
+    before, steps = doc.serialize(), len(doc._undo)
+
+    def value(i, key):
+        return doc.object_properties(i).get(key)
+
+    rep = doc.replace_text("100", "P100")
+    assert value(0, "COL_A") == "FX_P100 > 0"
+    assert (value(9, "WIDTH"), value(4, "MVYMAXPT"), value(3, "FILMAXPC")) == ("100", "100", "100")
+    why = {(h.index, h.key): h.reason for h in rep.rows}
+    assert why[0, "COL_A"] == "" and why[9, "WIDTH"] == "the field holds a number."
+    assert rep.replaced == sum(not h.reason for h in rep.rows)
+    doc.undo()
+    assert doc.serialize() == before and len(doc._undo) == steps
+    # (a number for a number is stored)
+    doc.replace_text("100", "120")
+    assert (value(9, "WIDTH"), value(4, "MVYMAXPT")) == ("120", "120")
+    doc.undo()
+    rep = doc.replace_text("0x0000ff00", "green")
+    assert rep.replaced == 0 and {h.reason for h in rep.rows} == {"the field holds a colour."}
+    doc.replace_text("0x0000ff00", "0x000000ff")
+    assert value(0, "COL_MAXON") == "0x000000ff,0x000000ff"
+
+
+def test_the_colour_an_object_has_is_not_counted_as_replaced(fx_install):
+    """COL_STA_0 repeats the fill colour: it was put back at once, and counted."""
+    doc = _doc(fx_install, "FxAnim")
+    before = doc.serialize()
+    rep = doc.replace_text("0x00808080,0x00808080", "0x00112233,0x00112233")
+    assert rep.replaced == 0 and doc.serialize() == before
+    assert {h.reason for h in rep.rows} == {"it follows the colour of the object."}
+
+
+def test_a_closed_old_page_is_searched_for_its_sizes(fx_install):
+    """A page of an old format holds a button's width as a number: a search of the closed pages
+    left the page out."""
+    from ctgedit.features import find_replace as FR
+    from ctgedit.workers import find_worker as FW
+
+    path = fx_install.page("FxOld9")
+    opts = FR.FindOptions("100", scopes=frozenset({FR.SCOPE_EXPR}))
+    here = [(h.index, h.key) for h in FR.find_hits(_doc(fx_install, "FxOld9"), opts)]
+    assert (2, "WIDTH") in here
+    rows = FW.search_page(path, opts, FR.PagePrefilter(opts))
+    assert rows is not None and [(r["index"], r["key"]) for r in rows] == here

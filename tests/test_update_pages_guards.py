@@ -259,8 +259,7 @@ def test_a_failed_page_write_keeps_an_earlier_saves_marker(proj, monkeypatch):
     pendingrows.clear(page)
 
 
-def test_a_busy_database_tells_a_new_pages_save_to_save_again(proj, tmp_path, short_waits):
-    from ctgedit.doc.history import BUSY_NEW_PAGE_WARNING, BUSY_WARNING
+def test_a_busy_database_is_said_after_a_save(proj, tmp_path, short_waits):
     from ctgedit.editing import EditableDocument
 
     fresh = os.path.join(proj, "Fresh.ctg")  # (no pages.DBF row)
@@ -269,12 +268,11 @@ def test_a_busy_database_tells_a_new_pages_save_to_save_again(proj, tmp_path, sh
     try:
         doc = EditableDocument.open(fresh)
         doc.save()
-        assert BUSY_NEW_PAGE_WARNING in doc.save_warning
-        assert BUSY_WARNING not in doc.save_warning
+        why = "The page is saved, but another ctgedit is writing the project's tables, so a compile"
+        assert doc.save_warning == why + " would not see it."
         doc = EditableDocument.open(os.path.join(proj, PAGE + ".ctg"))
         doc.save()
-        assert BUSY_WARNING in doc.save_warning
-        assert BUSY_NEW_PAGE_WARNING not in doc.save_warning
+        assert doc.save_warning == why + " would not see the changes."
     finally:
         p.kill()
         p.wait(30)

@@ -100,10 +100,11 @@ def test_member_search_checks_root_parameter_values_once_per_query(fx_install, m
     opts = fr.FindOptions("FX_PUMP1", scopes=frozenset({fr.SCOPE_EXPR}))
     hits = fr.find_hits(doc, opts)
     assert sum(h.params == ("Tag",) for h in hits) >= 2
-    assert reads and len(reads) == len(set(reads))
+    # (once for the members' routes, once for what a template is filled in with)
+    assert reads and len(reads) == 2 * len(set(reads))
     reads.clear()
     assert fr.find_hits(doc, opts) == hits
-    assert reads and len(reads) == len(set(reads))
+    assert reads and len(reads) == 2 * len(set(reads))
 
 
 def test_level_count_rejects_a_truncated_member(fx_install):
@@ -170,13 +171,13 @@ def test_typing_a_replacement_only_redraws_editable_rows(fx_install, monkeypatch
         marks = locked.data(fd.TEXT, fm.MARKS_ROLE)
         assert marks and marks[1]
         seen = []
-        original = dlg.becomes_parts
+        original = dlg._becomes
 
         def counted(h, opts=None):
             seen.append(h)
             return original(h, opts)
 
-        monkeypatch.setattr(dlg, "becomes_parts", counted)
+        monkeypatch.setattr(dlg, "_becomes", counted)
         dlg._ed_repl.setText("FX_PUMP2")
         assert seen == [hit]
         assert "FX_PUMP2" in editable.text(fd.BECOMES)

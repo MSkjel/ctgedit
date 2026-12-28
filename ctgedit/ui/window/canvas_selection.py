@@ -242,6 +242,7 @@ class CanvasSelection:
             inside_templates=False,
             template_editable=False,
             break_lock=self._break_lock,
+            also=self.doc.tag_index().other_name(tag),
         )
         n = len(self.doc.page.objects)
         found = {self.doc.root_of(h.index) for h in FR.find_hits(self.doc, opts) if 0 <= h.index < n}
@@ -250,7 +251,7 @@ class CanvasSelection:
         if roots:
             say(self, "Selected %s that use %s%s." % (plural(len(roots), "object"), tag, self._filter_note()))
         else:
-            say(self, "No object you can select uses %s." % tag)
+            say(self, "No object you can select names %s." % tag)
 
     #: Edit > Select > Select Previous goes back this many selections
     SEL_HISTORY_MAX = 10

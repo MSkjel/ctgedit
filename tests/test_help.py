@@ -40,7 +40,7 @@ def test_markdown_subset():
     out = H.markdown_to_html(
         "# Title\n\nSome **bold**, *italic*, `code` and [[Ctrl+S]].\n\n"
         "## Link a page\n\n- one\n- two\n  - nested\n\n1. first\n2. second\n\n"
-        "| A | B |\n|---|---|\n| x | y |\n\n> **Tip:** hello [p](templates.md#x)\n\n"
+        "| A | B |\n|---|---|\n| x | y |\n| `a\\|b` | c |\n\n> **Tip:** hello [p](templates.md#x)\n\n"
         "```\nraw <b>\n```\n"
     )
     assert '<a name="title"></a><h1>Title</h1>' in out
@@ -50,6 +50,7 @@ def test_markdown_subset():
     assert "<ul><li>one</li><li>two</li><ul><li>nested</li></ul></ul>" in out
     assert "<ol><li>first</li><li>second</li></ol>" in out
     assert "<th>A</th>" in out and "<td>y</td>" in out
+    assert "<td><code>a|b</code></td><td>c</td>" in out
     assert 'class="callout tip"' in out and 'href="templates.md#x"' in out
     assert "raw &lt;b&gt;" in out
 

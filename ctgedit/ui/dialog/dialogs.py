@@ -7,7 +7,7 @@ from ..dialog_buttons import dialog_buttons
 
 from ...infra.logsetup import note_exception as _note_exc
 from ...infra.paths import path_key
-from ..style.theme import set_primary, sp as _sp
+from ..style.theme import dim_colour, set_primary, sp as _sp
 
 import os
 
@@ -2012,7 +2012,7 @@ class UpdatePagesDialog(QtWidgets.QDialog):
                 logsetup.note_exception("dialogs.UpdatePagesDialog/include_tree")
                 node = updatepages.ProjectNode(d, self.root_name(), 0)
             unticked = self._unticked_saved()
-            dim = self.palette().color(QtGui.QPalette.Disabled, QtGui.QPalette.Text)
+            dim = dim_colour()
 
             def add(parent, n):
                 it = QtWidgets.QTreeWidgetItem([n.name, plural(n.pages, "page") if n.pages else "No pages"])

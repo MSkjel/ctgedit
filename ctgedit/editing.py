@@ -149,6 +149,9 @@ class EditableDocument(
     rows_pending = False
     #: the last save could not write the page's pages.DBF row (its properties stay staged)
     record_refused = False
+    #: why the last save could not write the project's tables, when waiting helps ('pages.DBF is
+    #: in use by another program'): finish_tables writes them later
+    tables_wait = ""
 
     # -- lifecycle -----------------------------------------------------------
     @classmethod
@@ -169,21 +172,14 @@ class EditableDocument(
         try:
             doc.parsed = parse_ctg_bytes(data)
         except (struct.error, IndexError, UnicodeDecodeError, ValueError) as e:
-            raise integrity.DamagedFileError(
-                "%s could not be opened: the file is damaged or truncated (%s). Restore it "
-                "from a backup." % (os.path.basename(path), e)
-            ) from e
+            raise integrity.damaged(path, data) from e
         if doc.parsed.page is None:
             if os.path.splitext(path)[1].lower() in (".ctl", ".ctm", ".ctt"):
                 raise ValueError(
                     "%s is a library (symbols, genies or templates), not a page." % os.path.basename(path)
                 )
             if any(b.offset + b.size > len(data) for b in doc.parsed.container.blocks):
-                raise integrity.DamagedFileError(
-                    "%s could not be opened: the file is truncated (it ends before its "
-                    "page data, %d bytes are left). Restore it from a backup."
-                    % (os.path.basename(path), len(data))
-                )
+                raise integrity.damaged(path, data) from ValueError("no page data in %d bytes" % len(data))
             raise ValueError(
                 "%s is not a graphics page, or it is damaged (it has no page data)." % os.path.basename(path)
             )
@@ -209,10 +205,8 @@ class EditableDocument(
         except Exception as e:  # noqa: BLE001 -- say it is the damage, not a bug
             if not doc.damage:
                 raise
-            raise integrity.DamagedFileError(
-                "%s is damaged (%s) and cannot be shown (%s: %s). Restore it from a "
-                "backup." % (os.path.basename(path), "; ".join(doc.damage), type(e).__name__, e)
-            ) from e
+            why = "%s (%s: %s)" % ("; ".join(doc.damage), type(e).__name__, e)
+            raise integrity.damaged(path, data) from ValueError(why)
         doc._disk_stamp = doc.disk_stamp(path)
         doc.read_only = cls.file_read_only(path)
         doc._open_sha1 = hashlib.sha1(data).digest()  # (genie_noop_key)

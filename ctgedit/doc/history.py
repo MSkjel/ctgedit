@@ -54,20 +54,26 @@ def keep_earlier_version(path: str, data: bytes, element: str = "") -> None:
 #: the page in every page browser).
 SAVE_THUMBNAIL = None
 
-#: an editor save's warning when another ctgedit process held the project database for the
-#: whole wait (format/projectlock)
-BUSY_WARNING = (
-    "The project database is busy: another ctgedit process is writing it. The "
-    "page was saved. Its project database rows are written when you save it "
-    "again or on the next Update Pages run."
-)
-#: the same for a page that has no pages.DBF row yet (a new page, a Save As to a new name):
-#: Update Pages only visits registered pages, so only another save adds it
-BUSY_NEW_PAGE_WARNING = (
-    "The project database is busy: another ctgedit process is writing "
-    "it. The page was saved but not added to its project, so it is not "
-    "compiled. Save it again to add it."
-)
+
+def tables_warning(why: str, new: bool = False) -> str:
+    """What is said when a page is saved but its project tables are not (``why``: 'pages.DBF is
+    in use by another program'); ``new``: its project does not know the page yet."""
+    return "The page is saved, but %s, so a compile would not see %s." % (why, "it" if new else "the changes")
+
+
+def _why_refused(e: Exception, table: str) -> str:
+    """Why the table that raised ``e`` cannot be written now (``table``: when it does not say
+    which); '' when waiting does not help."""
+    if isinstance(e, ProjectBusyError):
+        return "another ctgedit is writing the project's tables"
+    if not isinstance(e, PermissionError):
+        return ""
+    path = getattr(e, "filename", None) or ""
+    read_only = path and os.path.exists(path) and not os.access(path, os.W_OK)
+    return "%s is %s" % (
+        os.path.basename(path) or table,
+        "read-only" if read_only else "in use by another program",
+    )
 
 
 def ctf_out_of_date(previous: bytes, ctf_path: str, resolver) -> str:
@@ -457,7 +463,7 @@ class HistoryAndSave:
         src_path = self.path
         save_as = path_key(target) != path_key(src_path)
         self.rows_pending = self.record_refused = False
-        self.save_warning = ""
+        self.save_warning = self.tables_wait = ""
         if batch:
             self._batch_save_checks(target, tdir, in_project, backup)
         self._restore_pruned_links()
@@ -665,10 +671,7 @@ class HistoryAndSave:
         if copy_state is not None:
             set_identity_state(self.parsed, copy_state)
             self._pruned_links = list(getattr(self, "_pruned_links", None) or []) + dropped
-        self.path = target  # Save As: track the file now on disk
-        if self.page is not None:
-            self.page.source_path = target
-            self.page.name = os.path.splitext(os.path.basename(target))[0]
+        self.moved_to(target)  # Save As: track the file now on disk
         self._disk_stamp = self.disk_stamp(target)
         self._open_identity = file_identity(target)
         self.read_only = False
@@ -682,7 +685,8 @@ class HistoryAndSave:
         # Page Properties edits the database refused stay staged: the page is
         # saved, but these changes are not -- closing it still asks
         unsaved_props = bool(self.staged_page_state())
-        if unsaved_props:
+        self._props_refused = self.staged_page_state()
+        if unsaved_props and not self.tables_wait:
             self.save_warning = "\n".join(
                 filter(
                     None,
@@ -773,20 +777,11 @@ class HistoryAndSave:
             self.record_refused = True
             if source is not None:
                 self._stage_page_props_of(source, pdir)
-            if isinstance(e, PermissionError):
-                self.save_warning = (
-                    "pages.DBF is locked (is Plant SCADA Studio open?). The "
-                    "page was saved but not registered; save again to "
-                    "register it."
-                )
-            elif isinstance(e, ProjectBusyError):
+            self.tables_wait = _why_refused(e, "pages.DBF")
+            if self.tables_wait:
                 from ..io import pendingrows
 
-                # (a page with no row yet is not part of the project: no Update Pages run
-                # writes its rows, only the next save adds it)
-                self.save_warning = (
-                    BUSY_WARNING if pendingrows.registered(target) is not False else BUSY_NEW_PAGE_WARNING
-                )
+                self.save_warning = tables_warning(self.tables_wait, pendingrows.registered(target) is False)
             elif isinstance(e, PageRecordError):
                 self.save_warning = (
                     "The page was saved, but its project database rows were left as they were: %s." % e
@@ -905,15 +900,49 @@ class HistoryAndSave:
                         "runtime keeps showing the old page" % (os.path.basename(p), e)
                     )
 
-    def _register_rows(self, pdir: str, target: str, notes: list) -> None:
-        """Write the page's project database rows (io/pgregister.register_page)."""
+    def moved_to(self, path: str) -> None:
+        """The page's file is ``path`` now."""
+        self.path = path
+        if self.page is not None:
+            self.page.source_path = path
+            self.page.name = page_place(path)[1]
+
+    def finish_tables(self) -> bool:
+        """Write what the last save left of the project's tables (``tables_wait``) from the page
+        file; False while they still cannot be written."""
+        from ..format import projectlock
+        from ..io import pendingrows
+
+        target = self.path
+        pdir, name = page_place(target)
+        with projectlock.page(target):
+            self.save_warning = self.tables_wait = ""
+            # (properties changed since the save wait for the next one)
+            if self.record_refused and self.staged_page_state() == self._props_refused:
+                self.record_refused = False
+                self._write_page_record(target, name, False, target, raise_errors=False)
+                self._props_refused = self.staged_page_state()
+                self._dirty_other = bool(self._props_refused)
+                self._dirty = self._history_dirty()
+            if self.rows_pending:
+                self._rows_ok = True
+                self._register_rows(pdir, target, [], target)
+                if self._rows_ok:
+                    self.rows_pending = False
+                    pendingrows.clear(target)
+        return not self.tables_wait
+
+    def _register_rows(self, pdir: str, target: str, notes: list, page=None) -> None:
+        """Write the page's project database rows (io/pgregister.register_page), of ``page`` (a
+        page file; None: the page as it is here)."""
         try:
             from ..io import pgregister
 
             if not hasattr(pgregister, "register_page"):
                 raise ImportError("pgregister.register_page")
             name = os.path.splitext(os.path.basename(target))[0]
-            res = pgregister.register_page(pdir, name, self.parsed, resolver=self._resolver())
+            page = self.parsed if page is None else page
+            res = pgregister.register_page(pdir, name, page, resolver=self._resolver())
             notes.append(
                 "project database updated%s" % (" (%s)" % res if isinstance(res, str) and res else "")
             )
@@ -944,16 +973,13 @@ class HistoryAndSave:
                     )
         except ImportError:
             pass
-        except PermissionError as e:
+        except (PermissionError, ProjectBusyError) as e:
             self._rows_ok = False
-            self.save_warning = (self.save_warning + "\n" if self.save_warning else "") + (
-                "The project database is locked (%s). A compile will not see this save's "
-                "animation changes; its tables were left as they were." % e
-            )
-        except ProjectBusyError:
-            self._rows_ok = False
-            if BUSY_WARNING not in self.save_warning and BUSY_NEW_PAGE_WARNING not in self.save_warning:
-                self.save_warning = (self.save_warning + "\n" if self.save_warning else "") + BUSY_WARNING
+            if not self.tables_wait:  # (else said with the page's own row)
+                self.tables_wait = _why_refused(e, "the project's page table")
+                self.save_warning = "\n".join(
+                    filter(None, (self.save_warning, tables_warning(self.tables_wait)))
+                )
         except Exception as e:  # noqa: BLE001
             _note_exc("history.HistoryAndSave._register_rows", path=self.path)
             self._rows_ok = False

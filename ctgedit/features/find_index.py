@@ -18,10 +18,11 @@ import os
 import sys
 import zlib
 from collections import OrderedDict
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Tuple
 
 from ..infra.logsetup import note_exception as _note_exc
 from ..infra.paths import data_dir, path_key
+from . import field_template as FT
 from . import find_replace as FR
 
 FORMAT = "ctgedit-find-index/1"
@@ -168,7 +169,7 @@ def trim(keep: int = KEEP_PAGES) -> None:
     """Remove the pages written longest ago past the first ``keep``."""
     folder = data_dir(FOLDER)
     try:
-        items = [(e.stat().st_mtime_ns, e.path) for e in os.scandir(folder) if e.name.endswith(".json.z")]
+        items = [(e.stat().st_mtime_ns, e.path) for e in os.scandir(folder) if ".json.z" in e.name]
     except OSError:  # swallow-ok: no index yet
         return
     for _t, p in sorted(items, reverse=True)[keep:]:
@@ -278,18 +279,31 @@ class _NoFields:
         return []
 
 
-def rows_of(page: str, pf, matches) -> List[dict]:
+def rows_of(page: str, name_of, matches, context_of) -> List[dict]:
     """The Find dialog's rows (find_worker's answer rows) of the ``matches``
-    (find_replace.match_fields) of ``page``, whose kept fields ``pf`` label its objects."""
+    (find_replace.match_fields) of ``page``; ``name_of(i)``: how its object ``i``
+    is named; ``context_of(root)``: what the templates in genie ``root``'s fields are filled
+    with (the first row of each genie has its inputs: :func:`row_contexts`)."""
     name = FR.page_name_of(page)
     project = os.path.basename(os.path.dirname(page))
+    told = set()
+
+    def genie(root) -> dict:
+        if root is None:
+            return {}
+        if root in told:
+            return {"root": root}
+        told.add(root)
+        c = context_of(root)
+        return {"root": root, "inputs": c.inputs, "genie": c.genie}
+
     return [
         {
             "page": page,
             "name": name,
             "project": project,
             "index": i,
-            "object": pf.label(i) if i >= 0 else "Page",
+            "object": name_of(i) if i >= 0 else "Page",
             "scope": scope,
             "kind": kind,
             "key": key,
@@ -299,16 +313,32 @@ def rows_of(page: str, pf, matches) -> List[dict]:
             "params": list(params),
             "sub": sub,
             **({"matched_inputs": matched} if matched else {}),
+            **genie(root),
         }
-        for i, scope, kind, key, value, label, reason, _g, params, sub, matched in matches
+        for i, scope, kind, key, value, label, reason, _g, params, sub, matched, root in matches
     ]
+
+
+def row_contexts(rows) -> Iterator[FT.Context]:
+    """What the templates in each of ``rows`` (:func:`rows_of`, of any pages) are filled with."""
+    seen: Dict[tuple, FT.Context] = {}
+    for row in rows:
+        key = (row["page"], row.get("root"))
+        if key not in seen:
+            seen[key] = FT.Context(row.get("inputs") or {}, row["name"], row.get("genie") or "")
+        yield seen[key]
+
+
+def _rows(page: str, pf, name_of, opts) -> List[dict]:
+    found = FR.match_fields(pf, opts, lambda: FR.closed_page_rows(page))
+    return rows_of(page, name_of, found, lambda root: FR.context_of(pf, root))
 
 
 def page_rows(page: str, form: dict, opts) -> List[dict]:
     """The rows of a search ``opts`` of the kept ``form`` of ``page`` (the helper's answer:
     matched as a later search from the index matches them)."""
     pf = KeptFields(form)
-    return rows_of(page, pf, FR.match_fields(pf, opts, lambda: FR.closed_page_rows(page)))
+    return _rows(page, pf, pf.label, opts)
 
 
 # --------------------------------------------------------------------------- searching
@@ -325,9 +355,10 @@ class KeptSearch:
 
     def __init__(self, opts):
         self.opts = opts
-        text = opts.text or ""
-        # the text every hit's field holds in lower case (find_replace.match_spans)
-        self.needle = FR.required_text(text, unicode=True) if opts.regex else text.lower()
+        # the texts every hit's field holds one of, in lower case (find_replace.match_spans)
+        self.needles = [FR.held_text(opts, unicode=True)]
+        if opts.also:
+            self.needles.append(opts.also.lower())
         self._stats: Dict[str, Optional[tuple]] = {}
         self._search: Dict[str, List[str]] = {}
         self._found: Dict[Tuple[Tuple[str, ...], str], List[str]] = {}
@@ -423,17 +454,16 @@ class KeptSearch:
         got, form = self._entry(page)
         if got is None or not self._current(page, got[1]):
             return None
-        if self.needle and self.needle not in (got[1].get("hay") or ""):
+        hay = got[1].get("hay") or ""
+        if not any(n in hay for n in self.needles):
             # (no field holds the text: the page's own rows still may)
-            nf = _NoFields(page)
-            return rows_of(page, nf, FR.match_fields(nf, self.opts, lambda: FR.closed_page_rows(page)))
+            return _rows(page, _NoFields(page), str, self.opts)
         if got[2] is None:
             form = form if form is not None else _read(index_file(page))
             if form is None:
                 return None
             self._keep_fields(got, form)
-        pf = got[2]
-        return rows_of(page, pf, FR.match_fields(pf, self.opts, lambda: FR.closed_page_rows(page)))
+        return _rows(page, got[2], got[2].label, self.opts)
 
 
 #: the parts of a kept form only KeptFields reads (the rest stays in memory: its checks and text)

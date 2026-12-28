@@ -362,6 +362,29 @@ def test_27_28_find_all_asks_the_closed_pages_again(fx_install, monkeypatch):
     dlg.close()
 
 
+def test_replace_all_asks_nothing_when_no_match_can_be_replaced(fx_install, monkeypatch):
+    from ctgedit.ui import messages
+    from ctgedit.ui.dialog.find_dialog import ClosedHit
+
+    doc = _doc(fx_install, "FxParts")
+    dlg = _replace_dialog(fx_install, monkeypatch, [doc])
+    asked = []
+    monkeypatch.setattr(messages, "confirm", lambda *a, **_k: asked.append(a[2]) or False)
+    monkeypatch.setattr(dlg, "_start_closed", lambda: False)
+    dlg._rb_project.setChecked(True)
+    dlg._ed_find.setText("NoSuchText")
+    row = {"page": "Gone.ctg", "name": "Gone", "index": 0, "scope": "expr", "kind": "x", "key": "X"}
+    row.update(value="NoSuchText", label="X", reason="It is locked")
+    dlg._closed, dlg._closed_key = [ClosedHit(row, 0)], dlg._closed_search_key()
+    dlg.replace_all()
+    assert not asked and "1 cannot be replaced" in dlg._status.text()
+    dlg._closed = [ClosedHit(row, 0), ClosedHit(dict(row, reason=""), 1)]
+    dlg._key = None
+    dlg.replace_all()
+    assert len(asked) == 1
+    dlg.close()
+
+
 def test_29_find_next_says_why_a_page_did_not_open(fx_install, monkeypatch):
     _app()
     from ctgedit.ui.dialog.find_dialog import ClosedHit, FindReplaceDialog
@@ -456,4 +479,71 @@ def test_the_buttons_are_beside_their_fields_and_the_empty_list_says_what_to_do(
     dlg.find_all()
     QtWidgets.QApplication.processEvents()
     assert dlg._list_note.is_shown() and dlg._list_note.state.label.text() == "No matches."
+    dlg.close()
+
+
+@pytest.mark.parametrize(
+    "start, during, end",
+    [(0, 1, 1), (1, 0, 0), (1, 1, 1), (0, 1, 0)],
+    ids=["opened", "closed", "opened again", "opened and closed"],
+)
+def test_replace_all_names_or_changes_a_page_opened_or_closed_meanwhile(
+    fx_install, monkeypatch, start, during, end
+):
+    """A page whose tab opens while the closed pages are changed is changed in its tab; one whose
+    tab closes meanwhile is named, with its fields listed. (1: the page is open then, each time
+    as another document.)"""
+    _app()
+    from ctgedit.editing import EditableDocument
+    from ctgedit.features import find_replace as FR
+    from ctgedit.infra.paths import path_key
+    from ctgedit.ui import messages
+    from ctgedit.ui.dialog.find_dialog import FindReplaceDialog
+    from ctgedit.workers import find_worker as FW
+
+    folder = fx_install.project("FxDemo")
+    path = os.path.join(folder, "Overview.ctg")
+    docs = []
+
+    def tabs(n):
+        docs[:] = [EditableDocument.open(path) for _ in range(n)]
+
+    tabs(start)
+    dlg = FindReplaceDialog(
+        docs[0] if docs else None,
+        replace_mode=True,
+        documents=lambda: list(docs),
+        current=lambda: docs[0] if docs else None,
+    )
+    monkeypatch.setattr(dlg, "project_folders", lambda: [folder])
+    monkeypatch.setattr(dlg, "_start_closed", lambda: False)
+    monkeypatch.setattr(messages, "confirm", lambda *a, **k: True)
+
+    def run(job, finished, **_k):
+        tabs(during)
+        ans = FW.replace(job._request, skip_now=lambda p: path_key(p) in map(path_key, dlg._open_paths()))
+        tabs(end)
+        finished(ans)
+        return True
+
+    monkeypatch.setattr(dlg._helper, "run", run)
+    dlg._rb_project.setChecked(True)
+    dlg._ed_find.setText("P-101")
+    dlg._ed_repl.setText("P-909")
+    opts = FR.FindOptions("P-101")
+    there = len(FR.find_hits(EditableDocument.open(path), opts))
+    assert there
+    dlg.replace_all()
+    said = dlg._status.text()
+    listed = [h for h in dlg._hits if path_key(h.doc.path if h.doc else h.path) == path_key(path)]
+    assert listed
+    assert len(FR.find_hits(EditableDocument.open(path), opts)) == there  # (the file: not saved)
+    if end:
+        assert docs[0].dirty and not FR.find_hits(docs[0], opts)
+        assert "Left" not in said and not any(h.reason for h in listed)
+        dlg.undo_replace_all()
+        assert len(FR.find_hits(docs[0], opts)) == there
+    else:
+        assert "Left (closed during the run): Overview." in said
+        assert all("closed during the run" in h.reason for h in listed)
     dlg.close()

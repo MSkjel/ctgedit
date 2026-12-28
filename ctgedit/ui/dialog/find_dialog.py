@@ -6,8 +6,8 @@ from ...infra.paths import folder_key, path_key
 
 from ...infra.logsetup import note_exception as _note_exc
 
-from ..names import plural
-from ..style.theme import set_primary, sp as _sp
+from ..names import name_list, plural
+from ..style.theme import dim_colour, set_primary, sp as _sp
 
 import json
 import os
@@ -16,10 +16,15 @@ from .section import section
 from PySide6 import QtCore, QtGui, QtWidgets
 from ..elide import NameDelegate, elided
 
+from ...features import field_template as FT
 from ...features import find_replace as FR
+from .find_filters import template_problem
 from .find_index_read import IndexRead
 from ..jobs.run_stats import RunStats
 from ..prefs.settings import app_settings
+
+#: how many rows of the list follow a typed replacement at a time
+MARK_SLICE = 500
 
 #: the result list's columns
 PROJECT = 1
@@ -132,8 +137,9 @@ class ClosedHit:
     genie = None
     genie_po = None
 
-    def __init__(self, row: dict, rank: int):
+    def __init__(self, row: dict, rank: int, context: FT.Context = FT.Context()):
         self.path = row["page"]
+        self.context = context
         self.page = row["name"]
         self.project = row.get("project", "")
         self.index = int(row["index"])
@@ -156,6 +162,37 @@ class ClosedHit:
 
     def same_field(self, h) -> bool:
         return (h.index, h.kind, h.key.upper(), h.sub) == (self.index, self.kind, self.key.upper(), self.sub)
+
+    def on(self, doc) -> FR.Hit:
+        """This row on its page opened as ``doc``: the same place."""
+        objs = doc.parsed.page.objects
+        po = objs[self.index] if 0 <= self.index < len(objs) else None
+        return FR.Hit(
+            doc,
+            po,
+            self.index if po is not None else -1,
+            self.scope,
+            self.kind,
+            self.key,
+            self.value,
+            self.label,
+            self.reason,
+            params=self.params,
+            sub=self.sub,
+            context=self.context,
+        )
+
+
+def closed_hits(rows) -> list:
+    """The closed pages' rows (find_worker) as hits."""
+    from ...features.find_index import row_contexts
+
+    return [ClosedHit(r, k, c) for k, (r, c) in enumerate(zip(rows, row_contexts(rows)))]
+
+
+class TableHit(ClosedHit):
+    """A match in a table or a Cicode file of a project (features/table_uses' row): listed,
+    changed in Plant SCADA Studio."""
 
 
 # (the project choice is pick_fields.ProjectScopeField's, shared with Replace Genie)
@@ -243,6 +280,13 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._break_lock = break_lock or (lambda: False)
         self._hits: list = []
         self._preview_rows: list = []
+        # (a long list follows the replacement in slices, so typing never waits for it)
+        self._marks_from = 0
+        self._marks_timer = QtCore.QTimer(self)
+        self._marks_timer.timeout.connect(self._mark_slice)
+        #: the list shows what a Replace All did, until the next search: (its options, its
+        #: replacement). None: a search's matches
+        self._changes = None
         self._key = None
         # (a list shown follows the options a moment after the last change: _refresh_now)
         self._refresh = QtCore.QTimer(self)
@@ -266,8 +310,11 @@ class FindReplaceDialog(QtWidgets.QDialog):
         # the '.*' toggle every search box has (theme.RegexToggle): a regular expression, and
         # the replacement may name its groups
         from ..style.theme import RegexToggle
+        from .template_menu import TemplateMenu
 
-        self._find_regex = RegexToggle(self._ed_find, "Find what")
+        self._find_regex = RegexToggle(self._ed_find, "Find what", self._text_problem)
+        page = ("Page Name", "{{ this.page }}")
+        self._find_inputs = TemplateMenu(self._ed_find, self._template_names, [page])
         self._find_buttons()
         form.addRow("Find what:", self._with_buttons(self._ed_find, self._b_next, self._b_all))
         self._ed_repl = QtWidgets.QLineEdit()
@@ -280,6 +327,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
             RegexToggle.TIP_ON + ". In Replace with, \\1 or \\g<name> inserts a group of the match"
         )
         self._find_regex._show()
+        self._repl_inputs = TemplateMenu(
+            self._ed_repl, self._template_names, [("Found Text", "{{ match }}"), page]
+        )
         self._repl_row = self._with_buttons(self._ed_repl, self._b_rep, self._b_repall)
         form.addRow("Replace with:", self._repl_row)
         self._lbl_repl = form.labelForField(self._repl_row)
@@ -399,7 +449,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             ["Page", "Project", "Object", "Field", "Text", "Becomes", "Matched inputs"]
         )
         self._list.setColumnHidden(MATCHED_INPUTS, True)
-        self._ed_repl.textChanged.connect(self._update_marks)
+        self._ed_repl.textChanged.connect(self._replacement_typed)
         from .find_marks import MarkedTextDelegate
 
         self._marks = MarkedTextDelegate(self._list)
@@ -570,10 +620,17 @@ class FindReplaceDialog(QtWidgets.QDialog):
         for w in (self._repl_row, self._lbl_repl):
             if w is not None:
                 w.setVisible(self._replace_mode)
-        self._list.setColumnHidden(BECOMES, not self._replace_mode)
+        self._show_columns()
         self._update_marks()
         self._ed_find.setFocus()
         self._ed_find.selectAll()
+
+    def _show_columns(self) -> None:
+        """Text and Becomes, or the texts before and after a Replace All."""
+        done = self._changes is not None
+        self._list.headerItem().setText(TEXT, "Old text" if done else "Text")
+        self._list.headerItem().setText(BECOMES, "New text" if done else "Becomes")
+        self._list.setColumnHidden(BECOMES, not (done or self._replace_mode))
 
     def find_tag(self, tag: str) -> None:
         """Find the whole name ``tag`` in every field of the project's pages."""
@@ -585,7 +642,44 @@ class FindReplaceDialog(QtWidgets.QDialog):
             cb.setChecked(True)
         self.find_all()
 
-    def options(self) -> FR.FindOptions:
+    def _tag_index(self):
+        """The tags of the pages searched (io.project.TagIndex), None when there are none."""
+        from ...io import project as PR
+
+        if self._rb_project.isChecked():
+            folder = next(iter(self.project_folders()), "")
+        else:
+            doc = self._current()
+            folder = os.path.dirname(getattr(doc, "path", "") or "")
+        if not folder:
+            return None
+        try:
+            return PR.cached_tag_index(folder) or PR.tag_index(folder)
+        except Exception:  # noqa: BLE001 -- the text alone is searched then
+            _note_exc("find_dialog._tag_index", project=folder)
+            return None
+
+    def _other_names(self, text: str, repl: str) -> tuple:
+        """(the other name of the tag ``text`` is, what takes its place when ``repl`` replaces
+        the tag): FindOptions.also, also_to."""
+        plain = text and not self._find_regex.on and not FT.is_template(text)
+        tags = self._tag_index() if plain else None
+        also = tags.other_name(text) if tags is not None else ""
+        if not also:
+            return "", None
+        if FT.is_template(repl):
+            return also, repl
+        tag, item = tags.both_names(repl)
+        if not (tag or item):
+            return also, None
+        return also, (item if also == tags.both_names(text)[1] else tag) or repl
+
+    def options(self, replace: bool = False) -> FR.FindOptions:
+        """What is asked for (``replace``: to replace it with the text of Replace with)."""
+        text = self._ed_find.text()
+        repl = self._ed_repl.text() if replace else ""
+        also, also_to = self._other_names(text, repl)
+        conditions = tuple(row.condition() for row in self._filter_list.conditions)
         match = next((m for m, rb in self._rb_match.items() if rb.isChecked()), FR.MATCH_PART)
         try:
             tpl_edit = bool(self._template_editable())
@@ -598,7 +692,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
             _note_exc("find_dialog.options/break_lock")
             unlocked = False
         return FR.FindOptions(
-            self._ed_find.text(),
+            text,
+            also=also,
+            also_to=also_to,
             scopes=frozenset(s for s, cb in self._cb_scope.items() if cb.isChecked()),
             match=match,
             inside_genies=self._cb_genies.isChecked(),
@@ -606,7 +702,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
             template_editable=tpl_edit,
             break_lock=unlocked,
             regex=self._find_regex.on,
-            conditions=tuple(row.condition() for row in self._filter_list.conditions),
+            conditions=conditions,
+            template=any(map(FT.is_template, [text, repl] + [c.value for c in conditions])),
             match_any=self._filter_list.combine.currentIndex() == 1,
             **self._filter_values(),
         )
@@ -665,6 +762,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             skip_paths=self._open_paths,
             label="Find Genie inputs",
             task=False,
+            reads=True,
         )
         self._input_job = job
         self._filter_list.input_note.setText("Loading project inputs…")
@@ -800,7 +898,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         in the background. True when there are none: the rows are listed now (_closed_done)."""
         from ...workers import find_worker as FW
         from ...infra.paths import data_dir
-        from ..jobs.helper_job import HelperJob
+        from ..jobs.helper_job import HelperJobs
 
         ans = self._index_rows
         if res.get("stopped") or not ans["stale"]:
@@ -821,29 +919,19 @@ class FindReplaceDialog(QtWidgets.QDialog):
 
         total = len(ans["stale"])
         parts = helper_budget.parts_for(total, "find")
-        if parts > 1:
-            from ..jobs.helper_job import HelperJobs
-
-            job = HelperJobs(
-                self,
-                FW.command,
-                req,
-                data_dir("find"),
-                parts,
-                total,
-                FW.merge,
-                skip_paths=self._open_paths,
-                label="Find in closed pages",
-            )
-        else:
-            job = HelperJob(
-                self,
-                FW.command,
-                req,
-                data_dir("find"),
-                skip_paths=self._open_paths,
-                label="Find in closed pages",
-            )
+        job = HelperJobs(
+            self,
+            FW.command,
+            req,
+            data_dir("find"),
+            parts,
+            total,
+            FW.merge,
+            skip_paths=self._open_paths,
+            label="Find in closed pages",
+            stream=True,
+            reads=True,
+        )
         # (the figures of the search: the time so far, the estimate and the rate over every
         # helper, ui/jobs/run_stats)
         self._job_stats = RunStats(workers=parts)
@@ -902,8 +990,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
             self._closed = []
         else:
             rows, more = self._closed_rows(res)
-            self._closed = [ClosedHit(r, k) for k, r in enumerate(rows)]
+            self._closed = closed_hits(rows)
             notes = []
+            tables = (self.__dict__.get("_index_rows") or {}).get("tables") or ()
             if res.get("stopped"):
                 notes.append("Stopped before every closed page was searched.")
             if more:
@@ -917,6 +1006,12 @@ class FindReplaceDialog(QtWidgets.QDialog):
             if unread:
                 notes.append("Not searched: %s." % "; ".join(unread[:3]))
             self._set_closed_note(" ".join(notes), log=bool(res.get("failed") or unread))
+            self._closed += [TableHit(r, len(rows) + k) for k, r in enumerate(tables)]
+            if res.get("out") and not res.get("stopped"):
+                # (the pages this search needed not read: the next one finds them in the index)
+                from ..jobs.index_fill import fill
+
+                fill(self.parentWidget(), [self._index_rows["stale"][i] for i in res["out"]])
         open_hits = [h for h in self._hits if not isinstance(h, ClosedHit)]
         self._hits = open_hits + self._closed
         self._fill()
@@ -930,6 +1025,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
         holds the text)."""
         if not isinstance(h, ClosedHit):
             return h
+        if isinstance(h, TableHit):
+            self._live_why = h.reason
+            return None
         name = os.path.splitext(os.path.basename(h.path))[0]
         # (why there is none, for the status line: the two cases have different remedies)
         if self._open_page is None:
@@ -939,6 +1037,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
         except Exception as e:  # noqa: BLE001 -- swallow-ok: said in the status line
             self._live_why = "%s could not be opened: %s" % (name, e)
             return None
+        if self._changes is not None:
+            return self._live_change(h, doc)
         self._live_why = "That field on %s no longer holds the text. Its matches are listed again." % name
         try:
             live = FR.find_hits(doc, self.options())
@@ -946,8 +1046,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
             live = []
         hit = next((x for x in live if h.same_field(x)), None)
         # the page is open now: its rows are the page's own
-        self._hits = [x for x in self._hits if not (isinstance(x, ClosedHit) and x.path == h.path)]
-        self._hits.extend(live)
+        rest = [x for x in self._hits if not (isinstance(x, ClosedHit) and x.path == h.path)]
+        self._hits = sorted(rest + live, key=lambda x: isinstance(x, TableHit))
         self._closed = [x for x in self._closed if x.path != h.path]
         self._closed_key = self._closed_search_key()
         self._key = self._search_key(self._targets())
@@ -960,6 +1060,14 @@ class FindReplaceDialog(QtWidgets.QDialog):
             self._list.blockSignals(False)
             self._pos = n
         return hit
+
+    def _live_change(self, h, doc):
+        """:meth:`_live_hit` of a row of the changes: the same place on the page opened now."""
+        at = self._hits.index(h)
+        self._hits = [x.on(doc) if isinstance(x, ClosedHit) and x.path == h.path else x for x in self._hits]
+        self._fill_rows()
+        self._list.setCurrentItem(self._list.topLevelItem(at))
+        return self._hits[at]
 
     def _rank(self, doc, docs=None) -> int:
         docs = self._targets() if docs is None else docs
@@ -1060,13 +1168,31 @@ class FindReplaceDialog(QtWidgets.QDialog):
 
     def _filter_problem(self) -> str:
         """The first problem with the query or its filters."""
-        text = self._ed_find.text()
         rx = getattr(self, "_find_regex", None)
-        if text and rx is not None and rx.on:
-            bad = FR.regex_problem(text)
-            if bad:
-                return "Find what is not a valid regular expression (%s)" % bad
+        bad = self._text_problem(self._ed_find.text(), rx is not None and rx.on)
+        if bad:
+            return "Find what: %s" % (bad[:1].lower() + bad[1:])
         return self._filter_list.problem()
+
+    @staticmethod
+    def _text_problem(text: str, regex: bool) -> str:
+        """Why Find what cannot be searched for ('' = it can)."""
+        bad = template_problem(text)
+        if not bad and regex and (why := FR.regex_problem(text)):
+            bad = "Not a valid regular expression (%s)" % why
+        return bad
+
+    def _template_names(self) -> set:
+        """The genie inputs the '{ }' menus offer: of the genies in the list, else of the
+        pages searched."""
+        names = {n for h in self._hits for n in h.context.inputs}
+        if not names:
+            names = self._project_inputs.copy()
+            opts = self.options()
+            for doc in self._targets():
+                if getattr(doc, "page", None) is not None:
+                    names |= FR.input_names(FR.page_fields(doc), opts)
+        return names
 
     def _clear_stale(self) -> None:
         """A changed query or scope: the matches of the last search go (their count, Go To
@@ -1076,8 +1202,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._refresh.stop()
         self._index_read = None
         lst = getattr(self, "_list", None)
-        if lst is None:
-            return
+        if lst is None or self._changes is not None:
+            return  # (what a Replace All did stays true, whatever is typed)
         busy = self._helper.running() and not self._replacing
         if not (self._hits or lst.topLevelItemCount() or busy):
             return
@@ -1086,7 +1212,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             self._closed_key, self._closed, self._after_search = None, [], None  # (its rows are not complete)
         self._hits = []
         self._pos = -1
-        self._preview_rows.clear()
+        self._forget_rows()
         lst.clear()
         self._sync_list_note()
         self._set_closed_note("")
@@ -1177,7 +1303,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         )
         has_text = bool(self._ed_find.text())
         has_scope = any(cb.isChecked() for cb in self._cb_scope.values())
-        from ..style.theme import enable
+        from ..style.theme import enable, mark_invalid
 
         problem = self._filter_problem()
         ok = has_text and has_scope and not problem
@@ -1188,13 +1314,16 @@ class FindReplaceDialog(QtWidgets.QDialog):
             if not has_scope
             else "%s. Correct it first." % problem
         )
+        bad = template_problem(self._ed_repl.text())
+        mark_invalid(self._ed_repl, bad)
         for b in (self._b_all, self._b_next):
             enable(b, ok or (self._conditions_only() and not problem), problem or why)
         for b in (self._b_rep, self._b_repall):
-            enable(b, ok, why)
+            enable(b, ok and not bad, why if not ok else "Replace with: %s. Correct it first." % bad)
         hit = self.current_hit()
-        self._b_goto.setEnabled(hit is not None)
-        self._b_props.setEnabled(hit is not None)
+        shown = hit is not None and not isinstance(hit, TableHit)
+        self._b_goto.setEnabled(shown)
+        self._b_props.setEnabled(shown)
 
     # -- searching ----------------------------------------------------------------
     def _run(self) -> bool:
@@ -1218,6 +1347,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
                     _note_exc("find_dialog._run", page=page_name(d))
                     self._helper.say("%s could not be searched: %s" % (page_name(d), exc), failed=True)
         self._hits = hits
+        self._changes = None
+        self._show_columns()
         self._key = key
         self._following = True
         if self._rb_project.isChecked():
@@ -1229,12 +1360,16 @@ class FindReplaceDialog(QtWidgets.QDialog):
         return True
 
     def _fill(self) -> None:
+        self._fill_rows()
+        self._say_found()
+
+    def _fill_rows(self) -> None:
         self._sync_list_note()
         self._list.blockSignals(True)
         try:
-            self._preview_rows.clear()
+            self._forget_rows()
             self._list.clear()
-            grey = self.palette().color(QtGui.QPalette.Disabled, QtGui.QPalette.Text)
+            grey = dim_colour()
             labels = {}
             projects: dict = {}
             folders = {}
@@ -1255,7 +1390,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 if h.params and h.kind != FR.K_PARAM:
                     fld += " (genie parameter %s)" % ", ".join(h.params)
                 closed = isinstance(h, ClosedHit)
-                pname = ("%s (closed)" % h.page) if closed else page_name(h.doc)
+                pname = self._page_text(h)
                 path = h.path if closed else (getattr(h.doc, "path", "") or "")
                 if path not in folders:
                     folder = os.path.dirname(os.path.abspath(path)) if path else ""
@@ -1293,7 +1428,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
             # one page: its name and project go in the status line, Text and Becomes get the
             # width; one project: it stands above the list
             self._names.set_names(0, {i.text(0) for i in items})
-            one = len({h.path if isinstance(h, ClosedHit) else id(h.doc) for h in self._hits}) == 1
+            tables = any(isinstance(h, TableHit) for h in self._hits)
+            one = self._changes is None and self._pages_listed() == 1 and not tables
             self._list.setColumnHidden(0, one)
             several = len({folder for folder, _name in folders.values()}) > 1
             with_includes = self._rb_project.isChecked() and self._cb_includes.isChecked()
@@ -1304,8 +1440,29 @@ class FindReplaceDialog(QtWidgets.QDialog):
         finally:
             self._list.blockSignals(False)
         self._pos = -1
-        n = len(self._hits)
-        ro = sum(1 for h in self._hits if h.reason)
+        self._update_buttons()
+
+    def _pages_listed(self) -> int:
+        found = (h for h in self._hits if not isinstance(h, TableHit))
+        return len({h.path if isinstance(h, ClosedHit) else id(h.doc) for h in found})
+
+    def _page_text(self, h) -> str:
+        """The Page column of row ``h``: a closed page says so; of what a Replace All did, the
+        page not saved yet has its tab's mark."""
+        if self._changes is None:
+            if not isinstance(h, ClosedHit):
+                return page_name(h.doc)
+            return h.page if isinstance(h, TableHit) else "%s (closed)" % h.page
+        if isinstance(h, ClosedHit):
+            return h.page
+        return page_name(h.doc) + (" •" if h.doc.dirty else "")
+
+    def _say_found(self) -> None:
+        """The status line of a search's list."""
+        found = [h for h in self._hits if not isinstance(h, TableHit)]
+        n = len(found)
+        ro = sum(1 for h in found if h.reason)
+        beside = self._beside(self._hits)
         if self._helper.running():
             msg = "%d match%s on the open pages; searching the closed pages…" % (n, "" if n == 1 else "es")
             self._helper.say(msg)
@@ -1316,9 +1473,11 @@ class FindReplaceDialog(QtWidgets.QDialog):
         elif not self._ed_find.text():
             self._helper.say("")
         elif not n:
-            self._helper.say(("'%s' was not found. %s" % (self._ed_find.text(), self._closed_note)).strip())
+            where = " on the pages" if beside else ""
+            said = "'%s' was not found%s. %s%s" % (self._ed_find.text(), where, beside, self._closed_note)
+            self._helper.say(said.strip())
         else:
-            pages = len({h.path if isinstance(h, ClosedHit) else id(h.doc) for h in self._hits})
+            pages = self._pages_listed()
             msg = "%d match%s" % (n, "" if n == 1 else "es")
             if pages > 1:
                 msg += " on %d pages" % pages
@@ -1326,48 +1485,94 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 msg += " on %s" % self._list.topLevelItem(0).text(0)
                 if self._list.topLevelItem(0).text(PROJECT):
                     msg += " (project %s)" % self._list.topLevelItem(0).text(PROJECT)
-            closed = len({h.path for h in self._hits if isinstance(h, ClosedHit)})
-            if closed:
+            closed = len({h.path for h in found if isinstance(h, ClosedHit)})
+            if closed and pages > 1:
                 msg += " (%d closed)" % closed
             if ro:
                 msg += "; %d cannot be replaced (grey rows)" % ro
-            self._helper.say((msg + ". " + self._closed_note).strip())
-        self._update_buttons()
+            self._helper.say(("%s. %s%s" % (msg, beside, self._closed_note)).strip())
+
+    @staticmethod
+    def _beside(hits, lead: str = "Also") -> str:
+        """The uses among ``hits`` that are not on a page, as a sentence and a space."""
+        from ...features import table_uses as TU
+
+        text = TU.counted([h for h in hits if isinstance(h, TableHit)])
+        return "%s %s. " % (lead, text) if text else ""
 
     def becomes_parts(self, h, opts=None):
-        """What hit ``h``'s field turns into with the Replace with text, with what it takes
+        """:meth:`_becomes` without its reason."""
+        return self._becomes(h, opts)[0]
+
+    def _becomes(self, h, opts=None) -> tuple:
+        """(parts, why there are none when its template cannot be filled in): what hit ``h``'s field turns into with the Replace with text, with what it takes
         out and puts in (:func:`FR.replaced_parts`); None for a row that cannot be replaced,
         or when nothing is typed. ``opts`` = :meth:`options` when the caller has them (a row
         each)."""
-        if h.reason or not self._replace_mode:
-            return None
+        if h.reason or not (self._replace_mode or self._changes):
+            return None, ""
         repl = self._ed_repl.text()
-        if not repl and not self._ed_find.text():
-            return None
+        if self._changes is not None:
+            opts, repl = self._changes
+        elif not repl and not self._ed_find.text():
+            return None, ""
         try:
-            return FR.replaced_parts(
-                str(h.value), opts if opts is not None else self.options(), repl, points=True
-            )
+            opts = opts if opts is not None else self.options(True)
+            return FR.replaced_field(str(h.value), opts, repl, h.context, points=True), ""
+        except FT.TemplateError as e:
+            # (one still being typed: the box says what is wrong with it)
+            why = str(e)
+            return None, "" if FT.problem(repl) else "Not changed: %s" % (why[:1].lower() + why[1:])
         except Exception:  # noqa: BLE001  # swallow-ok: a preview only; Replace reports its own error
-            return None
+            return None, ""
 
     def becomes(self, h, opts=None) -> str:
         """What hit ``h``'s field turns into ('' when :meth:`becomes_parts` has nothing)."""
         parts = self.becomes_parts(h, opts)
         return parts[0] if parts is not None else ""
 
-    def _update_marks(self, *_a) -> None:
-        if self._preview_rows:
+    def _replacement_typed(self, _text: str) -> None:
+        self._update_marks()
+        self._update_buttons()
+
+    def _update_marks(self) -> None:
+        """The listed rows follow the options and the replacement; of a long list those in
+        view first."""
+        self._marks_from = 0
+        if len(self._preview_rows) > MARK_SLICE:
+            self._mark_rows(self._rows_in_view())
+            self._marks_timer.start(0)
+        elif self._preview_rows:
             self._mark_rows(self._preview_rows)
+
+    def _mark_slice(self) -> None:
+        rows = self._preview_rows[self._marks_from : self._marks_from + MARK_SLICE]
+        self._marks_from += len(rows)
+        if self._marks_from >= len(self._preview_rows):
+            self._marks_timer.stop()
+        self._mark_rows(rows)
+
+    def _forget_rows(self) -> None:
+        self._marks_timer.stop()
+        self._preview_rows.clear()
+
+    def _rows_in_view(self) -> list:
+        rows, bottom = [], self._list.viewport().height()
+        item = self._list.itemAt(QtCore.QPoint(1, 1))
+        while item is not None and self._list.visualItemRect(item).top() < bottom:
+            rows.append((item, self._hits[item.data(0, QtCore.Qt.UserRole)]))
+            item = self._list.itemBelow(item)
+        return rows
 
     def _mark_rows(self, rows) -> None:
         from . import find_marks as FM
 
         replace = not self._list.isColumnHidden(BECOMES)
-        opts = self.options()
+        opts, repl = self._changes or (self.options(replace), self._ed_repl.text())
+        grey = QtGui.QBrush(dim_colour())
         for item, h in rows:
             value = str(h.value)
-            parts = self.becomes_parts(h, opts) if replace else None
+            parts, why = self._becomes(h, opts) if replace else (None, "")
             if parts is not None:
                 full, gone, put = parts
                 text, spans = FM.shown(value, gone)
@@ -1378,15 +1583,17 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 item.setToolTip(BECOMES, full)
             else:
                 try:
-                    found = FR.match_spans(value, opts.text, opts.match, opts.regex)
+                    here = FR.filled(opts, h.context)
+                    found = FR.found_spans(value, here) if here is not None else []
                 except Exception:  # noqa: BLE001  # swallow-ok: marks only; the row stands without them
                     found = []
                 text, spans = FM.shown(value, found)
                 marks = (FM.MATCH, spans)
                 if replace:
-                    item.setText(BECOMES, "")
+                    item.setText(BECOMES, why)
+                    item.setForeground(BECOMES, grey if why else QtGui.QBrush())
                     item.setData(BECOMES, FM.MARKS_ROLE, None)
-                    item.setToolTip(BECOMES, "")
+                    item.setToolTip(BECOMES, h.reason or why or (FR.NO_TAG % repl if repl else ""))
             if item.text(TEXT) != text:
                 item.setText(TEXT, text)
             item.setData(TEXT, FM.MARKS_ROLE, marks)
@@ -1453,6 +1660,9 @@ class FindReplaceDialog(QtWidgets.QDialog):
             pos = self._start_pos(backward)
         else:
             pos = self._pos + (-1 if backward else 1)
+        if not all(isinstance(h, TableHit) for h in self._hits):
+            while isinstance(self._hits[pos % n], TableHit):
+                pos += -1 if backward else 1
         wrapped = pos < 0 or pos >= n
         if not self._go(pos % n):
             return
@@ -1568,10 +1778,11 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self.propertiesRequested.emit(h.doc, -1 if i is None else i, h)
 
     # -- replacing ----------------------------------------------------------------
-    def _report(self, rep: FR.ReplaceReport, what: str) -> str:
+    def _report(self, rep: FR.ReplaceReport, what: str, closed: int = 0) -> str:
+        """What ``rep`` did (``closed``: the closed pages changed)."""
         parts = []
         if rep.replaced:
-            pages = len(rep.docs)
+            pages = len(rep.docs) + closed
             parts.append(
                 "%s: %d field%s changed%s."
                 % (
@@ -1629,7 +1840,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 self._go((self._pos + 1) % len(self._hits))
             return
         with wait_cursor():
-            rep = FR.replace_hits(h.doc, [h], self.options(), self._ed_repl.text(), label="replace")
+            rep = FR.replace_hits(h.doc, [h], self.options(True), self._ed_repl.text(), label="replace")
         if rep.docs:
             self.replaced.emit(list(rep.docs))
         msg = self._report(rep, "Replace")
@@ -1658,7 +1869,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
             self._helper.say("%s. Correct it to replace." % bad, failed=True, log=False)
             return
         docs = self._targets()
-        opts = self.options()
+        opts = self.options(True)
         repl = self._ed_repl.text()
         if self._rb_project.isChecked() and not self._replace_closed_first(opts, repl, docs):
             return
@@ -1667,10 +1878,8 @@ class FindReplaceDialog(QtWidgets.QDialog):
         if rep.docs:
             self.replaced.emit(list(rep.docs))
         self._remember_replace(rep.steps, "", [])
-        self._key = None
-        self._closed_key = None
-        self._run()
-        self._helper.say(self._report(rep, "Replace All"))
+        self._list_changes(rep.rows, opts, repl)
+        self._helper.say(" ".join([self._report(rep, "Replace All")] + self._unsaved_note(rep)))
         self._last_report = rep
         if rep.docs:
             # (told over the page too, with Undo of the page shown)
@@ -1688,6 +1897,35 @@ class FindReplaceDialog(QtWidgets.QDialog):
                     key="edit:replace",
                 )
 
+    def _list_changes(self, rows: list, opts, repl: str) -> None:
+        """List what a Replace All (``opts``, ``repl``) did: ``rows``, the fields it changed and
+        the ones it left, each with its text before."""
+        self._changes = (opts, repl)
+        self._following = False
+        self._key = self._closed_key = None
+        self._closed = []
+        self._set_closed_note("")
+        self._hits = list(rows)
+        self._show_columns()
+        self._fill_rows()
+
+    @staticmethod
+    def _unsaved_note(rep: FR.ReplaceReport) -> list:
+        n = sum(1 for d in rep.docs if d.dirty)
+        if not n:
+            return []
+        return [
+            "%s." % ("The open page is not saved yet" if n == 1 else "%d open pages are not saved yet" % n)
+        ]
+
+    def pages_saved(self) -> None:
+        """A page was saved: the changes listed no longer mark it as not saved."""
+        if self._changes is None:
+            return
+        for n, h in enumerate(self._hits):
+            self._list.topLevelItem(n).setText(0, self._page_text(h))
+        self._names.set_names(0, {self._list.topLevelItem(n).text(0) for n in range(len(self._hits))})
+
     def _replace_closed_first(self, opts, repl: str, docs: list) -> bool:
         """Replace All with 'All pages of the project': the closed pages first, in the
         background (asked first; each changed page backed up and saved); the open pages
@@ -1703,7 +1941,12 @@ class FindReplaceDialog(QtWidgets.QDialog):
         if self._another_run("Replace in the closed pages"):
             return False
         folders = self.project_folders()
-        closed = sorted({h.path for h in self._closed})
+        closed = {h.path for h in self._closed if not isinstance(h, TableHit)}
+        if self._closed_search_key() == self._closed_key:
+            self._run()
+            if all(h.reason for h in self._hits if not isinstance(h, TableHit)):
+                self._say_found()  # (nothing to replace: nothing to ask)
+                return False
         from ..messages import confirm
 
         if not confirm(
@@ -1755,7 +1998,12 @@ class FindReplaceDialog(QtWidgets.QDialog):
         self._job_stats = RunStats()
         self._job_stats.begin_phase("replace", len(closed))
         # (what was confirmed: the open pages of the project now, the text typed now)
-        plan = {"opts": opts, "repl": repl, "docs": list(docs), "backup": self._backup_folder}
+        plan = {
+            "opts": opts,
+            "repl": repl,
+            "docs": list(docs),
+            "backup": self._backup_folder,
+        }
         self._helper.stop_button.setToolTip(
             "Stop replacing in the closed pages. Undo Replace All puts back the pages saved so far."
         )
@@ -1807,18 +2055,14 @@ class FindReplaceDialog(QtWidgets.QDialog):
             self._helper.show_log(True)
             return
         stopped = bool(res.get("stopped") or self._replace_stopped)
+        left, left_rows = [], []
         if stopped:
             rep = FR.ReplaceReport()
         else:
-            # the open pages of the plan that are still open
-            try:
-                live = list(self._documents() or [])
-            except Exception:  # noqa: BLE001
-                _note_exc("find_dialog._replaced_closed")
-                live = []
-            docs = [d for d in plan["docs"] if any(d is x for x in live)]
+            docs, closed_since = self._open_and_closed_since(res, plan)
             with wait_cursor():
                 rep = FR.replace_all(docs, plan["opts"], plan["repl"], label="replace all")
+                left, left_rows = self._left_pages(closed_since, plan["opts"])
             if rep.docs:
                 self.replaced.emit(list(rep.docs))
         self._remember_replace(rep.steps, backup, saved)
@@ -1831,25 +2075,68 @@ class FindReplaceDialog(QtWidgets.QDialog):
         rep.add(closed)
         notes = []
         if upd:
-            # (the backup is named and opened from here; Project > Restore Backup
-            # puts the pages back)
-            notes.append(
-                "Saved %d closed page%s, backed up first in %s. Undo Replace All puts them back."
-                % (len(upd), "" if len(upd) == 1 else "s", self._backup_folder)
-            )
+            notes.append("Saved %s, each backed up first." % plural(len(upd), "closed page"))
             self._b_backup.setVisible(bool(self._backup_folder) and os.path.isdir(self._backup_folder))
         if res.get("failed"):
             notes.append("Could not change: %s." % "; ".join(res["failed"][:3]))
             self._helper.show_log(True)
         if res.get("open_in_builder"):
             notes.append("Left (open in the Graphics Builder): %s." % ", ".join(res["open_in_builder"]))
+        if left:
+            notes.append("Left (closed during the run): %s." % name_list(left, 8))
         if stopped:
             notes.append("Stopped before every closed page was done. The open pages were not changed.")
         self._last_report = rep
-        self._key = None
-        self._closed_key = None
-        self._run()
-        self._helper.say(" ".join([self._report(rep, "Replace All")] + notes))
+        rows = rep.rows + closed_hits(list(res.get("changes") or ()) + left_rows)
+        beside = [TableHit(r, len(rows) + k) for k, r in enumerate(res.get("tables") or ())]
+        rows += beside
+        if beside:
+            notes.append(self._beside(beside, "Not changed:").strip())
+        if res.get("unread"):
+            notes.append("Not searched: %s." % "; ".join(res["unread"][:3]))
+        self._list_changes(rows, plan["opts"], plan["repl"])
+        said = [self._report(rep, "Replace All", len(upd))] + self._unsaved_note(rep) + notes
+        self._helper.say(" ".join(said))
+
+    def _open_and_closed_since(self, res: dict, plan: dict) -> tuple:
+        """The pages the run left to the editor: (the documents of those open now, the paths of
+        those no longer open). They are the ones open when it started and any opened since."""
+        try:
+            live = list(self._documents() or [])
+        except Exception:  # noqa: BLE001
+            _note_exc("find_dialog._open_and_closed_since")
+            live = []
+        paths = [d.path for d in plan["docs"] if getattr(d, "path", "")]
+        paths = {path_key(p): p for p in paths + list(res.get("skipped_open_paths") or ())}
+        open_now = {path_key(d.path) for d in live if getattr(d, "path", "")}
+        docs = [
+            d
+            for d in live
+            if any(d is x for x in plan["docs"]) or (getattr(d, "path", "") and path_key(d.path) in paths)
+        ]
+        return docs, [p for k, p in paths.items() if k not in open_now]
+
+    @staticmethod
+    def _left_pages(paths: list, opts) -> tuple:
+        """The pages of ``paths`` (closed during the run) that hold a text to replace: (their
+        names, find_worker's rows of it)."""
+        from ...workers import find_worker as FW
+
+        names, rows = [], []
+        may_hold = FR.PagePrefilter(opts)
+        for p in paths:
+            if not FR.page_allowed(opts, p):
+                continue
+            try:
+                found = FW.search_page(p, opts, may_hold) or []
+            except Exception:  # noqa: BLE001 -- not read: named all the same
+                _note_exc("find_dialog._left_pages", page=p)
+                names.append(FR.page_name_of(p))
+                continue
+            if any(not r["reason"] for r in found):
+                names.append(FR.page_name_of(p))
+                rows += [dict(r, reason=r["reason"] or "the page was closed during the run.") for r in found]
+        return names, rows
 
     # -- one way back from a Replace All ------------------------------------------------
     def _remember_replace(self, steps, backup: str, saved: list) -> None:
@@ -1884,7 +2171,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 undone.append(doc)
             else:
                 kept.append(os.path.splitext(os.path.basename(getattr(doc, "path", "") or "page"))[0])
-        restored, failed = [], []
+        restored, failed, back = [], [], set()
         if u["backup"] and u["saved"]:
             from ...io import updatepages
             from ..jobs.helper_job import builder_open_pages
@@ -1904,13 +2191,27 @@ class FindReplaceDialog(QtWidgets.QDialog):
                 )
             restored, failed = rr.restored, rr.failed
             kept += rr.changed
+            back = {
+                path_key(os.path.join(s["project"], s["page"] + ".ctg"))
+                for s in todo
+                if s["page"] in restored
+            }
         if undone:
             self.replaced.emit(undone)
         self._undo_set = None
         self._b_undo_all.setVisible(False)
-        self._key = None
-        self._closed_key = None
-        self._run()
+        if self._changes is not None:
+            # (the pages left as they are keep their rows)
+            rows = [
+                h
+                for h in self._hits
+                if not (
+                    isinstance(h, TableHit) or path_key(h.path) in back
+                    if isinstance(h, ClosedHit)
+                    else any(h.doc is d for d in undone)
+                )
+            ]
+            self._list_changes(rows, *self._changes)
         parts = [
             "Replace All undone in %d page%s."
             % (len(undone) + len(restored), "" if len(undone) + len(restored) == 1 else "s")

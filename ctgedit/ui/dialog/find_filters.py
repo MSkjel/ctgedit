@@ -7,6 +7,7 @@ from typing import Dict, List
 
 from PySide6 import QtCore, QtWidgets
 
+from ...features import field_template as FT
 from ...features import find_replace as FR
 from ..completion import enter_keeps_name
 from ..style.theme import sp as _sp
@@ -123,6 +124,12 @@ class FilterRow(QtWidgets.QWidget):
         }
 
 
+def template_problem(text: str) -> str:
+    """Why the {{ }} in ``text`` cannot be read ('' = it can, or there is none)."""
+    why = FT.problem(text)
+    return "Not a valid template (%s)" % why if why else ""
+
+
 class InputBox(QtWidgets.QComboBox):
     requested = QtCore.Signal()
 
@@ -182,7 +189,8 @@ class ConditionRow(QtWidgets.QWidget):
         op = self.operator.currentData()
         self.edit.setVisible(op not in FR.VALUELESS)
         self.edit.setPlaceholderText("Regular expression" if op == "regex" else "Value (case-insensitive)")
-        mark_invalid(self.edit, FR.regex_problem(self.edit.text()) if op == "regex" else "")
+        text = self.edit.text()
+        mark_invalid(self.edit, template_problem(text) or (FR.regex_problem(text) if op == "regex" else ""))
         self.changed.emit()
 
     def condition(self) -> FR.GenieCondition:

@@ -530,6 +530,9 @@ class WindowPrefs:
                     d.close()
         with contextlib.suppress(Exception):
             self.findings.sources["project"].close()
+        fill = self.__dict__.get("_index_fill")
+        if fill is not None:
+            fill.stop()  # (Find's index)
         jobs = getattr(self, "_genie_jobs", None)
         if jobs is not None:
             jobs.shutdown()  # (genie updates of pages that close now)
@@ -549,6 +552,7 @@ class WindowPrefs:
     #: the window's timers that act on its documents (stopped when it closes)
     _DOC_TIMERS = (
         "_idle_timer",
+        "_table_timer",
         "_after_run_timer",
         "_lib_timer",
         "_disk_timer",
@@ -567,7 +571,7 @@ class WindowPrefs:
             if t is not None:
                 with contextlib.suppress(RuntimeError):
                     t.stop()
-        self._idle_docs, self._after_run_docs = [], []
+        self._idle_docs, self._after_run_docs, self._table_waits = [], [], []
         # (and those waiting for the running chain's answer to name them, or whose reload
         # of what its helper wrote waits for the user: files._when_chain_names,
         # library._chain_writes_waiting)

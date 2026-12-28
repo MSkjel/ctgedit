@@ -283,8 +283,17 @@ class WorkspaceTools:
                 key="save:%s|%s" % (self.doc.path, self.doc.element_name),
             )
             return True
-        report = getattr(self.doc, "save_report", "")
-        notes = [n for n in (self._pop_builder_note(), self._pop_sa_note(), self._outside_note()) if n]
+        report = "" if self.doc.tables_wait else getattr(self.doc, "save_report", "")
+        notes = [
+            n
+            for n in (
+                self._tables_note(),
+                self._pop_builder_note(),
+                self._pop_sa_note(),
+                self._outside_note(),
+            )
+            if n
+        ]
         notify(
             self,
             saved_message(self.doc.path, report, notes),
@@ -388,7 +397,16 @@ class WorkspaceTools:
             self.library_dock.set_project_dir(new_dir)
             self.tags_dock.set_project_dir(new_dir)
             self._rebuild_labels_menu()
-        notes = [n for n in (self._pop_builder_note(), self._pop_sa_note(), self._outside_note()) if n]
+        notes = [
+            n
+            for n in (
+                self._tables_note(),
+                self._pop_builder_note(),
+                self._pop_sa_note(),
+                self._outside_note(),
+            )
+            if n
+        ]
         self._saved_notices(self.doc)
         from ..notify import notify
 

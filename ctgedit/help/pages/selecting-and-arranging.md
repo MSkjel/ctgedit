@@ -230,11 +230,45 @@ Edit > Find… ([[Ctrl+F]]) and Replace… ([[Ctrl+H]]) open one window that sta
    after the change: what goes is red, what comes is green. **Find Next** ([[F3]]),
    **Replace**, **Replace All**, **Go To** and **Properties…** work from there.
 
+A tag is found by its tag name and by its equipment reference, whichever you type. Replace it
+with another tag and each place gets the new tag's name of the same kind.
+
+A search of a whole project also lists the alarms, trends, menus and other tables of the
+project, and its Cicode files, that hold the text. Replace All leaves those: change them in
+Plant SCADA Studio.
+
 Rows that can't be replaced are grey, with the reason in the tool tip.
 
-After a Replace All, **Undo Replace All** takes it all back, closed pages from their backup. A
+After a Replace All the list shows each field it changed, with its **Old text** and **New
+text**, until the next search. A page marked • is not saved yet.
+
+**Undo Replace All** takes it all back, closed pages from their backup. A
 page you changed again since is left as it is. **Stop** during a Replace All keeps the pages
 saved so far; Undo Replace All puts them back.
+
+### Templates in Find and Replace
+
+**Find what**, **Replace with** and the value of a genie condition can use the other inputs of
+the same placed Genie. Write the input's name in double braces, or pick it from the **{}**
+button in the box.
+
+| Write | To get |
+|---|---|
+| `{{ Equip }}_CMD` | the genie's Equip, then `_CMD` |
+| `{{ inputs["Line 1"] }}` | an input with a space or a dot in its name |
+| `{{ match }}` | the text that was found |
+| `{{ this.page }}`, `{{ this.genie }}` | the page's name, the genie's name |
+| `{{ Equip\|lower }}`, `{{ Tag\|replace("_", ".") }}` | the input changed: lower case, one text for another |
+| `{{ "%03d" % (Nr\|int + 100) }}` | a sum, written with three digits |
+| `{{ Area\|default("A1") }}` | `A1` where the genie has no Area |
+| `{% if Area == "A1" %}X{% else %}Y{% endif %}` | one text or another |
+| `{{ groups[1] }}` | the first group, with .* on (`\1` works too) |
+
+For example, to list the Genies whose **Tag** does not follow their **Equip**: leave **Find
+what** blank and add the condition **Tag** **does not contain** `{{ Equip }}`.
+
+A field whose Genie does not have the input is left as it is, and **Becomes** says why. The templates are [Jinja](https://jinja.palletsprojects.com)
+templates.
 
 ## Retarget a page
 

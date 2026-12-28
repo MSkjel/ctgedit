@@ -20,23 +20,30 @@ PAGE_EXTENT_MAX = 0x4000
 PAGE_AREA_MAX = 0x1000000
 
 
+def damaged(path: str, data: bytes) -> DamagedFileError:
+    """The error of a page file ``data`` that cannot be read (raised from what the loader said)."""
+    how = ": the file ends too early" if _ends_early(data) else ""
+    return DamagedFileError("%s is damaged%s. Restore it from a backup." % (os.path.basename(path), how))
+
+
+def _ends_early(data: bytes) -> bool:
+    from .container import Container
+
+    try:
+        return any(b.offset + b.size > len(data) for b in Container.parse(data).blocks)
+    except struct.error, IndexError, ValueError:
+        return True  # (in its header or directory)
+
+
 def check_openable(path: str, data: bytes) -> None:
     name = os.path.basename(path)
     if not data:
-        raise DamagedFileError(
-            "%s could not be opened: the file is empty (0 bytes). A copy or save was "
-            "probably interrupted. Restore it from a backup." % name
-        )
+        raise DamagedFileError("%s is damaged: the file is empty. Restore it from a backup." % name)
     if len(data) < HEADER:
-        raise DamagedFileError(
-            "%s could not be opened: the file is damaged (only %d bytes). Restore it from a "
-            "backup." % (name, len(data))
-        )
+        raise damaged(path, data)
     version, word2 = struct.unpack_from("<HH", data, 0)
     if version == 0 or version > 0x40 or word2 > 0x100:
-        raise DamagedFileError(
-            "%s could not be opened: it is not a Citect graphics page, or its header is damaged." % name
-        )
+        raise DamagedFileError("%s is not a graphics page, or its start is damaged." % name)
     if not 7 <= version <= 9:
         # CtDraw opens only versions 7 to 9 (7 and 8 for reading; a save
         # writes a version 9 file, LIVE)

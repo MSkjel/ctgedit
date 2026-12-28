@@ -187,15 +187,24 @@ class PageDebugViews:
         t = self.tags_dock
         t.currentTagChanged.connect(lambda _name: self._tag_marks_refresh())
         t.marksToggled.connect(lambda _on: self._tag_marks_refresh())
-        t.usesChosen.connect(self._select_from_panel)
+        t.usesChosen.connect(self._select_uses)
         t.findRequested.connect(lambda name, replace: self._find_dialog(replace).find_tag(name))
         self.dock_tags.visibilityChanged.connect(lambda _on: self._tag_marks_refresh())
+
+    def _select_uses(self, indices) -> None:
+        objects = [i for i in indices if i >= 0]
+        if objects:
+            self._select_from_panel(objects)
+        else:
+            self.page_properties()
 
     def _tag_uses_index(self):
         """The tag uses of the page shown (made again after an edit)."""
         doc = self.doc
+        tags = self.tags_dock.index()
         key = (
             id(doc),
+            id(tags),
             getattr(doc, "derive_serial", 0),
             getattr(doc, "touch_serial", 0),
             getattr(doc, "edit_serial", 0),
@@ -206,7 +215,7 @@ class PageDebugViews:
         from ...features.tag_uses import PageTagUses
 
         try:
-            got = PageTagUses(doc)
+            got = PageTagUses(doc, tags)
         except Exception:  # noqa: BLE001
             from ...infra.logsetup import note_exception
 
@@ -228,15 +237,16 @@ class PageDebugViews:
             return
         index = self._tag_uses_index()
         uses = index.uses(tag) if index is not None else []
-        from ...features.tag_uses import count_text
+        from ...features.tag_uses import MAY, count_text
 
-        dock.show_uses(tag, uses, count_text(uses))
+        dock.show_uses(tag, uses, count_text(uses), index.open_fields if index is not None else 0)
         if not dock.marks_wanted():
             TM.set_marks(self.view, tag, None)
             return
         by: dict = {}
         for u in uses:
-            by.setdefault(u.index, []).append(u)
+            if u.index >= 0 and u.access != MAY:
+                by.setdefault(u.index, []).append(u)
         marks = []
         for i, us in by.items():
             try:
