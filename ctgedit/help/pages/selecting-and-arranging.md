@@ -160,7 +160,12 @@ Hide > Show All Hidden Objects or [[Ctrl+Z]] brings them back.
 ## Group and ungroup
 
 Arrange > Group Objects ([[Ctrl+Shift+G]]) and Ungroup Objects ([[Ctrl+Shift+U]]). Groups can
-have their own animation and input. To break a genie or symbol into plain objects, use
+have their own animation and input.
+
+Ungroup also breaks a placed genie or a symbol of several objects into plain objects, with the look
+and the values they have on the page. They no longer follow the library; a genie inside it still
+does. It is refused when the library isn't installed, or when the genie is turned by an angle that
+isn't a multiple of 90 degrees. To keep a symbol together as a group, use
 [Cut Link](library-elements.md#cut-link).
 
 ## Change the order

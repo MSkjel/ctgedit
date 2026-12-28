@@ -572,6 +572,24 @@ def test_element_usage_comes_from_the_pages_link_tables(fx_install):
     assert cat.element_usage(fx_install.file("FxLib", "fxsym.ctl"), "no_such_element") == []
 
 
+def test_delete_and_rename_name_the_genies_that_hold_the_element(fx_install, monkeypatch):
+    """fxnest.n1 is on no page itself, but two genies nest it: both questions name them."""
+    from ctgedit.ui import lifecycle, messages
+
+    lib = fx_install.file("FxLib", "fxnest.ctm")
+    asked = []
+    monkeypatch.setattr(lifecycle, "choose", lambda *a, **k: asked.append((k["detail"], k["warning"])))
+    monkeypatch.setattr(messages, "ask_text", lambda _p, _t, prompt, _v: asked.append((prompt, None)))
+    assert lifecycle.element_usage(lib, "n1") == []
+    assert not lifecycle.delete_element(None, lib, "n1")
+    assert not lifecycle.rename_element(None, lib, "n1")
+    (delete, warning), (rename, _w) = asked
+    for text in (delete, rename):
+        assert "used in 2 library elements: fxnest.n2 (FxLib), fxparts.fx_row (FxLib)." in text
+    assert warning and "their link is broken" in delete and "lose their link" in rename
+    assert "No page or library element" in lifecycle.usage_text([], holders=[])
+
+
 def test_library_panel_offers_delete_and_rename(EX, tmp_path, monkeypatch):
     _app()
     from ctgedit.ui import lifecycle

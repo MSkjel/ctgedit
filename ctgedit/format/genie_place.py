@@ -415,41 +415,88 @@ def top_level_templates(level) -> "Bag":
 
 
 def drop_instance_level(
-    recs: Sequence[PageObject], members: Sequence[int], between_roots
+    recs: Sequence[PageObject],
+    members: Sequence[int],
+    between_roots,
+    binding: Optional[Bag] = None,
+    own: Optional[dict] = None,
 ) -> List[PageObject]:
-    """Drop the genie level a dissolved container gave its members."""
+    """Take the level of a dissolved genie off its members. The level under it keeps its
+    values and loses its templates (CtDraw's ungroup, FUN_004c5c40 -> FUN_004d6e40); in a
+    library genie the templates stay, with the names of that genie's own parameters.
+
+    ``binding``: the inputs of the dissolved genie, which a nested genie's inputs then hold
+    (None: they come to blanks). ``own``: what ``%page%`` and ``%an%`` become."""
     out = list(recs)
     for j in members:
         po = out[j]
-        if not (po.subtype_size & 0x8):
+        if not (po.subtype_size & 8):
             continue
-        try:
-            r = decode(po)
-        except Exception:  # noqa: BLE001  # swallow-ok: an undecodable record keeps its levels
-            continue
+        r = decode(po)
         e = r.entries
         if not e:
             continue
-        is_root = bool(po.class_flag and (po.subtype_size & 0x200))
-        L = 1 + between_roots(j) + (1 if is_root else 0)  # a root's own level comes first
+        is_root = bool(po.class_flag and po.subtype_size & 0x200)
+        # the dropped level's index: one level per genie root between the
+        # member and the dissolved one, one more for a genie root (its own
+        # level sits below the outer one)
+        L = 1 + between_roots(j) + (1 if is_root else 0)
         if len(e) <= L:
             continue
         ents = [[b.copy() for b in lvl] for lvl in e]
-        del ents[L]
-        if L == 1 and len(ents) == 1:
-            ents[0][2] = Bag([], 0)  # a plain object: values only
-        if is_root and len(ents) >= 2 and ents[L - 1][2].pairs:
-            # the nested root's own placed level: its typed templates become its values
-            lvl = ents[L - 1]
-            vals = Bag([], lvl[1].ov)
-            for key, t in lvl[2].pairs:
-                v = substitute(t, Bag([]), Bag([]), key)
-                if v:
-                    vals.pairs.append((key, v))
-            lvl[1], lvl[2] = vals, Bag([], 0)
+        gone = ents.pop(L)
+        _bind_level(ents[L - 1], gone, is_root, L < len(ents), binding, own or {}, L == 1)
         r.entries = ents
         out[j] = to_po(encode(r))
     return out
+
+
+def _bind_level(
+    lvl, gone, is_root: bool, in_element: bool, binding: Optional[Bag], own: dict, lowest: bool
+) -> None:
+    """The templates of ``lvl`` with the values of ``gone``, the level taken off above it.
+    ``lowest``: the object's own properties, whose values lose their leading blanks."""
+    if not lvl[2].pairs:
+        return
+    vals, decls = Bag([]), Bag([])
+    if binding is not None:
+        # (a nested genie's root declares few of the names its inputs use: the dissolved
+        # genie's own inputs give them; a member's level holds the ones it uses)
+        vals, decls = top_level_templates(gone), gone[0]
+        for k, v in binding.pairs if is_root else ():
+            if vals.get(k) is None:
+                vals.pairs.append((k, v))
+    typed = [(k, substitute(t, vals, decls, k, own)) for k, t in lvl[2].pairs]
+    if lowest:
+        typed = [(k, v.lstrip()) for k, v in typed]
+    if in_element:
+        lvl[2] = Bag([(k, v) for k, v in typed if v], lvl[2].ov)
+        if is_root:
+            blank = [(k, substitute(v, Bag([]), Bag([]), k)) for k, v in lvl[2].pairs]
+            lvl[1] = Bag([(k, v) for k, v in blank if v], lvl[1].ov)
+        return
+    lvl[2] = Bag([], 0)
+    if is_root:
+        lvl[1] = Bag([(k, v) for k, v in typed if v], lvl[1].ov)
+    elif any("%" in v for v in own.values()):
+        # (a member's values are composed already, but for a name the library genie keeps)
+        for k, v in typed:
+            if (lvl[1].get(k) or "") != v:
+                lvl[1].set(k, v)
+
+
+def without_root_level(recs: Sequence[PageObject]) -> List[PageObject]:
+    """The genie copy ``recs`` (its root first) without the level the root gives its members."""
+    parents = P.forest_parents(recs)
+
+    def between(j):
+        n, a = 0, parents[j]
+        while a:
+            n += bool(recs[a].class_flag and recs[a].subtype_size & 0x200)
+            a = parents[a]
+        return n
+
+    return drop_instance_level(recs, range(1, len(recs)), between)
 
 
 def _span_end(recs, k: int) -> int:

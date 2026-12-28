@@ -1745,9 +1745,16 @@ class GeometryEdits:
                 states.pop(next(iter(states)))
 
     def selection_extent(self, indices: Sequence[int], bounds: bool = False, held: bool = False):
-        """(l, t, r, b) of the selected units."""
+        """(l, t, r, b) of the selected units: an object picked inside a group has its own box
+        (a touch or keyboard command: the box of the object it is of)."""
         boxes = []
-        units = list(self._units_from(indices))
+        objs = self.parsed.page.objects
+        shown = [
+            self.page.objects[i].parent if objs[i].type_code in geom.INPUT_TYPE_CODES else i
+            for i in indices
+            if 0 <= i < len(objs)
+        ]
+        units = [self.subtree(r) for r in self.adjust_roots([i for i in shown if i is not None])]
         turned = self._turned_points([u[0] for u in units]) if bounds and held else {}
         for u in units:
             box = self._unit_bbox(u)

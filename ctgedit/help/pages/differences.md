@@ -73,6 +73,8 @@ maps its commands, lists what works differently, and what isn't supported yet.
   the setting). <!-- limit:WP18 -->
 - **Cut Link** of a turned or scaled symbol applies the placement to the objects; the Graphics
   Builder keeps it as a transformation. The page looks the same. <!-- limit:WP31 -->
+- **Ungroup** of a genie leaves the genies inside it the values it passed on to them; the Graphics
+  Builder leaves those values out.
 - **Cut Link to Template** writes the objects as the Graphics Builder's next load leaves them.
   <!-- limit:WP07 -->
 - **Super genie pages**: where the Graphics Builder refuses to open one, ctgedit offers the super

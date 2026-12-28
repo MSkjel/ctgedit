@@ -807,6 +807,19 @@ def _descriptions(library: str, element: str):
         return None, {}
 
 
+def refuse_unstorable(dlg, values) -> bool:
+    """True, and said over ``dlg``, when a page cannot store one of ``values`` [(name, text)]."""
+    from ..messages import warn
+    from ..objprops.validators import blocking
+
+    for name, text in values:
+        why = blocking(text)
+        if why:
+            warn(dlg, dlg.windowTitle(), "%s: %s" % (name, why))
+            return True
+    return False
+
+
 class _GenieDialogBase(QtWidgets.QDialog):
     """What both genie dialogs share: header, form rows, notes, buttons."""
 
@@ -1018,6 +1031,11 @@ class _GenieDialogBase(QtWidgets.QDialog):
 
     def values(self) -> "OrderedDict[str, str]":
         return self.params_form.values()
+
+    def accept(self) -> None:
+        """OK: a value the page cannot store keeps the window, and what is typed in it, open."""
+        if not refuse_unstorable(self, self.values().items()):
+            super().accept()
 
     def changed_values(self, original: Optional[dict] = None) -> "OrderedDict[str, str]":
         return self.params_form.changed_values(original)

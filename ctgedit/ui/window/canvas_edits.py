@@ -1048,15 +1048,13 @@ class CanvasEdits:
         self.commit_nudge()
         if self.doc is None or not self._sel:
             return
-        from ...editing import SymbolSetError
-
         # every selected group / genie, one undo step
         sel = self._filter_template(self._sel, "ungroup")
-        roots = {self.doc.root_of(i) for i in sel if 0 <= i < len(self.doc.parsed.page.objects)}
-        commands = sum(len(self.doc.input_children(r)) for r in roots)
+        units = self.doc.ungrouped_units(sel)
+        commands = sum(len(self.doc.input_children(u)) for u in units)
         try:
             members = self.doc.ungroup_objects(sel) if sel else []
-        except SymbolSetError as e:
+        except ValueError as e:  # a symbol set, a genie whose library is not there
             say(self, str(e), "warning")
             return
         if members:
@@ -1064,7 +1062,7 @@ class CanvasEdits:
             # not each of its records
             self._sel = self._unit_roots(members)
             self._refresh()
-            text = "Ungrouped %s." % plural(len(roots), "group")
+            text = "Ungrouped %s." % plural(len(units), "group")
             if commands:
                 # the group's own touch / keyboard commands go with the group
                 text += " Its touch and keyboard commands (%d) went with it." % commands

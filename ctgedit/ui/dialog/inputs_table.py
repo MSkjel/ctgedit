@@ -253,6 +253,13 @@ class InputsTableDialog(QtWidgets.QDialog):
                     out.setdefault(i, {})[name] = v
         return out
 
+    def accept(self) -> None:
+        """OK: a value the page cannot store keeps the table, and what is typed in it, open."""
+        from .genie_dialogs import refuse_unstorable
+
+        if not refuse_unstorable(self, (kv for got in self.changes().values() for kv in got.items())):
+            super().accept()
+
     def apply(self) -> int:
         """Write the changed inputs as one undo step. How many genies changed."""
         todo = self.changes()

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 from ..infra.paths import lib_path_dirs, path_key
 
 
@@ -117,6 +119,21 @@ def _fold_level(L, eo, en):
         _fold_bag(L, B, bo, bn, en[2] if B == 1 else (en[1] if B == 2 else None))
         for B, (bo, bn) in enumerate(zip(eo, en))
     ]
+
+
+def _without_inputs(r, names: frozenset, level: int):
+    """The stored record ``r`` without the genie inputs ``names`` (lower case) in its level
+    ``level`` (from the end): one set to blank, which the fold would keep as stored."""
+    from ..format import genie_place as GP
+
+    if not names or not r.entries or len(r.entries) < 1 - level:
+        return r
+    entries = list(r.entries)
+    decl, *bags = entries[level]
+    entries[level] = [decl] + [
+        GP.Bag([(k, v) for k, v in b.pairs if k.lower() not in names], b.ov) for b in bags
+    ]
+    return dataclasses.replace(r, entries=entries)
 
 
 def _same_instance(left, right) -> bool:
@@ -485,7 +502,13 @@ class LibraryEdits:
             erecs = None
         new = self._regrow_alarm_root(
             self._merge_instance(
-                inst, new, shells=True, keep_stored=True, element_records=erecs, element_form=in_element
+                inst,
+                new,
+                shells=True,
+                keep_stored=True,
+                element_records=erecs,
+                element_form=in_element,
+                blanked=frozenset(k.lower() for k, v in bindings.items() if not v),
             )
         )
         new = self._instance_in_page_context(objs, idx[0], new)
@@ -782,7 +805,7 @@ class LibraryEdits:
         """Edit > Cut Link: replace a placed library symbol with an unlinked copy."""
         from ..format import colourstate
         from ..format import genie_place as GP
-        from ..format import links, placement
+        from ..format import placement
 
         objs = self.parsed.page.objects
         link = self.symbol_link(index)
@@ -881,24 +904,8 @@ class LibraryEdits:
         order[index:end] = forest
         # dwFlags 0x10: the group carries the symbol's dynamic keys now
         colourstate.derive_dynamic_flags(order, index)
-        # the link table: the element's entry goes when nothing uses it any
-        # more; the copies' own links (nested symbols, @(labels)) are added
         pb = self.parsed.page
-        t = links.parse_link_table(pb.link_table_raw) if pb.link_count else None
-        area = t[0] if t else getattr(pb, "area_code", "    ") or "    "
-        entries = GP.used_link_entries(order, t[1] if t else [])
-        probe = type("_LT", (), {})()
-        probe.link_table_raw, probe.link_count = links.serialize_link_table(area, entries)
-        probe.area_code = area
-        # (the copies are the element's stored ones: an element the page lists at its
-        # current version keeps the older one they hold, so the page stays out of date)
-        GP.add_link_entries(
-            probe,
-            out.get("link_entries") or [],
-            keep_older=True,
-            current=GP.current_entry_lookup(self._resolver()),
-        )
-        new_state = (order, probe.link_table_raw, probe.link_count)
+        new_state = (order, *self._links_of(order, out.get("link_entries") or []))
         old_state = (list(objs), pb.link_table_raw, pb.link_count)
 
         def apply(state):
@@ -910,6 +917,28 @@ class LibraryEdits:
 
         self._apply("cut link", lambda: apply(new_state), lambda: apply(old_state))
         return index
+
+    def _links_of(self, order: Sequence[PageObject], entries) -> Tuple[bytes, int]:
+        """(link table, its count) of the page with the records ``order``, after a cut: the
+        element's entry goes when nothing uses it any more, the copies' own links (nested
+        symbols, @(labels)), ``entries``, are added."""
+        from ..format import genie_place as GP
+        from ..format import links
+
+        pb = self.parsed.page
+        t = links.parse_link_table(pb.link_table_raw) if pb.link_count else None
+        area = t[0] if t else getattr(pb, "area_code", "    ") or "    "
+        probe = type("_LT", (), {})()
+        probe.link_table_raw, probe.link_count = links.serialize_link_table(
+            area, GP.used_link_entries(order, t[1] if t else [])
+        )
+        probe.area_code = area
+        # (the copies are the element's stored ones: an element the page lists at its
+        # current version keeps the older one they hold, so the page stays out of date)
+        GP.add_link_entries(
+            probe, entries, keep_older=True, current=GP.current_entry_lookup(self._resolver())
+        )
+        return probe.link_table_raw, probe.link_count
 
     def free_picture(self, index: int) -> bool:
         """Record ``index`` is an embedded bitmap of the page's own: not inside a
@@ -1080,16 +1109,15 @@ class LibraryEdits:
         po.body_raw = bytes(body)
         writer.refresh_object_bags(po)
 
-    def _turn_detached(self, records: List[PageObject], op: str) -> None:
+    def _turn_detached(self, records: List[PageObject], op: str, box=None) -> None:
         """Rotate / mirror a DETACHED record forest (DFS, closed under
-        subtrees) about the centre of its roots' union extent by the rules of
+        subtrees) about the centre of ``box``, its roots' union extent, by the rules of
         :meth:`_transform_objects` (carriers compose onto their Local, baked
         shapes turn by kind, a bitmap turns its pixels), containers refit."""
         from ..format import placement
 
         parents = placement.forest_parents(records)
-        box = self._detached_extent(records)
-        fn, Q, local_op = self._turn_about(box, op)
+        fn, Q, local_op = self._turn_about(box or self._detached_extent(records), op)
         conts = {k for k, po in enumerate(records) if po.class_flag and po.type_code in (0x08, 0x0C)}
         self._use_tag_formats()
         placement.turn_records(
@@ -1611,10 +1639,11 @@ class LibraryEdits:
             return False
         if len(element.encode(CODEC, "replace")) > 31:
             raise ValueError("Library element names can be at most 31 characters.")
-        idx = sorted(set(self.expand_to_subtrees(indices)))
-        idx = [i for i in idx if i < len(self.parsed.page.objects)]
+        units = self.copied_units(i for i in indices if 0 <= i < len(self.parsed.page.objects))
+        idx = self.expand_to_subtrees(units)
         if not idx:
             raise ValueError("Select the objects to copy into the library.")
+        records = self.copied_records(units)
         if lib_path.lower().endswith((".ctm", ".ctt")):
             # (stored as a genie the selection holds a copy of, at any depth, a placeholder
             # of it too: the genie would hold itself, which CtDraw refuses to save; stored as
@@ -1625,11 +1654,10 @@ class LibraryEdits:
             from ..format import template_place as TP
 
             res = self._resolver()
-            sel = [self.parsed.page.objects[i] for i in idx]
             walk = (
                 TP.template_nesting_chain if lib_path.lower().endswith(".ctt") else GP.records_nesting_chain
             )
-            chain = walk(sel, lib_path, element, res) if res else None
+            chain = walk(records, lib_path, element, res) if res else None
             if chain is not None:
                 label = "%s.%s" % (os.path.splitext(os.path.basename(lib_path))[0], element)
                 # (the chain only when it goes through other copies)
@@ -1642,8 +1670,8 @@ class LibraryEdits:
             # super genie, never into a genie or a symbol
             raise ValueError(COMPOSITE_NOT_HERE)
         copies: List[PageObject] = []
-        for i in idx:
-            blob = writer.object_payload(self.parsed.page.objects[i])
+        for po in records:
+            blob = writer.object_payload(po)
             copies.append(parse_object(0, 0, len(blob), 0, blob))
         ext = os.path.splitext(lib_path)[1].lower().lstrip(".")
         box = self.selection_extent(idx) or (0, 0, 0, 0)
@@ -1982,8 +2010,10 @@ class LibraryEdits:
         keep_stored: bool = False,
         element_records=None,
         element_form: bool = False,
+        blanked: frozenset = frozenset(),
     ) -> List[PageObject]:
-        """Merge a recomposed instance onto the stored one the way CtDraw's load keeps it."""
+        """Merge a recomposed instance onto the stored one the way CtDraw's load keeps it.
+        ``blanked``: the inputs (lower case) this edit set to blank."""
         from ..format import genie_place as GP
 
         element, element_records, twin = _merge_twins(old, new, element_records)
@@ -1994,6 +2024,7 @@ class LibraryEdits:
         h0 = geom.get_handle(new[0]) if new else None
         specials = {"page": "", "an": str(h0 + 1) if h0 is not None else ""}
         out = []
+        placed = -1  # (the level of the genie's own inputs)
         for k, n in enumerate(new):
             if twin[k] is None:
                 out.append(
@@ -2008,6 +2039,10 @@ class LibraryEdits:
             except Exception:  # noqa: BLE001 -- swallow-ok: a record the strict walk cannot read: kept whole
                 out.append(_merge_whole(n, shells))
                 continue
+            if blanked:
+                if k == 0 and element_form and len(ro.entries or ()) > 2:
+                    placed = -2  # (under the element's level)
+                ro = _without_inputs(ro, blanked, placed)
             mem = None
             if element_records is not None and k and ro.entries and rn.entries:
                 try:
@@ -3972,23 +4007,22 @@ class LibraryEdits:
         return out
 
     def convert_to_bitmap(self, indices: Sequence[int], rect, rgba: bytes, width: int, height: int) -> int:
-        """Replace the selected units with one embedded bitmap in a single
-        undo step (the bitmap takes the lowest unit's z-position). Returns
-        the new record's index."""
+        """Replace the selected units (:meth:`edit_units`: a member picked inside a group
+        alone) with one embedded bitmap in a single undo step. The bitmap takes the lowest
+        unit's place in the order, and in its group. Returns the new record's index."""
         objs = self.parsed.page.objects
-        roots = sorted({self.root_of(i) for i in indices})
-        drop = set()
-        for r in roots:
-            drop.update(self.subtree(r))
-        at = min(drop)
+        units = self.edit_units(indices)
+        at, group = units[0], self.page.objects[units[0]].parent
+        drop = set(self.expand_to_subtrees(units))
+        gone = self._leaving(drop, kept=group)
         po = factory.make_bitmap_record(self.next_handle(), rect, rgba, width, height)
-        order = (
-            [o for i, o in enumerate(objs[:at]) if i not in drop]
-            + [po]
-            + [o for i, o in enumerate(objs) if i >= at and i not in drop]
-        )
-        self._structural("convert to bitmap", order)
-        return order.index(po)
+        rest = [o for i, o in enumerate(objs) if i >= at and i not in drop]
+        counts = [
+            (objs[g], objs[g].class_flag, objs[g].class_flag - n + (g == group)) for g, n in gone.items()
+        ]
+        fit = self._fitting_ancestors(sorted(drop))
+        self._structural("convert to bitmap", objs[:at] + [po] + rest, counts, fit)
+        return at
 
     #: replace_bitmap's default for ``flash_rgba``: keep the stored flash picture
     KEEP_FLASH = object()

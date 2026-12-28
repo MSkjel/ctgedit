@@ -3253,8 +3253,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         """Properties for several objects at once."""
         doc = self._doc
         chosen = list(idx)  # (the selection the X / Y / W / H rows apply to)
-        roots = sorted({doc.root_of(i) for i in idx})
-        head = QtWidgets.QLabel("%d objects selected" % len(roots))
+        head = QtWidgets.QLabel("%d objects selected" % len(doc.adjust_roots(idx)))
         head.setFont(_type_font("body_strong"))
         head.setIndent(_sp(1))
         head.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
@@ -3273,9 +3272,11 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             note.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
             lay.addWidget(note)
             idx = [i for i in idx if i not in members]
-        box = doc.selection_extent(roots) if hasattr(doc, "selection_extent") else None
-        if box is not None:
-            lay.addWidget(self._multi_geometry_section(doc, roots, chosen))
+        # (an object picked inside a group is one of its own: the fields show and move it, not
+        # its group)
+        units = doc.adjust_roots(idx or chosen)
+        if doc.selection_extent(units) is not None:
+            lay.addWidget(self._multi_geometry_section(doc, units, chosen))
         objs = doc.page.objects
         shapes = [
             i
@@ -3459,7 +3460,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         row.setProperty("propKey", "arrange")
         return row
 
-    def _multi_geometry_section(self, doc, roots: list, chosen: list):
+    def _multi_geometry_section(self, doc, units: list, chosen: list):
         """'Selection': the switch 'Whole selection | Each object' (props/multi_apply), the
         reference point and X / Y / W / H. Whole selection: they are the selection box's
         (a change moves or scales the selection as one); each object: they are each
@@ -3496,8 +3497,8 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
                 "h": "Scales %s" % verb,
             },
         )
-        self._multi_geom = (roots, fields, each)
-        self._load_multi_geometry(roots, fields, each)
+        self._multi_geom = (units, fields, each)
+        self._load_multi_geometry(units, fields, each)
         if each:
             for k in ("x", "y", "w", "h"):
                 fields[k].valueCommitted.connect(
@@ -3520,9 +3521,9 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
                 )
         return gbox
 
-    def _load_multi_geometry(self, roots: list, fields: dict, each: bool) -> bool:
+    def _load_multi_geometry(self, units: list, fields: dict, each: bool) -> bool:
         """The X, Y, W and H fields of several objects as the objects are now."""
-        boxes = [b for b in map(self._doc.selection_extent, [[r] for r in roots] if each else [roots]) if b]
+        boxes = [b for b in map(self._doc.selection_extent, [[u] for u in units] if each else [units]) if b]
         if not boxes:
             return False
         shown = [self._shown_geometry(l, t, r - l, b - t) for l, t, r, b in boxes]
@@ -3553,14 +3554,14 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         from ..objprops.registry import genie_member_edits
 
         members = genie_member_edits(doc, chosen)
-        roots = sorted({doc.root_of(i) for i in chosen if i not in members})
+        units = doc.adjust_roots([i for i in chosen if i not in members])
         value = int(f.value())
         chain = fields.get("chain")
         keep = chain is not None and chain.isChecked()
         changed = False
         try:
             with doc.batch("%s each" % ("move" if which in ("x", "y") else "size")):
-                for r in roots:
+                for r in units:
                     b = doc.selection_extent([r])
                     if b is None:
                         continue
@@ -3867,8 +3868,8 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
 
         members = genie_member_edits(doc, chosen)
         sel = [i for i in chosen if i not in members]
-        roots = sorted({doc.root_of(i) for i in sel})
-        box = doc.selection_extent(roots) if roots else None
+        units = doc.adjust_roots(sel)
+        box = doc.selection_extent(units) if units else None
         if box is None:
             return
         l, t, r, b = box

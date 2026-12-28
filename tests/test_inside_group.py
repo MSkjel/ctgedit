@@ -11,6 +11,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
 from qtkit import app as _app  # noqa: E402
 
+from ctgedit.editing import EditableDocument  # noqa: E402
+from ctgedit.format import integrity  # noqa: E402
+from ctgedit.format.page import parse_ctg_bytes  # noqa: E402
+
 
 @pytest.fixture()
 def win(fx_install):
@@ -161,3 +165,82 @@ def test_a_member_picked_with_its_group_s_records_copies_the_group_once(win):
     assert win.doc.group_members([1, 5]) == ([0, 5], None)
     assert win.doc.group_members([1, 3]) == ([1, 2], 0)
     assert win.doc.group_members([]) == ([], None)
+
+
+def _sizes(w):
+    return [(o.geometry.x, o.geometry.extent_x) for o in w.doc.page.objects]
+
+
+@pytest.mark.parametrize("mode", ["selection", "each"])
+def test_the_panels_fields_of_picked_members_are_theirs(win, mode):
+    """X and W of two members (rectangles 1 and 3): not the whole group's."""
+    from ctgedit.ui.prefs.settings import app_settings
+
+    app_settings().setValue("props/multi_apply", mode)
+
+    def type_into(key, text):
+        win.props.set_target(win.doc, [1, 3])
+        f = win.props._multi_geom[1][key]
+        shown = None if f.is_mixed() else f.value()
+        f.lineEdit().setText(text)
+        f.lineEdit().textEdited.emit(text)
+        f.interpretText()
+        f.editingFinished.emit()
+        return shown
+
+    doc = win.doc
+    steps = len(doc._undo)
+    assert _sizes(win)[1:5] == [(100, 40), (160, 100), (160, 40), (220, 40)]
+    if mode == "selection":
+        assert type_into("w", "200") == 100
+        assert _sizes(win)[1:5] == [(100, 80), (220, 80), (220, 80), (220, 40)]
+        assert type_into("x", "90") == 100
+        assert _sizes(win)[1:5] == [(90, 80), (210, 80), (210, 80), (220, 40)]
+    else:
+        assert type_into("w", "60") == 40
+        assert _sizes(win)[1:5] == [(100, 60), (160, 100), (160, 60), (220, 40)]
+        assert type_into("x", "120") is None
+        assert _sizes(win)[1:5] == [(120, 60), (120, 140), (120, 60), (220, 40)]
+    assert len(doc._undo) == steps + 2
+    doc.undo()
+    doc.undo()
+    assert _shape(win) == BEFORE
+
+
+def test_ungroup_splits_the_group_that_is_picked(win):
+    """The inner group, not the one around it; its members stay in the outer one."""
+    start = win.doc.serialize()
+    steps = len(win.doc._undo)
+    assert win.view.enter_group(0, 3)
+    _select(win, [2])
+    win._ungroup_selection()
+    assert _shape(win) == [(None, 100), (0, 100), (0, 160), (0, 220), (None, 280)]
+    assert win._sel == [2, 3] and len(win.doc._undo) == steps + 1
+    assert EditableDocument.from_bytes(win.doc.serialize(), win.doc.path).page.objects[3].parent == 0
+    win.undo()
+    assert _shape(win) == BEFORE and win.doc.serialize() == start
+    # (a plain member: the top-level group, as before)
+    _select(win, [1])
+    win._ungroup_selection()
+    assert _shape(win) == [(None, 100), (None, 160), (1, 160), (1, 220), (None, 280)]
+
+
+def test_ungroup_of_a_genie_in_a_group_keeps_the_group(fx_install):
+    d = EditableDocument.open(fx_install.page("FxGenies"))
+    genie = next(i for i, o in enumerate(d.page.objects) if o.is_genie and o.parent is None)
+    ref = d.genie_link(genie)[:2]
+    alone = EditableDocument.from_bytes(d.serialize(), d.path)
+    parts = [bytes(alone.parsed.page.objects[i].body_raw[2:]) for i in alone.ungroup_objects([genie])]
+    other = d.create_object("rectangle", (600, 400, 640, 440), None)
+    group = d.group_objects([genie, other])
+    before = d.serialize()
+    genie = next(k for k in d._direct_children(group) if d.page.objects[k].is_genie)
+    assert d.genie_link(genie)[:2] == ref
+    new = d.ungroup_objects([genie])
+    top = [i for i in new if d.page.objects[i].parent == group]
+    assert top and len(d._direct_children(group)) == len(top) + 1
+    assert [bytes(d.parsed.page.objects[i].body_raw[2:]) for i in new] == parts
+    data = d.serialize()
+    assert not integrity.problems(parse_ctg_bytes(data), len(data))
+    d.undo()
+    assert d.serialize() == before

@@ -920,6 +920,45 @@ def test_super_genie_name_advice():
         dlg.deleteLater()
 
 
+def test_save_as_keeps_a_super_genie_a_super_genie(fx_install, monkeypatch):
+    """Save As with a name typed without '@SUPER': stored with it, so the copy is a super
+    genie and not a genie; the name of another super genie typed so replaces it, said first."""
+    _qt()
+    from PySide6 import QtWidgets
+    from ctgedit.format.element import LibraryFile
+    from ctgedit.ui.dialog import library_dialogs
+    from ctgedit.ui.main_window import MainWindow
+
+    lib = fx_install.file("FxLib", "fxsuper.ctm")
+    seen = []
+
+    def typed(dlg):
+        for name in ("!fx_detail", "x" * 26, "!my_popup"):
+            dlg._ed_elem.setText(name)
+            seen.append((dlg._hint.text(), dlg.problem()))
+        return QtWidgets.QDialog.Accepted
+
+    monkeypatch.setattr(library_dialogs.CopyToLibraryDialog, "exec", typed)
+    monkeypatch.setattr(MainWindow, "_supergenie_saved_prompt", lambda self, *a: None)
+    w = MainWindow()
+    try:
+        w._open_element(lib, SUPER)
+        assert w._save_element_as()
+        assert LibraryFile.open(lib).element_names() == [SUPER, SUPER2, "!my_popup@SUPER"]
+        assert (w.doc.element_name, w.doc.kind, w.doc.page_sized) == ("!my_popup@SUPER", "supergenie", True)
+        assert "will be replaced" in seen[0][0] and "will be replaced" not in seen[2][0]
+        assert "31 characters" in seen[1][1]  # (26 + the suffix)
+        w.doc.save(name="!mine")  # the document's own Save As too
+        assert (w.doc.element_name, w.doc.kind) == ("!mine@SUPER", "supergenie")
+    finally:
+        for e in list(w._docs):
+            e["doc"].dirty = False
+        if w in MainWindow.instances:
+            MainWindow.instances.remove(w)
+        w.hide()
+        w.deleteLater()
+
+
 def test_attach_dialog_picker_checks_and_order():
     """Add = the super genie picker (a seam here), refused when not found or
     already listed; Remove, Move Up / Down; names() in list order."""

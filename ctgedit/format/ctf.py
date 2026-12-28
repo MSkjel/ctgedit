@@ -13,6 +13,7 @@ from .zstream import inflate
 from .cnum import c_atoi
 from . import genie_place as GP
 from . import geometry as G
+from . import placement as P
 from .container import Container
 from .page import PageObject, parse_page
 from .symbols import reference_from_object
@@ -327,22 +328,7 @@ def ctf_rec(r0, t, memo: Optional[dict] = None) -> "GP.Rec":
     r.entries = None
     if not own:
         if t is not None:
-            r.style = t.style if t.style is not None else DEFAULT_STYLE
-            if t.style is not None and len(r.cs) >= 12:
-                # the .ctg and the .ctF are written from the same in-memory
-                # object and the saver writes state-0 from the slot
-                # (fill_style ? fill : line) -- so that slot IS the instance's
-                # state-0 pair (the twin's may be older)
-                st = bytearray(r.style)
-                slot = 1 if st[2] else 0
-                st[6 + 8 * slot : 14 + 8 * slot] = r.cs[4:12]
-                r.style = bytes(st)
-            part = appearance_part(t)
-            if r.tc == TEXT_TC and part:
-                cap = own_caption(r.cls, r.dw)
-                if cap is not None:
-                    part = _with_caption(part, cap)
-            r.cls = r.cls + part
+            _take_look(r, t)
         else:
             r.style = DEFAULT_STYLE
     if r.tc == BITMAP_TC:
@@ -355,6 +341,52 @@ def ctf_rec(r0, t, memo: Optional[dict] = None) -> "GP.Rec":
                 got = memo[k] = bitmap_redeflated(r.cls, r.dw)
             r.cls = got
     return r
+
+
+def _take_look(r, t) -> None:
+    """Give the decoded instance record ``r`` the appearance of its owner ``t``."""
+    r.style = t.style if t.style is not None else DEFAULT_STYLE
+    if t.style is not None and len(r.cs) >= 12:
+        # the .ctg and the .ctF are written from the same in-memory
+        # object and the saver writes state-0 from the slot
+        # (fill_style ? fill : line) -- so that slot IS the instance's
+        # state-0 pair (the twin's may be older)
+        st = bytearray(r.style)
+        slot = 1 if st[2] else 0
+        st[6 + 8 * slot : 14 + 8 * slot] = r.cs[4:12]
+        r.style = bytes(st)
+    part = appearance_part(t)
+    if r.tc == TEXT_TC and part:
+        cap = own_caption(r.cls, r.dw)
+        if cap is not None:
+            part = _with_caption(part, cap)
+    r.cls = r.cls + part
+
+
+def own_member(member: PageObject, twin: PageObject, in_place: bool) -> PageObject:
+    """``member`` of a placed genie or symbol as CtDraw writes it once the link is cut: its
+    values, with the appearance or the link its element record ``twin`` holds. ``in_place``:
+    at the member's own place, else at the twin's."""
+    r, t = GP.decode(member), GP.decode(twin)
+    if t.dw & 0x1:
+        r.link, r.dw = t.link, r.dw | 0x1
+        if not r.dw & 0x200:  # (a genie keeps its own animation number, LIVE)
+            r.an = t.an
+    else:
+        r.an = t.an
+        if t.dw & 0x2 and not r.dw & 0x2:
+            r.dw |= 0x2
+            _take_look(r, t)
+    # (a member of a page's genie holds no Local of its own)
+    r.slots = [t.slots[0], t.slots[1], r.slots[2]]
+    if not in_place:
+        moved = r.tc != TEXT_TC and t.slots[0][0] in (0, 1)  # (a baked shape's move history)
+        r.slots = [(0, P.IDENT)] * 3 if moved else t.slots
+        r.anchor, r.rect1, r.rect2 = t.anchor, t.rect1, t.rect2
+    po = GP.to_po(GP.encode(r))
+    if not in_place:
+        G.refit_text(po)
+    return po
 
 
 def _redeflate(stream: bytes, size: int) -> Optional[bytes]:

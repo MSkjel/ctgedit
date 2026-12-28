@@ -442,6 +442,7 @@ class WorkspaceTools:
             element=doc.element_name,
             title="Save %s As" % doc.display_name,
             name_advice=advice,
+            super_genie=doc.kind == "supergenie",
             **self._library_dialog_hooks(),
         )
         if dlg.exec() != QtWidgets.QDialog.Accepted:

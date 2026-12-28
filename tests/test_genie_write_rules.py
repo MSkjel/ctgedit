@@ -85,19 +85,22 @@ def test_the_page_special_substitutes_to_nothing(fx_page):
 
 def test_ungroup_of_a_placed_genie_leaves_plain_objects(tmp_path):
     page = str(tmp_path / "!NEST_T8.ctg")
-    shutil.copyfile(os.path.join(NEST, "!NEST_T8.ctg"), page)
+    for name in ("!NEST_T8.ctg", "_nest8.ctm"):
+        shutil.copyfile(os.path.join(NEST, name), str(tmp_path / name))
     doc = EditableDocument.open(page)
+    assert _levels(doc.parsed.page.objects[0])[1][1] == [("Name", "Pump"), ("Extra", "X")]
     before = _levels(doc.parsed.page.objects[2])  # the nested n3 root: 3 levels
-    assert len(before) == 3
+    assert len(before) == 3 and before[1][2] == [("Name", "%Name%"), ("Extra", "E%Extra%")]
     new = doc.ungroup_object(0)
     objs = doc.parsed.page.objects
     text = next(objs[j] for j in new if objs[j].type_code == 0x05)
     assert len(_levels(text)) == 1 and _levels(text)[0][2] == []
     inner = next(objs[j] for j in new if objs[j].class_flag and (objs[j].subtype_size & 0x200))
+    assert GP.decode(inner).link == "_nest8.n3.<ctm"  # it is a genie of the page now
     lv = _levels(inner)
     assert len(lv) == 2  # its own level only, as a page holds it
-    want = [(k, GP.substitute(v, GP.Bag([]), GP.Bag([]), k)) for k, v in before[1][2]]
-    assert lv[1][2] == [] and lv[1][1] == [(k, v) for k, v in want if v]
+    # with what the outer genie passed on to it
+    assert lv[1][2] == [] and lv[1][1] == [("Name", "Pump"), ("Extra", "EX")]
 
 
 def test_a_copy_from_an_element_window_pasted_on_a_page_loses_the_element_level(fx_page):

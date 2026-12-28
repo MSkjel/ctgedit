@@ -276,7 +276,7 @@ class SpecialObjects:
             return
         thumb = b""
         with contextlib.suppress(Exception):
-            sel = self.doc.expand_to_subtrees(self._sel)
+            sel = self.doc.expand_to_subtrees(self.doc.copied_units(self._sel))
             box = self.doc.selection_extent(sel, bounds=True)
             if box is not None:
                 w, h = box[2] - box[0], box[3] - box[1]
@@ -304,18 +304,18 @@ class SpecialObjects:
 
     def _put_genie_in_place(self, lib: str, element: str) -> bool:
         """The page's drawn objects just copied to a genie become that genie, its inputs asked
-        for first. False: they stay as drawn (Cancel, a symbol, objects inside a group, a
-        library the page does not read)."""
+        for first. False: they stay as drawn (Cancel, a symbol, locked objects, objects inside
+        a group or the template, a library the page does not read)."""
         doc = self.doc
         library = os.path.splitext(os.path.basename(lib))[0]
         path = doc.library_path(library, element, "ctm")
-        units = doc.edit_units(self._sel)
+        units = doc.copied_units(self._sel)
         if (
             isinstance(doc, ElementDocument)
             or "@super" in element.lower()
             or not path
             or path_key(path) != path_key(lib)
-            or any(doc.page.objects[u].parent is not None for u in units)
+            or any(doc.page.objects[u].parent is not None or self._unit_locked(u) for u in units)
         ):
             return False
         params = doc.genie_parameters(library, element)

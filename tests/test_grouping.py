@@ -140,3 +140,23 @@ def test_delete_child_decrements_parent_count(genies):
     # the group survived with one fewer direct member
     assert len(doc.page.objects[root].members) == before_members - 1
     assert child_sub >= 1
+
+
+def test_copies_of_several_groups_that_end_together_all_land(fx_page):
+    """A whole object and a member of the last group (and of a group in it): each copy goes to
+    its own group, none is dropped."""
+    doc = EditableDocument.open(fx_page("FxShapes"))
+    a, p, b, c = (doc.create_object("rectangle", (10 * k, 10, 10 * k + 8, 30)) for k in range(1, 5))
+    outer = doc.group_objects([p, doc.group_objects([b, c])])
+    objs = doc.page.objects
+    first, inner = objs[outer].members
+    picked = [a, first, objs[inner].members[-1]]
+    assert picked[-1] == len(objs) - 1  # (both groups end with the page)
+    before = len(objs)
+    new = doc.duplicate_objects(picked)
+    objs = doc.page.objects
+    assert len(objs) == before + 3
+    assert [objs[k].parent for k in new] == [None, outer, inner]
+    assert [len(objs[g].members) for g in (inner, outer)] == [3, 3]
+    doc.undo()
+    assert len(doc.page.objects) == before

@@ -378,7 +378,7 @@ def _normal_sections(r, po, root: bool, depth_k: int, caption: str, twin) -> Non
         # section follows the re-derived values (LIVE block_element
         # '%Element%')
         try:
-            r.cls = GP.strip_class_section(r, r.entries[0][1], caption, 0)
+            r.cls = GP.strip_class_section(r, r.entries[0][1], caption, r.dw & 0x100)
         except Exception:  # noqa: BLE001
             _note_exc("genie_norm._normal_sections")
             pass

@@ -5,15 +5,18 @@ from __future__ import annotations
 from ..editing_base import (  # noqa: F401
     CODEC,
     COMPOSITE_NOT_HERE,
+    COORD_REFUSED,
     Callable,
     Iterable,
     KEYBOARD_ONLY_TCS,
+    LibraryLinkError,
     List,
     ObjectKind,
     Optional,
     PageObject,
     Sequence,
     SymbolSetError,
+    TransformError,
     Tuple,
     base64,
     check_coords,
@@ -44,22 +47,56 @@ class StructureEdits:
 
     # -- structural edits ----------------------------------------------------------
     def _structural(
-        self, label: str, new_order: List[PageObject], child_counts: Optional[list] = None
+        self,
+        label: str,
+        new_order: List[PageObject],
+        child_counts: Optional[list] = None,
+        fit: Sequence[int] = (),
+        links: Optional[Tuple[bytes, int]] = None,
     ) -> None:
         """Replace the record list as one undo step. ``child_counts`` =
         [(record, old count, new count)] for surviving records whose direct
-        child count changes with it (undo restores the old counts too)."""
-        old_order = list(self.parsed.page.objects)
+        child count changes with it (undo restores the old counts too).
+        ``fit``: the groups (their indices now) whose box follows their members; ``links``:
+        the page's link table with it (:meth:`_links_of`)."""
+        pb = self.parsed.page
+        old_order = list(pb.objects)
         counts = list(child_counts or ())
+        boxes = self._boxes_after(new_order, counts, fit)
+        tables = (pb.link_table_raw, pb.link_count), links
 
         def apply(order, which):
             for po, *cc in counts:
                 po.class_flag = cc[which]
+            for po, *bodies in boxes:
+                po.body_raw = bodies[which]
+                writer.refresh_object_bags(po)
             self.parsed.page.objects[:] = order
             self.parsed.page.object_count = len(order)
+            if links is not None:
+                pb.link_table_raw, pb.link_count = tables[which]
             self._rerender_page()
 
         self._apply(label, lambda: apply(new_order, 1), lambda: apply(old_order, 0))
+
+    def _boxes_after(self, order: List[PageObject], counts: list, fit: Sequence[int]) -> list:
+        """[(group record, its body, its body with the box of its members in ``order``)] of the
+        groups ``fit``."""
+        if not fit:
+            return []
+        fitted = list(order)
+        try:
+            for po, _old, n in counts:
+                po.class_flag = n
+            self._refit_in_order(fitted, fit)
+        finally:
+            for po, n, _new in counts:
+                po.class_flag = n
+        return [
+            (a, bytes(a.body_raw), bytes(b.body_raw))
+            for a, b in zip(order, fitted)
+            if a is not b and a.body_raw != b.body_raw
+        ]
 
     def add_object(self, po: PageObject, index: Optional[int] = None, label: str = "add object") -> int:
         order = list(self.parsed.page.objects)
@@ -644,20 +681,36 @@ class StructureEdits:
         return sorted({p[depth] for p in paths}), (paths[0][depth - 1] if depth else None)
 
     def delete_objects(self, indices: Iterable[int]) -> None:
-        """Delete objects, and the subtrees of containers."""
+        """Delete objects, and the subtrees of containers. A group's box follows, and a group
+        that loses its last object goes with it."""
         drop = set(self.expand_to_subtrees(indices))
         if not drop:
             return
         objs = self.parsed.page.objects
-        par = inputs.parents(objs)
-        counts: dict = {}  # parent index -> new child count
-        for i in sorted(drop):
-            parent = par[i]
-            if parent is not None and parent not in drop:
-                counts[parent] = max(0, counts.get(parent, objs[parent].class_flag) - 1)
+        gone = self._leaving(drop)
+        fit = self._fitting_ancestors(sorted(drop))
         order = [po for i, po in enumerate(objs) if i not in drop]
         # the counts change with the record list, so undo restores them too
-        self._structural("delete", order, [(objs[p], objs[p].class_flag, n) for p, n in counts.items()])
+        counts = [(objs[g], objs[g].class_flag, max(0, objs[g].class_flag - n)) for g, n in gone.items()]
+        self._structural("delete", order, counts, fit)
+
+    def _leaving(self, drop: set, kept: Optional[int] = None) -> dict:
+        """{container: how many of its members are in ``drop``}. A group that keeps no object
+        joins ``drop`` with its commands (``kept``: not that one, it gets another object)."""
+        objs = self.parsed.page.objects
+        par = inputs.parents(objs)
+        gone: dict = {}
+        for i in range(len(objs) - 1, -1, -1):  # (inner groups before the ones around them)
+            if i in gone and i != kept and objs[i].type_code == 0x08:
+                kids = [
+                    k for k in inputs.direct_children(objs, i) if objs[k].type_code not in inputs.INPUT_TCS
+                ]
+                if kids and drop.issuperset(kids):
+                    del gone[i]
+                    drop.update(self.subtree(i))
+            if i in drop and par[i] is not None and par[i] not in drop:
+                gone[par[i]] = gone.get(par[i], 0) + 1
+        return gone
 
     def delete_object(self, index: int) -> None:
         self.delete_objects([index])
@@ -687,18 +740,19 @@ class StructureEdits:
             added.extend(dups)
         self._unique_pasted_names(added)
         # (a group's touch and keyboard records stay behind its members)
-        after = {}
-        for g in copies:
+        after: dict = {}
+        # (groups that end at the same record: the inner one's copies first, the page's last)
+        for g in sorted(copies, key=lambda g: -1 if g is None else g, reverse=True):
             kids = (
                 [k for k in self._direct_children(g) if objs[k].type_code not in inputs.INPUT_TCS]
                 if g is not None
                 else []
             )
-            after[inputs.subtree_end(objs, kids[-1]) if kids else len(objs)] = g
+            after.setdefault(inputs.subtree_end(objs, kids[-1]) if kids else len(objs), []).append(g)
         order: List[PageObject] = []
         for i in range(len(objs) + 1):
-            if i in after:
-                order.extend(copies[after[i]])
+            for g in after.get(i, ()):
+                order.extend(copies[g])
             order.extend(objs[i : i + 1])
         counts = [
             (objs[g], objs[g].class_flag, objs[g].class_flag + parents.count(g))
@@ -964,11 +1018,46 @@ class StructureEdits:
         """Arrange > Ungroup: dissolve a container record."""
         return self.ungroup_objects([index])
 
-    def ungroup_objects(self, indices: Sequence[int]) -> List[int]:
-        """Ungroup every container in the selection, as one edit."""
+    def ungrouped_units(self, indices: Iterable[int]) -> List[int]:
+        """The groups, genies and symbol sets Ungroup splits: those picked, inside a group too;
+        with none picked the top-level ones of the objects picked in them."""
         objs = self.parsed.page.objects
-        roots = sorted({self.root_of(i) for i in indices if 0 <= i < len(objs)})
-        roots = [r for r in roots if inputs.has_drawable_children(objs, r)]
+        units = [u for u in self.edit_units(indices) if inputs.has_drawable_children(objs, u)]
+        if not units:
+            units = sorted({self.root_of(i) for i in indices if 0 <= i < len(objs)})
+        return [u for u in units if inputs.has_drawable_children(objs, u)]
+
+    def _ungroup_problem(self, index: int) -> str:
+        """Why the group or genie ``index`` cannot be split ('' = it can): the group around it is
+        turned or scaled, or its parts cannot take their look from its library."""
+        from ..format import placement
+
+        objs = self.parsed.page.objects
+        if any(placement.carries(objs[a]) for a in self.page.ancestors(index)):
+            return "This group is inside a group that is itself turned or scaled: ungroup that one first."
+        if not objs[index].subtype_size & 0x1:
+            return ""
+        link = self.symbol_link(index)
+        name = link["reference"] if link is not None else "This genie"
+        if link is not None and link["kind"] == "template":
+            return "This is the page's template: use Cut Link to Template to separate it."
+        if self._element_twins(index)[0] is None:
+            return (
+                "%s is not on this project's include path, so its parts cannot be drawn on their own." % name
+            )
+        mode, T = placement.slot3(objs[index])
+        if mode and placement.linear_ops(T) is None:
+            return (
+                "%s is turned by an angle that is not a multiple of 90 degrees, so its parts "
+                "cannot be separated. Turn it back first." % name
+            )
+        return ""
+
+    def ungroup_objects(self, indices: Sequence[int]) -> List[int]:
+        """Ungroup the groups and genies of the selection (:meth:`ungrouped_units`), one inside
+        a group in that group, as one edit."""
+        objs = self.parsed.page.objects
+        roots = self.ungrouped_units(indices)
         sets = [r for r in roots if self.is_symbol_set(r)]
         roots = [r for r in roots if r not in sets]
         if sets and not roots:
@@ -978,18 +1067,48 @@ class StructureEdits:
             )
         if not roots:
             return []
+        why = next(filter(None, map(self._ungroup_problem, roots)), "")
+        if why:
+            raise LibraryLinkError(why)
+        old = [r for r in roots if self._shows_older_element(r)]
+        if old:
+            with self.batch("ungroup"):
+                # (the highest first: the roots below keep their index)
+                units = [r for r in roots if r not in old]
+                for r in reversed(old):
+                    n = len(objs)
+                    if objs[r].subtype_size & 0x200:
+                        self._recompose_genie(r, {}, "ungroup")
+                    else:
+                        link = self.symbol_link(r)
+                        self._recompose_symbol_groups(
+                            [(r, (link["library"], link["element"]), "group")], self._resolver()
+                        )
+                    units = [u + len(objs) - n if u > r else u for u in units] + [r]
+                self._derive_in_batch()
+                return self._dissolve(sorted(units))
+        return self._dissolve(roots)
+
+    def _dissolve(self, roots: List[int]) -> List[int]:
+        """:meth:`ungroup_objects` for the containers ``roots``."""
+        objs = self.parsed.page.objects
         drop = set()
         for r in roots:
             drop.add(r)
             drop.update(inputs.input_children(objs, r))
         members = [j for r in roots for j in self.subtree(r) if j not in drop]
-        # a dissolved GENIE instance's members lose its level (CtDraw breaks the instance
-        # apart: plain objects with their current values; a nested genie among them keeps
-        # its own bindings as values)
+        # a dissolved GENIE instance's members lose its level: plain objects with their
+        # current values, in a library genie with the names of its own parameters; a nested
+        # genie among them keeps its inputs as they were shown. (CtDraw ungroups a genie once
+        # its link is cut, and a nested genie's inputs then lose the values from outside)
         from ..format import genie_place as GP
+        from ..format import placement
 
         work = list(objs)
+        parents = placement.forest_parents(objs)
+        entries: list = []
         for r in roots:
+            entries += self._free_members(work, parents, r)
             if not (objs[r].class_flag and (objs[r].subtype_size & 0x200)):
                 continue
             inside = [j for j in self.subtree(r) if j != r and j not in drop]
@@ -1002,10 +1121,119 @@ class StructureEdits:
                     a = self.page.objects[a].parent
                 return n
 
-            work = GP.drop_instance_level(work, inside, between)
+            typed = GP.Bag(list(self.genie_instance_bindings(r).items()))
+            work = GP.drop_instance_level(work, inside, between, typed, self._own_names(r))
         order = [po for i, po in enumerate(work) if i not in drop]
-        self._structural("ungroup", order)
+        placed = any(objs[r].subtype_size & 0x1 for r in roots)
+        gains: dict = {}  # the group around a split one -> how many members it gains
+        for r in roots:
+            if parents[r] is not None:
+                kids = sum(1 for j in members if parents[j] == r)
+                gains[parents[r]] = gains.get(parents[r], 0) + kids - 1
+        self._structural(
+            "ungroup",
+            order,
+            [(objs[g], objs[g].class_flag, objs[g].class_flag + n) for g, n in gains.items()],
+            fit=self._fitting_ancestors(roots),
+            links=self._links_of(order, entries) if placed else None,
+        )
         return sorted(j - sum(1 for d in drop if d < j) for j in members)
+
+    def _free_members(self, work: List[PageObject], parents, r: int) -> list:
+        """The members of the container ``r``, about to be dissolved, as objects of their own
+        in ``work``. A placed genie or symbol leaves the look of its members to its library:
+        they take it here, as CtDraw writes them once the link is cut. Returns the link table
+        entries their own links need."""
+        from ..format import ctf, placement
+        from ..format import genie_place as GP
+
+        mode, T = placement.slot3(work[r])
+        turns = placement.linear_ops(T if mode else placement.IDENT)
+        el, pairs = self._element_twins(r)
+        if el is None:  # (a group of the page's own)
+            placement.release_members(work, parents, r)
+            return []
+        if pairs is None:
+            raise LibraryLinkError(
+                "%s could not be read from its library." % self.symbol_link(r)["reference"]
+            )
+        linked: set = set()  # the members of the nested genies and symbols: theirs keep the look
+        shapes = []
+        for j, twin in pairs:
+            if parents[j] in linked:
+                linked.add(j)
+                work[j] = factory.clone_object(work[j])
+                work[j].an_str = twin.an_str
+                continue
+            if twin.subtype_size & 0x1:
+                linked.add(j)
+            elif twin.type_code not in (0x08, 0x0C):
+                shapes.append((j, ctf.own_member(work[j], twin, False)))
+                continue
+            work[j] = ctf.own_member(work[j], twin, True)
+        placement.release_members(work, parents, r)
+        for j, po in shapes:
+            work[j] = self._placed_shape(po, turns, T)
+        link, res = self.symbol_link(r), self._resolver()
+        return GP.page_link_entries(
+            [work[j] for j, _twin in pairs],
+            res,
+            carried=GP.element_table_entries(link["path"], link["element"]),
+            fresh=GP.merged_nested_keys(el, res),
+        )
+
+    def _element_twins(self, r: int):
+        """(the library element the container ``r`` is placed from, its members as (index,
+        element record)), the commands of ``r`` itself left out. The element is None when
+        there is none to read, the members when they do not match its records."""
+        from ..format import genie_place as GP
+
+        link = self.symbol_link(r)
+        if link is None or link["path"] is None:
+            return None, None
+        try:
+            el = GP.load_element(link["path"], link["element"], compose=True)
+        except Exception:  # noqa: BLE001
+            _note_exc("structure._element_twins")
+            return None, None
+        objs, recs = self.parsed.page.objects, el.records
+        mine, its = set(inputs.input_children(objs, r)), set(inputs.input_children(recs, 0))
+        span = [j for j in self.subtree(r)[1:] if j not in mine]
+        twins = [k for k in range(1, len(recs)) if k not in its]
+        same = [objs[j].type_code for j in span] == [recs[k].type_code for k in twins]
+        return el, [(j, recs[k]) for j, k in zip(span, twins)] if same else None
+
+    def _shows_older_element(self, r: int) -> bool:
+        """The placed genie or symbol ``r`` has other members than its library element has now."""
+        el, pairs = self._element_twins(r)
+        return el is not None and pairs is None
+
+    def _placed_shape(self, po: PageObject, turns, T) -> PageObject:
+        """The shape ``po`` of a library element turned, scaled and moved by ``T`` (its steps:
+        ``turns``)."""
+        from ..format import placement
+
+        ops, (sx, sy) = turns
+        M = placement.IDENT
+        for op in ops:
+            # (about a point off the origin: a text's matrix then holds a move, as CtDraw's)
+            M = placement.affine_mul(self._turn_about((1, 1, 1, 1), op)[1], M)
+            self._turn_detached([po], op, (1, 1, 1, 1))
+        dx, dy = T[4] - sx * M[4], T[5] - sy * M[5]
+        if (sx, sy) != (1.0, 1.0):
+            placement.scale_records([po], [None], (sx, 0.0, 0.0, sy, dx, dy), self._link_info)
+        else:
+            # (a turn about a half pixel: CtDraw truncates the point it lands on)
+            dx, dy = math.floor(dx + 1e-6), math.floor(dy + 1e-6)
+            placement.translate_subtrees([po], dx, dy, self._link_info)
+        return po
+
+    def _own_names(self, root: int) -> dict:
+        """What ``%Page%`` and ``%AN%`` in the genie ``root`` become once it is dissolved: its
+        number on a page, still ``%AN%`` in a library genie; ``%Page%`` had no value in it."""
+        handle = geom.get_handle(self.parsed.page.objects[root])
+        an = str(handle + 1) if handle is not None else ""
+        return {"page": "", "an": "%AN%" if getattr(self, "kind", "") == "genie" else an}
 
     def reorder(self, indices: Sequence[int], where: str) -> List[int]:
         """Z-order on whole subtrees: 'front', 'back', 'forward' or 'backward'."""
@@ -1200,7 +1428,10 @@ class StructureEdits:
                 self._translate_records(u, dx, dy)
             self._rerender_page()
 
-        self._apply(label, shift, self._moves_undo(moves))
+        try:
+            self._apply(label, shift, self._moves_undo(moves))
+        except struct.error as e:
+            raise TransformError(COORD_REFUSED) from e
 
     def _moves_undo(self, moves) -> Callable[[], None]:
         """The undo of moving units (align / distribute): their records' stored state back
@@ -1274,15 +1505,7 @@ class StructureEdits:
             if d:
                 moves.append((units[k], d if axis == "h" else 0, d if axis == "v" else 0))
             pos = target + sizes[n]
-        if not moves:
-            return
-
-        def shift(sign):
-            for u, dx, dy in moves:
-                self._translate_records(u, dx * sign, dy * sign)
-            self._rerender_page()
-
-        self._apply("space equally", lambda: shift(1), self._moves_undo(moves))
+        self._apply_moves("space equally", moves)
 
     def arrange_in_grid(
         self, indices: Sequence[int], columns: int, hgap: int = 0, vgap: int = 0, by_rows: bool = True
@@ -1315,15 +1538,7 @@ class StructureEdits:
             dx, dy = xs[c] - boxes[k][0], ys[r] - boxes[k][1]
             if dx or dy:
                 moves.append((units[k], dx, dy))
-        if not moves:
-            return
-
-        def shift(sign):
-            for u, dx, dy in moves:
-                self._translate_records(u, dx * sign, dy * sign)
-            self._rerender_page()
-
-        self._apply("arrange in grid", lambda: shift(1), self._moves_undo(moves))
+        self._apply_moves("arrange in grid", moves)
 
     def make_same_size(self, indices: Sequence[int], reference: int) -> None:
         """Resize every selected unit to the reference unit's size, as one undo step."""
@@ -1427,16 +1642,56 @@ class StructureEdits:
         return len(self._undo) > before
 
     # -- clipboard -------------------------------------------------------------------
+    def copied_units(self, indices: Iterable[int]) -> List[int]:
+        """The objects a copy of ``indices`` takes: :meth:`edit_units`, but an object picked in
+        the page template is a unit of its own (the template is not copied for it)."""
+        from ..format import template_place as TP
+
+        picked = set(indices)
+        units = set()
+        for a, b, _ref in TP.template_roots(self.parsed.page.objects):
+            inside = {i for i in picked if a < i < b}
+            if a in picked or not inside:
+                continue
+            picked -= inside
+            for i in inside:
+                u = i
+                for g in self.page.ancestors(i):
+                    if g != a and (self.page.objects[g].kind is not ObjectKind.GROUP):
+                        u = g
+                units.add(u)
+        units |= set(self.edit_units(picked))
+        return [u for u in sorted(units) if not units.intersection(self.page.ancestors(u))]
+
+    def copied_records(self, units: Sequence[int]) -> List[PageObject]:
+        """The records of ``units`` with their subtrees, for a copy. The page's copy of its
+        template holds no art: an object of it takes the one its template holds (ValueError:
+        there is none that fits)."""
+        from ..format import genie_place as GP
+        from ..format import template_place as TP
+
+        objs = list(self.parsed.page.objects)
+        for a, b, ref in TP.template_roots(objs):
+            if not any(a < u < b for u in units):
+                continue
+            tpl = TP.resolve_template(self._resolver(), ref)
+            if tpl is None:
+                raise ValueError(
+                    "An object of the page template cannot be copied: %s.%s was not found."
+                    % (ref.library, ref.element)
+                )
+            own = TP.unlinked_copy(objs[a:b], tpl, self._resolver())
+            objs[a + 1 : b] = GP.without_root_level(own)[1:]
+        return [objs[i] for i in self.expand_to_subtrees(units)]
+
     def copy_payload(self, indices: Sequence[int]) -> str:
-        """Serialize objects to a JSON clipboard payload. Containers travel
-        with their whole subtree (a record's child count must be followed by
+        """Serialize objects to a JSON clipboard payload: whole units (:meth:`copied_units`),
+        a container with its whole subtree (a record's child count must be followed by
         that many children -- a root-only payload would paste a container
         that swallows the next records on load)."""
         out = []
-        records = []
-        for i in self.expand_to_subtrees(indices):
-            po = self.parsed.page.objects[i]
-            records.append(po)
+        records = self.copied_records(self.copied_units(indices))
+        for po in records:
             out.append(
                 {
                     "class_flag": po.class_flag,

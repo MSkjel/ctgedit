@@ -8,7 +8,7 @@ from .names import name_list, plural
 
 
 import os
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Sequence
 
 from PySide6 import QtWidgets
 from .messages import choose, notice_box, warn
@@ -437,26 +437,46 @@ def element_usage(lib_path: str, element: str, catalog=None) -> List:
         return []
 
 
+def element_holders(lib_path: str, element: str) -> List[str]:
+    """'library.element (project)' of the library elements that place ``element``
+    ([] when unknown)."""
+    try:
+        from ..io import genieusage as GU
+
+        index = GU.build_index(GU.scope_projects(lib_path), pages=False)
+        users = index.usage(lib_path, element).direct()
+        return ["%s (%s)" % (u.ref.label, u.ref.project) for u in users]
+    except Exception:  # noqa: BLE001 -- the warning is a hint, never a blocker
+        _note_exc("lifecycle.element_holders", library=lib_path)
+        return []
+
+
 SUPER_NOTE = "The pages and genies that open a super genie are not listed."
 
 
-def usage_text(usage: List, lib_path: str = "", element: str = "") -> str:
-    """'It is placed on 3 pages: A, B and C.' (the first few named); for a
-    super genie, a note that its runtime uses cannot be listed."""
+def usage_text(usage: List, lib_path: str = "", element: str = "", holders: Sequence[str] = ()) -> str:
+    """'It is placed on 3 pages: A, B and C.' and the library elements that use it (the first
+    few named); for a super genie, a note that its runtime uses cannot be listed."""
     note = ("\n\n" + SUPER_NOTE) if lib_path and _kind(lib_path, element) == "super genie" else ""
-    if not usage:
-        return "No page of its project, or of the projects that include it, places it." + note
-    names = ["%s (%s)" % (e.name, e.project) for e in usage]
-    shown = name_list(names, _LIST_MAX)
-    return "It is placed on %s: %s." % (plural(len(usage), "page"), shown) + note
+    out = []
+    if usage:
+        names = ["%s (%s)" % (e.name, e.project) for e in usage]
+        out.append("It is placed on %s: %s." % (plural(len(usage), "page"), name_list(names, _LIST_MAX)))
+    if holders:
+        n = plural(len(holders), "library element")
+        out.append("It is used in %s: %s." % (n, name_list(holders, _LIST_MAX)))
+    if not out:
+        out = ["No page or library element of its project, or of the projects that include it, uses it."]
+    return "\n\n".join(out) + note
 
 
 def ask_delete_element(parent, lib_path: str, element: str, usage: List) -> bool:
-    """Delete or Cancel (Enter) before a library element is deleted, with the pages that
-    place it."""
-    info = usage_text(usage, lib_path, element)
-    if usage:
-        info += "\n\nThose pages keep what they show now, but their link is broken."
+    """Delete or Cancel (Enter) before a library element is deleted, with the pages and the
+    library elements that use it."""
+    holders = element_holders(lib_path, element)
+    info = usage_text(usage, lib_path, element, holders)
+    if usage or holders:
+        info += "\n\nThey keep what they show now, but their link is broken."
     if _is_system_library(lib_path):
         info += "\n\n%s is in the %s project, which every project includes." % (
             os.path.basename(lib_path),
@@ -473,10 +493,10 @@ def ask_delete_element(parent, lib_path: str, element: str, usage: List) -> bool
             % (_kind(lib_path, element), _ref(lib_path, element), os.path.basename(lib_path)),
             ["Delete"],
             detail=info,
-            warning=bool(usage),
+            warning=bool(usage or holders),
             destructive="Delete",
-            details="\n".join("%s / %s" % (e.project, e.name) for e in usage)
-            if len(usage) > _LIST_MAX
+            details="\n".join(["%s / %s" % (e.project, e.name) for e in usage] + holders)
+            if max(len(usage), len(holders)) > _LIST_MAX
             else "",
         )
         == "Delete"
@@ -500,7 +520,7 @@ def delete_element(
     ask: Optional[Callable] = None,
     catalog=None,
 ) -> bool:
-    """Warn about the pages using it, ask, then delete ``element`` from its
+    """Warn about what uses it, ask, then delete ``element`` from its
     library (marked deleted until Pack Libraries). True when deleted."""
     if _another_run(parent, "Delete", "Delete the element"):
         return False
@@ -542,8 +562,9 @@ def ask_element_name(parent, lib_path: str, element: str, usage: List) -> Option
     from ..format.element import LibraryFile, check_element_name
 
     prompt = "New name for %s %s:" % (_kind(lib_path, element), _ref(lib_path, element))
-    if usage:
-        prompt += "\n\n%s Those pages keep the old name and lose their link." % usage_text(usage)
+    holders = element_holders(lib_path, element)
+    if usage or holders:
+        prompt += "\n\n%s\n\nThey keep the old name and lose their link." % usage_text(usage, holders=holders)
     if _kind(lib_path, element) == "super genie":
         prompt += "\n\n" + SUPER_NOTE + " Cicode that opens it by the old name stops working."
     text = element

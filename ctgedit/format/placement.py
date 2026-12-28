@@ -462,6 +462,42 @@ def translate_records(pos, parents, dx, dy, link_info=None, outer_chain=None) ->
         moved.add(i)
 
 
+def release_members(pos, parents, root: int) -> None:
+    """The members of ``root``, a container about to be dissolved, take its Total into their
+    own Local (CtDraw's ungroup, FUN_004c5c40), so they stay where they are without it. A
+    baked shape is there already: its slots become identity. ``pos`` gets new records."""
+    from .factory import clone_object
+
+    kids: dict = {}
+    for i, p in enumerate(parents):
+        if p is not None:
+            kids.setdefault(p, []).append(i)
+    top = slot3(pos[root])
+    todo = [(k, top) for k in kids.get(root, ())] if top[0] else []
+    while todo:
+        i, (mode, M) = todo.pop()
+        old = pos[i]
+        (m1, L, _o, _n), (m2, S2, _o2, _n2), (m3, T, _o3, _n3) = read_slots(old.body_raw)[0]
+        if not (m1 or m2 or m3):
+            continue
+        po = pos[i] = clone_object(old)
+        # (a text without a Local keeps the turn or the scale it has from the container)
+        own = m1 or m2 or is_linked_symbol(po) or (po.type_code == 0x05 and m3 & 0x06)
+        if own:
+            L1, mode1 = compose_after(L, m1, M, mode)
+            whole = None if is_linked_symbol(po) else _whole_slot2(m1, L, m2, S2)
+            if whole is not None:
+                _write_whole(po, L1, mode1, *compose_after(whole[0], whole[1], M, mode))
+            else:
+                rederive_slots(po, L1, mode1, origin_of(old))
+        else:
+            write_slots(po, [(0, IDENT)] * 3)
+            todo.extend((k, (m3, T)) for k in kids.get(i, ()))
+        if po.type_code == 0x05:
+            G.sync_text_echo(po)
+        G.refresh_bags(po)
+
+
 def affine_mul(A, B):
     """A o B for (a,b,c,d,h,k) with x' = a*x + c*y + h, y' = b*x + d*y + k."""
     a1, b1, c1, d1, h1, k1 = A

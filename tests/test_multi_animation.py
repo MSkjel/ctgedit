@@ -295,6 +295,30 @@ def test_the_inputs_table_takes_cells_from_a_spreadsheet(win, table):
     assert QtWidgets.QApplication.clipboard().text() == "A\nB\nC"
 
 
+def test_a_value_the_page_cannot_store_keeps_what_was_typed(win, table, monkeypatch):
+    """OK closed the window first: every value typed in it was gone with the message."""
+    from ctgedit.ui import messages
+
+    said = []
+    monkeypatch.setattr(messages, "warn", lambda _parent, title, text, *_a, **_k: said.append(text))
+    c = table.names.index("Description")
+    table._set({(0, c): "Pump 7", (1, c): "CO\u2082"})
+    table.show()
+    table.accept()
+    assert table.isVisible() and _column(table, "Description")[:2] == ["Pump 7", "CO\u2082"]
+    assert len(said) == 1 and said[0].startswith("Description: ") and "U+2082" in said[0]
+    table._set({(1, c): "CO2"})
+    table.accept()
+    assert not table.isVisible() and table.result() == QtWidgets.QDialog.Accepted
+    # (the Genie Parameters window)
+    win._on_object_activated(_genies(win)[0])
+    (dlg,) = [d for d in win._dialogs.values() if hasattr(d, "params_form")]
+    dlg.params_form.editor("Description").setText("CO\u2082")
+    dlg.accept()
+    assert dlg.isVisible() and dlg.values()["Description"] == "CO\u2082" and len(said) == 2
+    dlg.reject()
+
+
 def test_genie_parameters_of_several_copies_opens_the_table(win, monkeypatch):
     from ctgedit.ui.dialog.inputs_table import InputsTableDialog
 

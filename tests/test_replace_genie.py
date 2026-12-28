@@ -202,6 +202,29 @@ def test_every_instance_at_once_and_the_old_link_goes(fx_install):
     assert "fxgenie.fx_pump.<ctm" not in _link_names(doc)
 
 
+def test_the_members_of_several_replaced_genies_have_numbers_of_their_own(fx_install):
+    """A new genie with more objects than the old one: each copy's extra members take free
+    ANs, not the ones another copy took (their rows would run on each other's object)."""
+    from collections import Counter
+
+    from ctgedit.io.pgregister import export_page_rows
+
+    doc = _open(fx_install)
+    ans = lambda: Counter(  # noqa: E731
+        r["AN"] for r in export_page_rows(os.path.dirname(doc.path), "FxBig")["pgdynobj"]
+    )
+    assert max(ans().values()) == 1
+    roots = [i for i, _link in doc.genie_instances()]
+    small = min(len(doc.subtree(i)) for i in roots)
+    doc.replace_genies(roots, "fxparts", "fx_mixed")
+    new = doc.replaced_roots
+    assert len(new) == len(roots) > 2 and len(doc.subtree(new[0])) > small
+    taken = [{G.get_handle(doc.parsed.page.objects[k]) for k in doc.subtree(i)} - {None} for i in new]
+    assert sum(map(len, taken)) == len(set().union(*taken))
+    doc.save()
+    assert max(ans().values()) == 1
+
+
 def test_the_saved_page_reads_back_current(fx_install):
     """Saved and opened again, the page's genies are current (Update Pages leaves it)."""
     from ctgedit.editing import EditableDocument

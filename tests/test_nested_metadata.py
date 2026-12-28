@@ -116,6 +116,42 @@ def _rect_with_metadata(fx):
     return r
 
 
+def test_a_nested_text_keeps_its_metadata_and_its_caption_through_a_save(fx_install):
+    """A placed genie whose text has metadata, in a library genie: the text's metadata
+    section stays before its string section when the element is saved, and on a page."""
+    from ctgedit.editing import EditableDocument, ElementDocument, libraries_changed
+    from ctgedit.format import genie_place as GP
+
+    lib = os.path.join(fx_install.project("FxLib"), "fxmeta.ctm")
+    d = ElementDocument.new_element(lib, "label", "genie")
+    d.create_object("rectangle", (0, 20, 40, 40))
+    t = d.create_object("text", (0, 0, 80, 16), text="%Tag%")
+    assert d.set_metadata(t, [("Comment", "Name plate")])
+    d.save()
+    libraries_changed()
+    h = ElementDocument.new_element(lib, "host", "genie")
+    h.create_object("rectangle", (0, 0, 200, 100))
+    h.place_library_element("fxmeta", "label", "ctm", (10, 10), params={"Tag": "%Name%"})
+    h.save()
+    libraries_changed()
+
+    def strings(doc):
+        """(metadata section, caption) of the texts with metadata."""
+        out = []
+        for po in doc.parsed.page.objects:
+            if po.type_code == 0x05 and po.subtype_size & 0x100:
+                r = GP.decode(po)
+                n = GP.metadata_len(r.cls)
+                assert len(r.cls) == n + GP.text_strings_len(r.cls[n:])
+                out.append((r.cls[:n] == GP.metadata_section(r.entries[0][1]), GP.own_string_caption(r)))
+        return out
+
+    assert strings(ElementDocument.open_element(lib, "host")) == [(True, "%Name%")]
+    page = EditableDocument.open(fx_install.page("FxShapes"))
+    page.place_library_element("fxmeta", "host", "ctm", (400, 300), params={"Name": "Pump 7"})
+    assert strings(page) == [(True, "Pump 7")]
+
+
 def test_only_a_bit_without_metadata_values_is_dropped(fx_install):
     """genie_place.drop_stale_metadata: the bit and section go only when the values hold
     no METADATA_ key; a section that differs from its values is kept as stored (CtDraw

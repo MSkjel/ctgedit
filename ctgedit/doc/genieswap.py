@@ -210,6 +210,8 @@ class GenieSwapEdits:
             new = self._swapped_instance(
                 inst, el, ref, old, m, declared, res, page_name, used_all, keep, known=old_params
             )
+            used_all -= {geom.get_handle(p) for p in inst}
+            used_all |= {geom.get_handle(p) for p in new}  # (the next genie takes other numbers)
             sizes[start] = len(new) - (end - start)
             order[start:end] = new
             try:

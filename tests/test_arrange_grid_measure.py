@@ -94,6 +94,22 @@ def test_arrange_in_grid_lays_the_objects_out_in_columns(win):
 
 
 # ------------------------------------------------------------------ the windows
+@pytest.mark.parametrize("command", ["grid", "gap"])
+def test_a_layout_past_what_a_page_stores_is_refused_whole(win, command):
+    """It said "'h' format requires -32768 <= number <= 32767"; the page stays as it was."""
+    from ctgedit.editing import TransformError
+
+    doc = win.doc
+    idx = _rects(win, *((20 + 5 * k, 20, 60 + 5 * k, 50) for k in range(5)))
+    before, steps = doc.serialize(), len(doc._undo)
+    with pytest.raises(TransformError, match="Nothing was changed"):
+        if command == "grid":
+            doc.arrange_in_grid(idx, columns=5, hgap=9000)
+        else:
+            doc.space_equally(idx, "h", gap=9000)
+    assert doc.serialize() == before and len(doc._undo) == steps
+
+
 def test_space_equally_window_follows_the_selection_and_applies(win):
     doc = win.doc
     a, b, c = _rects(win, (100, 50, 140, 80), (160, 50, 240, 80), (400, 50, 420, 80))

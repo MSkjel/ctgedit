@@ -1934,6 +1934,10 @@ def _replace_params(
             why = "the new value would be %d characters long; a parameter holds %d." % (len(new), LIMIT_EXPR)
             rep.left(hit(k), "Genie parameter %s of AN %s" % (k, an), why)
             continue
+        if not new and params[k] == (doc.genie_declared_params(gi) or {}).get(k):
+            why = "it is the genie's default, which a blank shows."
+            rep.left(hit(k), "Genie parameter %s of AN %s" % (k, an), why)
+            continue
         vals[k] = new
     if not vals:
         return

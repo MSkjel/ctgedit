@@ -2179,6 +2179,10 @@ class ElementDocument(EditableDocument):
 
         target = path or self.path
         name = name or self.element_name
+        if self.kind == "supergenie":
+            from .format.supergenie import element_name
+
+            name = element_name(name)  # (stored without '@SUPER' it would be a genie)
         self._element_save_checks(target, name)
         moved = path_key(target) != path_key(self.path) or name.lower() != self.element_name.lower()
         self._refuse_self_link(target, name)

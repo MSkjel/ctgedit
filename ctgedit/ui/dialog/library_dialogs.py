@@ -63,9 +63,11 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
         on_edit: Optional[Callable] = None,
         on_delete: Optional[Callable] = None,
         projects=(),
+        super_genie: bool = False,
     ):
         super().__init__(parent)
         self.setWindowTitle(title)
+        self._super_genie = super_genie  # the name is stored with '@SUPER', typed or not
         # ``name_advice(name) -> str``: a naming hint shown under the name
         # (a super genie: start it with '!')
         self._name_advice = name_advice
@@ -302,13 +304,22 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
             self._update_hint()
 
     # -- checks --------------------------------------------------------------------------
+    def stored_name(self) -> str:
+        """The name the element is stored under ('' = none typed)."""
+        name = self._ed_elem.text().strip()
+        if self._super_genie and name:
+            from ...format.supergenie import element_name
+
+            return element_name(name)
+        return name
+
     def problem(self) -> str:
         """Why OK cannot close ('' = it can): no library / name, a name the
         library cannot store, a new library name CtDraw would refuse."""
         from ...format.element import check_element_name, check_library_name
 
         lib = self._library_path()
-        name = self._ed_elem.text().strip()
+        name = self.stored_name()
         if not lib:
             return "Choose or type a library."
         if getattr(self, "_read_error", ""):
@@ -325,7 +336,7 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
         import html
 
         lib = self._library_path()
-        name = self._ed_elem.text().strip()
+        name = self.stored_name()
         lines = []  # (text, colour role)
         why = self.problem()
         if why:
@@ -381,7 +392,7 @@ class CopyToLibraryDialog(QtWidgets.QDialog):
         super().accept()
 
     def values(self):
-        return self._library_path(), self._ed_elem.text().strip()
+        return self._library_path(), self.stored_name()
 
 
 class HotSpotDialog(QtWidgets.QDialog):

@@ -734,19 +734,25 @@ class NodeEditing:
     def cut_selected(self) -> None:
         if self.doc is None or not self._filter_template(self._sel, "cut"):
             return
-        self.copy_selected(quiet=True)
-        self._delete_indices(self._sel, done="Cut")
+        if self.copy_selected(quiet=True):
+            self._delete_indices(self._sel, done="Cut")
 
-    def copy_selected(self, quiet: bool = False) -> None:
-        """Edit > Copy: the selection onto the clipboard (``quiet``: Cut says what it did)."""
+    def copy_selected(self, quiet: bool = False) -> bool:
+        """Edit > Copy: the selection onto the clipboard (``quiet``: Cut says what it did).
+        False: nothing was copied."""
         self.commit_nudge()  # (the copy is taken from the page)
         if self.doc is None or not self._sel:
-            return
-        payload = self.doc.copy_payload(self._sel)
+            return False
+        try:
+            payload = self.doc.copy_payload(self._sel)
+        except ValueError as e:  # (an object of a template that is not there or has changed)
+            say(self, str(e), "warning")
+            return False
         mime = QtCore.QMimeData()
         mime.setData(CLIPBOARD_MIME, payload.encode("utf-8"))
         # (another program gets the picture, on the page's colour: many show clear as black)
-        mime.setImageData(self._units_image(self._sel, page_colour=True)[0])
+        mime.setImageData(self._units_image(self.doc.copied_units(self._sel), page_colour=True)[0])
         QtWidgets.QApplication.clipboard().setMimeData(mime)
         if not quiet:
-            say(self, "Copied %s." % plural(len(self.doc.edit_units(self._sel)), "object"))
+            say(self, "Copied %s." % plural(len(self.doc.copied_units(self._sel)), "object"))
+        return True
