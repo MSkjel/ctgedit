@@ -352,6 +352,7 @@ class EditableDocument(
             # the save that registers it creates the page: its 'created' stamp is that
             # save's, as with CtDraw's first save of a new page
             doc._creating = True
+            doc.start_without_keyboard_rows()
             doc.save()
         return doc
 
@@ -391,6 +392,7 @@ class EditableDocument(
         )
         if not write:
             doc = cls.from_bytes(data, new_path)
+            doc.start_without_keyboard_rows()
             doc.dirty = True
             return doc
         write_atomic(new_path, data)
@@ -399,6 +401,7 @@ class EditableDocument(
             # the save that registers it creates the page: its 'created' stamp is that
             # save's, as with CtDraw's first save of a new page
             doc._creating = True
+            doc.start_without_keyboard_rows()
             doc.save()
         return doc
 
@@ -1045,6 +1048,7 @@ class ElementDocument(EditableDocument):
 
     session = None  # ElementSession (None: a new element, not saved yet)
     element_ref = None  # (library path, element name, kind)
+    _recovered_base = None  # (a restored recovery copy: recovered_from_block)
     _COPY_RELINK = False  # the save re-derives the values + import table
 
     def _refit_button(self, po: PageObject) -> bool:
@@ -1077,8 +1081,7 @@ class ElementDocument(EditableDocument):
         """Hot Spot Location: set the element's hot spot."""
         if not self.can_set_hotspot:
             raise ValueError(
-                "A %s has no hot spot: its reference point is its page's "
-                "top-left corner." % {"supergenie": "super genie"}.get(self.kind, self.kind)
+                "A %s has no hot spot: its reference point is its page's top-left corner." % self.kind_noun
             )
         x, y = int(x), int(y)
         if not (-32768 <= x <= 32767 and -32768 <= y <= 32767):
@@ -1167,6 +1170,11 @@ class ElementDocument(EditableDocument):
         return self.element_ref[2]
 
     @property
+    def kind_noun(self) -> str:
+        """The kind in a sentence: 'super genie'."""
+        return {"supergenie": "super genie"}.get(self.kind, self.kind)
+
+    @property
     def composites_allowed(self) -> bool:
         """Only a template or a super genie takes a composite genie (help
         1172148_1: never a genie or a symbol)."""
@@ -1204,7 +1212,22 @@ class ElementDocument(EditableDocument):
         the file stamp is the wrong test)."""
         from .format.element import element_changed_on_disk
 
-        return self.session is not None and element_changed_on_disk(self.session.pe)
+        if self.session is None:
+            return False
+        if self._recovered_base is not None:
+            return self.stored_block_sha1() != self._recovered_base
+        return element_changed_on_disk(self.session.pe)
+
+    def name_taken(self) -> bool:
+        """A new element whose library has one of its name: its first save would replace it."""
+        from .format.element import LibraryFile
+
+        if self.session is not None:
+            return False
+        try:
+            return LibraryFile.open(self.path).find(self.element_name) is not None
+        except OSError, ValueError:  # swallow-ok: no such library yet, or none (the save says it)
+            return False
 
     def page_record_available(self) -> bool:
         """A library element has no pages.DBF row / pgkey rows (its page
@@ -1240,10 +1263,7 @@ class ElementDocument(EditableDocument):
         from .format import links
 
         if not self.can_attach_super_genies:
-            raise ValueError(
-                "Super genies can only be attached to a genie (this is a %s)."
-                % {"supergenie": "super genie"}.get(self.kind, self.kind)
-            )
+            raise ValueError("Super genies can only be attached to a genie (this is a %s)." % self.kind_noun)
         have = {a.lower() for a in self.attachments()}
         clean = []
         for n in names:
@@ -2394,21 +2414,24 @@ class ElementDocument(EditableDocument):
         it is not stored (or the library cannot be read)."""
         if self.session is None:
             return None
-        from .format.element import LibraryFile, stored_content
+        from .format.element import stored_block_sha1
 
-        try:
-            lib = LibraryFile.open(self.path)
-        except OSError:  # swallow-ok: not readable now: no version to compare
-            return None
-        s = lib.find(self.session.pe.name)
-        return hashlib.sha1(stored_content(lib, s)).hexdigest() if s is not None else None
+        return stored_block_sha1(self.path, self.session.pe.name)
 
     def baseline_block_sha1(self) -> Optional[str]:
         """The SHA-1 (hex) of the block this tab holds as stored (what 'changed on disk'
         compares with), None for a new element."""
         if self.session is None:
             return None
+        if self._recovered_base is not None:
+            return self._recovered_base
         return self.session.pe.content_sha1()
+
+    def recovered_from_block(self, sha1: str) -> None:
+        """The changes of this restored recovery copy were made to the block with this SHA-1:
+        it stays the baseline until a save or a reload, also when the library stores another
+        block now."""
+        self._recovered_base = sha1
 
     def adopt_disk_version(self, opened=None) -> None:
         """Take the library's current copy of the element as this tab's baseline."""
@@ -2416,6 +2439,7 @@ class ElementDocument(EditableDocument):
             return
         sess, _parsed = opened or self.stored_session()
         self.session = sess
+        self._recovered_base = None
         self.element_ref = (self.path, sess.pe.name, sess.pe.kind)
         self._disk_stamp = self.disk_stamp(self.path)
         self.read_only = self.file_read_only(self.path)
@@ -2448,6 +2472,7 @@ class ElementDocument(EditableDocument):
         self.parsed.page.link_table_raw = parsed.page.link_table_raw
         self.parsed.page.link_count = parsed.page.link_count
         self.session = sess
+        self._recovered_base = None
         self.path = target
         self.element_ref = (target, sess.pe.name, sess.pe.kind)
         self._disk_stamp = self.disk_stamp(target)

@@ -139,6 +139,30 @@ class OpenCommands:
             text = "%s is missing." % e.args[0]
         return text or "Something went wrong (%s)." % type(e).__name__
 
+    def _show_element_tab(self, lib_path: str, element: str) -> bool:
+        """The library element is open already (a new one not saved yet too): its tab is shown
+        (a restored one not shown yet opens now); in another editor window, that window comes
+        to the front. Two tabs of one element: the later save would drop the other's edits."""
+        for win in [self] + [w for w in list(type(self).instances) if w is not self]:
+            try:
+                k = next(
+                    (i for i, e in enumerate(win._docs) if win._is_element_tab(e, lib_path, element)), None
+                )
+            except RuntimeError:  # swallow-ok: a window being destroyed
+                continue
+            if k is None:
+                continue
+            if win is not self:
+                if win.isMinimized():
+                    win.showNormal()
+                win.raise_()
+                win.activateWindow()
+                name = "%s.%s" % (os.path.splitext(os.path.basename(lib_path))[0], element)
+                say(win, "%s is open in this window." % name)
+            win.show_tab(k)
+            return True
+        return False
+
     def _open_element(self, lib_path: str, element: str, kind: str = "") -> None:
         """Open a library element (symbol / genie / super genie / template)
         for editing in its own tab, like CtDraw's element window; Save writes
@@ -156,26 +180,7 @@ class OpenCommands:
             )
             return
         name = "%s.%s" % (os.path.splitext(os.path.basename(lib_path))[0], element)
-        # already open: its tab is shown (a restored one not shown yet opens now); in another
-        # editor window, that window comes to the front (two tabs of one element: the later
-        # save would drop the other's edits)
-        wins = [self] + [w for w in list(type(self).instances) if w is not self]
-        for win in wins:
-            try:
-                k = next(
-                    (i for i, e in enumerate(win._docs) if win._is_element_tab(e, lib_path, element)), None
-                )
-            except RuntimeError:  # swallow-ok: a window being destroyed
-                continue
-            if k is None:
-                continue
-            if win is not self:
-                if win.isMinimized():
-                    win.showNormal()
-                win.raise_()
-                win.activateWindow()
-                say(win, "%s is open in this window." % name)
-            win.show_tab(k)
+        if self._show_element_tab(lib_path, element):
             return
         try:
             with self._busy("Opening %s…" % name):

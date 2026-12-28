@@ -333,6 +333,8 @@ def move_page(
         return None
     try:
         doc = EditableDocument.open(path)
+        if doc.damage:  # (the copy would hold only what could be read)
+            raise ValueError("it is damaged (%s). Restore it from a backup first." % doc.damage[0])
         doc.save(dest)
     except Exception as e:  # noqa: BLE001
         _note_exc("lifecycle.move_page", path=path, target=target)

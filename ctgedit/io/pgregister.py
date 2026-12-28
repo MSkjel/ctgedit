@@ -13,7 +13,7 @@ import re
 import struct
 import time
 import uuid
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from ..format.textcodec import CODEC
 from ..format import codes as _codes
@@ -481,7 +481,9 @@ def _journaled(what: str):
 
 def open_ndx(folder: str, table: str, writable: bool = True, case: bool = False):
     """The table's index (None: none or unusable). ``writable=False`` for a
-    lookup that writes nothing: a plain read handle on the live project. ``case``: its
+    lookup that writes nothing: a plain read handle on the live project (None too when it
+    cannot be read now: the table is scanned). A writable one another program holds raises,
+    as its table does: rows written without it would be missing from it. ``case``: its
     keys compare with case (pglang under [LANGUAGE] CaseSensitive)."""
     from ..format.dbf import Ndx
 
@@ -490,7 +492,11 @@ def open_ndx(folder: str, table: str, writable: bool = True, case: bool = False)
         return None
     try:
         return Ndx(p, writable=writable, case=case)
-    except ValueError, OSError:
+    except ValueError:
+        return None
+    except OSError:
+        if writable:
+            raise
         return None
 
 
@@ -517,6 +523,20 @@ def page_records(dbf, ndx, field: str, value: str) -> List[Tuple[int, bytes]]:
         return []
     _rebuild_wrong_index(dbf, ndx)
     return dbf.find(field, value)
+
+
+def _left_out_of_index(dbf, ndx) -> bool:
+    """Whether the table has a live row its index does not name; the index is built again
+    then (read before new rows are added: a row that is there already is not written twice)."""
+    if ndx is None or ndx.expr.upper() not in dbf.fmap:
+        return False
+    try:
+        if all(dbf.read(rec - 1)[:1] == b"*" for rec in ndx.unindexed(dbf.nrec)):
+            return False  # (a reindex leaves deleted rows out)
+    except struct.error:  # swallow-ok: its pages point nowhere: built again
+        pass
+    _rebuild_wrong_index(dbf, ndx)
+    return True
 
 
 def _rebuild_wrong_index(dbf, ndx) -> None:
@@ -669,16 +689,18 @@ def restore_page_rows(
             if path is None:
                 continue
             back = tables.get(table) or []
-            dbf = Dbf(path)
-            ndx = open_ndx(project_dir, table)
+            dbf, ndx = Dbf(path), None
             try:
                 if "PAGE" not in dbf.fmap:
                     continue
+                ndx = open_ndx(project_dir, table)
+                _left_out_of_index(dbf, ndx)
                 cur = {i: r for i, r in page_records(dbf, ndx, "PAGE", page_name) if r[:1] != b"*"}
                 if not back and not cur:
                     continue
                 n_upd = n_app = 0
                 appends = []
+                revived = {}
                 for row in back:
                     enc = dbf.encode({k: v for k, v in row.items() if k != "_record"})
                     try:
@@ -691,12 +713,18 @@ def restore_page_rows(
                             if old != enc:
                                 dbf.write(i, enc)
                                 n_upd += 1
+                                if old[:1] == b"*":
+                                    revived[i + 1] = dbf.field(enc, "PAGE")
                             cur.pop(i, None)
                             continue
                     appends.append(enc)
                 if appends:
                     _append(dbf, ndx, appends)
                     n_app = len(appends)
+                if revived and ndx is not None and ndx.expr.upper() == "PAGE":
+                    # (the index built since the page was deleted names live rows only)
+                    known = set(ndx.find(page_name))
+                    ndx.insert_many((page, rec) for rec, page in revived.items() if rec not in known)
                 for i in sorted(cur):
                     dbf.delete(i)
                 if n_upd or n_app or cur:
@@ -777,6 +805,16 @@ def _page_row(project_dir: str, page_name: str, track) -> Tuple[object, Optional
     return pages, pages_recno
 
 
+def _object_rows(dbf, ndx, page: str) -> List[Tuple[int, bytes]]:
+    """(record index, bytes) of the live rows of the page's objects, in record order."""
+    has_an = "AN" in dbf.fmap
+    return sorted(
+        (i, r)
+        for i, r in page_records(dbf, ndx, "PAGE", page)
+        if r[:1] != b"*" and (not has_an or dbf.field(r, "AN"))
+    )
+
+
 def _write_page_tables(project_dir: str, parsed, page: str, rep: dict, when, track) -> bool:
     """The page's rows in each of PAGE_TABLES made to match ``parsed``; whether any
     table changed."""
@@ -793,15 +831,12 @@ def _write_page_tables(project_dir: str, parsed, page: str, rep: dict, when, tra
             continue
         dbf = track(Dbf(path))
         ndx = track(open_ndx(project_dir, table))
-        has_an = "AN" in dbf.fmap
-        old = [
-            (i, r)
-            for i, r in page_records(dbf, ndx, "PAGE", page)
-            if r[:1] != b"*" and (not has_an or dbf.field(r, "AN"))
-        ]
-        old.sort()
-        plan = _match_rows(dbf, old, dbf.encode_many(new))
-        upd, dele, app = plan
+        old = _object_rows(dbf, ndx, page)
+        recs = dbf.encode_many(new)
+        upd, dele, app = _match_rows(dbf, old, recs)
+        if app and _left_out_of_index(dbf, ndx):
+            old = _object_rows(dbf, ndx, page)
+            upd, dele, app = _match_rows(dbf, old, recs)
         for i, rec in upd:
             dbf.write(i, rec)
         for i in dele:
@@ -1120,12 +1155,15 @@ def pack_project_tables(project_dir: str, progress=None) -> dict:
     return rep
 
 
-def rename_page_rows(project_dir: str, renames: Dict[str, str], *, when: Optional[_dt.date] = None) -> dict:
-    """Give the rows of pages ``renames`` ({old lower case: new}) in every page table and
+def rename_page_rows(project_dir: str, renames: Sequence[tuple], *, when: Optional[_dt.date] = None) -> dict:
+    """Give the rows of pages ``renames`` [(old, new)] in every page table and
     activex their new names in place, each table opened once and its index built again;
-    {table: rows renamed}."""
+    {table: rows renamed}. Rows a gone page left under a new name are deleted: they would
+    run as this page's."""
     from ..format.dbf import Dbf, rebuild_ndx
 
+    leaving = {old.lower() for old, _new in renames}
+    taken = [new for _old, new in renames if new.lower() not in leaving]
     rep: dict = {}
     for table in PAGE_TABLES + ("activex",):
         path = find_ci(project_dir, table + ".DBF")
@@ -1134,25 +1172,30 @@ def rename_page_rows(project_dir: str, renames: Dict[str, str], *, when: Optiona
         with Dbf(path) as dbf:
             if "PAGE" not in dbf.fmap:
                 continue
-            ndx = open_ndx(project_dir, table, writable=False)
+            ndx = open_ndx(project_dir, table)
             try:
+                _left_out_of_index(dbf, ndx)
                 hits = [
                     (i, new)
-                    for old, new in renames.items()
+                    for old, new in renames
                     for i, r in page_records(dbf, ndx, "PAGE", old)
                     if r[:1] != b"*"
                 ]
+                left = [i for new in taken for i, r in page_records(dbf, ndx, "PAGE", new) if r[:1] != b"*"]
             finally:
                 if ndx is not None:
                     ndx.close()
-            if not hits:
+            if not hits and not left:
                 continue
+            for i in left:
+                dbf.delete(i)
             for i, new in hits:
                 dbf.set_field(i, "PAGE", new)
             dbf.touch(when)
             if ndx is not None:
                 rebuild_ndx(dbf, ndx.path, case=table == "pglang" and lang_case_sensitive())
-            rep[table] = len(hits)
+            if hits:
+                rep[table] = len(hits)
     return rep
 
 
@@ -1168,7 +1211,7 @@ def delete_page_rows(
     with projectlock.project(project_dir):
         for table, path in page_tables(project_dir):
             dbf = Dbf(path)
-            ndx = open_ndx(project_dir, table)
+            ndx = open_ndx(project_dir, table, writable=False)  # (a deleted row keeps its entry)
             try:
                 rows = sorted(i for i, r in page_records(dbf, ndx, "PAGE", page_name) if r[:1] != b"*")
                 for i in rows:
@@ -1214,9 +1257,9 @@ def set_page_keyboard_rows(
     path = find_ci(project_dir, "pgkey.DBF")
     if path is None:
         return 0
-    dbf = Dbf(path)
-    ndx = open_ndx(project_dir, "pgkey")
+    dbf, ndx = Dbf(path), None
     try:
+        ndx = open_ndx(project_dir, "pgkey")
         old = sorted(
             (i, r)
             for i, r in page_records(dbf, ndx, "PAGE", page_name)
@@ -1254,9 +1297,9 @@ def log_changes(project_dir: str, entries: List[Dict[str, str]], *, when: Option
     cp = find_ci(project_dir, "changes.DBF")
     if not cp or not entries:
         return False
-    ch = Dbf(cp)
-    chn = open_ndx(project_dir, "changes")
+    ch, chn = Dbf(cp), None
     try:
+        chn = open_ndx(project_dir, "changes")
         _append(ch, chn, [ch.encode(e) for e in entries])
         ch.touch(when)
     finally:

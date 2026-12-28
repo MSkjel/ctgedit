@@ -288,6 +288,7 @@ class WorkspaceTools:
             n
             for n in (
                 self._tables_note(),
+                self._fast_display_note(),
                 self._pop_builder_note(),
                 self._pop_sa_note(),
                 self._outside_note(),
@@ -401,6 +402,7 @@ class WorkspaceTools:
             n
             for n in (
                 self._tables_note(),
+                self._fast_display_note(),
                 self._pop_builder_note(),
                 self._pop_sa_note(),
                 self._outside_note(),

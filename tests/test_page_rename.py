@@ -432,3 +432,136 @@ def test_undo_rename_after_the_window_closed(fx_install, monkeypatch):
         if w in MainWindow.instances:
             MainWindow.instances.remove(w)
         w.close()
+
+
+def test_names_chained_over_two_projects_reach_each_link_once(fx_install):
+    """FxMain's page takes the name FxOther's page leaves: a link is renamed for the page it
+    named, not again for the other one, and undoing puts each back."""
+    from ctgedit.io.project import Project
+    from ctgedit.workers import rename_worker as RW
+
+    main, other = fx_install.project("FxMain"), fx_install.project("FxOther")
+    dirs = [main, other]
+    proj = Project(main)
+    RW.rename({"pairs": [[other, "FxShapes", "FxTank2"], [main, "FxGenies", "FxTank1"]], "link_dirs": dirs})
+    assert proj.update_page_record("FxMaster", {"PREV_PAGE": "FxTank2", "NEXT_PAGE": "FxTank1"})
+    assert Project(other).update_page_record("FxTank2", {"PARENT": "FxTank1"})
+    _table_rows(main, "equip.DBF", [{"NAME": "FxEqA", "PAGE": "FxTank1", "HELP": "FxTank2"}])
+
+    def links():
+        from ctgedit.format.projects import read_dbf_rows
+
+        row = proj.page_record("FxMaster")
+        eq = next(r for r in read_dbf_rows(os.path.join(main, "equip.DBF")) if r["NAME"] == "FxEqA")
+        return [row["PREV_PAGE"], row["NEXT_PAGE"], eq["PAGE"], eq["HELP"]], [
+            r["PARENT"] for r in Project(other).page_rows() if r["PARENT"]
+        ]
+
+    before = links()
+    for pairs, want in (
+        # a chain, then two pages that swap their names
+        (
+            [[main, "FxTank1", "FxTank2"], [other, "FxTank2", "FxTank3"]],
+            (["FxTank3", "FxTank2", "FxTank2", "FxTank3"], ["FxTank2"]),
+        ),
+        (
+            [[main, "FxTank1", "FxTank2"], [other, "FxTank2", "FxTank1"]],
+            (["FxTank1", "FxTank2", "FxTank2", "FxTank1"], ["FxTank2"]),
+        ),
+    ):
+        out = RW.rename({"pairs": pairs, "link_dirs": dirs})
+        assert out["done"] == pairs and not out["failed"]
+        assert links() == want
+        back = [[d, new, old] for d, old, new in pairs]
+        assert RW.rename({"pairs": back, "link_dirs": dirs})["done"] == back
+        assert links() == before
+
+
+def test_rows_a_gone_page_left_do_not_join_the_renamed_page(fx_install):
+    """A page's files removed by hand leave its rows: a page renamed to that name must not
+    run with them. Two pages that swap their names keep their own rows."""
+    pdir = os.path.dirname(fx_install.page("FxGenies"))
+    before, other = _rows(pdir, "FxGenies"), _rows(pdir, "FxAnim")
+    _table_rows(pdir, "pgdynobj.DBF", [{"PAGE": "FxGone", "TYPE": "0x0005", "AN": "900", "EXPR": "OLD"}])
+    _table_rows(pdir, "pgkey.DBF", [{"PAGE": "FxGone", "KEY_SEQ": "F1", "CMD": "Old()"}])
+    _table_rows(pdir, "pgtrend.DBF", [{"PAGE": "FxGone", "AN": "901", "TREND": "OLD"}])
+    rep = rename_page(pdir, "FxGenies", "FxGone")
+    assert _rows(pdir, "FxGone") == before
+    assert "pgtrend" not in rep["tables"]  # (no row of the page's was renamed there)
+    from ctgedit.io.project import rename_pages
+
+    rename_pages(pdir, [("FxGone", "FxAnim"), ("FxAnim", "FxGone")])
+    assert (_rows(pdir, "FxAnim"), _rows(pdir, "FxGone")) == (before, other)
+
+
+def test_a_page_name_with_an_accented_capital_keeps_its_rows(fx_install, tmp_path):
+    """The tables' indexes know no case for A to Z only: a name is looked up as it is spelt."""
+    from ctgedit.infra import backups
+    from ctgedit.workers import rename_worker as RW
+
+    pdir = os.path.dirname(fx_install.page("FxGenies"))
+    before = _rows(pdir, "FxGenies")
+    rename_page(pdir, "FxGenies", "KJØLING")
+    _table_rows(pdir, "equip.DBF", [{"NAME": "FxEqA", "PAGE": "KJØLING"}])
+    folder = str(tmp_path / "rename-1")
+    out = RW.rename({"pairs": [[pdir, "KJØLING", "Varme"]], "backup": folder})
+    assert _rows(pdir, "Varme") == before and _rows(pdir, "KJØLING") == {}
+    assert "Varme" in _values(pdir, "equip.DBF", "PAGE") and ["equip.dbf", "PAGE"] in out["changed"]
+    kept = [os.path.basename(e["original"]).lower() for e in backups.read_manifest(folder)["entries"]]
+    assert kept == ["equip.dbf"]
+
+
+def _content(pdir, name):
+    from ctgedit.format.projects import read_dbf_rows
+
+    (row,) = [r for r in read_dbf_rows(os.path.join(pdir, "equip.DBF")) if r["NAME"] == name]
+    return row["PAGE"].strip(), row["CONTENT"].strip()
+
+
+def test_the_pages_in_an_equipments_content_list_follow(fx_install):
+    """Content names pages and faceplates with commas between them; a list the new name does
+    not fit in is left as it is."""
+    pdir = os.path.dirname(fx_install.page("FxGenies"))
+    full = "FxGenies,%s" % ("x" * 240)  # (249 of the column's 254)
+    _table_rows(
+        pdir,
+        "equip.DBF",
+        [
+            {"NAME": "FxEqA", "CONTENT": "Other, fxgenies,FxGeniesMore,FxGenies"},
+            {"NAME": "FxEqB", "CONTENT": full},
+        ],
+    )
+    rep = rename_page(pdir, "FxGenies", "FxPumpsAndTheRest1")
+    assert _content(pdir, "FxEqA")[1] == "Other, FxPumpsAndTheRest1,FxGeniesMore,FxPumpsAndTheRest1"
+    assert _content(pdir, "FxEqB")[1] == full
+    assert rep["names"] == [("equip.dbf", "CONTENT")]
+
+
+def test_a_name_without_its_resolution_follows_when_every_resolution_does(fx_install):
+    """Equipment and menus may leave out _HD1080 / _UHD4K (the workspace opens the page of its
+    own resolution): such a name follows once no page answers to it any more."""
+    import shutil
+
+    from ctgedit.io.project import rename_pages
+
+    pdir = os.path.dirname(fx_install.page("FxAnim"))
+    for n in ("FxFeed_HD1080", "FxFeed_UHD4K"):
+        shutil.copyfile(fx_install.page("FxAnim"), os.path.join(pdir, n + ".ctg"))
+    _table_rows(pdir, "equip.DBF", [{"NAME": "FxEqA", "PAGE": "FxFeed", "CONTENT": "FxFeed,FxFeed_UHD4K"}])
+    _table_rows(pdir, "pagemenu.DBF", [{"PAGE": "FxFeed", "LEVEL1": "FxFeed", "TARGETPAGE": "FxFeed"}])
+    # one of the two: the other still answers to FxFeed
+    rename_page(pdir, "FxFeed_UHD4K", "FxInlet_UHD4K")
+    assert _content(pdir, "FxEqA") == ("FxFeed", "FxFeed,FxInlet_UHD4K")
+    rename_page(pdir, "FxInlet_UHD4K", "FxFeed_UHD4K")
+    both = [("FxFeed_HD1080", "FxInlet_HD1080"), ("FxFeed_UHD4K", "FxInlet_UHD4K")]
+    rename_pages(pdir, both)
+    assert _content(pdir, "FxEqA") == ("FxInlet", "FxInlet,FxInlet_UHD4K")
+    assert _values(pdir, "pagemenu.DBF", "PAGE")[-1] == _values(pdir, "pagemenu.DBF", "TARGETPAGE")[-1]
+    assert _values(pdir, "pagemenu.DBF", "TARGETPAGE")[-1] == "FxInlet"
+    assert _values(pdir, "pagemenu.DBF", "LEVEL1")[-1] == "FxFeed"
+    rename_pages(pdir, [(n, o) for o, n in both])
+    assert _content(pdir, "FxEqA") == ("FxFeed", "FxFeed,FxFeed_UHD4K")
+    # a page of that very name is the one meant
+    shutil.copyfile(fx_install.page("FxAnim"), os.path.join(pdir, "FxFeed.ctg"))
+    rename_pages(pdir, both)
+    assert _content(pdir, "FxEqA") == ("FxFeed", "FxFeed,FxInlet_UHD4K")

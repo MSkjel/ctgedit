@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+
 from ..infra.paths import path_key
 
 from ..format.projects import is_project_dir
@@ -61,6 +63,10 @@ def tables_warning(why: str, new: bool = False) -> str:
     return "The page is saved, but %s, so a compile would not see %s." % (why, "it" if new else "the changes")
 
 
+#: said after :func:`tables_warning` when the page's own properties wait too
+PROPS_NOT_SAVED = "Its page properties (title, area, events, keyboard commands) are not saved yet."
+
+
 def _why_refused(e: Exception, table: str) -> str:
     """Why the table that raised ``e`` cannot be written now (``table``: when it does not say
     which); '' when waiting does not help."""
@@ -112,6 +118,8 @@ def ctf_out_of_date(previous: bytes, ctf_path: str, resolver) -> str:
 
 class HistoryAndSave:
     """EditableDocument's undo / redo and save."""
+
+    ctf_ok = True  # the last save left no old .ctF behind
 
     def _save_owners(self, objs):
         """The appearance owner of each record (ctf.appearance_owners) when the page holds an
@@ -525,9 +533,17 @@ class HistoryAndSave:
             )
 
     def _batch_save_checks(self, target: str, tdir: str, in_project: bool, backup) -> None:
-        """An Update Pages save: refused when the file changed since it was opened or the
+        """A batch job's save (Update Pages, Replace All ...): refused when the page is damaged
+        (the save would drop what could not be read), its file changed since it was opened or the
         project database cannot be written; the page backed up first (``backup`` =
         (folder, reason))."""
+        if self.damage:
+            from ..format.integrity import DamagedFileError
+
+            raise DamagedFileError(
+                "the page is damaged (%s), so it was left as it is. Restore it from a backup."
+                % self.damage[0]
+            )
         ident = getattr(self, "_open_identity", None)
         if ident is not None and file_identity(target) != ident:
             raise PageChangedOnDisk(target)
@@ -571,6 +587,7 @@ class HistoryAndSave:
         pb = self.parsed.page
         objs0 = pb.objects if pb is not None else None
         saved, owners0 = objs0, None
+        ctf_page = None
         try:
             if objs0 is not None:
                 owners0 = self._save_owners(objs0)
@@ -579,20 +596,16 @@ class HistoryAndSave:
                 )
                 pb.objects = saved
             data = self.serialize()
+            # the page block of these bytes for the .ctF: the records the file holds (the save
+            # form) and its link table (the document's own gets its old entries back here)
+            ctf_page = copy.copy(pb)
         finally:
             if objs0 is not None:
                 pb.objects = objs0
             if copy_state is not None:
                 set_identity_state(self.parsed, old_state)
-        # the page block of these bytes for the .ctF: the records the file holds (the save
-        # form), the owners of the save form's own records with them (a record's owner is
-        # itself or a library record, and the save form only remeasures and renames)
-        ctf_page = pb
-        if pb is not None and saved is not objs0:
-            import copy as _copy
-
-            ctf_page = _copy.copy(pb)
-            ctf_page.objects = saved
+        # the owners of the save form's own records (a record's owner is itself or a library
+        # record, and the save form only remeasures and renames)
         ctf_owners = None
         if owners0 is not None and objs0 is not None and len(owners0) == len(saved):
             ctf_owners = [saved[i] if ow is objs0[i] else ow for i, ow in enumerate(owners0)]
@@ -782,6 +795,8 @@ class HistoryAndSave:
                 from ..io import pendingrows
 
                 self.save_warning = tables_warning(self.tables_wait, pendingrows.registered(target) is False)
+                if self.staged_page_state():
+                    self.save_warning += " " + PROPS_NOT_SAVED
             elif isinstance(e, PageRecordError):
                 self.save_warning = (
                     "The page was saved, but its project database rows were left as they were: %s." % e
@@ -798,7 +813,7 @@ class HistoryAndSave:
     ) -> str:
         """Update the files the runtime and compiler read, as CtDraw's save does."""
         notes = []
-        self._rows_ok, self._ctf_ok = True, True
+        self._rows_ok, self.ctf_ok = True, True
         pdir = os.path.dirname(os.path.abspath(target))
         is_project = is_project_dir(pdir)
         if not is_project:
@@ -894,7 +909,7 @@ class HistoryAndSave:
                     notes.append("stale fast display removed (runtime reads the .ctg)")
                     self._saved_file("removed " + p)
                 except OSError as e:
-                    self._ctf_ok = False
+                    self.ctf_ok = False
                     self.save_warning = (self.save_warning + "\n" if self.save_warning else "") + (
                         "could not remove the stale %s (%s): the "
                         "runtime keeps showing the old page" % (os.path.basename(p), e)
@@ -931,6 +946,18 @@ class HistoryAndSave:
                     self.rows_pending = False
                     pendingrows.clear(target)
         return not self.tables_wait
+
+    @property
+    def props_not_saved(self) -> bool:
+        """The last save wrote the page and the database refused its Page Properties: they are
+        the page's unsaved changes."""
+        return self.dirty and self.record_refused and bool(self.staged_page_state())
+
+    def discard_refused_props(self) -> None:
+        """The user closed the page without the properties the database refused:
+        :meth:`finish_tables` writes its row and tables without them."""
+        self.restore_staged_page_state({})
+        self._props_refused = {}
 
     def _register_rows(self, pdir: str, target: str, notes: list, page=None) -> None:
         """Write the page's project database rows (io/pgregister.register_page), of ``page`` (a

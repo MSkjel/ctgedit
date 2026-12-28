@@ -1141,10 +1141,10 @@ def _backup_page(path: str, dest_root: str, kind: str = "update-pages") -> None:
     try:
         from .project import Project
 
-        rec = Project(pdir).page_record(name)
+        rec = Project(pdir).read_page_record(name)
         if rec:
-            # the pages.DBF row (a restore of a DELETED page registers it again)
-            entry["record"] = {k: v for k, v in rec.items() if not str(k).startswith("_")}
+            # the pages.DBF row (the page's properties; a deleted page's registers it again)
+            entry["record"] = rec
     except Exception:  # noqa: BLE001 -- the page files are the backup that matters
         _note_exc("updatepages._backup_page", project=pdir, page=name)
     backups.add_entry(dest_root, kind, entry)
@@ -1271,7 +1271,9 @@ def restore_backup(
     if saved is not None:
         tags = {(path_key(s["project"]), s["page"].lower()): s.get("tag") or "" for s in saved}
     in_builder = {(str(p).strip().lower(), str(n).strip().lower()) for p, n in builder_open}
-    for k, e in enumerate(backups.read_manifest(folder).get("entries") or []):
+    # (the last kept first: Replace References changes the tables before its pages, so what was
+    # kept with a page has those changes, and the table's own copy goes back after it)
+    for k, e in reversed(list(enumerate(backups.read_manifest(folder).get("entries") or []))):
         if only is not None and k not in only:
             continue
         if e.get("original"):
@@ -1327,6 +1329,8 @@ def restore_backup(
         except Exception as ex:  # noqa: BLE001 -- one page never stops the rest
             _note_exc("updatepages.restore_backup", project=pdir, page=name)
             rep.failed.append("%s: %s" % (name, getattr(ex, "strerror", None) or ex))
+    for names in (rep.restored, rep.failed, rep.libraries, rep.tables, rep.changed):
+        names.reverse()  # (told in the order they were kept)
     if undo and rep.undo:
         with contextlib.suppress(Exception):
             backups.seal(undo)
@@ -1334,12 +1338,16 @@ def restore_backup(
 
 
 def _restore_page(src: str, pdir: str, name: str, names: List[str], e: dict, rep: RestoreReport) -> None:
-    """restore_backup of one page (its locks held): the page files, its pages.DBF row
-    (a deleted page) and its project database rows."""
+    """restore_backup of one page (its locks held): the page files, its pages.DBF row (its
+    properties) and its project database rows. A project database in use now refuses it before
+    anything is written; after a failure half way the page's rows are pending."""
     import json
     from ..format.fileio import write_atomic
-    from . import pgregister
+    from . import pendingrows, pgregister
 
+    page = os.path.join(pdir, name + ".ctg")
+    pgregister.probe_writable(pdir)
+    pendingrows.mark(page)
     for f in names:
         with open(os.path.join(src, f), "rb") as fh:
             write_atomic(os.path.join(pdir, f), fh.read())
@@ -1348,17 +1356,17 @@ def _restore_page(src: str, pdir: str, name: str, names: List[str], e: dict, rep
             p = os.path.join(pdir, name + ext)
             if os.path.exists(p):
                 os.remove(p)
-    rec = e.get("record")
+    rec = {k: v for k, v in (e.get("record") or {}).items() if k.upper() != "NAME"}
     if rec:
-        # a deleted page: register it again (its pages.DBF row)
         from .project import Project
 
         proj = Project(pdir)
-        if proj.page_record(name) is None:
-            proj.add_page_record(name, {k: v for k, v in rec.items() if str(k).upper() != "NAME" and v})
-    from . import pendingrows
-
-    page = os.path.join(pdir, name + ".ctg")
+        row = proj.read_page_record(name)
+        if row is None:
+            proj.add_page_record(name, rec)  # (a deleted page: registered again)
+        elif any(row.get(k, "") != v for k, v in rec.items()):
+            proj.update_page_record(name, rec)
+            pgregister.mark_uncompiled(pdir)
     if e.get("rows"):
         with open(os.path.join(src, e["rows"]), encoding="utf-8") as fh:
             saved = json.load(fh)
@@ -1366,7 +1374,6 @@ def _restore_page(src: str, pdir: str, name: str, names: List[str], e: dict, rep
         if "_error" in tables:
             # the backup could not read the rows: they are written from the restored page
             # file instead, or left pending (the next save or Update Pages run writes them)
-            pendingrows.mark(page)
             try:
                 rep.rows[name] = pgregister.register_page(pdir, name, page)
             except Exception as ex:  # noqa: BLE001 -- the marker stays and says so
@@ -1724,6 +1731,7 @@ class _Run:
     ) -> dict:
         """Save the updated page ``doc``; its record (``counts``: what the update changed)."""
         from ..editing import PageBusyError, PageChangedOnDisk, ProjectBusyError, ProjectDatabaseInUse
+        from ..format.integrity import DamagedFileError
 
         read = getattr(doc, "_disk_stamp", None)
         try:
@@ -1735,7 +1743,7 @@ class _Run:
             return page_record(
                 i, path, "db_in_use", checked=1, stale=1, detail=str(e), composites_skipped=skipped, **extra
             )
-        except (ProjectBusyError, PageBusyError) as e:
+        except (ProjectBusyError, PageBusyError, DamagedFileError) as e:
             return page_record(
                 i, path, "failed", checked=1, stale=1, detail=str(e), composites_skipped=skipped, **extra
             )

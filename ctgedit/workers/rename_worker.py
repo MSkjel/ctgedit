@@ -13,13 +13,14 @@ def backup_tables(backup: str, project_dir: str, pairs, req: dict) -> None:
     """Back up the project tables whose rows a rename of ``pairs`` [(old, new)] may change,
     other than the renamed pages' own: the links of the other projects (pages.DBF) and the
     tables that name pages (equipment, menus, alarm help, [Page] parameters). Only a table
-    that holds one of the old names is copied."""
+    that holds one of the old names (with or without a resolution suffix) is copied."""
+    from ..format.textcodec import CODEC
     from ..format.fileio import find_ci
     from ..infra import backups
-    from ..io.project import PAGE_NAME_COLUMNS
+    from ..io.project import PAGE_NAME_COLUMNS, RESOLUTION_SUFFIX
     from ..infra.paths import path_key
 
-    olds = [o.lower().encode("cp1252", "replace") for o, _n in pairs]
+    olds = [RESOLUTION_SUFFIX.sub("", o.lower()) for o, _n in pairs]
     here = path_key(project_dir)
     others = [d for d in req.get("link_dirs") or () if path_key(d) != here]
     names = list(PAGE_NAME_COLUMNS) + ["param.dbf"] if req.get("names", True) else []
@@ -34,7 +35,7 @@ def backup_tables(backup: str, project_dir: str, pairs, req: dict) -> None:
                     data = fh.read()
             except OSError:  # swallow-ok: an unreadable table is not renamed in either
                 continue
-            low = data.lower()
+            low = data.decode(CODEC, "replace").lower()
             if any(o in low for o in olds):
                 backups.backup_file(backup, "rename", path, data, once=True, what="table")
 
@@ -49,6 +50,7 @@ def rename(req: dict, progress=None, skip_now=None) -> dict:
     for d, old, new in req.get("pairs") or ():
         by_dir.setdefault(d, []).append((old, new))
     ans: dict = {"format": FORMAT, "done": [], "failed": [], "changed": [], "errors": []}
+    followed: set = set()  # (each link is renamed once: for the page it named)
     for j, (d, pairs) in enumerate(by_dir.items()):
         project = os.path.basename(os.path.normpath(d))
 
@@ -67,6 +69,7 @@ def rename(req: dict, progress=None, skip_now=None) -> dict:
                 names=bool(req.get("names", True)),
                 link_dirs=req.get("link_dirs") or (),
                 progress=step,
+                done=followed,
             )
         except RenameStopped:
             break

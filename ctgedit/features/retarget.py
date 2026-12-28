@@ -27,6 +27,11 @@ _PAGE_COMMANDS = frozenset(("ENTRY_FUNC", "EXIT_FUNC", "BGND_FUNC", "READY_FUNC"
 _PART = re.compile(r"[^\W\d_]+|\d+|[^\w\s.-]+")
 
 
+def _key(kind: str, text: str) -> str:
+    """What tells a text of ``kind`` from another: a tag's name has no case."""
+    return text.lower() if kind == TAG else text
+
+
 @dataclass
 class Row:
     """One text of the page and what it becomes."""
@@ -78,7 +83,7 @@ class Retarget:
         rows: Dict[tuple, Row] = {}
 
         def add(kind: str, text: str, index: int) -> Row:
-            row = rows.setdefault((kind, text.lower()), Row(kind, text, text))
+            row = rows.setdefault((kind, _key(kind, text)), Row(kind, text, text))
             row.count += 1
             if index >= 0 and index not in row.objects:
                 row.objects.append(index)
@@ -161,15 +166,15 @@ class Retarget:
             # (the inputs last: a genie composed again may move the records after it)
             for kind in (TAG, LABEL, NAME, INPUT):
                 rep.add(self._apply(kind))
-        left = {(r.kind, r.old.lower()) for r in self._read()}
-        put = {(r.kind, r.new.lower()) for r in self.rows if r.changed}
+        left = {(r.kind, _key(r.kind, r.old)) for r in self._read()}
+        put = {(r.kind, _key(r.kind, r.new)) for r in self.rows if r.changed}
         for r in self.rows:
-            key = (r.kind, r.old.lower())
+            key = (r.kind, _key(r.kind, r.old))
             r.done = r.changed and (key not in left or key in put)  # (still there: refused)
         return rep
 
     def _apply(self, kind: str) -> FR.ReplaceReport:
-        rows = {r.old.lower(): r for r in self.rows if r.kind == kind and r.changed}
+        rows = {_key(kind, r.old): r for r in self.rows if r.kind == kind and r.changed}
         if not rows:
             return FR.ReplaceReport()
         scopes, match = _FIND[kind]
@@ -178,7 +183,10 @@ class Retarget:
         opts = FR.FindOptions(text, frozenset(scopes), match, regex=True, inside_genies=False, **self._flags)
 
         def new_text(m) -> str:
-            return rows[m.group(0).lower()].new
+            row = rows.get(_key(kind, m.group(0)))
+            if kind == TAG and m.span() not in {(a, b) for a, b, _w in TU.name_spans(m.string)}:
+                row = None  # (a part of a longer name, a function, a text: not what the row lists)
+            return m.group(0) if row is None else row.new
 
         pf = FR.page_fields(self.doc)
         takes = {e.index for e in pf.entries if self._takes(e)}

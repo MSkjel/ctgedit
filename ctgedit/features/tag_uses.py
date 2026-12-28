@@ -54,8 +54,13 @@ class TagUse:
 
 def names_in(text: str, command: bool) -> List[Tuple[str, bool]]:
     """(name, written) of each tag name ``text`` uses."""
+    return [(text[a:b], written) for a, b, written in name_spans(text, command)]
+
+
+def name_spans(text: str, command: bool = False) -> List[Tuple[int, int, bool]]:
+    """(start, end, written) of each tag name ``text`` uses."""
     toks = [t for t in L.tokenize(text) if t.kind != L.COMMENT]
-    out: List[Tuple[str, bool]] = []
+    out: List[Tuple[int, int, bool]] = []
     for k, t in enumerate(toks):
         word = text[t.start : t.end]
         prev = toks[k - 1] if k > 0 else None
@@ -71,13 +76,13 @@ def names_in(text: str, command: bool) -> List[Tuple[str, bool]]:
             call = _call_of(text, toks, k)
             if call in WRITE_FUNCTIONS:
                 written = True
-            out.append((word, written))
+            out.append((t.start, t.end, written))
         elif t.kind == L.STRING:
             call = _call_of(text, toks, k)
             if call in NAME_FUNCTIONS and prev is not None and text[prev.start : prev.end] == "(":
                 inner = word[1:-1] if len(word) >= 2 and word.endswith('"') else word[1:]
                 if inner and '"' not in inner:
-                    out.append((inner, call in WRITE_FUNCTIONS))
+                    out.append((t.start + 1, t.start + 1 + len(inner), call in WRITE_FUNCTIONS))
     return out
 
 

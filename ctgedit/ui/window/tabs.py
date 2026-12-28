@@ -562,7 +562,7 @@ class DocumentTabs:
                     "warning",
                 )
                 return False
-            if doc.dirty and not self.save():
+            if doc.dirty and not self._save_to_close(doc):
                 return False
         return True
 

@@ -225,6 +225,9 @@ class PageFiles:
                 actions=(("Show in Explorer", lambda p=lib: self._reveal_in_explorer(p)),),
             )
             return
+        if self._show_element_tab(doc.path, doc.element_name):
+            say(self, "%s is open already. This is its tab." % doc.display_name, "warning")
+            return
         # (a new element hides nothing: its tab's activation; the tab shown keeps its own)
         self.set_document(doc)
         self._locked.clear()
@@ -358,6 +361,11 @@ class PageFiles:
                 if errors is not None:
                     errors.append("%s was not saved: it changed in its library." % doc.display_name)
                 return False
+        if in_place and doc.name_taken():
+            # (its first save: the library had the name already, or has it since)
+            r = self._confirm_replace_new(errors)
+            if r != "replace":
+                return r == "saved"  # saved under another name / cancelled
         thumb = None
         with contextlib.suppress(Exception):
             thumb = self._element_thumbnail()

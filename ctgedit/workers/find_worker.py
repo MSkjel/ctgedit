@@ -71,12 +71,15 @@ def open_page(path: str, prefilter=None):
     """The page as a document, or None when ``prefilter`` (find_replace.PagePrefilter) says
     it cannot hold a hit (it is then not parsed)."""
     from ..editing import EditableDocument, read_with_identity
+    from ..format import integrity
 
-    # (with the identity of the file read: Replace All's batch save checks it)
+    # (with the identity of the file read and its damage: Replace All's batch save checks them)
     data, identity = read_with_identity(path)
     if prefilter is not None and not prefilter.may_match(path, data):
         return None
-    return EditableDocument.from_bytes(data, path, identity=identity)
+    doc = EditableDocument.from_bytes(data, path, identity=identity)
+    doc.damage = tuple(integrity.problems(doc.parsed, len(data)))
+    return doc
 
 
 def search_page(path: str, opts, prefilter=None) -> Optional[list]:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ..infra.paths import lib_path_dirs, path_key
+from ..io.project import RESOLUTION_SUFFIX
 
 
 import os
@@ -52,7 +53,6 @@ EVENT_FIELDS = (
     ("DEACT_FUNC", "On deactivate"),
 )
 _INIT_CALL = re.compile(r"\bWorkspace_Init\s*\(", re.I)
-_RES_SUFFIX = re.compile(r"_(HD1080|UHD4K)$", re.I)
 
 ERROR, WARNING, INFO = "error", "warning", "info"
 _LEVEL_ORDER = {ERROR: 0, WARNING: 1, INFO: 2}
@@ -423,7 +423,7 @@ def _check_default_page(p: Pane, ctx: PageContext, own: str, add) -> None:
                         "default-page-missing",
                     )
                 )
-            m = _RES_SUFFIX.search(page)
+            m = RESOLUTION_SUFFIX.search(page)
             if m and ctx.resolution and m.group(1).upper() != ctx.resolution.upper():
                 add(
                     Finding(
@@ -714,7 +714,7 @@ def page_resolution(page_name: str, template_element: str = "", width: int = 0) 
             return "HD1080"
         if res in ("4K", "UHD4K"):
             return "UHD4K"
-    m = _RES_SUFFIX.search(page_name or "")
+    m = RESOLUTION_SUFFIX.search(page_name or "")
     if m:
         return m.group(1).upper()
     if width == 1920:

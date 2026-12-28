@@ -35,6 +35,7 @@ class Snapshot:
     title: str = ""
     saved_at: float = 0.0
     base_stamp: Optional[Tuple[int, int]] = None
+    base_sha1: str = ""  # the stored block an element's changes were made to ('' = none, new)
     size: int = 0
     extra: dict = field(default_factory=dict)
     started: int = 0  # the writing process's start time (pids are reused)
@@ -48,9 +49,13 @@ class Snapshot:
         return os.path.join(autosave_dir(), self.key + META_EXT)
 
     def changed_on_disk(self) -> bool:
-        """The document's file on disk is not the one the copy started from
-        (saved by another program since, or gone)."""
-        if self.kind != "page" or self.base_stamp is None:
+        """The document's file on disk (an element: its block in the library) is not the
+        one the copy started from (saved since, or gone; a new element: its name is taken)."""
+        if self.kind == "element":
+            from ..format.element import stored_block_sha1
+
+            return (stored_block_sha1(self.path, self.element) or "") != self.base_sha1
+        if self.base_stamp is None:
             return False
         try:
             st = os.stat(self.path)
@@ -175,6 +180,7 @@ def describe(doc) -> Snapshot:
             element_kind=doc.kind,
             new=doc.is_new,
             title=doc.display_name,
+            base_sha1=doc.baseline_block_sha1() or "",
         )
         snap.extra = {
             "template_edited": sorted(int(h) for h in (getattr(doc, "_template_edited", ()) or ())),
@@ -197,21 +203,21 @@ def describe(doc) -> Snapshot:
     return snap
 
 
-def save_document(doc) -> Snapshot:
-    """Write the recovery copy of ``doc`` now."""
+def save_document(doc, taken=()) -> Snapshot:
+    """Write the recovery copy of ``doc`` now. ``taken``: the keys of the other open
+    documents' copies (two copies of one page restored: each tab keeps its own)."""
     snap = describe(doc)
+    key, n = snap.key, 2
+    while snap.key in taken:
+        snap.key, n = "%s-%d" % (key, n), n + 1
     return write(snap, doc.serialize())
 
 
 def forget_document(doc) -> None:
     """``doc`` was saved / closed / reverted: its copy is not needed."""
-    from ..editing import ElementDocument
-
-    element = doc.element_name if isinstance(doc, ElementDocument) else ""
-    remove(key_for(doc.path, element))
-    old = getattr(getattr(doc, "ui", None), "autosave_key", None)
-    if old:
-        remove(old)
+    key = getattr(getattr(doc, "ui", None), "autosave_key", None)
+    if key:
+        remove(key)
 
 
 def restore_document(snap: Snapshot):
@@ -237,6 +243,9 @@ def restore_document(snap: Snapshot):
             doc = ElementDocument.new_element(
                 snap.path, snap.element, snap.element_kind or "symbol", page_size=size
             )
+        elif snap.changed_on_disk():
+            # (the save asks before it replaces the version stored since)
+            doc.recovered_from_block(snap.base_sha1)
         doc._template_edited = set(snap.extra.get("template_edited") or ())
         doc.parsed = parsed
         doc._rerender_page()
@@ -265,6 +274,6 @@ def _log_restore(snap: Snapshot, size: int) -> None:
         size,
         when,
         snap.pid,
-        "; the page file changed on disk since" if snap.changed_on_disk() else "",
+        "; it was saved again or removed since" if snap.changed_on_disk() else "",
     )
     logsetup.remember("recovery", "%s <- recovery copy of %s" % (what, when))

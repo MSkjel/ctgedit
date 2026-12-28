@@ -197,3 +197,28 @@ def test_fast_display_speedups_do_not_change_the_bytes(fx_install, monkeypatch):
     assert doc._ctf_pre["ok"] is True
     doc.save()
     assert "fast display rebuilt" in doc.save_report
+
+
+def test_the_fast_display_has_the_saved_pages_link_table(fx_install):
+    """The save drops the library links nothing uses any more: the .ctF gets the table as it
+    was saved. With the old one under the new count its records could not be read at all."""
+    from ctgedit.editing import EditableDocument
+    from ctgedit.format import ctf as CTF
+    from ctgedit.format.container import Container
+    from ctgedit.format.page import parse_page
+
+    path = fx_install.page("FxParts")
+    with open(path, "rb") as fh:
+        data = fh.read()
+    with open(path[:-1] + "F", "wb") as fh:
+        fh.write(CTF.build_ctf(data, path))
+    for element in ("fx_agitator_mixer", "fx_picture"):
+        doc = EditableDocument.open(path)
+        doc.delete_objects([i for i, link in doc.genie_instances() if link[1] == element])
+        doc.save()
+        with open(path, "rb") as fh, open(path[:-1] + "F", "rb") as fast:
+            data, disk = fh.read(), fast.read()
+        c = Container.parse(disk)
+        page = parse_page(c.block("page"), c.word2)
+        assert len(page.objects) == page.object_count > 100, element
+        assert disk == CTF.build_ctf(data, path), element

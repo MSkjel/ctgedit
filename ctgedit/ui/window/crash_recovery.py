@@ -43,6 +43,7 @@ class CrashRecovery:
 
     def restore_recovered(self, snaps) -> int:
         from ...infra import autosave, logsetup
+        from ..recovery import controller
 
         n, failed = 0, []
         for s in snaps:
@@ -69,7 +70,7 @@ class CrashRecovery:
                 # (the new tab's hidden objects: its activation; the tab shown keeps its own)
                 self.set_document(doc)
             self._locked.clear()
-            autosave.remove(s.key)
+            controller().restored(doc, s)
             n += 1
             logsetup.get("autosave").info("restored the recovery copy of %s (%s)", s.title, s.path)
         self._update_title()

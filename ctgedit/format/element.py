@@ -1242,6 +1242,17 @@ def _genie_form(
     return writer.serialize_page_block(pb2, blk.data)[: -writer.PAGE_TRAILING_PAD]
 
 
+def stored_block_sha1(lib_path: str, name: str) -> Optional[str]:
+    """The SHA-1 (hex) of element ``name``'s block as library ``lib_path`` stores it now, None
+    when it is not stored (or the library cannot be read)."""
+    try:
+        lib = LibraryFile.open(lib_path)
+    except OSError, ValueError:
+        return None
+    s = lib.find(name)
+    return hashlib.sha1(stored_content(lib, s)).hexdigest() if s is not None else None
+
+
 def element_changed_on_disk(pe: ParsedElement) -> bool:
     """True when THIS element's stored block differs from what was opened
     (another tool / tab rewrote it). The library FILE stamp is the wrong test

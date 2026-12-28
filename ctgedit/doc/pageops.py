@@ -433,6 +433,12 @@ class PageEdits:
         self._apply(label, lambda: apply(new), lambda: apply(old))
         return True
 
+    def start_without_keyboard_rows(self) -> None:
+        """A new page has no page keyboard commands, as in CtDraw: those a gone page of this
+        name left in pgkey.DBF go with the first save."""
+        if self.page_keyboard_commands():
+            self._page_keys_staged = []
+
     def staged_page_state(self) -> dict:
         """The staged pages.DBF edits + keyboard commands (what a recovery
         copy keeps beside the page bytes); {} when nothing is staged."""

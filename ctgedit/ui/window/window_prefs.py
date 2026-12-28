@@ -463,7 +463,7 @@ class WindowPrefs:
             r = self._ask_save_on_close(doc, pending, "closing")
             if r == SAVE:
                 try:
-                    ok = self._apply_pending_windows(pending) and (not doc.dirty or self.save())
+                    ok = self._apply_pending_windows(pending) and (not doc.dirty or self._save_to_close(doc))
                 except Exception as ex:  # noqa: BLE001 -- never close over a failed save
                     _note_exc("shell.closeEvent")
                     ok = False
@@ -488,7 +488,7 @@ class WindowPrefs:
                 self,
                 "Could not close the window: %s %s not saved."
                 % (
-                    ", ".join(os.path.basename(d.path) for d in reversed(unsaved)),
+                    ", ".join(self._unsaved_name(d) for d in reversed(unsaved)),
                     "was" if len(unsaved) == 1 else "were",
                 ),
                 "warning",

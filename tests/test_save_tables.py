@@ -66,6 +66,12 @@ def _last(win):
     return centre(win).entries[-1]
 
 
+def _said(win):
+    from ctgedit.ui.notify import centre
+
+    return centre(win).entries
+
+
 def test_close_leaves_a_warning_and_the_tables_follow(win):
     from ctgedit.io import pendingrows
 
@@ -115,7 +121,9 @@ def test_page_properties_wait_for_pages_dbf(win):
     try:
         win.answers = ["Close"]
         assert win.save()
-        assert win.asked[0][0] == SENTENCE % "pages.DBF"
+        assert win.asked[0][0].startswith(SENTENCE % "pages.DBF")
+        assert win.asked[0][0].endswith("are not saved yet.")
+        assert "page properties are not saved yet" in _last(win).text
         assert win.doc.dirty and _title(win) == before
     finally:
         close()
@@ -165,3 +173,68 @@ def test_a_read_only_table_is_called_that(win):
         assert "but pgdynobj.DBF is read-only, so" in win.asked[0][0]
     finally:
         os.chmod(path, 0o666)
+
+
+def _close_tab(win):
+    return win._close_doc_tab(win.doc_tabs.currentIndex())
+
+
+@pytest.mark.parametrize("close_it", [_close_tab, lambda win: win.close()], ids=["tab", "window"])
+def test_a_close_keeps_page_properties_that_are_not_saved(win, close_it):
+    """Save before a close, pages.DBF in use: the page stays open with its properties, which
+    are written once the table is free."""
+    before, doc = _title(win), win.doc
+    doc.set_page_record({"TITLE": "Kept"})
+    close = hold(_table(win, "pages.DBF"), share=1)
+    try:
+        win.answers = ["Save", "Close"]
+        assert not close_it(win)
+        assert win.doc is doc and doc.dirty and _title(win) == before
+        assert any("page properties are not saved yet" in e.text for e in _said(win))
+        win._try_tables()
+        assert doc.page_record_staged() == {"TITLE": "Kept"}
+    finally:
+        close()
+    win._try_tables()
+    assert _title(win) == "Kept" and not doc.dirty
+    assert close_it(win)
+
+
+def test_a_list_of_unsaved_pages_keeps_them_too(win, fx_page, monkeypatch):
+    from ctgedit.ui.dialog.save_changes import SaveChangesDialog
+
+    first = win.doc
+    win.open_document(fx_page("FxInputs"))
+    win.save()
+    for e in win._docs:
+        e["doc"].set_page_record({"TITLE": "Kept"})
+    monkeypatch.setattr(type(win), "_exec_save_changes", staticmethod(lambda dlg: SaveChangesDialog.SAVE))
+    close = hold(_table(win, "pages.DBF"), share=1)
+    try:
+        win.answers = ["Close", "Close"]
+        assert not win.close()
+        assert len(win._docs) == 2 and first.page_record_staged() == {"TITLE": "Kept"}
+        assert _last(win).text == "Could not close the pages: FxShapes (page properties) was not saved."
+    finally:
+        close()
+
+
+def test_discard_closes_without_them(win):
+    """The properties go when the user says so, and the page still gets its row."""
+    from ctgedit.format.fileio import find_ci
+    from ctgedit.io.project import Project
+
+    pdir = os.path.dirname(win.doc.path)
+    path = os.path.join(pdir, "FxFresh.ctg")
+    close = hold(find_ci(pdir, "pages.DBF"), share=1)
+    try:
+        win.answers = ["Close", "Discard"]
+        win._save_to(path)
+        win.doc.set_page_record({"TITLE": "Not wanted"})
+        assert _close_tab(win) and not win._docs
+        win._try_tables()
+    finally:
+        close()
+    win._try_tables()
+    row = Project(pdir).page_record("FxFresh")
+    assert row is not None and row["TITLE"] != "Not wanted"

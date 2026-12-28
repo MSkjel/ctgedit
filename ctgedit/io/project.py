@@ -345,22 +345,26 @@ class Project:
                 d.touch()
         return out
 
-    def rename_page_links(self, renames: dict) -> list[tuple]:
+    def rename_page_links(self, renames: dict, done: Optional[set] = None) -> list[tuple]:
         """Point Previous / Next / Parent at the new names of ``renames`` ({old lower case:
-        new}); returns (page, column) of each."""
+        new}); returns (page, column) of each. ``done``: :func:`_rename_values`."""
         p = self._pages_path()
         if not p:
             return []
-        return [(row.get("NAME", "").strip(), c) for row, c in _rename_values(p, PAGE_LINK_COLUMNS, renames)]
+        hits = _rename_values(p, PAGE_LINK_COLUMNS, renames, done=done)
+        return [(row.get("NAME", "").strip(), c) for row, c in hits]
 
-    def rename_page_names(self, renames: dict) -> list[tuple]:
+    def rename_page_names(self, renames: dict, bases: dict, done: Optional[set] = None) -> list[tuple]:
         """Give the equipment, menu, alarm help and [Page] parameter entries naming a page of
-        ``renames`` ({old lower case: new}) its new name; returns (table, column) of each."""
+        ``renames`` ({old lower case: new}) its new name; returns (table, column) of each.
+        ``bases``: :func:`_resolution_renames`, ``done``: :func:`_rename_values`."""
         out = []
         for table, cols in PAGE_NAME_COLUMNS.items():
             p = self._table_path(table)
             if p:
-                out += [(table, c) for _row, c in _rename_values(p, cols, renames)]
+                out += [(table, c) for _row, c in _rename_values(p, cols, renames, done=done)]
+                cols = ANY_RESOLUTION_COLUMNS.get(table, ()) if bases else ()
+                out += [(table, c) for _row, c in _rename_values(p, cols, bases, done=done)] if cols else []
         p = self._table_path("param.dbf")
         if p:
             keys = {k.lower() for k in PAGE_PARAMETERS}
@@ -371,7 +375,8 @@ class Project:
                     and row.get("NAME", "").strip().lower() in keys
                 )
 
-            out += [("param.dbf", c) for _row, c in _rename_values(p, ("DATA",), renames, page_parameter)]
+            hits = _rename_values(p, ("DATA",), renames, page_parameter, done)
+            out += [("param.dbf", c) for _row, c in hits]
         return out
 
     def _pages_path(self) -> str | None:
@@ -462,24 +467,45 @@ PAGE_LINK_COLUMNS = ("PREV_PAGE", "NEXT_PAGE", "PARENT")
 
 #: the columns of other tables that name a page: equipment, menus, alarm help pages
 PAGE_NAME_COLUMNS = {
-    "equip.dbf": ("PAGE", "HELP"),
+    "equip.dbf": ("PAGE", "HELP", "CONTENT"),
     "pagemenu.dbf": ("PAGE", "TARGETPAGE"),
     **{
         t + ".dbf": ("HELP",)
         for t in ("digalm", "anaalm", "advalm", "argdig", "argana", "hresalm", "tsdig", "tsana", "dbptalm")
     },
 }
+#: the columns that hold several pages, with commas between them
+PAGE_LIST_COLUMNS = ("CONTENT",)
+#: the columns where a page made once per display resolution may be named without its suffix
+ANY_RESOLUTION_COLUMNS = {"equip.dbf": ("PAGE", "CONTENT"), "pagemenu.dbf": ("PAGE", "TARGETPAGE")}
+#: that suffix: the workspace opens the page of its own resolution
+RESOLUTION_SUFFIX = re.compile(r"_(HD1080|UHD4K)$", re.I)
 #: the [Page] parameters that name a page
 PAGE_PARAMETERS = ("Startup", "HomePage", "Splash")
 
 
-def _rename_values(path: str, cols, renames: dict, where=None) -> list[tuple]:
+def _resolution_renames(project_dir: str, renames: dict) -> dict:
+    """``renames`` ({old lower case: new}) for the names without a resolution suffix: {old: new}
+    of the pages whose every resolution in the project takes the same new name."""
+    pages = {os.path.splitext(f)[0].lower() for f in os.listdir(project_dir) if f.lower().endswith(".ctg")}
+    made: dict = {}
+    for page in pages:
+        base = RESOLUTION_SUFFIX.sub("", page)
+        if base not in pages:
+            made.setdefault(base, set()).add(RESOLUTION_SUFFIX.sub("", renames.get(page, "")))
+    return {base: new for base, (new, *more) in made.items() if new.lower() not in ("", base) and not more}
+
+
+def _rename_values(path: str, cols, renames: dict, where=None, done: Optional[set] = None) -> list[tuple]:
     """Set the columns ``cols`` of table ``path`` that hold an old name of ``renames`` ({old
     lower case: new}) to its new name, in the rows ``where(row)`` allows; returns (row, column)
-    of each."""
+    of each. In a list each name counts. ``done``: the (table, record, column, place in the
+    list) renamed already, left as they are; these are added."""
     from ..format.dbf import Dbf
 
     out = []
+    done = set() if done is None else done
+    table = path_key(path)
     with Dbf(path) as d:
         cols = [c for c in cols if c in d.fmap]
         if not cols:
@@ -488,16 +514,29 @@ def _rename_values(path: str, cols, renames: dict, where=None) -> list[tuple]:
             r = d.read(i)
             if r[:1] == b"*":
                 continue
-            hit = [c for c in cols if d.field(r, c).strip().lower() in renames]
-            if not hit:
-                continue
-            row = d.decode(r)
-            if where is not None and not where(row):
-                continue
-            for c in hit:
-                row[c] = renames[row[c].strip().lower()]
+            row = None
+            for c in cols:
+                text = d.field(r, c)
+                names = text.split(",") if c in PAGE_LIST_COLUMNS else [text]
+                hit = [
+                    k
+                    for k, n in enumerate(names)
+                    if n.strip().lower() in renames and (table, i, c, k) not in done
+                ]
+                for k in hit:
+                    old = names[k].strip()
+                    names[k] = names[k].replace(old, renames[old.lower()])
+                text = ",".join(names)
+                if not hit or len(text) > d.fmap[c][1]:  # (a longer list would lose its last page)
+                    continue
+                row = row or d.decode(r)
+                if where is not None and not where(row):
+                    break
+                row[c] = text
                 out.append((row, c))
-            d.write(i, d.encode(row))
+                done.update((table, i, c, k) for k in hit)
+            if row is not None:
+                d.write(i, d.encode(row))
         if out:
             d.touch()
     return out
@@ -515,12 +554,15 @@ def rename_pages(
     names: bool = True,
     link_dirs: Sequence[str] = (),
     progress=None,
+    done: Optional[set] = None,
 ) -> dict:
     """Rename pages ``pairs`` [(old, new)] of ``project_dir`` in one go: their .ctg and .ctF,
     pages.DBF rows and page table rows; with ``links`` the Previous / Next / Parent naming them,
     with ``names`` the equipment, menu, alarm help and [Page] parameter entries
     (Project.rename_page_names), in the project and in ``link_dirs``. Names may swap. A failure,
-    or ``progress(i, n, step)`` returning False (RenameStopped), changes nothing."""
+    or ``progress(i, n, step)`` returning False (RenameStopped), changes nothing. ``done``: what
+    the run's other projects renamed in the tables (:func:`_rename_values`): one project's new
+    name may be another's old one."""
     import contextlib
 
     from . import pgregister, pendingrows
@@ -555,6 +597,7 @@ def rename_pages(
             raise RenameStopped()
 
     proj = Project(project_dir)
+    followed = set(done or ())
     with contextlib.ExitStack() as locks:
         for o, n in spelt:
             locks.enter_context(projectlock.page(os.path.join(project_dir, o + ".ctg")))
@@ -565,6 +608,7 @@ def rename_pages(
                 find_ci(project_dir, n + ".ctg") is not None or proj.page_record(n) is not None
             ):
                 raise FileExistsError("project %s already has a page %s" % (project, n))
+        bases = _resolution_renames(project_dir, renames)
         # every file goes to a spare name first, then to its own: a swap needs no third page
         spare_name = "~ctgedit-rename-%d-%d" % (os.getpid(), time.time_ns()) + "-%d%s"
         moves = []
@@ -587,14 +631,14 @@ def rename_pages(
             step(1)
             rep["records"] = proj.rename_page_records(renames)
             step(2)
-            rep["tables"] = pgregister.rename_page_rows(project_dir, renames)
+            rep["tables"] = pgregister.rename_page_rows(project_dir, spelt)
             for k, d in enumerate([project_dir] + others):
                 step(3 + k)
                 other = d is not project_dir
                 with projectlock.project(d) if other else contextlib.nullcontext():
                     p = Project(d) if other else proj
-                    got = p.rename_page_links(renames) if links else []
-                    named = p.rename_page_names(renames) if names else []
+                    got = p.rename_page_links(renames, followed) if links else []
+                    named = p.rename_page_names(renames, bases, followed) if names else []
                     if other and (got or named):
                         pgregister.mark_uncompiled(d)
                 tag = os.path.basename(os.path.normpath(d)) + "\\" if other else ""
@@ -613,6 +657,8 @@ def rename_pages(
             for n in pending.values():
                 pendingrows.mark(n)
         rep["renamed"] = spelt
+        if done is not None:
+            done.update(followed)
         for o in set(pending) - set(pending.values()):
             pendingrows.clear(o)
         for o, _n in spelt:

@@ -292,8 +292,9 @@ Project > Rename Pages… renames a project's pages, one or many at once.
    tip.
 3. **Rename** renames each page's files and database rows. **Update the pages that link to them**
    also changes other pages' Previous, Next and Parent page. **Update the project's tables that
-   name them** changes equipment pages, menu items, alarm help pages and the startup, home and
-   splash pages.
+   name them** changes equipment pages and content, menu items, alarm help pages and the startup,
+   home and splash pages. An equipment or menu name without `_HD1080` or `_UHD4K` changes when
+   every resolution of that page is renamed.
 
 Close the pages in the Graphics Builder first. Pages open here stay open and save under their new
 name. **Undo Rename** gives the old names back, also from the rename's message in the bell after

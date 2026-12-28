@@ -832,23 +832,31 @@ class AutoChanges:
             self._follow_used_by_windows()
 
     def _confirm_replace_new(self, errors=None) -> str:
-        """The first save of a new page whose file exists now: 'replace' | 'saved' (saved
-        under another name) | 'cancel' (the default)."""
-        name = os.path.basename(self.doc.path)
+        """The first save of a new page whose file exists now, or of a new library element
+        whose library has one of its name: 'replace' | 'saved' (saved under another name) |
+        'cancel' (the default)."""
+        doc = self.doc
+        if isinstance(doc, ElementDocument):
+            name, what, where = doc.display_name, doc.kind_noun, "in the library"
+            title, text = "Element Already Exists", "The library already has a %s %s." % (what, name)
+        else:
+            name, what, where = os.path.basename(doc.path), "page", "on disk"
+            title = "Page Already Exists"
+            text = "%s already exists. It was saved after this new page was started here." % name
         got = ask_save_over(
             self,
-            "Page Already Exists",
-            "%s already exists. It was saved after this new page was started here." % name,
+            title,
+            text,
             "Replace",
-            detail="Replacing it loses the page that is on disk now. Save this page under another "
-            "name instead?",
+            detail="Replacing it loses the %s that is %s now. Save this %s under another "
+            "name instead?" % (what, where, what),
         )
         if got == OVERWRITE:
             return "replace"
         if got == SAVE_AS:
             return "saved" if self.save_as() else "cancel"
         if errors is not None:
-            errors.append("%s was not saved: a newer page has that name." % name)
+            errors.append("%s was not saved: there is a %s of that name already." % (name, what))
         return "cancel"
 
     def _compile_reads(self, errors=None) -> bool:
@@ -911,9 +919,9 @@ class AutoChanges:
         except Exception as e:  # noqa: BLE001 -- a refused save must never escape
             _note_exc("open_genie_updates._save_to")
             return self._save_failed(path or self.doc.path, e, errors, offer_save_as=in_place)
-        from ..recovery import AutosaveController
+        from ..recovery import controller
 
-        AutosaveController.forget(self.doc)
+        controller().saved(self.doc)
         self._watch(self.doc.path)  # a replace drops the watch
         warning = getattr(self.doc, "save_warning", "")
         if warning:
@@ -936,6 +944,22 @@ class AutoChanges:
             self._after_save_checks(errors)
         self._page_saved()
         return True
+
+    def _save_to_close(self, doc) -> bool:
+        """Save ``doc`` (the page shown) before it closes. False when it stays open: the save
+        failed, or left something unsaved (Page Properties the database refused)."""
+        if not self.save():
+            return False
+        if doc.dirty:
+            left = "its page properties are" if doc.props_not_saved else "some of its changes are"
+            say(self, "%s stays open: %s not saved yet." % (self._doc_name(doc), left), "warning")
+        return not doc.dirty
+
+    @staticmethod
+    def _unsaved_name(doc, name: str = "") -> str:
+        """``name`` of a page a close could not save, and what of it when not all."""
+        name = name or os.path.basename(doc.path)
+        return "%s (page properties)" % name if doc.props_not_saved else name
 
     def _ask_tables_again(self, doc) -> None:
         """The page is saved and its project's tables are in use: try them again, or leave them
@@ -973,7 +997,7 @@ class AutoChanges:
         shown = {id(e["doc"]) for w in type(self).editor_windows() for e in w._docs}
         for doc in list(waits):
             if id(doc) not in shown:
-                doc.restore_staged_page_state({})  # (its tab was closed without them)
+                doc.discard_refused_props()  # (its tab was closed with Discard)
             if doc.tables_wait:
                 folder = os.path.dirname(os.path.abspath(doc.path))
                 try:
@@ -998,11 +1022,16 @@ class AutoChanges:
             say(self, text, "success", key="save:%s" % doc.path)
         self._update_title()
 
+    def _fast_display_note(self) -> str:
+        """For the message of a save: the old .ctF could not be removed, or ''."""
+        return "" if self.doc.ctf_ok else "The runtime keeps showing the old page"
+
     def _tables_note(self) -> str:
         """For the message of a save: what it left of the project's tables, or ''."""
         doc = self.doc
         if doc.tables_wait:
-            return "%s, so a compile would not see the changes" % doc.tables_wait
+            props = ". Its page properties are not saved yet" if doc.props_not_saved else ""
+            return "%s, so a compile would not see the changes%s" % (doc.tables_wait, props)
         return "The project's tables were not updated" if doc.rows_pending or doc.record_refused else ""
 
     def _page_saved(self) -> None:

@@ -100,23 +100,48 @@ class AutosaveController(QtCore.QObject):
             due = now - (doc.ui.as_saved_at or now) >= minutes * 60.0
             if not (force or idle or due):
                 continue
-            try:
-                snap = autosave.save_document(doc)
-            except Exception as e:  # noqa: BLE001 -- never disturb editing
-                logsetup.get("autosave").warning("could not write the recovery copy of %s: %s", doc.path, e)
-                continue
-            if key and key != snap.key:
-                autosave.remove(key)  # the document moved (Save As)
-            doc.ui.autosave_key = snap.key
-            doc.ui.as_saved_sig = sig
-            doc.ui.as_saved_at = now
-            written.append(doc.path)
+            if self._write_copy(doc):
+                written.append(doc.path)
         if written:
             logsetup.get("autosave").info(
                 "recovery copies written: %s", ", ".join(os.path.basename(p) for p in written)
             )
         self._write_session()
         return written
+
+    def _write_copy(self, doc) -> bool:
+        """Write ``doc``'s copy now. The one it had goes once the new one is on disk (the
+        document moved, or came from it); False when it could not be written: that one stays."""
+        from ..infra import autosave, logsetup
+
+        taken = {ui_state(d).autosave_key for d in self.documents() if d is not doc}
+        try:
+            snap = autosave.save_document(doc, taken)
+        except Exception as e:  # noqa: BLE001 -- never disturb editing
+            logsetup.get("autosave").warning("could not write the recovery copy of %s: %s", doc.path, e)
+            return False
+        old = doc.ui.autosave_key
+        if old and old != snap.key:
+            autosave.remove(old)
+        doc.ui.autosave_key = snap.key
+        doc.ui.as_sig = doc.ui.as_saved_sig = _signature(doc)
+        doc.ui.as_changed_at = doc.ui.as_saved_at = _now()
+        return True
+
+    def restored(self, doc, snap) -> None:
+        """``doc`` was opened from the copy ``snap``: it has a copy of its own from now on,
+        also when copies are switched off (``snap`` stays while none can be written)."""
+        doc.ui.autosave_key = snap.key
+        self._write_copy(doc)
+
+    def saved(self, doc) -> None:
+        """``doc`` was saved: its copy goes, or holds what the save left (its page
+        properties)."""
+        if doc.dirty and ui_state(doc).autosave_key:
+            doc.ui.as_saved_sig = None  # (written later when it cannot be now)
+            self._write_copy(doc)
+        else:
+            self.forget(doc)
 
     def _write_session(self) -> None:
         """The tab list, merged with other ctgedit processes' (a crash keeps
@@ -195,7 +220,7 @@ class RecoveryDialog(QtWidgets.QDialog):
             what = "%s %s" % (s.element_kind or "element", s.title) if s.kind == "element" else s.title
             text = "%s   (%s, copy of %s)" % (what, where, when_text(s.saved_at))
             if s.changed_on_disk():
-                text += "  (the page on disk has changed since)"
+                text += "  (%s)" % self.changed_text(s)
             it = QtWidgets.QListWidgetItem(text)
             it.setFlags(it.flags() | QtCore.Qt.ItemIsUserCheckable)
             it.setCheckState(QtCore.Qt.Checked)
@@ -221,6 +246,15 @@ class RecoveryDialog(QtWidgets.QDialog):
         self.btn_discard = bb.extra[0]
         lay.addWidget(bb)
         self.setMinimumWidth(px(560))
+
+    @staticmethod
+    def changed_text(snap) -> str:
+        """What a row says when the copy's page or element was saved by somebody since."""
+        if snap.kind != "element":
+            return "the page on disk has changed since"
+        if snap.new:
+            return "the library has an element of that name now"
+        return "the element in its library has changed since"
 
     def _done(self, choice: str) -> None:
         if choice == self.DISCARD and self.selected():

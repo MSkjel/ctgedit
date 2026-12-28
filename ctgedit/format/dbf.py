@@ -515,6 +515,27 @@ class Ndx:
         walk(self.root)
         return out
 
+    def unindexed(self, count: int) -> List[int]:
+        """The records (1-based) of a table of ``count`` that no entry names."""
+        self.fh.seek(0)
+        data = self.fh.read()
+        entry = struct.Struct("<II%dx" % (self.esize - 8))
+        left = set(range(1, count + 1))
+        pages = [self.root]
+        for _n in range(len(data) // PAGE_SIZE):  # (no more, whatever its pages point at)
+            if not pages:
+                break
+            at = pages.pop() * PAGE_SIZE + 4
+            end = at + struct.unpack_from("<I", data, at - 4)[0] * self.esize
+            rows = list(entry.iter_unpack(data[at:end]))
+            below = [c for c, _r in rows if c]
+            last = struct.unpack_from("<I", data, end)[0] if end + 4 <= at - 4 + PAGE_SIZE else 0
+            if below or last:
+                pages += below + ([last] if last else [])
+            else:
+                left.difference_update(r for _c, r in rows)
+        return sorted(left)
+
     def flush(self) -> None:
         self.fh.flush()
 

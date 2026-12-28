@@ -185,7 +185,9 @@ class TabMenu:
             if k != self.doc_tabs.currentIndex():
                 self.doc_tabs.setCurrentIndex(k)
             try:
-                ok = self._apply_pending_windows(pending) and (not e["doc"].dirty or self.save())
+                ok = self._apply_pending_windows(pending) and (
+                    not e["doc"].dirty or self._save_to_close(e["doc"])
+                )
             except Exception as ex:  # noqa: BLE001  # swallow-ok: _save_failed says it
                 ok = False
                 with contextlib.suppress(Exception):
@@ -196,7 +198,8 @@ class TabMenu:
         if failed is not None:
             say(
                 self,
-                "Could not close the pages: %s was not saved." % self._tab_title(failed["doc"]),
+                "Could not close the pages: %s was not saved."
+                % self._unsaved_name(failed["doc"], self._tab_title(failed["doc"])),
                 "warning",
             )
             return False

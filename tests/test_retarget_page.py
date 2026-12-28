@@ -124,6 +124,58 @@ def test_only_the_selected_objects(doc):
     assert doc.genie_all_params(pump)["Label"] == "P-102"
 
 
+def test_a_tag_changes_only_where_its_row_stands(doc):
+    """Not inside a longer name, a function's name, a text or a comment; in the text a tag
+    function reads, yes."""
+    from ctgedit.features.find_replace import own_values
+    from ctgedit.features.retarget import TAG, Retarget
+
+    texts = [
+        ("Speed > 3", "Velocity > 3"),
+        ("Motor.Speed > 3 AND SPEED", "Motor.Speed > 3 AND Velocity"),
+        ("Speed.Field", "Speed.Field"),
+        ('StrToInt("Speed") + Speed(1)', 'StrToInt("Speed") + Speed(1)'),
+        ('TagRead("Speed") = Speed /* Speed */', 'TagRead("Velocity") = Velocity /* Speed */'),
+    ]
+    at = []
+    for k, (was, _new) in enumerate(texts):
+        i = doc.create_object("rectangle", (20, 20 + 40 * k, 60, 50 + 40 * k), None)
+        assert doc.ensure_property(i, "VISIBLE", was) is not False
+        at.append(i)
+    model = Retarget(doc)
+    rows = _rows(model, TAG)
+    assert rows["Speed"].count == 3 and {"Motor.Speed", "Speed.Field"} <= set(rows)
+    rows["Speed"].new = "Velocity"
+    rep = model.apply()
+    assert (rep.replaced, rep.problems) == (3, []) and rows["Speed"].done
+    assert [dict(own_values(doc, i))["VISIBLE"] for i in at] == [new for _was, new in texts]
+    now = _rows(Retarget(doc), TAG)
+    assert now["Velocity"].count == 3 and now["Motor.Speed"].count == now["Speed.Field"].count == 1
+
+
+def test_texts_that_differ_in_case_are_rows_of_their_own(doc):
+    from ctgedit.features.retarget import INPUT, LABEL, Retarget
+
+    pumps = [i for i, _link in doc.genie_instances() if "Label" in doc.genie_all_params(i)][:2]
+    assert len(pumps) == 2
+    for i, label in zip(pumps, ("AREA P7", "Area P7")):
+        assert doc.set_genie_binding(i, "Label", label)
+    for k, text in enumerate(("PUMP P7", "Pump P7")):
+        doc.create_object("text", (20, 20 + 40 * k, 60, 50 + 40 * k), None, text=text)
+    model = Retarget(doc)
+    assert _rows(model, INPUT)["AREA P7"].count == _rows(model, INPUT)["Area P7"].count == 1
+    assert _rows(model, LABEL)["PUMP P7"].count == _rows(model, LABEL)["Pump P7"].count == 1
+    # one changed alone, then both by the pattern
+    _rows(model, INPUT)["Area P7"].new = "Area P8"
+    model.apply()
+    assert [doc.genie_all_params(i)["Label"] for i in pumps] == ["AREA P7", "Area P8"]
+    model = Retarget(doc)
+    model.fill("P7", "P9")
+    assert not model.apply().problems and all(r.done for r in model.rows if r.changed)
+    assert [doc.genie_all_params(i)["Label"] for i in pumps] == ["AREA P9", "Area P8"]
+    assert {"PUMP P9", "Pump P9"} <= set(_rows(Retarget(doc), LABEL))
+
+
 # -------------------------------------------------------------------------------- the window
 @pytest.fixture()
 def win(fx_page):

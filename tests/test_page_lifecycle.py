@@ -786,6 +786,26 @@ def test_new_page_outside_a_project_does_not_claim_registration(win, EX, tmp_pat
     assert "registered" not in win.statusBar().currentMessage()
 
 
+@pytest.mark.parametrize("write", (False, True))
+def test_a_new_page_does_not_take_the_keyboard_commands_of_a_gone_one(fx_install, write):
+    """Rows a page deleted outside ctgedit left behind: a new page of that name shows and runs
+    none of its page keyboard commands (CtDraw starts a page with none too)."""
+    from ctgedit.editing import EditableDocument
+    from ctgedit.format.dbf import Dbf
+    from ctgedit.io.pgregister import page_keyboard_rows, set_page_keyboard_rows
+
+    folder = os.path.dirname(fx_install.page("FxAnim"))
+    ref = "fx_style.normal@XGA.<ctt"
+    set_page_keyboard_rows(folder, "FxGone", [{"KEY_SEQ": "F1", "CMD": "Old()"}])
+    d = EditableDocument.new_from_template(ref, os.path.join(folder, "FxGone.ctg"), write=write)
+    assert d.page_keyboard_commands() == []
+    d.set_page_keyboard_commands([{"KEY_SEQ": "F2", "CMD": "New()"}])
+    d.save()
+    assert [r["KEY_SEQ"] for r in page_keyboard_rows(folder, "FxGone")] == ["F2"]
+    with Dbf(os.path.join(folder, "pgkey.DBF"), writable=False) as t:
+        assert not any(t.read(i)[:1] != b"*" and t.field(t.read(i), "CMD") == "Old()" for i in range(t.nrec))
+
+
 # --------------------------------------------------------------------------- Update Pages
 def test_update_pages_only_touches_registered_pages(EX, tmp_path):
     from ctgedit.io import updatepages
@@ -978,6 +998,29 @@ def test_browser_moves_a_page_to_another_project(SA, tmp_path):
         assert "already has a page" in warned[0] and os.path.exists(new)
     finally:
         dlg.deleteLater()
+
+
+def test_a_damaged_page_is_not_moved(fx_install, monkeypatch):
+    """The copy would hold only what could be read, and the page itself goes."""
+    from ctgedit.editing import EditableDocument
+    from ctgedit.ui import lifecycle
+
+    src = fx_install.page("FxShapes")
+    data = bytearray(open(src, "rb").read())
+    page = EditableDocument.open(src).parsed
+    at = page.container.block("page").offset + page.page.data_start
+    end = at + page.page.objdata_size
+    last = page.page.objects[-1].payload_size + 8
+    struct.pack_into("<I", data, end - last, 0x7FFFFFFF)  # (the last record's length)
+    open(src, "wb").write(data)
+    assert EditableDocument.open(src).damage
+    said = []
+    monkeypatch.setattr(lifecycle, "_warn", lambda _p, _t, text: said.append(text))
+    other = fx_install.project("FxDemo")
+    assert lifecycle.move_page(None, src, ask=lambda *_a: other) is None
+    assert open(src, "rb").read() == data
+    assert not os.path.exists(os.path.join(other, "FxShapes.ctg"))
+    assert said and "damaged" in said[0]
 
 
 def test_move_targets_leave_out_the_own_project_and_name_twins(tmp_path):

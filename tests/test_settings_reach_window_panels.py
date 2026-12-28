@@ -245,7 +245,7 @@ def test_a_new_template_with_no_page_open_takes_the_page_defaults_resolution(tmp
         @classmethod
         def new_element(cls, lib, elem, kind, page_size=None):
             got["size"] = page_size
-            return types.SimpleNamespace(display_name=elem)
+            return types.SimpleNamespace(display_name=elem, path=lib, element_name=elem)
 
     monkeypatch.setattr(F, "ElementDocument", FakeElement)
     shown = []
@@ -253,6 +253,7 @@ def test_a_new_template_with_no_page_open_takes_the_page_defaults_resolution(tmp
         doc=None,
         _locked=set(),
         set_document=shown.append,
+        _show_element_tab=lambda *_a: False,
         statusBar=lambda: types.SimpleNamespace(showMessage=lambda *_a: None),
     )
     MainWindow._create_library_element(win, "template", lib, "pagecontent")
