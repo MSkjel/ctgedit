@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 #: the registered pages of the projects (folders), in project then name order
-from .batchjob import TABLE_ERRORS, table_problem
+from .batchjob import TABLE_ERRORS, append_record, table_problem
 from .batchjob import project_pages as pages_of
 
 import os
@@ -21,6 +21,10 @@ TABLE_CICODE = {
     "pagemenu.dbf": ("COMMAND",),
     "keyboard.dbf": ("CMD",),
 }
+
+
+#: what a row holds of finding_groups.locate, when its object is in a genie
+_IN_GENIE = ("genie", "fault", "given", "input", "place", "root", "inside")
 
 
 def _row(path: str, ans: List[int], f) -> dict:
@@ -44,7 +48,9 @@ def _row(path: str, ans: List[int], f) -> dict:
         "message": f.message,
         "field": f.field,
         "subject": f.subject,
+        "line": f.line,
         "column": f.column,
+        **{k: getattr(f, k) for k in _IN_GENIE if f.genie},
     }
 
 
@@ -113,6 +119,8 @@ def table_fields(project_dir: str, failed: List[str]) -> List[dict]:
 
 def table_rows(project_dir: str, f: dict, result: dict) -> List[dict]:
     """check_worker rows of one engine check of table value ``f`` (table_fields)."""
+    from ..features.page_checks import warning_text
+
     base = {
         "page": f["table"],
         "name": f["name"],
@@ -121,6 +129,7 @@ def table_rows(project_dir: str, f: dict, result: dict) -> List[dict]:
         "an": -1,
         "object": f["object"],
         "field": f["field"],
+        "label": f["label"],
         "table": f["table"],
         "record": f["record"],
     }
@@ -129,9 +138,9 @@ def table_rows(project_dir: str, f: dict, result: dict) -> List[dict]:
         rows.append(
             dict(
                 base,
-                level="warning",
+                level="info" if w.get("handled") else "warning",
                 code=str(w.get("kind") or "compile"),
-                message="%s: %s" % (f["label"], w.get("message") or ""),
+                message=warning_text(w),
                 subject=str(w.get("name") or ""),
                 line=int(w.get("line") or 0),
                 column=int(w.get("column") or 0),
@@ -157,12 +166,16 @@ def table_rows(project_dir: str, f: dict, result: dict) -> List[dict]:
 
 def function_rows(project_dir: str, result: dict) -> List[dict]:
     """check_worker rows of the engine's check of the project's Cicode files
-    (ctsim/checkFunctions)."""
+    (ctsim/checkFunctions). The first error of a project it includes is one of them
+    ('included'): the compiler stops there before it reaches this project."""
+    from ..features.page_checks import warning_text
+
     rows = []
     for level, problems in (("warning", result.get("warnings") or ()), ("error", result.get("errors") or ())):
         for w in problems:
             path, line = str(w.get("file") or ""), int(w.get("line") or 0)
             where = "%s, line %d" % (w["function"], line) if w.get("function") else "Line %d" % line
+            mild = level == "warning" and w.get("handled")
             rows.append(
                 {
                     "page": path,
@@ -171,9 +184,9 @@ def function_rows(project_dir: str, result: dict) -> List[dict]:
                     "index": -1,
                     "an": -1,
                     "object": where if line else "",
-                    "level": level,
+                    "level": "info" if mild else level,
                     "code": str(w.get("kind") or "compile") if level == "warning" else "compile",
-                    "message": str(w.get("message") or w.get("name") or ""),
+                    "message": warning_text(w),
                     "field": "",
                     "subject": str(w.get("name") or "") if level == "warning" else "",
                     "line": line,
@@ -181,6 +194,10 @@ def function_rows(project_dir: str, result: dict) -> List[dict]:
                     "file": path,
                 }
             )
+    if result.get("included"):
+        (row,) = function_rows(project_dir, {"errors": [result["included"]]})
+        says = "%s No project that includes %s compiles." % (row["message"], row["project"])
+        rows.append(dict(row, message=says, included=True))
     return rows
 
 
@@ -261,7 +278,8 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
     checks the k-th of n shares (``req['work']``: the shares, else :func:`work_of`), and each row
     has its place in '_i' (:func:`merge` puts the parts together). A helper runs one simulator
     at a time, for all the projects of one compiled project. A page or table that cannot be
-    read is named in 'failed' (``req['unread']``: those already known) and the rest goes on."""
+    read is named in 'failed' (``req['unread']``: those already known) and the rest goes on.
+    What each step finds goes to ``req['records_file']`` as it is done, when there is one."""
     from ..editing import EditableDocument
     from ..features import check_kinds as CK
     from ..features import page_checks as PC
@@ -276,7 +294,7 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
     work = req.get("work") or work_of(req["projects"], max(1, int(n)), unread)
     steps = work[int(k)]
     mine = [p for _i, _d, p in steps if p]
-    ans: dict = {"format": FORMAT, "rows": [], "checked": 0, "failed": unread, "engine": {}}
+    ans: dict = {"format": FORMAT, "rows": [], "checked": 0, "failed": unread, "engine": {}, "placed": {}}
     ans["pages"] = sum(1 for share in work for step in share if step[2])
     # (the one engine running: {compiled project: (session, its answers)})
     sessions: dict = {}
@@ -332,14 +350,16 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
         findings = list(rep.findings)
         d = os.path.dirname(os.path.abspath(path))
         s = session(d) if rep.fields else None
+        engine = PC.EngineCheck(doc)
         for f in rep.fields if s is not None else ():
             try:
-                result = check_field(s, f.text, f.kind)
+                result = check_field(s, f.text, f.kind, inputs=False)
             except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it
                 engine_failed(d, e)
                 break
-            findings.extend(CK.keep(PC.engine_findings(doc, f, result), off))
+            findings.extend(CK.keep(engine.add(f, result), off))
         ans["checked"] += 1
+        ans["placed"][path] = rep.placed
         ans["rows"].extend(dict(r, _i=i) for r in page_rows(doc, findings))
 
     def check_tables(i: int, d: str) -> bool:
@@ -363,11 +383,26 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
         except Exception as e:  # noqa: BLE001  # swallow-ok: the answer says it
             engine_failed(d, e)
             return True
-        keep(i, function_rows(d, result or {}))
+        # (an included project that is checked too has the row of its own)
+        mine = {os.path.basename(_folder(p)) for p in req["projects"]}
+        rows = function_rows(d, result or {})
+        keep(i, [r for r in rows if not (r.get("included") and r["project"].lower() in mine)])
         return True
 
     def keep(i: int, rows) -> None:
         ans["rows"].extend(dict(r, _i=i) for r in rows if CK.shown(r["code"], r["level"], off))
+
+    told = [0, 0]
+
+    def tell(path: str = "") -> None:
+        """What the step just done found, for a check that Stop ends."""
+        if not req.get("records_file"):
+            return
+        rows, failed = ans["rows"][told[0] :], ans["failed"][told[1] :]
+        told[:] = len(ans["rows"]), len(ans["failed"])
+        placed = {path: ans["placed"][path]} if path in ans["placed"] else {}
+        step = {"rows": rows, "failed": failed, "engine": ans["engine"], "placed": placed}
+        append_record(req["records_file"], dict(step, checked=len(placed)))
 
     def full(left) -> bool:
         """MAX_ROWS rows come before those of every step ``left``."""
@@ -388,6 +423,7 @@ def check(req: dict, progress=None, skip_now=None) -> dict:
                 done += 1
             elif not CK.ENGINE_CODES <= off and not check_tables(i, d):
                 break
+            tell(path)
     finally:
         close()
     return ans if req.get("part") else merge([ans])
@@ -405,17 +441,45 @@ def _share_text(share) -> str:
     return " and ".join(out + (["the tables of %s" % names(tables)] if tables else []))
 
 
+def _ended(a: dict) -> dict:
+    """The answer of a part that Stop ended, from the steps it had done."""
+    out: dict = dict(a, rows=[], checked=0, failed=[], engine={}, placed={})
+    for step in (r["record"] for r in a.get("streamed") or ()):
+        out["rows"] += step["rows"]
+        out["failed"] += step["failed"]
+        out["checked"] += step["checked"]
+        out["engine"].update(step["engine"])
+        out["placed"].update(step["placed"])
+    return out
+
+
+def _included_once(rows: List[dict]) -> List[dict]:
+    """``rows`` with one row for an included project's error, however many of the checked
+    projects include it."""
+    told, out = set(), []
+    for r in rows:
+        if r.get("included"):
+            key = (r["file"], r["line"], r["column"], r["message"])
+            if key in told:
+                continue
+            told.add(key)
+        out.append(r)
+    return out
+
+
 def merge(answers: List[dict], work=()) -> dict:
     """The answer of a check in parts (:func:`check` with ``part``): the rows by place
     (:func:`work_of`), up to MAX_ROWS. A part that failed is named in 'failed' by its share of
-    ``work``; the answer is an error when every part failed."""
+    ``work``; the answer is an error when every part failed. A part that Stop ended gives what
+    it had found."""
+    answers = [_ended(a) if a.get("stopped") and "rows" not in a else a for a in answers]
     errors = {}
     for k, a in enumerate(answers):
         if a.get("error") or a.get("format") != FORMAT:
             errors[k] = a.get("error") or "format %r" % a.get("format")
     if errors and len(errors) == len(answers):
         return {"format": FORMAT, "error": next(iter(errors.values()))}
-    out: dict = {"format": FORMAT, "rows": [], "checked": 0, "failed": [], "engine": {}}
+    out: dict = {"format": FORMAT, "rows": [], "checked": 0, "failed": [], "engine": {}, "placed": {}}
     out["pages"] = max((int(a.get("pages", 0)) for a in answers), default=0)
     for k, why in errors.items():
         what = _share_text(work[k]) if work else "part %d of %d" % (k + 1, len(answers))
@@ -426,10 +490,11 @@ def merge(answers: List[dict], work=()) -> dict:
         out["checked"] += int(a.get("checked", 0))
         out["failed"] += list(a.get("failed") or ())
         out["engine"].update(a.get("engine") or {})
+        out["placed"].update(a.get("placed") or {})
         for flag in ("more", "stopped"):
             if a.get(flag):
                 out[flag] = True
-    rows.sort(key=lambda r: r["_i"])
+    rows = _included_once(sorted(rows, key=lambda r: r["_i"]))
     if len(rows) > MAX_ROWS:
         rows, out["more"] = rows[:MAX_ROWS], True
     out["failed"] = list(dict.fromkeys(out["failed"]))  # (every part names a project it cannot read)
@@ -437,15 +502,16 @@ def merge(answers: List[dict], work=()) -> dict:
     return out
 
 
-def reference_options(name: str, an: int, field: str, old: str, column: int):
-    """FindOptions matching only the quoted ``old`` at ``column`` (the engine's, 1-based) of
-    field ``field`` of object AN ``an`` on page ``name``."""
+def reference_options(name: str, an: int, field: str, old: str, line: int, column: int):
+    """FindOptions matching only the quoted ``old`` at ``line`` and ``column`` (the engine's,
+    1-based) of field ``field`` of object AN ``an`` on page ``name``."""
     import re
 
     from ..features import find_replace as FR
 
     return FR.FindOptions(
-        '^(.{%d})"%s"' % (column - 1, re.escape(old)),
+        # (the engine was asked without the blanks before the text)
+        r'^(\s*+(?:[^\n]*\n){%d}[^\n]{%d})"%s"' % (line - 1, column - 1, re.escape(old)),
         regex=True,
         scopes=frozenset({FR.SCOPE_EXPR}),
         pages=FR.NameFilter("^%s$" % re.escape(name)),
@@ -456,19 +522,57 @@ def reference_options(name: str, an: int, field: str, old: str, column: int):
 
 def replace_in(doc, edits):
     """Give ``doc``'s references ``edits`` their new names, the last in a field first; one
-    ReplaceReport."""
+    ReplaceReport. One a genie's input gives (``input``) is changed there."""
     from ..features import find_replace as FR
 
     total = FR.ReplaceReport()
-    for e in sorted(edits, key=lambda e: (int(e["an"]), e["field"], -int(e["column"]))):
-        if int(e["column"]) < 1:
+    inputs: dict = {}  # {input of one genie: its references were given the new name}
+    for e in sorted(edits, key=lambda e: (int(e["an"]), e["field"], -int(e["line"]), -int(e["column"]))):
+        if min(int(e["line"]), int(e["column"])) < 1:
             continue  # (where it is not known: not changed)
-        opts = reference_options(e["name"], int(e["an"]), e["field"], e["old"], int(e["column"]))
+        name = (e.get("input") or "").lower()
+        key = (e.get("root"), name, e["old"].lower())
+        if key in inputs:  # (every field the input reaches changed with it)
+            total.replaced += inputs[key]
+            total.read_only += not inputs[key]
+            continue
+        if name:
+            rep = _replace_in_input(doc, e)
+            inputs[key] = bool(rep.replaced)
+            total.add(rep)
+            continue
+        opts = reference_options(
+            e["name"], int(e["an"]), e["field"], e["old"], int(e["line"]), int(e["column"])
+        )
         hits = FR.find_hits(doc, opts)
         total.add(
             FR.replace_hits(doc, hits, opts, r'\g<1>"%s"' % e["new"], label="replace references", fresh=True)
         )
     return total
+
+
+def _replace_in_input(doc, e):
+    """Give the input ``e["input"]`` of the genie that object AN ``e["an"]`` is in the new name,
+    where its value is the old one or holds it in quotes; else the reference is read-only."""
+    import re
+
+    from ..features import find_replace as FR
+
+    page, rep = doc.page, FR.ReplaceReport()
+    genies = {page.outermost_genie(i) for i, o in enumerate(page.objects) if o.an == int(e["an"])}
+    for an in {page.objects[g].an for g in genies if g is not None}:
+        opts = FR.FindOptions(
+            r'(^\s*|")%s(?=\s*$|")' % re.escape(e["old"]),
+            regex=True,
+            scopes=frozenset({FR.SCOPE_PARAM}),
+            objects=FR.NameFilter("^AN%d$" % an),
+            fields=FR.NameFilter("^%s$" % re.escape(e["input"])),
+        )
+        new = r"\g<1>" + e["new"]
+        rep.add(FR.replace_hits(doc, FR.find_hits(doc, opts), opts, new, "replace references", fresh=True))
+    if not rep.replaced:
+        rep.read_only += 1
+    return rep
 
 
 def _offset(text: str, line: int, column: int):

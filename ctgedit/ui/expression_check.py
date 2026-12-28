@@ -33,7 +33,7 @@ class _Simulator:
         self._lock = threading.Lock()
         self._last_used = time.monotonic()
 
-    def check(self, text: str, kind: str, project_dir: str) -> dict:
+    def check(self, text: str, kind: str, project_dir: str, inputs: bool = True) -> dict:
         """sim/checks.check_field; a session that fails is started again by the next check."""
         from ..sim.checks import check_field
 
@@ -44,7 +44,7 @@ class _Simulator:
                     self._drop()
                     self.session = self.opener()
                     engine_started()
-                return check_field(self.session, text, kind, project_dir)
+                return check_field(self.session, text, kind, project_dir, inputs)
             except Exception as e:  # noqa: BLE001  # swallow-ok: the field shows the error
                 self._drop()
                 return {"error": str(e).strip() or type(e).__name__}
@@ -99,16 +99,18 @@ def _simulator(project_dir: str) -> _Simulator:
 
 
 class ExpressionChecker(QtCore.QObject):
-    """The checker of one project folder (:func:`checker_for`)."""
+    """The checker of one project folder (:func:`checker_for`). ``inputs``: its fields are a
+    library element's, whose %Name% are filled in when it is placed; on a page one is an error."""
 
     #: (callback, result): delivered on the GUI thread
     _ready = QtCore.Signal(object, object)
     #: a simulator started, maybe the project's (:meth:`running`)
     started = QtCore.Signal()
 
-    def __init__(self, project_dir: str, parent=None):
+    def __init__(self, project_dir: str, parent=None, inputs: bool = True):
         super().__init__(parent)
         self.project_dir = project_dir
+        self.inputs = inputs
         self._ready.connect(self._deliver)
         self._jobs: deque = deque()
         self._thread: Optional[threading.Thread] = None
@@ -121,7 +123,7 @@ class ExpressionChecker(QtCore.QObject):
 
     # -- the public part (GUI thread) --------------------------------------------------
     def check(self, text: str, kind: str, callback: Callback) -> None:
-        """Compile ``text`` ('expression' or 'command') on the checker's thread;
+        """Compile ``text`` ('expression', 'range', 'display' or 'command') on the checker's thread;
         ``callback(result)`` on the GUI thread with ``{"ok", "errors", "warnings"}`` or
         ``{"error": text}`` (sim/checks.check_field)."""
         self._idle.start()
@@ -176,7 +178,11 @@ class ExpressionChecker(QtCore.QObject):
 
         session = self._session()
         try:
-            return check_field(session, text, kind, self.project_dir) if session is not None else None
+            return (
+                check_field(session, text, kind, self.project_dir, self.inputs)
+                if session is not None
+                else None
+            )
         except Exception:  # noqa: BLE001  # swallow-ok: it ended meanwhile; the next to start is asked
             return None
 
@@ -190,7 +196,7 @@ class ExpressionChecker(QtCore.QObject):
                     return
                 text, kind, callback, start = self._jobs.popleft()
             if start:
-                result = simulator.check(text, kind, self.project_dir)
+                result = simulator.check(text, kind, self.project_dir, self.inputs)
             else:
                 result = self._check_running(text, kind)
             if result is not None:
@@ -209,19 +215,25 @@ class ExpressionChecker(QtCore.QObject):
             logsetup.note_exception("expression_check.deliver")
 
 
-_CHECKERS: Dict[str, ExpressionChecker] = {}
+#: (project folder's key, inputs) -> its checker
+_CHECKERS: Dict[tuple, ExpressionChecker] = {}
 
 
-def checker_for(project_dir: Optional[str]) -> Optional[ExpressionChecker]:
-    """The checker of a project folder (one per folder, made on first use); None without
-    one (a page outside a project)."""
+def checker_for(project_dir: Optional[str], inputs: bool = True) -> Optional[ExpressionChecker]:
+    """The checker of a project folder's pages (``inputs`` False) or library elements, made on
+    first use; None without a folder (a page outside a project)."""
     if not project_dir:
         return None
-    key = path_key(project_dir)
+    key = (path_key(project_dir), inputs)
     c = _CHECKERS.get(key)
     if c is None:
-        c = _CHECKERS[key] = ExpressionChecker(project_dir)
+        c = _CHECKERS[key] = ExpressionChecker(project_dir, inputs=inputs)
     return c
+
+
+def checker_for_context(context) -> Optional[ExpressionChecker]:
+    """The checker of the document an ExpressionContext was made for."""
+    return checker_for(getattr(context, "project_dir", None), getattr(context, "inputs", True))
 
 
 def checker_for_document(doc) -> Optional[ExpressionChecker]:
@@ -229,7 +241,14 @@ def checker_for_document(doc) -> Optional[ExpressionChecker]:
     path = getattr(doc, "path", "") or ""
     if not path:
         return None
-    return checker_for(os.path.dirname(os.path.abspath(path)))
+    return checker_for(os.path.dirname(os.path.abspath(path)), has_inputs(doc))
+
+
+def has_inputs(doc) -> bool:
+    """A %Name% in ``doc`` is an input its placing fills in: a library element's."""
+    from ..editing import ElementDocument
+
+    return isinstance(doc, ElementDocument)
 
 
 def engine_started() -> None:

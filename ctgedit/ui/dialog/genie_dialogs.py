@@ -724,6 +724,7 @@ class GenieCicodeCheck:
     def texts(self, value: str) -> List[tuple]:
         """(the field's label, its kind, its Cicode with the values) of each use."""
         from ...features import genie_uses as GU
+        from ...features.page_checks import check_kind
 
         form = self._form()
         use = form.param_uses(self._name) if form is not None else None
@@ -735,10 +736,11 @@ class GenieCicodeCheck:
         for u in use.uses:
             if u.kind not in self.KINDS:
                 continue
+            kind = check_kind(u.key)
             text = GU.substitute(u.template, values, keep_missing=True).strip()
-            if text and (u.kind, text) not in seen:
-                seen.add((u.kind, text))
-                out.append((u.label, u.kind, text))
+            if text and (kind, text) not in seen:
+                seen.add((kind, text))
+                out.append((u.label, kind, text))
         return out
 
     def check(self, value: str, _kind: str, callback) -> None:

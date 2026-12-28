@@ -5,10 +5,10 @@ from __future__ import annotations
 from ..infra.paths import path_key
 
 #: the registered pages of the projects (folders), in project then name order
+from .batchjob import append_record
 from .batchjob import project_pages as pages_of
 
 import functools
-import json
 import os
 from typing import List, Optional
 
@@ -121,15 +121,9 @@ def fill_index(req: dict, progress=None, skip_now=None) -> dict:
             index_page(path)
         except Exception:  # noqa: BLE001 -- swallow-ok: a search of the page reports it
             pass
-        _append(req["records_file"], path)
+        append_record(req["records_file"], path)
     FI.trim()
     return {"format": FORMAT}
-
-
-def _append(records_file: str, record) -> None:
-    """A record for batchjob.read_records, on disk when the process is ended."""
-    with open(records_file, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"record": record}) + "\n")
 
 
 def find(req: dict, progress=None, skip_now=None) -> dict:
@@ -161,7 +155,7 @@ def _find_part(req: dict, k: int, n: int, progress=None, skip_now=None) -> dict:
     prefilter = FR.PagePrefilter(opts)
     records: list = []
     stream = req.get("records_file")
-    record = functools.partial(_append, stream) if stream else records.append
+    record = functools.partial(append_record, stream) if stream else records.append
     found = 0
     for j, i in enumerate(mine):
         path = pages[i]

@@ -23,9 +23,46 @@ def test_expression_fields_lists_the_page_expressions(doc):
     from ctgedit.features.page_checks import expression_fields
 
     fields = expression_fields(doc)
-    assert fields and all(f.kind in ("expression", "command") for f in fields)
+    assert fields and all(f.kind in ("expression", "range", "display", "command") for f in fields)
     assert any(f.kind == "expression" for f in fields)
     assert all(f.text.strip() for f in fields)
+
+
+def test_the_value_a_text_shows_is_a_field_of_its_own_kind(doc):
+    """It may be a timestamp or a quality, which no other expression may; a movement may end in
+    its range."""
+    from ctgedit.features.page_checks import expression_fields
+
+    i = doc.create_object("text", rect=(10, 10, 90, 30), text="0")
+    for key, text in (("TXT_STR", "Level.VT"), ("VISIBLE", "Level"), ("MVX", "Level^(0,100)")):
+        assert doc.ensure_property(i, key, text)
+    assert {(f.key, f.kind) for f in expression_fields(doc) if f.index == i} == {
+        ("TXT_STR", "display"),
+        ("VISIBLE", "expression"),
+        ("MVX", "range"),
+    }
+
+
+def test_an_alarm_indicators_equipment_is_no_expression(doc):
+    from ctgedit.features.page_checks import expression_fields
+
+    a = doc.create_object("rectangle", (10, 10, 40, 40), colour=1)
+    b = doc.create_object("rectangle", (50, 10, 80, 40), colour=1)
+    g = doc.group_objects([a, b])
+    assert doc.set_alarm_indicator(g, {"has": True, "expr": "Plant.Mixer"})
+    assert not any(f.text == "Plant.Mixer" for f in expression_fields(doc))
+
+
+def test_expression_fields_lists_the_commands_of_objects(doc):
+    """Touch and keyboard commands are records of their own, of no object kind."""
+    from ctgedit.features.page_checks import expression_fields
+
+    b = doc.create_object("button", rect=(50, 50, 120, 80), text="Go")
+    doc.set_input_commands(
+        b, touch={"CMD": "Up()", "DOWN_CMD": "Down()"}, keys=[{"KEY_SEQ": "F2", "CMD": "Key()"}]
+    )
+    fields = expression_fields(doc)
+    assert {"Up()", "Down()", "Key()"} <= {f.text for f in fields if f.kind == "command"}
 
 
 def test_check_document_finds_the_planted_problems(doc):
@@ -65,6 +102,8 @@ def test_check_document_measures_button_captions_and_duplicate_keys(doc):
     rep = PC.check_document(doc, measure=measure)
     codes = {(f.code, f.index) for f in rep.findings}
     assert ("caption_wide", b) in codes
+    wide = next(f for f in rep.findings if (f.code, f.index) == ("caption_wide", b))
+    assert wide.message == "The caption needs 120 px, the button has room for 34."
     assert ("dup_key", b) in codes
     assert ("no_command", b) not in codes
     # a missing library element is an error
@@ -119,13 +158,47 @@ def test_engine_findings_turn_compile_errors_into_rows():
         },
     )
     assert (tag.code, tag.level, tag.index, tag.field) == ("tag", "warning", 3, "VISIBLE")
-    assert (
-        tag.message
-        == "Hidden when (VISIBLE): the project does not define the tag NOPE_1 (the runtime raises error 424 for it)"
-    )
-    assert page.code == "page" and page.message.endswith(
-        "the project has no page Gone (the runtime cannot display it)"
-    )
+    assert tag.message == "The project does not define the tag NOPE_1."
+    assert page.code == "page" and page.message == ("The project has no page Gone.")
+
+
+def _missing(kind, name, **more):
+    what = "does not define the tag" if kind == "tag" else "has no page"
+    return dict(kind=kind, name=name, message="the project %s %s" % (what, name), column=1, **more)
+
+
+def test_an_object_that_is_never_shown_lacks_no_tag(doc):
+    """An always true Hidden when hides the object, what is in it and its commands."""
+    from ctgedit.features import page_checks as PC
+
+    a = doc.create_object("rectangle", rect=(50, 50, 80, 80), colour=1)
+    b = doc.create_object("rectangle", rect=(50, 90, 80, 120), colour=1)
+    group = doc.group_objects([a, b])
+    inside = next(i for i, o in enumerate(doc.page.objects) if o.parent == group)
+
+    def answers(hidden):
+        engine = PC.EngineCheck(doc)
+        when = PC.ExpressionField(group, "VISIBLE", "expression", 'IFDEF("Gone", 0, 1)', "Hidden when")
+        assert engine.add(when, {"alwaysTrue": hidden, "warnings": []}) == []
+        f = PC.ExpressionField(inside, "FIL", "expression", "Gone", "Level")
+        got = engine.add(f, {"warnings": [_missing("tag", "Gone"), _missing("page", "Pop")]})
+        return [(x.code, x.level, x.message) for x in got]
+
+    assert [x[:2] for x in answers(False)] == [("tag", "warning"), ("page", "warning")]
+    assert answers(True) == [("page", "info", "The project has no page Pop. The object is never shown.")]
+    # Hidden when is asked first, wherever its object is on the page
+    doc.set_property(inside, "VISIBLE", "1")
+    fields = PC.check_document(doc, measure=lambda *a: None).fields
+    first = [f.key == "VISIBLE" for f in fields]
+    assert True in first and first == sorted(first, reverse=True)
+
+
+def test_a_tag_looked_up_with_errors_off_is_information(doc):
+    from ctgedit.features import page_checks as PC
+
+    f = PC.ExpressionField(0, "FIL", "expression", 'Quiet("Gone")', "Level")
+    (x,) = PC.engine_findings(doc, f, {"warnings": [_missing("tag", "Gone", handled=True)]})
+    assert (x.level, x.code) == ("info", "tag")
 
 
 @pytest.fixture
@@ -137,7 +210,9 @@ def win(fx_page, tmp_path):
     shutil.copyfile(fx_page("FxAnim"), dst)
     w = MainWindow()
     w.open_document(str(dst))
+    w.show()
     yield w
+    w.hide()
     if w in MainWindow.instances:
         MainWindow.instances.remove(w)
     w.hide()

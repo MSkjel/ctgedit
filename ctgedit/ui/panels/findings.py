@@ -5,7 +5,7 @@ the others' last results until their next run."""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
@@ -40,11 +40,92 @@ class Row:
     dim: str = ""
     #: it is about the page shown
     strong: bool = False
+    #: the tag or page it names
+    subject: str = ""
+    # an object in a genie (features/finding_groups.locate)
+    genie: str = ""
+    fault: str = ""
+    given: bool = False
+    spot: int = -1
+    root: int = -1
+    inside: str = ""
+    #: the findings of a fault that has several, and what it is after another check
+    rows: Tuple["Row", ...] = ()
+    fault_key: tuple = ()
 
     @property
-    def key(self) -> Tuple[str, ...]:
+    def key(self) -> tuple:
         """The same finding again after a refresh."""
-        return (self.level, self.tip or self.page, self.object, self.field, self.message)
+        return self.fault_key or (
+            self.level,
+            self.tip or self.page,
+            self.object,
+            self.field,
+            self.message,
+        )
+
+
+#: Row's fields of an object in a genie, by the finding's
+IN_GENIE = {k: k for k in ("genie", "fault", "given", "root", "inside")} | {"spot": "place"}
+
+
+def set_in(genie: str, given: bool, value: str, root: int) -> str:
+    """Where a finding of an object in ``genie`` is set (Row.place)."""
+    if given:
+        return "the genie's input %s" % value if value else "the genie's inputs"
+    return "the %s: Edit Definition" % ("genie" if root >= 0 else "template")
+
+
+def _lacks(what: str, names: List[str]) -> str:
+    """'The project does not define the tag A' of the names of one fault."""
+    verb = "does not define" if what == "tag" else "does not have"
+    if len(names) == 1:
+        return "The project %s the %s %s" % (verb, what, names[0])
+    more = " and %d more" % (len(names) - 3) if len(names) > 3 else ""
+    return "The project %s %d %ss: %s%s" % (verb, len(names), what, ", ".join(names[:3]), more)
+
+
+def fault_row(g) -> Row:
+    """The row of ``g`` (finding_groups.Group): its only finding, or the fault they are."""
+    from ...features.check_kinds import kind_of
+    from ..names import plural
+
+    rows = g.rows
+    if not g.kind:
+        return rows[0]
+    r = rows[0]
+    if r.code in ("tag", "page"):
+        said = _lacks(r.code, list(dict.fromkeys(x.fault if g.kind == "genie" else x.subject for x in rows)))
+    elif all(x.message == r.message for x in rows):
+        said = r.message.rstrip(".")
+    else:
+        said = kind_of(r.code).label
+    said += "."
+    if g.kind == "genie":
+        of = "all %d places" % g.placed if g.places == g.placed else "%d of %d places" % (g.places, g.placed)
+        if g.placed == 1:
+            of = "its only place"
+        many = len(rows) > g.places
+        said += " %s at %s." % (plural(len(rows), "finding"), of) if many else " At %s." % of
+    pages = len({x.tip for x in rows})
+    fields = {x.field for x in rows}
+    name = "%s %s" % ("Genie" if r.root >= 0 else "Template", r.genie)
+    return Row(
+        min((x.level for x in rows), key=lambda lv: LEVEL_RANK.get(lv, 3)),
+        said,
+        page=r.page if pages == 1 else plural(pages, "page"),
+        object=name if g.kind == "genie" else r.inside,
+        field=r.field if len(fields) == 1 else "",
+        code=r.code,
+        data=r.data,
+        tip=r.tip if pages == 1 else "",
+        place=set_in(r.genie, False, "", r.root) if g.kind == "genie" and r.place else r.place,
+        go=r.go,
+        props=r.props,
+        genie=r.genie,
+        rows=tuple(rows),
+        fault_key=g.key,
+    )
 
 
 def _sentence(text: str) -> str:
@@ -79,6 +160,10 @@ class Source(QtCore.QObject):
         """Every finding, before the filter."""
         return []
 
+    def placed(self) -> Dict[str, int]:
+        """How many of each genie the pages checked have (finding_groups.placed)."""
+        return {}
+
     def summary(self, shown: List[Row]) -> str:
         """The status line ('' = none)."""
         return ""
@@ -90,6 +175,10 @@ class Source(QtCore.QObject):
     def filter_off(self, off) -> frozenset:
         """The shared filter's entries as this source applies them."""
         return frozenset(off)
+
+    def not_looked_for(self) -> frozenset:
+        """The filter's entries the last check left out."""
+        return frozenset()
 
     def has_results(self) -> bool:
         return False
@@ -121,6 +210,9 @@ class Source(QtCore.QObject):
     def properties(self, row: Row) -> None:
         """Open the window where the finding is set."""
 
+    def edit_definition(self, row: Row) -> None:
+        """Open the genie (or template) the finding's object is made by."""
+
 
 class FindingsPanel(QtWidgets.QWidget):
     """The table of the findings of one :class:`Source` at a time."""
@@ -133,7 +225,11 @@ class FindingsPanel(QtWidgets.QWidget):
         self._source: Source = sources[0]
         #: the row last gone to: Next Finding goes to the current row when it is another
         self._gone_to: Optional[tuple] = None
+        #: the lines of the table (a fault of several findings is one), and the faults open
         self._shown: List[Row] = []
+        self._open: set = set()
+        #: something changed while the panel was not on the screen: listed when it is needed
+        self._stale = False
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(theme.sp(1), theme.sp(1), theme.sp(1), theme.sp(1))
         lay.setSpacing(theme.sp(1))
@@ -151,7 +247,7 @@ class FindingsPanel(QtWidgets.QWidget):
         self.search.setToolTip("Show only the findings whose page, object or text contains this")
         self.search.searchChanged.connect(lambda _t: self.refresh())
         self.search.regex_toggle.toggled.connect(lambda _on: self.refresh())
-        self.filter = CheckFilterButton(self)
+        self.filter = CheckFilterButton(self, self._counts)
         self.run_btn = panel_kit.panel_button("Check", self._run, icon_name="sync", parent=self)
         head = QtWidgets.QHBoxLayout()
         head.setSpacing(theme.sp(1))
@@ -171,10 +267,8 @@ class FindingsPanel(QtWidgets.QWidget):
         self.summary = panel_kit.status_line(self)
         lay.addWidget(self.summary)
         self.tree = QtWidgets.QTreeWidget()
-        self.tree.setRootIsDecorated(False)
+        self.tree.setExpandsOnDoubleClick(False)
         self.tree.setAlternatingRowColors(True)
-        self.tree.setUniformRowHeights(False)
-        self.tree.setWordWrap(True)
         self.tree.setColumnCount(len(self.COLUMNS))
         self.tree.setHeaderLabels(list(self.COLUMNS))
         self.search.set_list_view(self.tree)
@@ -187,6 +281,9 @@ class FindingsPanel(QtWidgets.QWidget):
         self.props_act = self._row_action(
             "Properties…", "Open the window where the field is set", self._properties
         )
+        self.edit_act = self._row_action(
+            "Edit Definition", "Open the genie the object is made by", self._edit_definition
+        )
         sep = QtGui.QAction(self.tree)
         sep.setSeparator(True)
         self.tree.addAction(sep)
@@ -194,6 +291,8 @@ class FindingsPanel(QtWidgets.QWidget):
         # (Enter and a double-click)
         self.tree.itemActivated.connect(lambda *_a: self.go_to())
         self.tree.currentItemChanged.connect(lambda *_a: self._show_detail())
+        self.tree.itemExpanded.connect(self._opened)
+        self.tree.itemCollapsed.connect(lambda it: self._open.discard(self._row_of(it).key))
         lay.addWidget(self.tree, 1)
         self.empty = theme.empty_overlay(self.tree, "")
         bottom = QtWidgets.QHBoxLayout()
@@ -204,7 +303,8 @@ class FindingsPanel(QtWidgets.QWidget):
         bottom.addWidget(self.detail, 1)
         self.go_btn = panel_kit.panel_button(action=self.go_act, parent=self)
         self.props_btn = panel_kit.panel_button(action=self.props_act, parent=self)
-        self._foot = [self.go_btn, self.props_btn]
+        self.edit_btn = panel_kit.panel_button(action=self.edit_act, parent=self)
+        self._foot = [self.go_btn, self.props_btn, self.edit_btn]
         for b in self._foot:
             bottom.addWidget(b, 0, QtCore.Qt.AlignTop)
         lay.addLayout(bottom)
@@ -262,73 +362,109 @@ class FindingsPanel(QtWidgets.QWidget):
 
     def _source_changed(self, s: Source) -> None:
         try:
-            if s is self._source:
+            if s is not self._source:
+                return
+            if self.isVisible():
                 self.refresh()
+            else:
+                self._stale = True
         except RuntimeError:  # swallow-ok: the panel is being destroyed
             pass
 
     def _refilter(self, _off=None) -> None:
-        try:
+        self._source_changed(self._source)
+
+    def showEvent(self, e) -> None:  # noqa: N802
+        super().showEvent(e)
+        self._catch_up()
+
+    def _catch_up(self) -> None:
+        if self._stale:
             self.refresh()
-        except RuntimeError:  # swallow-ok: the panel is being destroyed
-            pass
 
     def _run(self) -> None:
         self._source.run()
 
-    # -- the rows --------------------------------------------------------------------------
-    def shown_rows(self) -> List[Row]:
-        """The source's rows that pass the filter and the search text, in order."""
+    def _counts(self) -> dict:
+        """The findings of each entry of the filter (CheckFilterButton)."""
         from ...features import check_kinds as CK
+        from .check_filter import checks_off, entry_counts
+
+        src = self._source
+        if not src.has_results():
+            return {}
+        entries = [k.code for k in CK.KINDS] + [CK.level_entry(lv) for lv, _name in CK.LEVELS]
+        got = entry_counts(src.rows(), src.filter_off(checks_off()))
+        return {e: got[e] for e in entries if e not in src.not_looked_for()}
+
+    # -- the rows --------------------------------------------------------------------------
+    def lines(self) -> List[Row]:
+        """The table's rows: the source's findings that pass the filter and the search text, each
+        fault once (finding_groups.group), by level."""
+        from ...features import check_kinds as CK
+        from ...features.finding_groups import group
         from .check_filter import checks_off
 
-        off = self._source.filter_off(checks_off())
+        src = self._source
+        off = src.filter_off(checks_off())
+        rows = [r for r in src.rows() if CK.shown(r.code, r.level, off)]
         m = self.search.matcher()
-        return [
-            r
-            for r in self._source.rows()
-            if CK.shown(r.code, r.level, off) and m(r.page, r.object, r.field, r.message)
-        ]
+
+        def found(r: Row) -> bool:
+            return bool(m(r.page, r.object, r.field, r.message))
+
+        if not any(r.genie for r in rows):
+            return [r for r in rows if found(r)]
+        out = []
+        for g in group(rows, src.placed()):
+            line = fault_row(g)
+            if not found(line):
+                g.rows = [r for r in g.rows if found(r)]
+                if not g.rows:
+                    continue
+                line = fault_row(g)
+            out.append(line)
+        out.sort(key=lambda r: LEVEL_RANK.get(r.level, 3))
+        return out
+
+    def shown_rows(self) -> List[Row]:
+        """The findings of :meth:`lines`, one by one."""
+        return [x for r in self.lines() for x in r.rows or (r,)]
 
     def refresh(self) -> None:
-        """The source's rows shown again. The one being read stays the current one (the list
-        where it was scrolled); one that is gone gives way to the row now at its place."""
+        """The source's rows shown again: those that did not change are left alone. The one
+        being read stays the current one (the list where it was scrolled); one that is gone
+        gives way to the row now at its place."""
+        self._stale = False
         tree, src = self.tree, self._source
-        cur, at = self.current(), tree.indexOfTopLevelItem(tree.currentItem()) if tree.currentItem() else -1
+        cur, at = self.current(), self._line_of(tree.currentItem())
         scroll = tree.verticalScrollBar().value()
-        old, new = self._shown, self.shown_rows()
+        old, new = self._shown, self.lines()
         self._shown = new
-        src.listed(new)
-        text = src.summary(new)
+        shown = [x for r in new for x in r.rows or (r,)]
+        src.listed(shown)
+        text = src.summary(shown)
         self.summary.setText(text)
         self.summary.setVisible(bool(text))
         self._sync_run()
         self.empty.set_text(
             ("No findings match the filter." if src.rows() else src.empty_text()) if not new else ""
         )
-        # the rows the list has are kept as far as they are the first ones
-        same = 0
-        while same < len(old) and same < len(new) and old[same] == new[same]:
-            tree.topLevelItem(same).setData(0, QtCore.Qt.UserRole, new[same])
-            same += 1
-        tree.blockSignals(True)
-        tree.setUpdatesEnabled(False)
-        try:
-            for k in range(tree.topLevelItemCount() - 1, same - 1, -1):
-                tree.takeTopLevelItem(k)
-            tree.addTopLevelItems([self._item(r) for r in new[same:]])
-            if new:
-                pick = None
-                if cur is not None:
-                    pick = next((k for k, r in enumerate(new) if r.key == cur.key), None)
-                    if pick is None:
-                        pick = min(max(at, 0), len(new) - 1)
-                tree.setCurrentItem(tree.topLevelItem(pick or 0))
-        finally:
-            tree.setUpdatesEnabled(True)
-            tree.blockSignals(False)
-        if cur is not None:
-            tree.verticalScrollBar().setValue(scroll)
+        if new != old:
+            tree.blockSignals(True)
+            tree.setUpdatesEnabled(False)
+            try:
+                self._list(old, new)
+                tree.setRootIsDecorated(any(r.rows for r in new))
+                if new:
+                    tree.setCurrentItem(
+                        self._item_like(cur) or tree.topLevelItem(min(max(at, 0), len(new) - 1))
+                    )
+            finally:
+                tree.setUpdatesEnabled(True)
+                tree.blockSignals(False)
+            if cur is not None:
+                tree.verticalScrollBar().setValue(scroll)
         self.empty.refresh()
         self._show_detail()
         if new and not old:
@@ -340,6 +476,59 @@ class FindingsPanel(QtWidgets.QWidget):
 
         refit(self.tree)
 
+    def _list(self, old: List[Row], new: List[Row]) -> None:
+        """Turn the table's lines ``old`` into ``new``: only what differs is taken out or put in."""
+        tree, at = self.tree, {r.key: i for i, r in enumerate(new)}
+        k = 0
+
+        def put(rows: List[Row]) -> None:
+            nonlocal k
+            tree.insertTopLevelItems(k, [self._item(r) for r in rows])
+            for r in rows:
+                if r.rows and r.key in self._open:
+                    tree.topLevelItem(k).addChildren([self._item(x) for x in r.rows])
+                    tree.topLevelItem(k).setExpanded(True)
+                k += 1
+
+        done = 0
+        for r in old:
+            i = at.get(r.key, -1)
+            if i < done or new[i] != r:
+                tree.takeTopLevelItem(k)
+                continue
+            put(new[done:i])
+            k, done = k + 1, i + 1
+        put(new[done:])
+
+    def _opened(self, it: QtWidgets.QTreeWidgetItem) -> None:
+        r = self._row_of(it)
+        self._open.add(r.key)
+        if not it.childCount():
+            it.addChildren([self._item(x) for x in r.rows])
+            self._fit_columns()
+
+    def _line_of(self, it: Optional[QtWidgets.QTreeWidgetItem]) -> int:
+        """Which line item ``it`` is, or is in; -1 none."""
+        return self.tree.indexOfTopLevelItem(it.parent() or it) if it is not None else -1
+
+    def _item_like(self, r: Optional[Row]) -> Optional[QtWidgets.QTreeWidgetItem]:
+        """The item of the finding ``r`` is, None when it is not listed."""
+        if r is None:
+            return None
+        for k, line in enumerate(self._shown):
+            it = self.tree.topLevelItem(k)
+            if line.key == r.key:
+                return it
+            if it.isExpanded():
+                for j, x in enumerate(line.rows):
+                    if x.key == r.key:
+                        return it.child(j)
+        return None
+
+    def _row_of(self, it: QtWidgets.QTreeWidgetItem) -> Row:
+        line = self._shown[self._line_of(it)]
+        return line.rows[it.parent().indexOfChild(it)] if it.parent() else line
+
     @staticmethod
     def _item(r: Row) -> QtWidgets.QTreeWidgetItem:
         from ..notify import level_icon
@@ -348,7 +537,8 @@ class FindingsPanel(QtWidgets.QWidget):
         it.setIcon(0, level_icon(r.level if r.level in ("error", "warning") else "info"))
         it.setToolTip(1, r.tip)
         it.setToolTip(4, r.dim or r.message)
-        it.setData(0, QtCore.Qt.UserRole, r)
+        if r.rows:
+            it.setChildIndicatorPolicy(QtWidgets.QTreeWidgetItem.ShowIndicator)
         for c in range(it.columnCount()):
             if r.dim:
                 it.setForeground(c, theme.color("text_dim"))
@@ -357,12 +547,14 @@ class FindingsPanel(QtWidgets.QWidget):
         return it
 
     def row(self, k: int) -> Optional[Row]:
+        self._catch_up()
         it = self.tree.topLevelItem(k)
-        return it.data(0, QtCore.Qt.UserRole) if it is not None else None
+        return self._row_of(it) if it is not None else None
 
     def current(self) -> Optional[Row]:
+        self._catch_up()
         it = self.tree.currentItem()
-        return it.data(0, QtCore.Qt.UserRole) if it is not None else None
+        return self._row_of(it) if it is not None else None
 
     def _sync_run(self) -> None:
         src = self._source
@@ -381,6 +573,7 @@ class FindingsPanel(QtWidgets.QWidget):
         self.detail.setText(" ".join(p for p in parts if p))
         self.go_act.setEnabled(r is not None and r.go)
         self.props_act.setEnabled(r is not None and r.props)
+        self.edit_act.setEnabled(r is not None and bool(r.genie))
 
     # -- going to a finding ----------------------------------------------------------------
     def go_to(self) -> bool:
@@ -389,27 +582,40 @@ class FindingsPanel(QtWidgets.QWidget):
         if r is None or not r.go:
             return False
         self._gone_to = r.key
-        self._source.go_to(r)
+        self._source.go_to(r.rows[0] if r.rows else r)
         return True
 
     def _properties(self) -> None:
         r = self.current()
         if r is not None and r.props:
-            self._source.properties(r)
+            self._source.properties(r.rows[0] if r.rows else r)
+
+    def _edit_definition(self) -> None:
+        r = self.current()
+        if r is not None and r.genie:
+            self._source.edit_definition(r.rows[0] if r.rows else r)
 
     def step(self, by: int) -> Optional[Tuple[int, int]]:
         """Next (1) or Previous (-1) Finding: (its place from 1, how many), None when there is
-        none. A row not gone to yet (picked, or now at a fixed one's place) comes first."""
-        can = [k for k, r in enumerate(self._shown) if r.go and not r.dim]
+        none. A row not gone to yet (picked, or now at a fixed one's place) comes first. A fault
+        of several findings is one, opened it is each of them."""
+        cur = self.current()
+        steps = []  # [(line, place in it, row)]
+        for k, r in enumerate(self._shown):
+            opened = r.rows if r.key in self._open else ()
+            steps += [(k, j, x) for j, x in enumerate(opened)] or [(k, -1, r)]
+        can = [s for s in steps if s[2].go and not s[2].dim]
         if not can:
             return None
-        cur = self.current()
-        at = self.tree.indexOfTopLevelItem(self.tree.currentItem()) if cur is not None else -1
+        it, at = self.tree.currentItem(), (-1, -1)
+        if it is not None:
+            at = (self._line_of(it), it.parent().indexOfChild(it) if it.parent() else -1)
         if by > 0:
             fresh = cur is not None and cur.key != self._gone_to
-            k = next((k for k in can if (k >= at if fresh else k > at)), can[0])
+            to = next((s for s in can if (s[:2] >= at if fresh else s[:2] > at)), can[0])
         else:
-            k = next((k for k in reversed(can) if k < at), can[-1])
-        self.tree.setCurrentItem(self.tree.topLevelItem(k))
+            to = next((s for s in reversed(can) if s[:2] < at), can[-1])
+        it = self.tree.topLevelItem(to[0])
+        self.tree.setCurrentItem(it if to[1] < 0 else it.child(to[1]))
         self.go_to()
-        return can.index(k) + 1, len(can)
+        return can.index(to) + 1, len(can)

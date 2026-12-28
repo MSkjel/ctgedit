@@ -58,11 +58,15 @@ page. The first box chooses whose findings to see; each list stays until its nex
   canvas and the keyboard in the field to change in the Properties panel.
 - **Next Finding** ([[Alt+F8]]) and **Previous Finding** ([[Alt+Shift+F8]]) do the same from
   anywhere in the window, with the panel closed too.
-- **Properties…** opens the window where the field is set.
+- **Properties…** opens the window where the field is set: for an object in a genie whose value
+  comes from the page, the genie's inputs. **Edit Definition** opens the genie or template.
+- A fault in a genie's definition is one row for all the places the genie is at, after the page's
+  own findings. Several findings of one placed genie are one row too. Open the row to see each.
 - Saving a page checks it again: what you fixed leaves the list.
 
-**Filter** chooses which levels and kinds of finding are listed. Check Page and Check Project share
-it.
+**Filter** chooses which levels and kinds of finding are listed, and counts them. Click a name to
+list only that kind, and again to list all; click tick boxes to choose several. Check Page and
+Check Project share it.
 
 ## Check Page
 
@@ -72,7 +76,11 @@ example:
 
 - expressions and commands that don't compile;
 - tags and pages the project doesn't have, also when named as text, such as
-  `TagRead("Pump9_PV")`;
+  `TagRead("Pump9_PV")`. Not a tag the Cicode only tests for, as `IFDEF` does, or one of an object
+  that is never shown. A tag looked up with errors off (`ErrSet(1)`) is Information;
+- a dot too many in a name, such as `?Equip?..Level`: it compiles, but shows `#ASC` at runtime, and
+  a command stops there. Write one dot. `?Equip?.` with no item after the dot is one too, often from
+  a genie input left empty;
 - buttons without commands, numbers without expressions, empty symbol sets;
 - objects off the page, and button captions wider than the button;
 - duplicate key sequences;

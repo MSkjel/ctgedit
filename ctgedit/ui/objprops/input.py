@@ -162,6 +162,9 @@ class CommandEdit(LinesMixin, CheckedField, QtWidgets.QPlainTextEdit):
         elif result.get("warnings"):
             self.verdict.setText(said)
             set_note_role(self.verdict, "warn")
+        elif result.get("vba"):
+            self.verdict.setText("VBA isn't checked.")
+            set_note_role(self.verdict, "text_dim")
         else:
             self.verdict.setText("Compiles.")
             set_note_role(self.verdict, "text_dim")
@@ -437,9 +440,9 @@ class InputCommandsTab(FitTabWidget):
             ed.wizard = b
             row.addWidget(b)
             # the command compiled by the project's Cicode (the simulator) as it is typed
-            from ..expression_check import checker_for
+            from ..expression_check import checker_for_context
 
-            ed.set_checker(checker_for(getattr(self._context, "project_dir", None)))
+            ed.set_checker(checker_for_context(self._context))
         row.addStretch(1)
         row.addWidget(ed.counter, 0, QtCore.Qt.AlignRight)
         return row

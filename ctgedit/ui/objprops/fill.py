@@ -119,9 +119,9 @@ class FillColorEditor(ConditionsEditing):
 
         f = ExpressionField(self._ctx)
         f.set_names(self._ctx.completion_model())
-        from ..expression_check import checker_for
+        from ..expression_check import checker_for_context
 
-        f.set_checker(checker_for(getattr(self._ctx, "project_dir", None)))
+        f.set_checker(checker_for_context(self._ctx))
         f.setMaxLength(limit)
         f.setProperty("_ctg_limit", limit)
         if ranged:

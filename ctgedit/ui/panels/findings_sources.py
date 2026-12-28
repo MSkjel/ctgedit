@@ -10,7 +10,11 @@ from PySide6 import QtWidgets
 
 from ...infra.paths import path_key
 from . import panel_kit
-from .findings import LEVEL_RANK, Row, Source
+from .findings import IN_GENIE, LEVEL_RANK, Row, Source, set_in
+
+
+#: the kinds whose field is not where they are set (one names a genie's input itself)
+NOT_BY_FIELD = ("click_covered", "genie_levels_wrong", "genie_levels_stale", "genie_input_empty")
 
 
 def found_text(rows) -> str:
@@ -107,15 +111,21 @@ class PageSource(_DocSource):
                     code=f.code,
                     data=f,
                     place=self._place(f),
+                    subject=f.subject,
+                    **{k: getattr(f, name) for k, name in IN_GENIE.items()},
                 )
             )
         return out
 
+    def placed(self) -> dict:
+        rep = self.report()
+        return rep.placed if rep is not None else {}
+
     def _place(self, f) -> str:
-        if f.code in ("click_covered", "genie_levels_wrong", "genie_levels_stale"):
-            return ""  # (its field is not what is wrong)
-        if f.index is None or f.code == "genie_input_empty" or self._host.finding_is_in_genie(f):
+        if f.code in NOT_BY_FIELD or f.index is None:
             return ""
+        if f.genie:
+            return set_in(f.genie, f.given, f.input, f.root)
         return place_text(f.field)
 
     def summary(self, shown: List[Row]) -> str:
@@ -152,6 +162,9 @@ class PageSource(_DocSource):
 
     def properties(self, row: Row) -> None:
         self._host._page_finding_properties(row.data)
+
+    def edit_definition(self, row: Row) -> None:
+        self._host._edit_finding_definition(row.genie, self._host.doc.path)
 
 
 class WorkspaceSource(_DocSource):

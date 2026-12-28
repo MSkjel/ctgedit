@@ -48,6 +48,19 @@ EXPRESSION_KEYS = frozenset(
         "EXPR",
     )
 )
+#: the expressions that may end in a range: Level^(0,100)
+RANGED_KEYS = frozenset(("MVX", "MVY", "ROT", "SZX", "SZY", "FIL", "COL_EXP"))
+
+
+def check_kind(key: str) -> str:
+    """How the engine checks field ``key``: 'command', 'display' (the value a text shows),
+    'range' (an expression that may end in one) or 'expression'."""
+    up = key.upper()
+    if up in COMMAND_KEYS:
+        return "command"
+    if up == "TXT_STR":
+        return "display"
+    return "range" if up in RANGED_KEYS else "expression"
 
 
 @dataclass
@@ -64,12 +77,25 @@ class Finding:
     label: str = ""
     #: the tag or page an engine warning names
     subject: str = ""
-    #: its 1-based column in the field (0: not known)
+    #: where in the field, both 1-based (0: not known)
     column: int = 0
+    line: int = 0
     #: the object's record when it was found (stamp_records): the row finds the object
     #: again after an edit moved it in the list (resolve)
     # (dataclasses.field: 'field' here is the finding's own field above)
     record: Any = dataclasses.field(default=None, compare=False, repr=False)
+    # what finding_groups.locate finds out
+    #: the genie (or template) whose definition holds the object ('' = the page's own)
+    genie: str = ""
+    #: the tag or page as that definition writes it ('%Pump%_CMD')
+    fault: str = ""
+    #: it is there because of the values the page gives the genie; the input it comes from
+    given: bool = False
+    input: str = ""
+    #: the placed ``genie`` and the outermost one around the object, and that one's label
+    place: int = -1
+    root: int = -1
+    inside: str = ""
 
 
 def stamp_records(findings, records) -> None:
@@ -105,7 +131,7 @@ class ExpressionField:
 
     index: int
     key: str
-    kind: str  # 'expression' | 'command'
+    kind: str  # check_kind(key)
     text: str
     label: str
 
@@ -120,6 +146,8 @@ class Report:
     fields: List[ExpressionField] = field(default_factory=list)
     #: how many the engine compiled (the window counts up)
     compiled: int = 0
+    #: how many of each genie the page has (finding_groups.placed)
+    placed: Dict[str, int] = field(default_factory=dict)
     #: the engine could not be used ('' = it could, or was not tried yet)
     engine_note: str = ""
     #: the last check's engine findings, until the engine has looked again (:meth:`carry`)
@@ -179,12 +207,7 @@ def expression_fields(doc) -> List[ExpressionField]:
     """Every expression and command field of the page's records, in record order (a genie
     member's substituted values; the template's records too: they run with the page)."""
     out: List[ExpressionField] = []
-    objs = doc.parsed.page.objects
-    sem = doc.page.objects
-    n = len(sem)
-    for i in range(min(n, len(objs))):
-        if sem[i].kind is ObjectKind.UNKNOWN:
-            continue  # a version 3 / 4 record: its bag is not Cicode
+    for i in range(min(len(doc.page.objects), len(doc.parsed.page.objects))):
         try:
             fields = FR.own_fields(doc, i)
         except Exception:  # noqa: BLE001  # swallow-ok: a record without a value bag has no fields
@@ -193,11 +216,12 @@ def expression_fields(doc) -> List[ExpressionField]:
             up = (key or "").upper()
             if scope != FR.SCOPE_EXPR or not (up in EXPRESSION_KEYS or up in COMMAND_KEYS):
                 continue
+            if up == "AI_EXPR":
+                continue  # (the name of an equipment, not Cicode)
             text = (value or "").strip()
             if not text:
                 continue
-            kind = "command" if up in COMMAND_KEYS else "expression"
-            out.append(ExpressionField(i, key, kind, text, label))
+            out.append(ExpressionField(i, key, check_kind(up), text, label))
     return out
 
 
@@ -343,8 +367,7 @@ def _check_captions(doc, objs, rep: Report, label: Callable[[int], str], measure
                 rep.findings.append(
                     Finding(
                         WARNING,
-                        "The button's text is %d px wide but the button is %d px: the "
-                        "caption is cut. Widen the button or shorten the text." % (widest, r - l),
+                        "The caption needs %d px, the button has room for %d." % (widest, inner),
                         i,
                         "TEXT",
                         "caption_wide",
@@ -495,7 +518,7 @@ def _check_conditions(doc, objs, rep: Report, label: Callable[[int], str]) -> No
         return props[i]
 
     for i, o in enumerate(objs):
-        if o.raw.get("_from_template") or o.kind is ObjectKind.UNKNOWN or in_genie(objs, i):
+        if o.raw.get("_from_template") or in_genie(objs, i):
             continue
         p = get(i)
         if not p:
@@ -733,6 +756,7 @@ def check_document(doc, measure: Optional[Callable] = None, off=()) -> Report:
     page = doc.page
     objs = page.objects
     fields = [] if CK.ENGINE_CODES <= off else expression_fields(doc)
+    fields.sort(key=lambda f: f.key.upper() != HIDDEN_WHEN)  # (EngineCheck needs those answers first)
     rep.expressions = len(fields)
     rep.fields = fields
     labels: Dict[int, str] = {}
@@ -756,11 +780,58 @@ def check_document(doc, measure: Optional[Callable] = None, off=()) -> Report:
     for codes, run in runs:
         if not all(c in off for c in codes):
             run()
+    from . import finding_groups as FG
+
     rep.findings = CK.keep(rep.findings, off)
+    FG.locate(doc, rep.findings)
+    rep.placed = FG.placed(doc)
     rep.findings.sort(
         key=lambda f: ({ERROR: 0, WARNING: 1, INFO: 2}.get(f.level, 3), -1 if f.index is None else f.index)
     )
     return rep
+
+
+HIDDEN_WHEN = "VISIBLE"
+
+
+class EngineCheck:
+    """The engine's answers on a page's fields (Report.fields, in their order) as findings. An
+    object the runtime never shows runs none of its Cicode: a tag it lacks is no problem."""
+
+    def __init__(self, doc):
+        self._doc = doc
+        self._hidden: set = set()
+
+    def add(self, f: ExpressionField, result: dict) -> List[Finding]:
+        """The findings of field ``f``, answered with ``result``."""
+        if f.key.upper() == HIDDEN_WHEN and result.get("alwaysTrue"):
+            self._hidden.add(f.index)
+        out = engine_findings(self._doc, f, result)
+        if out and self._never_shown(f.index):
+            out = [x for x in out if x.code != "tag"]
+            for x in out:
+                if x.code == "page":
+                    x.level = INFO
+                    x.message += " The object is never shown."
+        if out:
+            from .finding_groups import locate
+
+            locate(self._doc, out)
+        return out
+
+    def _never_shown(self, index: Optional[int]) -> bool:
+        objs = self._doc.page.objects
+        while index is not None:
+            if index in self._hidden:
+                return True
+            index = objs[index].parent
+        return False
+
+
+def warning_text(w: dict) -> str:
+    """An engine warning as a finding: what is wrong (the runtime's answer to it left out)."""
+    text = str(w.get("message") or w.get("name") or "").partition(" (the runtime ")[0]
+    return text[:1].upper() + text[1:].rstrip(".") + "."
 
 
 def engine_findings(doc, f: ExpressionField, result: dict) -> List[Finding]:
@@ -772,19 +843,22 @@ def engine_findings(doc, f: ExpressionField, result: dict) -> List[Finding]:
     for w in result.get("warnings") or ():
         out.append(
             Finding(
-                WARNING,
-                "%s: %s" % (f.label, w.get("message") or ""),
+                INFO if w.get("handled") else WARNING,
+                warning_text(w),
                 f.index,
                 f.key,
                 str(w.get("kind") or "compile"),
                 object_label(doc, f.index),
                 str(w.get("name") or ""),
                 int(w.get("column") or 0),
+                int(w.get("line") or 0),
             )
         )
     for e in result.get("errors") or ():
-        col = e.get("column") or 0
+        line, col = int(e.get("line") or 0), int(e.get("column") or 0)
         where = " at column %d" % col if col else ""
+        if line > 1 and col:
+            where = " at line %d, column %d" % (line, col)
         msg = e.get("message") or e.get("name") or "does not compile"
         out.append(
             Finding(

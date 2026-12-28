@@ -225,7 +225,10 @@ def test_the_checker_is_one_per_project(tmp_path):
     class Doc:
         path = str(tmp_path / "Proj" / "FxShapes.ctg")
 
-    assert EC.checker_for_document(Doc()) is a
+    # a page's own: nothing fills in a %Name% left on it
+    page = EC.checker_for_document(Doc())
+    assert page is EC.checker_for(str(tmp_path / "Proj"), inputs=False) and page is not a
+    assert a.inputs and not page.inputs
 
     class NewSession:
         alive = True
@@ -270,7 +273,7 @@ def test_checks_asked_at_once_share_one_thread(tmp_path):
     go, seen, got = threading.Event(), set(), []
 
     class Slow:
-        def check(self, text, kind, project_dir):
+        def check(self, text, kind, project_dir, inputs=True):
             go.wait(5)
             seen.add(threading.get_ident())
             return {"ok": True, "text": text}
@@ -287,55 +290,97 @@ def test_checks_asked_at_once_share_one_thread(tmp_path):
     assert _wait(lambda: len(got) == 21)
 
 
-def test_genie_parameters_and_associations_are_compiled_as_names(tmp_path):
-    """'%Tag%' and '?INT 2?' go to the compiler as names of their own length; what it says
-    about the names they make is left out, the rest is kept."""
-    _app()
-    from ctgedit.ui import expression_check as EC
+class _Asked:
+    """An engine that says of every field what ``problems`` holds."""
 
-    class Session:
-        alive = True
-        asked = []
+    def __init__(self, **problems):
+        self.asked, self.problems = [], problems
 
-        def request(self, name, args, timeout=0):
-            text = args["text"]
-            self.asked.append(text)
-            errors, warnings = [], []
-            if "+ )" in text:
-                errors.append(
-                    {"code": 2041, "name": "E2041", "message": "Operand expected", "column": len(text)}
-                )
-            if '+ "x"' in text:
-                errors.append(
-                    {"code": 2024, "name": "E2024", "message": "Incompatible types", "column": len(text) + 1}
-                )
-            if "Gp__(" in text:
-                errors.append({"code": 2031, "name": "E2031", "message": "FUNCTION expected", "column": 1})
-            for name in ("Gp____PV", "Gp_____", "Nope_Tag"):
-                if name in text:
-                    warnings.append({"message": "the project does not define the tag %s" % name})
-            return {"ok": not errors, "errors": errors, "warnings": warnings}
+    def request(self, name, args, timeout=0):
+        assert name == "checkExpression"
+        self.asked.append(args)
+        errors = self.problems.get("errors") or []
+        return {"ok": not errors, "errors": errors, "warnings": self.problems.get("warnings") or []}
 
-        def close(self):
-            self.alive = False
 
-    c = EC.ExpressionChecker(str(tmp_path / "Lib"))
-    c.simulator = EC._Simulator(Session)
-    texts = ("%Tag%_PV > 3", "?INT 2? + Nope_Tag", "%Fn%(1)", "%Tag% + )", '%Tag% + "x"')
-    got = {}
-    for t in texts:
-        c.check(t, "expression", lambda r, t=t: got.__setitem__(t, r))
-    deadline = QtCore.QDeadlineTimer(5000)
-    while len(got) < len(texts) and not deadline.hasExpired():
-        QtWidgets.QApplication.processEvents()
-    assert got["%Tag%_PV > 3"] == {"ok": True, "errors": [], "warnings": []}
-    assert [w["message"] for w in got["?INT 2? + Nope_Tag"]["warnings"]] == [
-        "the project does not define the tag Nope_Tag"
+def test_the_engine_is_told_the_names_a_genies_inputs_make():
+    """'%Tag%' goes to the compiler as a name of its own length. What it says of the rest of
+    the field is shown, whatever line it is on."""
+    from ctgedit.sim.checks import check_field
+
+    late = {"code": 2024, "name": "E2024", "message": "Incompatible types", "line": 2, "column": 3}
+    s = _Asked(errors=[late])
+    text = 'IF %Tag%_PV > 3 THEN\n  Beep("x" + %N%);\nEND'
+    assert check_field(s, text, "command")["errors"] == [late]
+    assert s.asked == [
+        {
+            "text": 'IF Gp____PV > 3 THEN\n  Beep("x" + Gp_);\nEND',
+            "kind": "command",
+            "inputs": ["Gp____PV", "Gp_"],
+        }
     ]
-    assert got["%Fn%(1)"]["ok"] is True
-    assert [e["name"] for e in got["%Tag% + )"]["errors"]] == ["E2041"]
-    assert got['%Tag% + "x"']["ok"] is True  # (the parameter's type is the placed genie's)
-    c.close()
+
+
+def test_an_association_goes_to_the_compiler_as_it_is():
+    """The compiler reads '?INT 2?' itself: an error beside one is the field's own."""
+    from ctgedit.sim.checks import check_field
+
+    wrong = {"code": 2024, "name": "E2024", "message": "Incompatible types", "line": 1, "column": 11}
+    s = _Asked(errors=[wrong])
+    assert check_field(s, '?INT 2? + "x"', "expression")["errors"] == [wrong]
+    assert s.asked == [{"text": '?INT 2? + "x"', "kind": "expression"}]
+
+
+def test_an_input_left_on_a_page_goes_to_the_compiler_as_it_is():
+    from ctgedit.sim.checks import check_field
+
+    s = _Asked(errors=[{"code": 2041, "name": "E2041", "message": "Operand expected", "column": 1}])
+    result = check_field(s, "%Tag% + ?INT 2?", "expression", inputs=False)
+    assert [e["name"] for e in result["errors"]] == ["E2041"]
+    assert s.asked == [{"text": "%Tag% + ?INT 2?", "kind": "expression"}]
+
+
+def test_a_vba_command_is_not_said_to_compile():
+    """The engine does not read the script after CiVBA: the field says that, with no tick."""
+    _app()
+    from ctgedit.sim.checks import check_field
+    from ctgedit.ui.objprops.expression import ExpressionField
+    from ctgedit.ui.objprops.input import CommandEdit
+
+    class Engine:
+        def request(self, name, args, timeout=0):
+            vba = {"vba": True} if args["text"].startswith("CiVBA") else {}
+            return dict({"ok": True, "errors": [], "warnings": []}, **vba)
+
+    class Checker:
+        def check(self, text, kind, callback):
+            callback(check_field(Engine(), text, kind))
+
+    cmd, field = CommandEdit("CiVBA\nMeter.Value = Level"), ExpressionField(None)
+    for f in (cmd, field):
+        f.set_checker(Checker())
+    field.setText("CiVBA Meter.Value = Level")
+    assert cmd.check_now() and field.check_now()
+    assert cmd.verdict.text() == "VBA isn't checked."
+    assert _mark(field) is None
+    for f in (cmd, field):
+        f.set_value("Level = 1;")
+        f.check_now()
+    assert cmd.verdict.text() == "Compiles." and _mark(field) == "success"
+    for f in (cmd, field):
+        f.deleteLater()
+
+
+def test_a_field_with_a_range_is_checked_as_one():
+    _app()
+    from ctgedit.ui.objprops.expression import ExpressionField
+    from ctgedit.ui.objprops.range_field import RangeField
+
+    ed = ExpressionField()
+    assert ed._check_kind() == "expression"
+    ed.attach_range(RangeField())
+    assert ed._check_kind() == "range"
+    ed.deleteLater()
 
 
 def test_the_mark_never_moves_the_text():

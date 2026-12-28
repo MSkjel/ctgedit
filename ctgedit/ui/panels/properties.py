@@ -1986,7 +1986,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             expr, fmt = props.get("TXT_STR") or "", ""
             if mode == DV.NUMERIC:
                 expr, fmt = DV.split_numeric(expr)
-            ed = self._expr_line(expr, "expr")
+            ed = self._expr_line(expr, "display")
             ed.setProperty("propKey", "TXT_STR")
             ed.setToolTip("The value the text shows")
             ed.editingFinished.connect(lambda e=ed, i=index: self._on_display_expression(i, e))
@@ -3721,7 +3721,9 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         for key, label, expr, targets in rows:
             vals = {self._multi_shown(key, ctxs[r].props.get(key)) for r in targets}
             same = len(vals) == 1
-            ed = self._expr_line("") if expr else QtWidgets.QLineEdit()
+            ed = (
+                self._expr_line("", "display" if key == "TXT_STR" else "expr") if expr else QtWidgets.QLineEdit()
+            )
             ed.setText(next(iter(vals)) if same else "")
             if not same:
                 ed.setPlaceholderText(MIXED)
@@ -3883,11 +3885,12 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
 
     def _expr_line(self, value, kind: str = "expr"):
         """An ExpressionField (Wizard, completion of the name under the
-        cursor, advice, the Cicode check of the sheet); ``kind`` 'command' for a command."""
+        cursor, advice, the Cicode check of the sheet); ``kind`` 'display' for the value a text
+        shows, 'command' for a command."""
         from ..objprops.expression import ExpressionField
 
         ctx = self._expr_context()
-        ed = ExpressionField(ctx, field_kind="command" if kind == "command" else "expr")
+        ed = ExpressionField(ctx, field_kind=kind if kind in ("display", "command") else "expr")
         ed.set_names(ctx.completion_model())
         try:
             from ..expression_check import checker_for_document
@@ -3905,11 +3908,13 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         return ed
 
     def _prop_edit(self, index: int, key: str, value, kind="") -> QtWidgets.QLineEdit:
-        """A row editing raw key ``key``: an ExpressionField for 'expr' / 'command' (True =
+        """A row editing raw key ``key``: an ExpressionField for 'expr' / 'display' / 'command' (True =
         'expr'), one with Specify range for 'range' (its range_field is a row of its own,
         the stored value ``(expr)^(min,max)``), else a plain line edit."""
         if kind is True:
             kind = "expr"
+        if kind == "expr" and key == "TXT_STR":
+            kind = "display"
         if kind == "range":
             from ..objprops.range_field import RangeField
 
@@ -3923,7 +3928,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             rf.check.toggled.connect(commit)
             rf.minimum.editingFinished.connect(commit)
             rf.maximum.editingFinished.connect(commit)
-        elif kind in ("expr", "command"):
+        elif kind in ("expr", "display", "command"):
             ed = self._expr_line(value, kind)
         else:
             ed = self._line(value)

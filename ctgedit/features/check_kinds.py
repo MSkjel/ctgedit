@@ -23,6 +23,7 @@ KINDS: Tuple[Kind, ...] = (
     Kind("compile", "Cicode", "Cicode that doesn't compile"),
     Kind("tag", "Cicode", "Tags the project doesn't define"),
     Kind("page", "Cicode", "Pages the project doesn't have"),
+    Kind("extra_dot", "Cicode", "Names with a dot too many"),
     Kind("no_command", "Objects", "Buttons without commands"),
     Kind("no_expression", "Objects", "Objects without an expression or symbols"),
     Kind("missing_element", "Objects", "Symbols and genies not found"),
@@ -44,7 +45,7 @@ KINDS: Tuple[Kind, ...] = (
 LEVELS: Tuple[Tuple[str, str], ...] = (("error", "Errors"), ("warning", "Warnings"), ("info", "Information"))
 
 #: the kinds the engine reports (Cicode compiled in the simulator)
-ENGINE_CODES = frozenset(("compile", "tag", "page"))
+ENGINE_CODES = frozenset(("compile", "tag", "page", "extra_dot"))
 
 _BY_CODE = {k.code: k for k in KINDS}
 
@@ -91,6 +92,9 @@ def keep(findings, off: Collection[str]) -> list:
 
 def describe(off: Collection[str]) -> str:
     """What the filter hides, as a short sentence ('' = nothing)."""
+    left = [k for k in KINDS if k.code not in off]
+    if len(left) == 1:
+        return "Only %s." % (left[0].label[:1].lower() + left[0].label[1:])
     levels = [name.lower() for lv, name in LEVELS if level_entry(lv) in off]
     kinds = sum(1 for c in off if not c.startswith("level:"))
     parts = []

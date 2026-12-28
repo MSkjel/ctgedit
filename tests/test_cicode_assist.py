@@ -614,26 +614,27 @@ def test_the_compilers_warnings_are_underlined_where_they_are():
     assert p.level == "warning" and text[p.start : p.end] == '"Pump9_PV"'
 
 
-def test_a_warning_about_a_name_a_genie_makes_is_left_out():
-    """A warning at a parameter's place, or naming what fill_template made of it, is the
-    template's, not the field's."""
+def test_two_dots_are_a_warning_and_not_an_error():
     from ctgedit import cicode_lex as L
-    from ctgedit.sim.checks import without_template
+    from ctgedit.sim.checks import check_field
+    from ctgedit.ui.objprops.cicode_assist import check_problems
 
-    filled, spans = L.fill_template('_PageDisplay("%Page%")')
-    names = [filled[s:e] for s, e in spans]
-    result = {
-        "ok": True,
-        "errors": [],
-        "warnings": [
-            {"kind": "page", "message": "the project has no page %s" % names[0], "column": 14},
-            {"kind": "tag", "message": "the project does not define the tag X", "column": spans[0][0] + 1},
-            {"kind": "tag", "message": "the project does not define the tag Y", "column": 1},
-        ],
-    }
-    assert [w["message"] for w in without_template(result, spans, names)["warnings"]] == [
-        "the project does not define the tag Y"
-    ]
+    class Session:
+        def request(self, name, args, timeout=0):
+            assert "inputs" not in args and "?Equip?" in args["text"]
+            return {"ok": True, "errors": [], "warnings": []}
+
+    text = "Beep(1);\r\nIF ?Equip?..Level THEN Beep(2) END"
+    result = check_field(Session(), text, "command")
+    (w,) = result["warnings"]
+    assert result["ok"] and (w["kind"], w["name"]) == ("extra_dot", "?Equip?..Level")
+    assert (w["line"], w["column"]) == (2, 4)
+    (p,) = check_problems(text, L.tokenize(text), result)
+    assert p.level == "warning" and text[p.start : p.end] == "?Equip?"
+    assert check_field(Session(), "?Equip?.Level", "expression")["warnings"] == []
+    (w,) = check_field(Session(), "NOT( ?Equip?.)", "expression")["warnings"]
+    assert (w["kind"], w["name"], w["column"]) == ("extra_dot", "?Equip?.", 6)
+    assert w["message"] == "?Equip?. has no item after the dot. It compiles, but no tag has that name."
 
 
 def test_the_hover_of_an_unknown_tag_shows_its_quotes_as_quotes():

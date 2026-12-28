@@ -69,9 +69,6 @@ def test_the_menu_keeps_the_choice_and_every_window_follows_it():
     class Host(QtWidgets.QWidget):
         doc = None
 
-        def finding_is_in_genie(self, _f):
-            return False
-
     source = PageSource(Host())
     panel = FindingsPanel([source])
     try:
@@ -81,10 +78,11 @@ def test_the_menu_keeps_the_choice_and_every_window_follows_it():
         ]
         rep = PC.Report("P", fs)
         source.report = lambda: rep
+        panel.show()
         panel.refresh()
         assert panel.tree.topLevelItemCount() == 2
         panel.filter.menu_.aboutToShow.emit()
-        act = next(a for a in panel.filter.menu_.actions() if a.text() == "Objects off the page")
+        act = next(a for a in panel.filter.menu_.actions() if a.text() == "Objects off the page (1)")
         assert act.isChecked()
         act.setChecked(False)  # (as a click in the menu)
         assert F.checks_off() == {"off_page"}
@@ -95,6 +93,52 @@ def test_the_menu_keeps_the_choice_and_every_window_follows_it():
         assert panel.tree.topLevelItemCount() == 2 and panel.filter.text() == "Filter"
     finally:
         panel.deleteLater()
+
+
+def test_the_menu_counts_the_findings_and_a_name_shows_only_its_kind():
+    from findings_kit import project_panel, set_search
+
+    from ctgedit.ui.panels import check_filter as F
+
+    _app()
+    kinds = [("tag", "warning")] * 3 + [("page", "warning"), ("off_page", "info")]
+    rows = [
+        dict(page="p", name="P", project="X", index=k, object="O%d" % k, message="m", level=lv, code=c)
+        for k, (c, lv) in enumerate(kinds)
+    ]
+    panel, src = project_panel()
+    try:
+
+        def entries():
+            acts = panel.filter.menu_actions()
+            return {a.data(): (a.text().rpartition(" (")[2].rstrip(")"), a.isEnabled()) for a in acts}
+
+        assert entries()["tag"] == ("Tags the project doesn't define", True)  # (not checked yet)
+        src._checked_off = frozenset({"compile"})
+        src.take({"rows": rows, "checked": 2})
+        got = entries()
+        assert (got["tag"], got["level:warning"]) == (("3", True), ("4", True))
+        assert got["extra_dot"] == ("0", False)
+        assert got["compile"] == ("Cicode that doesn't compile", True)  # (not looked for)
+        panel.filter.menu_.picked.emit(next(a for a in panel.filter.menu_actions() if a.data() == "tag"))
+        assert {r.code for r in panel.shown_rows()} == {"tag"}
+        assert "3 of 5 findings on 2 pages checked." in src._status.text()
+        assert entries()["level:info"] == ("0", False) and entries()["page"] == ("1", True)
+        assert "Only tags the project doesn't define." in panel.filter.toolTip()
+        src._checked_off = frozenset()
+        panel.filter.menu_.picked.emit(next(a for a in panel.filter.menu_actions() if a.data() == "tag"))
+        assert F.checks_off() == frozenset() and len(panel.shown_rows()) == 5
+        set_search(panel, "O4")
+        assert "1 of 5 findings on 2 pages checked." in src._status.text()
+        # a level's name leaves the kinds as they are
+        F.set_checks_off({"tag"})
+        panel.filter.set_only("level:warning")
+        assert F.checks_off() == {"tag", "level:error", "level:info"}
+        panel.filter.set_only("level:warning")
+        assert F.checks_off() == {"tag"}
+    finally:
+        F.set_checks_off(())
+        panel.hide()
 
 
 def test_the_project_check_skips_what_the_filter_hides(fx_install, monkeypatch):

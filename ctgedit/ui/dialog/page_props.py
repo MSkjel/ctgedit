@@ -316,9 +316,9 @@ class PageKeyboardTab(QtWidgets.QWidget):
             self.cmd.wizard.setAutoRaise(True)
             row.addWidget(self.cmd.wizard)
             # the command compiled by the project's Cicode as it is typed (as on objects)
-            from ..expression_check import checker_for
+            from ..expression_check import checker_for_context
 
-            self.cmd.set_checker(checker_for(getattr(context, "project_dir", None)))
+            self.cmd.set_checker(checker_for_context(context))
         row.addStretch(1)
         row.addWidget(self.cmd.counter)
         cg.addLayout(row)
@@ -619,9 +619,9 @@ class PageEventsTab(QtWidgets.QWidget):
             self.cmd.wizard.setAutoRaise(True)
             row.addWidget(self.cmd.wizard)
             # the command compiled by the project's Cicode as it is typed (as on objects)
-            from ..expression_check import checker_for
+            from ..expression_check import checker_for_context
 
-            self.cmd.set_checker(checker_for(getattr(context, "project_dir", None)))
+            self.cmd.set_checker(checker_for_context(context))
         row.addStretch(1)
         row.addWidget(self.cmd.counter)
         cg.addLayout(row)

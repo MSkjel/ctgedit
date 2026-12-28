@@ -124,14 +124,14 @@ class DisplayValueEditor(ConditionsEditing):
             pass
 
     # -- widgets ----------------------------------------------------------------------
-    def _expr_field(self, limit: int):
+    def _expr_field(self, limit: int, kind: str = "expr"):
         from .expression import ExpressionField
 
-        f = ExpressionField(self._ctx)
+        f = ExpressionField(self._ctx, field_kind=kind)
         f.set_names(self._ctx.completion_model())
-        from ..expression_check import checker_for
+        from ..expression_check import checker_for_context
 
-        f.set_checker(checker_for(getattr(self._ctx, "project_dir", None)))
+        f.set_checker(checker_for_context(self._ctx))
         f.setMaxLength(limit)
         f.setProperty("_ctg_limit", limit)
         return f
@@ -227,7 +227,7 @@ class DisplayValueEditor(ConditionsEditing):
         # Numeric
         w = QtWidgets.QWidget()
         f = QtWidgets.QFormLayout(w)
-        self._num_expr = self._expr_field(D.EXPRESSION_MAX)
+        self._num_expr = self._expr_field(D.EXPRESSION_MAX, "display")
         self._num_expr.valueChanged.connect(lambda t: self._set_expression(t, self._num_expr))
         f.addRow(_EXPR_LABEL[D.NUMERIC], self._num_expr)
         self._format = FormatField()
@@ -238,7 +238,7 @@ class DisplayValueEditor(ConditionsEditing):
         # String
         w = QtWidgets.QWidget()
         f = QtWidgets.QFormLayout(w)
-        self._str_expr = self._expr_field(D.EXPRESSION_MAX)
+        self._str_expr = self._expr_field(D.EXPRESSION_MAX, "display")
         self._str_expr.valueChanged.connect(lambda t: self._set_expression(t, self._str_expr))
         f.addRow(_EXPR_LABEL[D.STRING], self._str_expr)
         self._stack.addWidget(self._panel(w, D.STRING))

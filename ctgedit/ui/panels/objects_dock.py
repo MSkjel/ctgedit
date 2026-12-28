@@ -659,7 +659,8 @@ class ObjectsFilter(FilterButton):
             entries = []
             for key, label in rows:
                 n = counts.get(prefix + key, 0)
-                entries.append((prefix + key, "%s (%d)" % (label, n), prefix + key in on, bool(n), ""))
+                is_on = prefix + key in on
+                entries.append((prefix + key, "%s (%d)" % (label, n), is_on, bool(n) or is_on, ""))
             out.append((title, entries))
         return out
 

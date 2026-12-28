@@ -163,11 +163,30 @@ def test_signatures_split_into_their_arguments():
 
 def test_fill_template_keeps_the_columns():
     text = '%Tag%_PV + ?INT 2? + Area%N%.Level + Message("%Desc%")'
-    filled, spans = L.fill_template(text)
-    assert filled == 'Gp____PV + Gp_____ + AreaGp_.Level + Message("Gp____")'
+    filled, names = L.fill_template(text)
+    assert filled == 'Gp____PV + ?INT 2? + AreaGp_.Level + Message("Gp____")'
     assert len(filled) == len(text)
-    assert [filled[s:e] for s, e in spans] == ["Gp____PV", "Gp_____", "AreaGp_", "Gp____"]
+    assert names == ["Gp____PV", "AreaGp_", "Gp____"]
     assert L.fill_template("Tank_1 > 1") == ("Tank_1 > 1", [])
+
+
+def test_a_name_after_an_association_takes_every_dot():
+    """'?Equip?..Level' and '?Equip?.' are one name to the compiler, and no tag has that name."""
+
+    def found(text):
+        return [m.group(0) for m in L.extra_dots(text)]
+
+    text = "IF (?Equip?..Level ) THEN"
+    assert [text[t.start : t.end] for t in L.tokenize(text) if t.kind == L.FIELD] == ["..Level"]
+    assert found(text) == ["?Equip?..Level"]
+    assert found("NOT( ?Equip?.)") == ["?Equip?."] and found("?Equip?.Item. = 1") == ["?Equip?.Item."]
+    assert found("?Equip?...Level + ?Equip?.Level..v") == ["?Equip?...Level", "?Equip?.Level..v"]
+    assert found('AssGetProperty("?Equip?..Level", "FullName")') == ["?Equip?..Level"]
+    assert found("?Equip?.Level + ?STRING Unit?_A..PV") == ["?STRING Unit?_A..PV"]
+    assert found("?Equip?.Level // ?Equip?..Level") == []
+    assert found('"Really? yes?..No" + "a..b" + "Is it ?Equip?."') == []
+    assert found("?Equip?.%Item% + ?Equip?.1 + Tag.") == []
+    assert found("?Equip?..%Item%") == ["?Equip?.."]
 
 
 def test_a_parameters_default_may_hold_quotes():

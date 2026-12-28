@@ -511,19 +511,20 @@ class DialogJob:
 
 def summary_of(label: str, res: dict, stopped: bool = False) -> Optional[str]:
     """What a finished helper says in the window's messages: 'Find in closed pages: 12
-    matches in 40 pages.', 'Replace All in closed pages: 14 replacements in 3 pages.' (None:
-    the task's own '<label>: done.')."""
+    matches in 40 pages.', 'Check Project: 3 findings on 40 pages.', 'Replace All in closed
+    pages: 14 replacements in 3 pages.' (None: the task's own '<label>: done.')."""
     from ..names import plural
 
     how = " (stopped)" if stopped or res.get("stopped") else ""
     if isinstance(res.get("rows"), list):
-        n = len(res["rows"])
-        return "%s%s: %s%s in %s." % (
+        what, pages = ("finding", "checked") if "checked" in res else ("match", "searched")
+        return "%s%s: %s%s %s %s." % (
             label,
             how,
             "at least " if res.get("more") else "",
-            plural(n, "match"),
-            plural(int(res.get("searched") or 0), "page"),
+            plural(len(res["rows"]), what),
+            "on" if what == "finding" else "in",
+            plural(int(res.get(pages) or 0), "page"),
         )
     if "replaced" in res:
         return "%s%s: %s in %s." % (

@@ -80,7 +80,7 @@ def test_find_predicate_agrees_with_replace_spans(text):
         for how in (fr.MATCH_PART, fr.MATCH_WORD, fr.MATCH_WHOLE):
             for regex in (False, True):
                 opts = fr.FindOptions(query, match=how, regex=regex)
-                assert fr._field_test(opts)(text) == bool(fr.match_spans(text, query, how, regex))
+                assert fr.field_test(opts)(text) == bool(fr.match_spans(text, query, how, regex))
 
 
 def test_member_search_checks_root_parameter_values_once_per_query(fx_install, monkeypatch):

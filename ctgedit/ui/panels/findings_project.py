@@ -12,8 +12,9 @@ from typing import Callable, Dict, List, Optional
 
 from PySide6 import QtWidgets
 
-from .findings import LEVEL_RANK, Row, Source
-from .findings_sources import field_text, place_text
+from . import panel_kit
+from .findings import IN_GENIE, LEVEL_RANK, Row, Source, set_in
+from .findings_sources import NOT_BY_FIELD, field_text, place_text
 
 STOP_CHECK = "Stop checking: the findings so far stay"
 STOP_REPLACE = "Stop replacing after the current page; the pages saved so far stay changed"
@@ -36,6 +37,7 @@ class ProjectSource(Source):
         goto: Optional[Callable] = None,
         replaced: Optional[Callable] = None,
         properties: Optional[Callable] = None,
+        definition: Optional[Callable] = None,
         project_dir: Optional[Callable] = None,
     ):
         super().__init__(parent)
@@ -44,27 +46,30 @@ class ProjectSource(Source):
         #: () -> the open documents
         self._documents = documents or (lambda: [])
         #: open_page(path) -> its document (raises, the reason in its text);
-        #: goto(doc, index, row): show the object; properties(doc, index, field)
+        #: goto(doc, index, row): show the object; properties(doc, index, field);
+        #: definition(genie, page): edit it
         self._open_page, self._goto, self._show_properties = open_page, goto, properties
+        self._edit_definition = definition
         #: replaced(docs): the open pages a replace changed
         self._replaced = replaced
         #: () -> the project the picker starts on
         self._start_dir = project_dir or (lambda: "")
         self._rows: List[dict] = []
+        #: the Row of each of them, by its id, as long as it is listed
+        self._made: Dict[int, Row] = {}
         self._listed: List[Row] = []
         #: the last check's answer (its counts and what it could not read)
         self._answer: dict = {}
         #: Replace References in the open pages: (replaced, read only, problems)
         self._open_result = (0, 0, [])
-        #: the last replace's summary, shown before the next check's
-        self._after_check = ""
+        #: the last replace's summary, shown before the next check's; that check's status line
+        self._after_check = self._before = self._said = ""
         #: '' not checked yet, 'checked', 'stopped' (part checked), 'failed'
         self._checked = ""
         #: what the filter hid when the last check started (not looked for)
         self._checked_off: frozenset = frozenset()
         from ..jobs.helper_job import DialogJob
         from ..style.theme import note_label
-        from . import panel_kit
         from .check_filter import signals as _filter_signals
 
         self._line = QtWidgets.QWidget()
@@ -162,25 +167,44 @@ class ProjectSource(Source):
     def rows(self) -> List[Row]:
         got = self.references() if self._only_refs.isChecked() else self._rows
         many = len({r.get("project", "") for r in self._rows}) > 1
-        out = []
+        had, self._made = self._made, {}
         for r in got:
-            fixed = r.get("table") or r.get("file")
-            key = r.get("field") or ""
-            out.append(
-                Row(
-                    r.get("level", ""),
-                    r["message"],
-                    page="%s (%s)" % (r["name"], r["project"]) if many else r["name"],
-                    object=r["object"],
-                    field=field_text(key) if not fixed and r.get("code") != "genie_input_empty" else key,
-                    code=r.get("code", ""),
-                    data=r,
-                    tip=r["page"],
-                    place=place_text(key) if not fixed and int(r.get("index") or 0) >= 0 else "",
-                    go=not fixed,
-                    props=not fixed,
-                )
-            )
+            page = "%s (%s)" % (r["name"], r["project"]) if many else r["name"]
+            row = had.get(id(r))
+            self._made[id(r)] = row if row is not None and row.page == page else self._row(r, page)
+        return list(self._made.values())
+
+    @staticmethod
+    def _row(r: dict, page: str) -> Row:
+        fixed = r.get("table") or r.get("file")
+        key, code, genie = r.get("field") or "", r.get("code", ""), r.get("genie", "")
+        if fixed or code in NOT_BY_FIELD or int(r.get("index") or 0) < 0:
+            place = ""
+        elif genie:
+            place = set_in(genie, r["given"], r["input"], r["root"])
+        else:
+            place = place_text(key)
+        return Row(
+            r.get("level", ""),
+            r["message"],
+            page=page,
+            object=r["object"],
+            field=r.get("label") or (key if fixed or code == "genie_input_empty" else field_text(key)),
+            code=code,
+            data=r,
+            tip=r["page"],
+            place=place,
+            go=not fixed,
+            props=not fixed,
+            subject=r.get("subject", ""),
+            **({k: r[name] for k, name in IN_GENIE.items()} if genie else {}),
+        )
+
+    def placed(self) -> Dict[str, int]:
+        out: Dict[str, int] = {}
+        for page in (self._answer.get("placed") or {}).values():
+            for name, n in page.items():
+                out[name] = out.get(name, 0) + n
         return out
 
     def references(self) -> List[dict]:
@@ -194,9 +218,9 @@ class ProjectSource(Source):
         key = path_key(path)
         return any(path_key(r["page"]) == key for r in self._rows)
 
-    def page_checked(self, path: str, rows: List[dict], whole: bool) -> None:
+    def page_checked(self, path: str, rows: List[dict], whole: bool, placed: Dict[str, int]) -> None:
         """Page ``path`` was checked again after a save: its rows are ``rows`` now; the ones
-        of the engine stay until it has looked too (``whole``)."""
+        of the engine stay until it has looked too (``whole``). ``placed``: its genies."""
         from ...features import check_kinds as CK
 
         key = path_key(path)
@@ -204,8 +228,17 @@ class ProjectSource(Source):
         if not mine:
             return
         kept = [] if whole else [r for r in mine if r.get("code") in CK.ENGINE_CODES]
-        new = [r for r in rows if whole or r.get("code") not in CK.ENGINE_CODES]
-        self._rows = [r for r in self._rows if path_key(r["page"]) != key] + new + kept
+        new = [r for r in rows if whole or r.get("code") not in CK.ENGINE_CODES] + kept
+        pages = self._answer.setdefault("placed", {})
+        at = next((p for p in pages if path_key(p) == key), path)
+        # (a row that is as it was stays the same one: only the others are listed again)
+        had = {frozenset(r.items()): r for r in mine}
+        new = [had.get(frozenset(r.items()), r) for r in new]
+        gone = {id(r) for r in mine}
+        if {id(r) for r in new} == gone and pages.get(at) == placed:
+            return
+        pages[at] = placed
+        self._rows = [r for r in self._rows if id(r) not in gone] + new
         self._sort()
         self._say_answer()
         self._update()
@@ -227,6 +260,9 @@ class ProjectSource(Source):
             return frozenset(off) - {"page", "level:warning"}
         return frozenset(off)
 
+    def not_looked_for(self) -> frozenset:
+        return self._checked_off
+
     def _filter_changed(self, off) -> None:
         """What the last check skipped needs another check."""
         try:
@@ -237,6 +273,8 @@ class ProjectSource(Source):
 
     def listed(self, rows: List[Row]) -> None:
         self._listed = rows
+        if self._said and self._status.text() == self._said:
+            self._say_answer()
         self._b_replace.setEnabled(not self._helper.running() and bool(self.shown_references()))
 
     def shown_references(self) -> List[dict]:
@@ -280,7 +318,6 @@ class ProjectSource(Source):
         """Check the project's pages in a helper process (False: one runs already)."""
         from ...infra.paths import data_dir
         from ...workers import check_worker as CW
-        from ..jobs.helper_job import HelperJob
         from ..simulate.window import engine_setting
 
         if self._helper.running():
@@ -303,21 +340,20 @@ class ProjectSource(Source):
         unread: list = []
         total = len(CW.pages_of(req["projects"], unread))
         parts = helper_budget.parts_for(total, "check")
-        if parts > 1:
-            work = req["work"] = CW.work_of(req["projects"], parts, [])
-            req["unread"] = unread
-            job = HelperJobs(
-                self,
-                CW.command,
-                req,
-                data_dir("check"),
-                parts,
-                total,
-                lambda answers: CW.merge(answers, work),
-                label="Check Project",
-            )
-        else:
-            job = HelperJob(self, CW.command, req, data_dir("check"), label="Check Project")
+        work = req["work"] = CW.work_of(req["projects"], parts, [])
+        req["unread"] = unread
+        job = HelperJobs(
+            self,
+            CW.command,
+            req,
+            data_dir("check"),
+            parts,
+            total,
+            lambda answers: CW.merge(answers, work),
+            label="Check Project",
+            stream=True,
+            reads=True,
+        )
         if not self._helper.run(
             job,
             finished=self.take,
@@ -354,17 +390,21 @@ class ProjectSource(Source):
         self._checked = "stopped" if res.get("stopped") else "checked"
         self._rows, self._answer = list(res.get("rows") or ()), res
         self._sort()
-        before, self._after_check = self._after_check, ""
-        self._say_answer(before)
+        self._before, self._after_check = self._after_check, ""
+        self._listed = self.rows()
+        self._say_answer()
         self._update()
 
-    def _say_answer(self, before: str = "") -> None:
-        """The status line of the check held (``before``: said first)."""
+    def _say_answer(self) -> None:
+        """The status line of the check held, with how many of its findings are listed."""
         res = self._answer
-        parts = [before] if before else []
+        parts = [self._before] if self._before else []
         parts.append(
             "%s on %s checked."
-            % (plural(len(self._rows), "finding"), plural(int(res.get("checked") or 0), "page"))
+            % (
+                panel_kit.count_text(len(self._listed), len(self._rows), "finding"),
+                plural(int(res.get("checked") or 0), "page"),
+            )
         )
         if self.renames:
             parts.append("%s to renamed pages." % plural(len(self.references()), "reference"))
@@ -376,7 +416,8 @@ class ProjectSource(Source):
             parts.append("Not read: %s." % "; ".join(res["failed"][:3]))
         if res.get("stopped"):
             parts.append("Stopped before every page was checked.")
-        self._helper.say(" ".join(parts))
+        self._said = " ".join(parts)
+        self._helper.say(self._said)
 
     # -- going to a finding --------------------------------------------------------------------
     def _open_at(self, r: dict):
@@ -413,6 +454,10 @@ class ProjectSource(Source):
         got = self._open_at(row.data)
         if got is not None and self._show_properties is not None:
             self._show_properties(*got, row.data)
+
+    def edit_definition(self, row: Row) -> None:
+        if self._edit_definition is not None:
+            self._edit_definition(row.genie, row.data["page"])
 
     # -- replacing the references ------------------------------------------------------------
     def _open_doc(self, path: str):
@@ -480,7 +525,10 @@ class ProjectSource(Source):
                     "field": r["field"],
                     "old": r["subject"],
                     "new": self.renames[r["subject"].lower()],
+                    "line": r.get("line", 0),
                     "column": r.get("column", 0),
+                    "input": r.get("input", ""),
+                    "root": r.get("root", -1),
                 }
             )
         from ...infra import backups

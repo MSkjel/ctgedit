@@ -76,7 +76,7 @@ def test_the_project_check_lists_a_page_the_project_does_not_have(fx_install, mo
     (row,) = [r for r in ans["rows"] if r["code"] == "page"]
     assert (row["name"], row["an"], row["field"], row["subject"]) == ("FxGenies", an, "CMD", "FxOld")
     assert row["column"] == 'PageDisplay("FxOld")'.index('"') + 1
-    assert row["level"] == "warning" and "the project has no page FxOld" in row["message"]
+    assert row["level"] == "warning" and row["message"] == "The project has no page FxOld."
     assert len(engines) == 1 and engines[0].closed  # (one engine per project, closed at the end)
 
 
@@ -105,7 +105,7 @@ def test_the_project_check_lists_the_tables_cicode(fx_install, monkeypatch):
         ("FxShapes", "Page Properties", "ENTRY_FUNC", "FxOld", 2, 13),
         ("Menu Navigation", "Plant.Old", "COMMAND", "FxOld", 1, 13),
     ]
-    assert rows[0]["message"].startswith("On page entry: the project has no page FxOld")
+    assert (rows[0]["label"], rows[0]["message"]) == ("On page entry", "The project has no page FxOld.")
 
 
 def test_replace_references_changes_the_tables_at_the_engines_place(fx_install):
@@ -137,10 +137,10 @@ def test_replace_references_gives_a_closed_page_the_new_name(fx_install):
     from ctgedit.features import find_replace as FR
     from ctgedit.workers import check_worker as CW
 
-    an = _plant(fx_install, "FxGenies", 'PageDisplay("FxOld"); Message("FxOld", "FxOld", 0)')
+    last = 'PageDisplay("FxOld"); Message("FxOld", "FxOld", 0)'
+    an = _plant(fx_install, "FxGenies", '  Message("FxOld", "FxOld", 0);\r\n' + last)
     path = fx_install.page("FxGenies")
-    cmd = 'PageDisplay("FxOld"); Message("FxOld", "FxOld", 0)'
-    col = cmd.index('"FxOld"') + 1  # (the engine's column: the opening quote, 1-based)
+    col = last.index('"FxOld"') + 1  # (the engine's column: the opening quote, 1-based)
     edit = {
         "page": path,
         "name": "FxGenies",
@@ -148,6 +148,7 @@ def test_replace_references_gives_a_closed_page_the_new_name(fx_install):
         "field": "CMD",
         "old": "FxOld",
         "new": "FxNewName",
+        "line": 2,
         "column": col,
     }
     from ctgedit.infra import backups
@@ -157,7 +158,20 @@ def test_replace_references_gives_a_closed_page_the_new_name(fx_install):
     doc = EditableDocument.open(path)
     (hit,) = doc.find_text("FxNewName", scopes={FR.SCOPE_EXPR})
     # only the literal the engine found: Message's text keeps the name
-    assert hit.value == 'PageDisplay("FxNewName"); Message("FxOld", "FxOld", 0)'
+    assert hit.value == (
+        '  Message("FxOld", "FxOld", 0);\r\nPageDisplay("FxNewName"); Message("FxOld", "FxOld", 0)'
+    )
+
+
+def test_a_reference_after_leading_blanks_is_replaced(fx_install):
+    from ctgedit.editing import EditableDocument
+    from ctgedit.workers import check_worker as CW
+
+    an = _plant(fx_install, "FxGenies", '  PageDisplay("FxOld")')
+    doc = EditableDocument.open(fx_install.page("FxGenies"))
+    edit = {"name": "FxGenies", "an": an, "field": "CMD", "old": "FxOld", "new": "FxNew"}
+    # (its place in the text without them, as the engine was asked)
+    assert CW.replace_in(doc, [dict(edit, line=1, column=13)]).replaced == 1
 
 
 def test_the_window_replaces_the_references_of_an_open_page(fx_install):
@@ -190,6 +204,7 @@ def test_the_window_replaces_the_references_of_an_open_page(fx_install):
                 "message": "Command (CMD): the project has no page FxOld (the runtime cannot display it)",
                 "field": "CMD",
                 "subject": "FxOld",
+                "line": 1,
                 "column": 13,
             },
             {
@@ -401,6 +416,27 @@ def test_a_check_in_parts_gives_what_one_helper_gives(fx_install, monkeypatch):
     assert merged["rows"] == one["rows"] and merged["checked"] == one["checked"]
     assert not any(r.get("table") for p in parts[:-1] for r in p["rows"])  # (the last part's)
     assert not any("_i" in r for r in merged["rows"] + one["rows"])
+
+
+def test_a_part_that_stop_ends_gives_what_it_had_found(fx_install, monkeypatch, tmp_path):
+    from ctgedit.workers import check_worker as CW
+    from ctgedit.sim import client as C
+    from ctgedit.workers.batchjob import read_records
+
+    _plant(fx_install, "FxGenies", 'PageDisplay("FxOld")')
+    monkeypatch.setattr(C, "open_session", lambda d, **_k: _Engine())
+    recs = str(tmp_path / "records")
+    whole = CW.check(
+        {"projects": [fx_install.project("FxMain")], "engine": "", "part": [0, 1], "records_file": recs}
+    )
+    steps = read_records(recs)
+    assert len(steps) == whole["checked"] + 1  # (the tables)
+    ended = {"format": CW.FORMAT, "stopped": True}
+    assert CW.merge([dict(ended, streamed=steps)]) == dict(CW.merge([whole]), stopped=True, pages=0)
+    # after two pages, and before the first
+    two = CW.merge([dict(ended, streamed=steps[:2])])
+    assert two["checked"] == len(two["placed"]) == 2 and two["stopped"]
+    assert CW.merge([ended])["checked"] == 0
 
 
 def test_a_check_helper_runs_one_simulator_at_a_time(fx_install, monkeypatch):
@@ -722,3 +758,108 @@ def test_the_list_is_cut_at_the_same_row_for_any_number_of_helpers(fx_install, m
     for n in (1, 2, 3):
         cut = CW.merge([CW.check(dict(req, part=[k, n])) for k in range(n)])
         assert cut["rows"] == whole["rows"][:6] and cut["more"]
+
+
+def test_a_handled_tag_is_information_in_the_tables_and_files_too():
+    from ctgedit.workers import check_worker as CW
+
+    result = {"warnings": [{"kind": "tag", "name": "T", "message": "m"}]}
+    field = {
+        "table": "keyboard.dbf",
+        "record": 0,
+        "field": "CMD",
+        "label": "Command",
+        "name": "",
+        "object": "",
+    }
+    for rows in (lambda: CW.table_rows("P", field, result), lambda: CW.function_rows("P", result)):
+        result["warnings"][0]["handled"] = False
+        assert [r["level"] for r in rows()] == ["warning"]
+        result["warnings"][0]["handled"] = True
+        assert [r["level"] for r in rows()] == ["info"]
+
+
+def test_an_included_project_that_does_not_compile_is_one_row(fx_install, monkeypatch):
+    """The projects checked keep their own errors; the file of the included one is named once,
+    and not at all when that project is checked too."""
+    from ctgedit.sim import client as C
+    from ctgedit.workers import check_worker as CW
+
+    def error(project, name):
+        path = os.path.join(fx_install.project(project), name)
+        return {"message": "Operand expected", "line": 3, "column": 5, "file": path, "project": project}
+
+    class Engine(_Engine):
+        def request(self, name, args, timeout=0):
+            if name != "checkFunctions":
+                return super().request(name, args, timeout)
+            p = args["project"]
+            if p == "FxLib":
+                return {"warnings": [], "errors": [error("FxLib", "fxlib.ci")]}
+            return {
+                "warnings": [],
+                "errors": [error(p, "own.ci")],
+                "included": error("FxLib", "fxlib.ci"),
+            }
+
+    monkeypatch.setattr(C, "open_session", lambda d, **_k: Engine())
+
+    def files(*projects):
+        req = {"format": CW.FORMAT, "projects": [fx_install.project(p) for p in projects], "engine": ""}
+        rows = CW.merge([CW.check(dict(req, part=[k, 2])) for k in range(2)])["rows"]
+        return [(r["project"], r["name"], r["level"], r["message"]) for r in rows if r.get("file")]
+
+    lib = "Operand expected. No project that includes FxLib compiles."
+    assert files("FxMain", "FxSim") == [
+        ("FxMain", "own.ci", "error", "Operand expected."),
+        ("FxLib", "fxlib.ci", "error", lib),
+        ("FxSim", "own.ci", "error", "Operand expected."),
+    ]
+    assert files("FxMain", "FxLib") == [
+        ("FxMain", "own.ci", "error", "Operand expected."),
+        ("FxLib", "fxlib.ci", "error", "Operand expected."),
+    ]
+
+
+def test_replace_references_changes_a_genies_input(fx_install):
+    """A button of a genie opens the page its input names: the input gets the new name. A name
+    the genie makes of the input, or names itself, is not changed here."""
+    from ctgedit.editing import EditableDocument, ElementDocument
+    from ctgedit.features import find_replace as FR
+    from ctgedit.features import page_checks as PC
+    from ctgedit.workers import check_worker as CW
+
+    d = ElementDocument.new_element(fx_install.file("FxLib", "fxgenie.ctm"), "fx_open", "genie")
+    b = d.create_object("button", (0, 0, 80, 24), text="Open")
+    d.set_input_commands(b, touch={"CMD": 'IF PageExists("%Page%") THEN PageDisplay("%Page%"); END'})
+    b = d.create_object("button", (0, 30, 80, 54), text="Made")
+    d.set_input_commands(b, touch={"CMD": 'PageDisplay("Fx%Suffix%")'})
+    b = d.create_object("button", (0, 60, 80, 84), text="Fixed")
+    d.set_input_commands(b, touch={"CMD": 'PageDisplay("FxOld")'})
+    d.save()
+    path = fx_install.page("FxShapes")
+    doc = EditableDocument.open(path)
+    values = [{"Page": "FxOld", "Suffix": "A"}, {"Page": "FxOther", "Suffix": "Old"}]
+    first, second = [
+        doc.place_library_element("fxgenie", "fx_open", "ctm", (40 + 200 * k, 40), params=v)
+        for k, v in enumerate(values)
+    ]
+    engine, found = PC.EngineCheck(doc), []
+    for f in PC.expression_fields(doc):
+        at = [i + 1 for i in range(len(f.text)) if f.text.startswith('"FxOld"', i)]
+        warn = [{"kind": "page", "name": "FxOld", "message": "no page", "line": 1, "column": c} for c in at]
+        found += engine.add(f, {"warnings": warn})
+    edits = [dict(r, old="FxOld", new="FxNew") for r in CW.page_rows(doc, found)]
+    assert [(e["root"], e["input"]) for e in edits] == [
+        (first, "Page"),
+        (first, "Page"),
+        (first, ""),
+        (second, "Suffix"),
+        (second, ""),
+    ]
+    rep = CW.replace_in(doc, edits)
+    assert (rep.replaced, rep.read_only, rep.problems) == (2, 3, [])
+    assert FR.genie_params(doc, first)["Page"] == "FxNew"
+    assert FR.genie_params(doc, second) == values[1]
+    texts = [f.text for f in PC.expression_fields(doc)]
+    assert 'IF PageExists("FxNew") THEN PageDisplay("FxNew"); END' in texts

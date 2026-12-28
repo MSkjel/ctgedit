@@ -51,3 +51,27 @@ def test_the_filter_button_counts_its_filters_and_clears_them():
     assert clear.isEnabled()
     clear.trigger()
     assert not f.on and f.text() == "Filter"
+
+    # a click on a tick box switches it and the menu stays; one on the name is that one alone
+    from PySide6 import QtCore
+    from PySide6.QtTest import QTest
+
+    f._fill()
+    f.menu_.popup(QtCore.QPoint(0, 0))
+    a, b = f.menu_.actions()[1:3]
+
+    def click(act, on_tick):
+        r, tick = f.menu_.actionGeometry(act), f.menu_.tick_rect(act)
+        at = tick.center() if on_tick else QtCore.QPoint(tick.right() + 8, r.center().y())
+        QTest.mouseClick(f.menu_, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, at)
+
+    click(a, True)
+    click(b, True)
+    assert f.on == {"a", "b"} and f.menu_.isVisible() and f.menu_.actions()[-1].isEnabled()
+    QTest.keyClick(f.menu_, QtCore.Qt.Key_Space)  # (the one the mouse is on)
+    assert f.on == {"a"} and f.menu_.isVisible()
+    click(b, False)
+    assert f.on == {"b"} and not f.menu_.isVisible() and f.text() == "Filter (1)"
+    f.menu_.popup(QtCore.QPoint(0, 0))
+    click(f.menu_.actions()[2], False)
+    assert not f.on

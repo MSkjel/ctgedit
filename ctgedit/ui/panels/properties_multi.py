@@ -147,7 +147,7 @@ class MultiAnimation:
 
     def _multi_text(self: "PropertyPanel", key: str, label: str, have: list, props: dict, kind: str):
         """A row's field for text, expression or ranged expression ``key``."""
-        ed = self._expr_line("", kind) if kind else self._line("")
+        ed = self._expr_line("", "display" if key == "TXT_STR" else kind) if kind else self._line("")
         ranged = kind == "range"
         if ranged:
             from ..objprops.range_field import RangeField

@@ -32,6 +32,7 @@ class FindingsCommands:
             goto=self._goto_project_finding,
             replaced=self._find_replaced,
             properties=self._project_finding_properties,
+            definition=self._edit_finding_definition,
             project_dir=self._shown_project_dir,
         )
         self.findings = FindingsPanel(
@@ -165,6 +166,7 @@ class FindingsCommands:
             self._page_report_changed(doc, rep)
             return
         queue = list(fields)
+        engine = PC.EngineCheck(doc)
         token = object()
         doc.ui.page_check_token = token
         from ..jobs import tasks
@@ -213,7 +215,7 @@ class FindingsCommands:
                     return
                 rep.compiled += 1
                 tasks.progress(task, rep.compiled, rep.expressions)
-                new = PC.engine_findings(doc, f, result)
+                new = engine.add(f, result)
                 if records is not None:
                     PC.stamp_records(new, records)
                 if new:
@@ -224,8 +226,8 @@ class FindingsCommands:
                             -1 if x.index is None else x.index,
                         )
                     )
-                if new or not queue or rep.compiled % 10 == 0:
-                    self._page_report_changed(doc, rep)
+                if new or rep.compiled % 10 == 0:
+                    self._follow_everywhere()
                 step()
 
             try:
@@ -241,12 +243,19 @@ class FindingsCommands:
         every window follows, and Check Project's findings of a saved page with it."""
         from ...workers.check_worker import page_rows
 
+        self._follow_everywhere()
+        if doc.dirty:
+            return  # (Check Project's rows are of saved pages)
+        for w in editor_windows():
+            with contextlib.suppress(RuntimeError):  # (a window being destroyed)
+                project = w.findings.sources["project"]
+                if project.has_page(doc.path):
+                    project.page_checked(doc.path, page_rows(doc, rep.findings), whole, rep.placed)
+
+    def _follow_everywhere(self) -> None:
         for w in editor_windows():
             with contextlib.suppress(RuntimeError):  # (a window being destroyed)
                 w._follow_findings()
-                project = w.findings.sources["project"]
-                if not doc.dirty and project.has_page(doc.path):  # (its rows are of saved pages)
-                    project.page_checked(doc.path, page_rows(doc, rep.findings), whole)
 
     def _follow_findings(self) -> None:
         """The Findings panel lists the page shown (its last report)."""
@@ -307,14 +316,6 @@ class FindingsCommands:
             say(self, "%s %s" % (NO_LONGER_ON_PAGE, CHECK_AGAIN), "warning")
         return i
 
-    def finding_is_in_genie(self, f) -> bool:
-        """The object of page finding ``f`` is made by a placed genie: its fields are not set
-        in its own rows."""
-        from ...features import page_checks as PC
-
-        i = PC.resolve(self.doc, f) if self.doc is not None else None
-        return i is not None and i < len(self.doc.page.objects) and PC.in_genie(self.doc.page.objects, i)
-
     def _goto_page_finding(self, f) -> None:
         """A row of Check Page: its object and field; one about the page: the page's own
         properties."""
@@ -326,7 +327,14 @@ class FindingsCommands:
             return
         i = self._finding_at(f)
         if i is not None:
-            self._show_finding_field(i, f.field)
+            self._show_finding_field(*self._where_set(self.doc, i, f.field, f.given))
+
+    @staticmethod
+    def _where_set(doc, index: int, field: str, given: bool) -> tuple:
+        """(object, field) where a finding of object ``index`` is set: with ``given`` in the
+        inputs of the genie the object is in."""
+        root = doc.page.outermost_genie(index) if given else None
+        return (index, field) if root is None else (root, "")
 
     def _page_finding_properties(self, f) -> None:
         """Properties of a Check Page row: the object's sheet, or Page Properties."""
@@ -334,13 +342,28 @@ class FindingsCommands:
             return
         i = self._finding_at(f) if f.index is not None else -1
         if i is not None:
-            self._finding_sheet(i, f.field)
+            self._finding_sheet(*self._where_set(self.doc, i, f.field, f.given))
+
+    def _edit_finding_definition(self, name: str, page: str) -> None:
+        """Open genie or template ``name`` ('library.element') as page ``page`` finds it."""
+        from ...format.symbols import SymbolResolver
+
+        library, _dot, element = name.partition(".")
+        res = SymbolResolver.for_page_env(page)
+        for ext in ("ctl", "ctm", "ctt") if res is not None else ():
+            for lib in res.libraries(library, ext):
+                if lib.element(element) is not None:
+                    self._open_element(lib.path, element)
+                    return
+        say(self, "%s is not in the libraries of the project." % name, "warning")
 
     def _finding_sheet(self, index: int, field: str) -> None:
-        """Object Properties of object ``index`` (an input field: its owner's Input tab), or
-        Page Properties (-1)."""
+        """Object Properties of object ``index`` (an input field: its owner's Input tab; a
+        genie: its inputs), or Page Properties (-1)."""
         if index < 0:
             self.page_properties()
+        elif self.doc.page.objects[index].is_genie:
+            self._edit_genie_at(index)
         elif (field or "").upper() in ("CMD", "DOWN_CMD", "REPEAT_CMD", "DBLCLK_CMD", "KEY_SEQ"):
             self.edit_input(self._owner_of(index))
         else:
@@ -348,15 +371,17 @@ class FindingsCommands:
 
     def _goto_project_finding(self, doc, index: int, row: dict) -> None:
         """A row of Check Project: its page's tab, its object and field."""
+        index, field = self._where_set(doc, index, row.get("field") or "", bool(row.get("given")))
         self._find_goto(doc, index)
         if index >= 0 and self.doc is doc:
-            self._reveal_field(row.get("field") or "")
+            self._reveal_field(field)
 
     def _project_finding_properties(self, doc, index: int, row: dict) -> None:
+        index, field = self._where_set(doc, index, row.get("field") or "", bool(row.get("given")))
         if index >= 0:
             self._find_goto(doc, index)
         if self.doc is doc:
-            self._finding_sheet(index, row.get("field") or "")
+            self._finding_sheet(index, field)
 
     def _owner_of(self, index: int) -> int:
         from ...format import inputs

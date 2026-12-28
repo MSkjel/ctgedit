@@ -21,6 +21,8 @@ from ..style import theme
 
 #: the reset entry of every filter menu
 CLEAR_FILTERS = "Clear Filters"
+#: a filter menu's tick boxes, from the menu's edge to the names (at 100 %)
+TICK_WIDTH = 26
 
 
 def panel_button(
@@ -124,11 +126,86 @@ def header_row(*widgets, stretch_first: bool = True) -> QtWidgets.QHBoxLayout:
 Entry = Tuple[str, str, bool, bool, str]
 
 
+class FilterMenu(QtWidgets.QMenu):
+    """A filter's menu: a click on an entry's tick box (or Space) switches it and the menu stays
+    open; one on its name (or Enter) picks that entry alone."""
+
+    #: the name of this entry was clicked
+    picked = QtCore.Signal(QtGui.QAction)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._pressed: Optional[QtGui.QAction] = None
+
+    def _entry(self, a: Optional[QtGui.QAction]) -> bool:
+        return a is not None and a.isCheckable() and a.isEnabled()
+
+    def tick_rect(self, a: QtGui.QAction) -> QtCore.QRect:
+        """Where a click switches entry ``a``: its tick box, from the menu's edge to its name."""
+        r = self.actionGeometry(a)
+        return QtCore.QRect(r.left(), r.top(), theme.px(TICK_WIDTH), r.height())
+
+    def initStyleOption(self, option, action):  # noqa: N802
+        super().initStyleOption(option, action)
+        option.checked = False  # (paintEvent draws the boxes)
+
+    def paintEvent(self, e):  # noqa: N802
+        super().paintEvent(e)
+        S = QtWidgets.QStyle
+        painter, at = QtGui.QPainter(self), self.mapFromGlobal(QtGui.QCursor.pos())
+        side = self.style().pixelMetric(S.PM_IndicatorWidth)
+        for a in self.actions():
+            if not a.isCheckable():
+                continue
+            area, opt = self.tick_rect(a), QtWidgets.QStyleOptionButton()
+            opt.rect = QtCore.QRect(area.right() + 1 - side - theme.px(4), 0, side, side)
+            opt.rect.moveTop(area.center().y() - side // 2)
+            opt.state = S.State_On if a.isChecked() else S.State_Off
+            if a.isEnabled():
+                opt.state |= S.State_Enabled
+            if area.contains(at):
+                opt.state |= S.State_MouseOver
+            self.style().drawPrimitive(S.PE_IndicatorCheckBox, opt, painter, self)
+        painter.end()
+
+    def mouseMoveEvent(self, e):  # noqa: N802
+        super().mouseMoveEvent(e)
+        self.update()
+
+    def mousePressEvent(self, e):  # noqa: N802
+        self._pressed = self.actionAt(e.position().toPoint())
+        super().mousePressEvent(e)
+
+    def mouseReleaseEvent(self, e):  # noqa: N802
+        at = e.position().toPoint()
+        a, pressed, self._pressed = self.actionAt(at), self._pressed, None
+        if not self._entry(a) or a is not pressed or e.button() != QtCore.Qt.LeftButton:
+            super().mouseReleaseEvent(e)
+        elif self.tick_rect(a).contains(at):
+            a.toggle()
+        else:
+            self._pick(a)
+
+    def keyPressEvent(self, e):  # noqa: N802
+        a = self.activeAction()
+        if self._entry(a) and e.key() == QtCore.Qt.Key_Space:
+            a.toggle()
+        elif self._entry(a) and e.key() in (QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter):
+            self._pick(a)
+        else:
+            super().keyPressEvent(e)
+
+    def _pick(self, a: QtGui.QAction) -> None:
+        self.close()
+        self.picked.emit(a)
+
+
 class FilterButton(QtWidgets.QToolButton):
     """The one filter control of the panels: the filter icon and 'Filter', or 'Filter (2)'
-    while two entries filter; its menu lists check entries by section, then Clear Filters.
-    A panel subclasses it: :meth:`sections`, :meth:`set_entry`, :meth:`clear_all` and
-    :meth:`active` say what it filters; :meth:`sync` after the filter changed elsewhere."""
+    while two entries filter; its menu (:class:`FilterMenu`) lists check entries by section,
+    then Clear Filters. A panel subclasses it: :meth:`sections`, :meth:`set_entry`,
+    :meth:`clear_all` and :meth:`active` say what it filters; :meth:`sync` after the filter
+    changed elsewhere."""
 
     #: the user changed the filter (an entry or Clear Filters)
     changed = QtCore.Signal()
@@ -142,8 +219,11 @@ class FilterButton(QtWidgets.QToolButton):
         self.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         self.setProperty("ctgMenu", True)
         self._tip = tip or "Choose what the list shows"
-        self.menu_ = QtWidgets.QMenu(self)
+        self.menu_ = FilterMenu(self)
         self.menu_.setToolTipsVisible(True)
+        self.menu_.picked.connect(lambda a: self._only(a.data()))
+        #: the menu's entries follow the filter (not the user's clicks)
+        self._following = False
         self.menu_.aboutToShow.connect(self._fill)
         self.setMenu(self.menu_)
         self.setAccessibleName("Filter")
@@ -155,6 +235,13 @@ class FilterButton(QtWidgets.QToolButton):
 
     def set_entry(self, key: str, on: bool) -> None:
         """An entry was ticked (``on``) or cleared."""
+
+    def set_only(self, key: str) -> None:
+        """An entry's name was clicked: only it filters; again: nothing does."""
+        alone = [k for _t, entries in self.sections() for k, _x, on, _e, _tip in entries if on] == [key]
+        self.clear_all()
+        if not alone:
+            self.set_entry(key, True)
 
     def clear_all(self) -> None:
         """Clear Filters: the list shows everything."""
@@ -174,7 +261,7 @@ class FilterButton(QtWidgets.QToolButton):
             n = self.active()
             self.setText("Filter (%d)" % n if n else "Filter")
             what = self.describe()
-            self.setToolTip("%s %s." % (what, self._tip) if what else self._tip)
+            self.setToolTip("%s. %s" % (what, self._tip) if what else self._tip)
         except RuntimeError:  # swallow-ok: the button is being destroyed
             pass
 
@@ -188,9 +275,10 @@ class FilterButton(QtWidgets.QToolButton):
                 add_heading(m, title)
             for key, text, checked, enabled, tip in entries:
                 a = m.addAction(text)
+                a.setData(key)
                 a.setCheckable(True)
                 a.setChecked(bool(checked))
-                a.setEnabled(bool(enabled) or bool(checked))
+                a.setEnabled(bool(enabled))
                 if tip:
                     a.setToolTip(tip)
                 a.toggled.connect(lambda on, k=key: self._entry(k, on))
@@ -201,7 +289,31 @@ class FilterButton(QtWidgets.QToolButton):
         a.triggered.connect(self._clear)
 
     def _entry(self, key: str, on: bool) -> None:
+        if self._following:
+            return
         self.set_entry(key, on)
+        self._follow()
+        self.sync()
+        self.changed.emit()
+
+    def _follow(self) -> None:
+        """The entries of the menu that is open, after one of them changed the filter."""
+        now = {e[0]: e for _title, entries in self.sections() for e in entries}
+        self._following = True
+        try:
+            for a in self.menu_.actions():
+                if a.data() in now:
+                    _key, text, checked, enabled, _tip = now[a.data()]
+                    a.setText(text)
+                    a.setChecked(bool(checked))
+                    a.setEnabled(bool(enabled))
+                elif a.objectName() == "clearFilters":
+                    a.setEnabled(bool(self.active()))
+        finally:
+            self._following = False
+
+    def _only(self, key: str) -> None:
+        self.set_only(key)
         self.sync()
         self.changed.emit()
 

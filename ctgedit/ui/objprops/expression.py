@@ -324,6 +324,8 @@ class ExpressionContext:
 
     def __init__(self, project_dir: Optional[str] = None, extra_tags: Sequence[str] = (), *, live=None):
         self.project_dir = project_dir
+        #: a %Name% is an input its genie's placing fills in (a page has none left)
+        self.inputs = True
         self._extra = [t for t in (extra_tags or ()) if t]
         #: () -> the simulation's tools (ui/simulate/sim_tools.SimTools) whose values a hover
         #: shows; None: the Simulate window's page of this project, when one runs
@@ -361,7 +363,11 @@ class ExpressionContext:
             from ..panels.sa_pickers import warm_equipment
 
             warm_equipment(pdir)
-        return cls(pdir, extra_tags)
+        ctx = cls(pdir, extra_tags)
+        from ..expression_check import has_inputs
+
+        ctx.inputs = has_inputs(doc)
+        return ctx
 
     @property
     def extra_tags(self) -> List[str]:
@@ -717,10 +723,10 @@ class ExpressionField(CheckedField, QtWidgets.QLineEdit):
         self.textChanged.connect(self._inner_changed)
         self.editingFinished.connect(self._finished)
         self._assist = None
-        if field_kind in ("expr", "command"):
+        if field_kind in ("expr", "display", "command"):
             from .cicode_assist import CicodeAssist
 
-            self._assist = CicodeAssist(self, context, field_kind)
+            self._assist = CicodeAssist(self, context, "command" if field_kind == "command" else "expr")
 
     @property
     def assist(self):
@@ -729,7 +735,9 @@ class ExpressionField(CheckedField, QtWidgets.QLineEdit):
 
     # -- the Cicode check ---------------------------------------------------------------
     def _check_kind(self) -> str:
-        return "command" if self._kind == "command" else "expression"
+        if self._kind in ("display", "command"):
+            return self._kind
+        return "range" if self._range is not None else "expression"
 
     def check_result(self) -> Optional[dict]:
         """The last check's result for the text as it is now (None: not checked)."""
@@ -921,12 +929,13 @@ class ExpressionField(CheckedField, QtWidgets.QLineEdit):
 
     def _update_advice(self) -> None:
         """The mark at the end of the field: the problems (a cross for an error, else a
-        warning sign), or a tick when a check found that the text compiles."""
+        warning sign), or a tick when a check found that the text compiles (VBA is not
+        checked: no mark)."""
         from ..notify import level_icon
 
         probs = self.problems() if self.inner_text().strip() else []
         r = self.check_result()
-        compiles = not probs and r is not None and not r.get("error") and not r.get("errors")
+        compiles = not probs and r is not None and not any(r.get(k) for k in ("error", "errors", "vba"))
         self._advice = V.summary(probs)
         if self._advice_action is None and (probs or compiles):
             # (at the end, before the Wizard: text at the start would shift when it shows)

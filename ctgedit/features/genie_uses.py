@@ -118,7 +118,7 @@ def _label(tc: int, key: str) -> str:
     return "%s: %s" % (obj, what.lower() if obj else what) if obj else what
 
 
-def _expand(template: str, bag) -> str:
+def expand(template: str, bag) -> str:
     """``template`` with each %name% replaced by its template in ``bag`` (one nesting
     level out); a name the level does not template keeps the level's value."""
     out, i = [], 0
@@ -144,7 +144,7 @@ def _expand(template: str, bag) -> str:
     return "".join(out)
 
 
-def _spans(template: str):
+def spans(template: str):
     """(start, end, name) of each %name% token of ``template``."""
     i = 0
     while i < len(template):
@@ -199,7 +199,7 @@ def _composed(template: str, start: int, end: int) -> Optional[Tuple[str, str]]:
 def _classify(p: ParamUses, use: Use) -> None:
     t = use.template
     strings = _strings(t)
-    for s, e, nm in _spans(t):
+    for s, e, nm in spans(t):
         if nm.lower() != p.name.lower():
             continue
         if use.kind in (ROLE_TEXT, ROLE_OTHER):
@@ -241,10 +241,10 @@ def param_uses(records: Sequence, params: Sequence[str] = ()) -> "OrderedDict[st
                 continue
             t = tmpl
             for lvl in range(1, len(ents) - 1):
-                t = _expand(t, ents[lvl])
+                t = expand(t, ents[lvl])
             kind = _kind_of(key)
             use = Use(key, _label(po.type_code, key), kind, t)
-            for _s, _e, nm in _spans(t):
+            for _s, _e, nm in spans(t):
                 p = out.get(nm.lower())
                 if p is None:
                     p = out[nm.lower()] = ParamUses(nm)
@@ -286,7 +286,7 @@ class InputUse:
     def names(self) -> List[str]:
         """The parameters the template names, as written, in order (AN left out)."""
         out: List[str] = []
-        for _s, _e, nm in _spans(self.template):
+        for _s, _e, nm in spans(self.template):
             if nm.lower() != "an" and nm.lower() not in (n.lower() for n in out):
                 out.append(nm)
         return out
@@ -324,8 +324,8 @@ def member_fields(records: Sequence, page, index: int, j: int) -> List[InputUse]
             continue
         t = tmpl
         for lvl in range(1, n):
-            t = _expand(t, ents[lvl])
-        if not any(nm.lower() != "an" for _s, _e, nm in _spans(t)):
+            t = expand(t, ents[lvl])
+        if not any(nm.lower() != "an" for _s, _e, nm in spans(t)):
             continue
         v = ents[0][1].get(key)
         if target != j:
@@ -357,7 +357,7 @@ def page_uses(records: Sequence, page, index: int) -> "OrderedDict[str, Tuple[st
     out: "OrderedDict[str, Tuple[str, List[InputUse]]]" = OrderedDict()
     for j in page.subtree(index)[1:]:
         for use in member_fields(records, page, index, j):
-            names = {nm.lower(): nm for _s, _e, nm in reversed(list(_spans(use.template)))}
+            names = {nm.lower(): nm for _s, _e, nm in reversed(list(spans(use.template)))}
             names.pop("an", None)
             for low, nm in names.items():
                 out.setdefault(low, (nm, []))[1].append(use)
@@ -391,7 +391,7 @@ def breaks_when_empty(template: str, name: str, command: bool = False) -> bool:
     value; so it is as a statement of a ``command`` (an empty statement does nothing)."""
     strings = _strings(template)
     whole = template.strip()
-    for s, e, nm in _spans(template):
+    for s, e, nm in spans(template):
         if nm.lower() != name.lower():
             continue
         if any(a < s and e <= b for a, b in strings):

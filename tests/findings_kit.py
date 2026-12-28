@@ -11,6 +11,7 @@ def project_panel(pdir="", renames=None, **kw):
     panel = FindingsPanel([src])
     src._set_renames(renames or {})
     src.scope()
+    panel.show()  # (one not on the screen is filled when it is needed)
     return panel, src
 
 

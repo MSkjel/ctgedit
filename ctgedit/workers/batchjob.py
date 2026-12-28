@@ -47,6 +47,12 @@ def read_records(path: str) -> List[dict]:
     return out
 
 
+def append_record(path: str, record) -> None:
+    """A record for :func:`read_records`, on disk when the process is ended."""
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"record": record}) + "\n")
+
+
 def helper_main(argv, option: str, fmt: str, dispatch: Callable, memo: bool = False) -> int:
     """``ctgedit <option> <request.json> <answer.json>``: ``dispatch(req, progress,
     skip_now)`` gives the answer (genie_worker.progress_and_skip from the request's files;

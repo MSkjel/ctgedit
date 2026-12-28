@@ -144,6 +144,14 @@ _FORMAT_SPEC = re.compile(
     re.IGNORECASE,
 )
 _ASSOCIATION = re.compile(r"\?\s*(?:(?:%s)\s+)?%s+\s*\?" % ("|".join(TYPE_WORDS), _cn.PART), re.IGNORECASE)
+#: the rest of the name an association starts: to the compiler every name character and dot
+_ASSOCIATION_REST = re.compile(r"(?:%s|\.)*" % _cn.PART)
+#: an association and the rest of its name (group 1)
+_ASSOCIATION_NAME = re.compile(_ASSOCIATION.pattern + "(%s)" % _ASSOCIATION_REST.pattern, re.IGNORECASE)
+#: '?Equip?..Item' in quotes, which may be plain text
+_QUOTED_TWO_DOTS = re.compile(
+    r"\?(?:(?:%s)\s+)?%s+\?%s*\.\.%s" % ("|".join(TYPE_WORDS), _cn.PART, _cn.PART, _cn.START), re.IGNORECASE
+)
 _BAD_OPERATOR = re.compile(r"==|=<|=>|><")
 _OPERATOR = re.compile(r"<>|<=|>=|[<>=+\-*/]")
 
@@ -245,7 +253,10 @@ def tokenize(text: str) -> List[Token]:
             (out and out[-1].end == i and out[-1].kind in (PARAM, ASSOCIATION, FIELD))
             or text[i - 1 : i] == "]"
         ):
-            m = _NAME.match(text, i + 1)
+            if out and out[-1].end == i and out[-1].kind == ASSOCIATION:
+                m = _ASSOCIATION_REST.match(text, i)
+            else:
+                m = _NAME.match(text, i + 1)
             if m:
                 out.append(Token(i, m.end(), FIELD))
                 i = m.end()
@@ -455,32 +466,47 @@ def beside_template(tokens: List[Token], k: int) -> bool:
     )
 
 
-#: what fill_template puts in place of a genie parameter or super genie association
+def extra_dots(text: str, tokens: Optional[List[Token]] = None) -> List["re.Match"]:
+    """The names of ``text`` a super genie association starts that have a dot with no item
+    after it ('?Equip?..Item', in quotes too, and '?Equip?.'). They compile, and no tag has such
+    a name."""
+    if "." not in text:
+        return []
+    tokens = tokenize(text) if tokens is None else tokens
+
+    def odd(m) -> bool:
+        kind = next((t.kind for t in tokens if t.start <= m.start() < t.end), None)
+        if kind == STRING:
+            return bool(_QUOTED_TWO_DOTS.match(text, m.start()))
+        given = any(t.start == m.end() and t.kind == PARAM for t in tokens)  # ('?Equip?.%Item%')
+        rest = m.group(1)
+        return kind not in (COMMENT, VBA) and (".." in rest or (rest.endswith(".") and not given))
+
+    return [m for m in _ASSOCIATION_NAME.finditer(text) if odd(m)]
+
+
+#: what fill_template puts in place of a genie parameter
 PLACEHOLDER = "Gp"
 
 
-def fill_template(text: str, tokens: Optional[List[Token]] = None) -> Tuple[str, List[Tuple[int, int]]]:
-    """``text`` with each genie parameter and super genie association replaced by a name of
-    the same length ('%Tag%_PV' -> 'Gp___PV'), so that the compiler can read it, and the
-    span of each name the replacements make (a name the genie makes: what the compiler
-    says about it is not known until the genie is placed)."""
-    tokens = tokenize(text) if tokens is None else tokens
+def fill_template(text: str, tokens: Optional[List[Token]] = None) -> Tuple[str, List[str]]:
+    """``text`` with each genie parameter replaced by a name of the same length ('%Tag%_PV' ->
+    'Gp___PV'), so that the compiler can read it, and the names the replacements make (a name
+    the genie makes: what it is is not known until the genie is placed). A super genie
+    association stays: the compiler reads it itself."""
     chars = list(text)
-    marks = []
-    for t in tokens:
-        if t.kind in _TEMPLATE:
-            n = t.end - t.start
-            chars[t.start : t.end] = list((PLACEHOLDER + "_" * n)[:n])
-            marks.append(t.start)
+    marks = [t for t in (tokenize(text) if tokens is None else tokens) if t.kind == PARAM]
+    for t in marks:
+        n = t.end - t.start
+        chars[t.start : t.end] = list((PLACEHOLDER + "_" * n)[:n])
     filled = "".join(chars)
-    spans: List[Tuple[int, int]] = []
-    for i in marks:
-        s = i
+    names: List[str] = []
+    for t in marks:
+        s, e = t.start, t.end
         while s > 0 and _cn.is_part(filled[s - 1]):
             s -= 1
-        e = i
         while e < len(filled) and _cn.is_part(filled[e]):
             e += 1
-        if not spans or spans[-1] != (s, e):
-            spans.append((s, e))
-    return filled, spans
+        if filled[s:e] not in names:
+            names.append(filled[s:e])
+    return filled, names

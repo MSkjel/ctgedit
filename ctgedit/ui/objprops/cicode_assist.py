@@ -124,6 +124,14 @@ def _known(context, how: str, name: str) -> Optional[bool]:
 UNKNOWN_FUNCTION = 2064
 
 
+def _line_start(text: str, line: int) -> int:
+    """Where the 1-based ``line`` of ``text`` starts."""
+    at = 0
+    for _ in range(line - 1):
+        at = text.find("\n", at) + 1 or at
+    return at
+
+
 def check_problems(text: str, tokens: Sequence[L.Token], result: Optional[dict]) -> List[Problem]:
     """The errors and warnings of a check result, underlined at their column (a warning without
     one is not underlined). An undefined tag name or unknown function is ``unknown``."""
@@ -134,6 +142,8 @@ def check_problems(text: str, tokens: Sequence[L.Token], result: Optional[dict])
     for level, items in (("error", result.get("errors")), ("warning", result.get("warnings"))):
         for e in items or ():
             col = int(e.get("column") or 0)
+            if col > 0:  # (counted in its line)
+                col += _line_start(text, int(e.get("line") or 1))
             msg = str(e.get("message") or "")
             t = None
             if col <= 0 or col > len(text) + 1:

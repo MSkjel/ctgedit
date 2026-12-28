@@ -573,6 +573,9 @@ def test_type_switch_carries_the_expression_and_drops_the_old_type(tmp_path):
     # the expression is shared by every panel (CtDraw's DspVal_Expression)
     ed._radios[D.NUMERIC].setChecked(True)
     assert ed._num_expr.text() == "Level_Index"
+    assert [f._check_kind() for f in (ed._num_expr, ed._str_expr, ed._arr_expr)] == ["display"] * 2 + [
+        "expression"
+    ]
     ed._radios[D.MULTI_STATE].setChecked(True)
     assert ed._conds.item(0, 1).text() == "Level_Index"
     ed._radios[D.NUMERIC].setChecked(True)

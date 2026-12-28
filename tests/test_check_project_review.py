@@ -47,6 +47,7 @@ def _page_row(path, name, index, an, column=13):
         "message": "Command (CMD): the project has no page FxOld",
         "field": "CMD",
         "subject": "FxOld",
+        "line": 1,
         "column": column,
     }
 
@@ -58,19 +59,25 @@ class _Job(QtCore.QObject):
     finished = QtCore.Signal(dict)
     made: list = []
 
-    def __init__(self, _parent, _command, req, _folder, label="", writes=""):
+    def __init__(self, _parent, _command, req, _folder, label="", **_options):
         super().__init__()
         self.req, self.label, self.stopping = req, label, False
+        self._busy = False
+        self.finished.connect(lambda _res: setattr(self, "_busy", False))
         _Job.made.append(self)
 
     def start(self):
+        self._busy = True
         return True
+
+    def busy(self):
+        return self._busy
 
     def stop(self):
         self.stopping = True
 
     def finish_now(self):
-        self.finished.emit({"stopped": True})
+        self.finished.emit({"format": self.req["format"], "stopped": True})
 
 
 @pytest.fixture
@@ -143,15 +150,16 @@ def test_a_check_of_the_project_before_is_dropped(fx_install, jobs):
     try:
         assert dlg.check()
         first = jobs[0]
+        answer = {"format": first.req["format"], "rows": [dict(_page_row("x.ctg", "Old", 0, 1), _i=0)]}
         dlg._scope.set_project("FxOther")
         assert first.stopping and not dlg._helper.running()
-        first.finished.emit({"rows": [_page_row("x.ctg", "Old", 0, 1)], "checked": 1})
+        first.finished.emit(answer)
         assert dlg._rows == [] and panel.tree.topLevelItemCount() == 0
         # the include setting too
         assert dlg.check()
         second = jobs[1]
         dlg._scope.includes.toggle()
-        second.finished.emit({"rows": [_page_row("x.ctg", "Old", 0, 1)], "checked": 1})
+        second.finished.emit(answer)
         assert dlg._rows == []
     finally:
         dlg.close()

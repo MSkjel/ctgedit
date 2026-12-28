@@ -225,7 +225,7 @@ def test_the_expression_check_of_check_page_is_a_task(win, tmp_path, monkeypatch
     from ctgedit.ui.jobs import tasks
     from ctgedit.features import page_checks as PC
 
-    fields = [SimpleNamespace(text="A + %d" % k, kind="expr") for k in range(5)]
+    fields = [SimpleNamespace(text="A + %d" % k, kind="expr", key="FIL", index=0) for k in range(5)]
     monkeypatch.setattr(PC, "engine_findings", lambda doc, f, res: [])
     pending = []
 
@@ -272,7 +272,7 @@ def test_a_newer_expression_check_drops_the_older_task(win, tmp_path, monkeypatc
     from ctgedit.features import page_checks as PC
 
     monkeypatch.setattr(tasks, "LONG_S", -1.0)
-    fields = [SimpleNamespace(text="A", kind="expr")] * 3
+    fields = [SimpleNamespace(text="A", kind="expr", key="FIL", index=0)] * 3
     monkeypatch.setattr(PC, "engine_findings", lambda doc, f, res: [])
     pending = []
 
@@ -320,6 +320,10 @@ def test_a_finished_find_or_replace_says_what_it_found():
     assert (
         summary_of("Find in closed pages", {"rows": [], "searched": 9}, stopped=True)
         == "Find in closed pages (stopped): 0 matches in 9 pages."
+    )
+    assert (
+        summary_of("Check Project", {"rows": [1] * 3, "checked": 40})
+        == "Check Project: 3 findings on 40 pages."
     )
     assert summary_of("Find Duplicate Pictures", {"found": 3}) is None
 

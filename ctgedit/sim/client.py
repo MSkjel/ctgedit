@@ -99,8 +99,8 @@ EVENTS = (
 #: the engine's protocol revision this client needs (engine/PROTOCOL.md 'Versions'): a
 #: server below it is not attached to, and a started one is refused (open_session)
 #: (32: serve --private and --exit-when-idle, ctsim/fillTrendHistory, the clock's reachedSpeed,
-#: checks that follow the files on disk)
-PROTOCOL_REVISION = 32
+#: checks that follow the files on disk; 33: checkExpression's kind 'display'; 35: its 'inputs')
+PROTOCOL_REVISION = 35
 
 #: what this viewer does for the server (hello): it sends the drawing of a page Cicode opens
 #: when the server asks (ctsim/modelWanted), it shows popup menus and Message / Input /

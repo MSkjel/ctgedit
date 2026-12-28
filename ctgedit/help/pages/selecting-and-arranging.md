@@ -302,8 +302,9 @@ the window is closed. The project tables a rename changes are backed up first.
 **Check References** runs [Check Project](troubleshooting.md#check-project) to find Cicode that
 still opens a page by its old name, such as `PageDisplay("Overview")`; **Replace References**
 there changes them, after a backup. Its result stays in the bell with the pages it saved, also
-when you close the window during the run. Names in genie parameters are listed, not changed.
-Compile the project to use the new names.
+when you close the window during the run. A name given to a genie is changed in the genie's
+inputs. One in a genie's definition is listed, not changed: edit the genie. Compile the project to
+use the new names.
 
 > **Coming from the Graphics Builder:** Find and Replace is ctgedit's own, not Studio's. Align
 > moves nothing until Apply. Go to Object stays open after Go To.
