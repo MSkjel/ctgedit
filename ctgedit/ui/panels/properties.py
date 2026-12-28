@@ -807,14 +807,35 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
         """Store what is typed in a field of the form, as leaving the field does: a command,
         a save or another page comes next."""
         self.flush_pending_steps()
-        root, w = self.widget(), QtWidgets.QApplication.focusWidget()
-        if self._building or root is None or w is None or not root.isAncestorOf(w):
+        w = None if self._building else self._typed_field()
+        if w is None:
             return
+        for t in (QtCore.QEvent.FocusOut, QtCore.QEvent.FocusIn):
+            if shiboken6.isValid(w) and (t == QtCore.QEvent.FocusOut or w.hasFocus()):
+                QtWidgets.QApplication.sendEvent(w, QtGui.QFocusEvent(t, QtCore.Qt.OtherFocusReason))
+
+    def _typed_field(self):
+        """The field of the form with typed text not stored yet, or None."""
+        # (its window's focus: a window that is not the active one keeps the typed text too)
+        root, w = self.widget(), self.window().focusWidget()
+        if root is None or w is None or not root.isAncestorOf(w):
+            return None
         combo = w.parentWidget()
-        if self._keys.modified(combo if isinstance(combo, QtWidgets.QComboBox) else w):
-            for t in (QtCore.QEvent.FocusOut, QtCore.QEvent.FocusIn):
-                if shiboken6.isValid(w):
-                    QtWidgets.QApplication.sendEvent(w, QtGui.QFocusEvent(t, QtCore.Qt.OtherFocusReason))
+        typed = self._keys.modified(combo if isinstance(combo, QtWidgets.QComboBox) else w)
+        return w if typed else None
+
+    def in_use(self) -> bool:
+        """The user is in the middle of something in the form: typed text or arrow steps not
+        stored yet, a press, an open list or colour picker. A background change of the page
+        waits: it would build the form again."""
+        from ..number_field import pending_fields
+
+        root = self.widget()
+        return (
+            self._hold.held()
+            or self._typed_field() is not None
+            or (root is not None and any(root.isAncestorOf(f) for f in pending_fields()))
+        )
 
     def hold_over(self) -> None:
         """The form shown is no longer in use (FormHold): build it again when it is stale."""
@@ -1301,7 +1322,7 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
 
                 caption = controls.text.findChild(CaptionEdit)
                 if caption is not None:
-                    value = str(obj.style.text or "")
+                    value = self._doc.caption(index)
                     caption.setText(value)
                     caption.setProperty("orig", value)
         self._form_parent._controls = controls
@@ -1413,8 +1434,9 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
                 # several lines: Enter starts a new one (CtDraw's text entry)
                 from ..editor.caption_edit import CaptionEdit
 
-                ted = CaptionEdit(str(obj.style.text or ""))
-                ted.setProperty("orig", str(obj.style.text or ""))
+                caption = self._doc.caption(index)
+                ted = CaptionEdit(caption)
+                ted.setProperty("orig", caption)
                 ted.setProperty("propKey", "caption")
                 ted.editingFinished.connect(lambda e=ted: self._on_text(target.index, e))
                 tform.addRow("Caption", ted)
@@ -3722,7 +3744,9 @@ class PropertyPanel(MultiAnimation, PageForm, ToolSection, KeptForms, PanelSearc
             vals = {self._multi_shown(key, ctxs[r].props.get(key)) for r in targets}
             same = len(vals) == 1
             ed = (
-                self._expr_line("", "display" if key == "TXT_STR" else "expr") if expr else QtWidgets.QLineEdit()
+                self._expr_line("", "display" if key == "TXT_STR" else "expr")
+                if expr
+                else QtWidgets.QLineEdit()
             )
             ed.setText(next(iter(vals)) if same else "")
             if not same:

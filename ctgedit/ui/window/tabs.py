@@ -198,6 +198,7 @@ class DocumentTabs:
         return bool(UpdatePagesRun.users_busy or UpdatePagesRun.chain_busy)
 
     def _activate_doc(self, entry: dict) -> None:
+        self.view.end_drag()
         self._flush_text_edit()  # it belongs to the page we leave
         # selected nodes belong to the page we leave (the same index on this
         # page is another object)
@@ -543,7 +544,7 @@ class DocumentTabs:
         if not (0 <= k < len(self._docs)):
             return False
         if self._docs[k]["doc"] is self.doc:
-            self._flush_text_edit()
+            self._finish_editing()
         doc = self._docs[k]["doc"]
         # typed values of its windows that are not applied yet are part of
         # the save question
@@ -573,7 +574,7 @@ class DocumentTabs:
         if not (0 <= k < len(self._docs)):
             return False
         if self._docs[k]["doc"] is self.doc:
-            self._flush_text_edit()
+            self._finish_editing()
         if ask and not self._ask_to_close(k):
             return False
         doc = self._docs[k]["doc"]

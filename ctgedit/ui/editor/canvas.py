@@ -3381,6 +3381,32 @@ class CanvasView(CanvasSelection, CanvasPainting, SmartGuides, CanvasNavigation,
             self.statusMessage.emit(msg)
         return True
 
+    def end_drag(self, changed: bool = False) -> None:
+        """The page is about to change, or its tab goes, perhaps with the mouse button down
+        (a shortcut): a drag or a shape being drawn ends as with Esc, and the release that
+        follows does nothing. ``changed``: the page has changed already (the selection is the
+        command's, and a shape drawn point by point goes on)."""
+        if changed:
+            self._marquee_before = None
+        elif self._nodes:
+            self._commit_nodes()
+        if self.cancel_drag():
+            return
+        if self._hotspot_drag is not None:
+            self._end_hotspot_drag(commit=False)
+        elif self._guide_drag is not None or self._node_drag is not None:
+            self._guide_drag = self._node_drag = None
+        elif self._draw_start is not None and self._tool != "measure":
+            self._cancel_draw()
+        elif not self._maybe_drag and self._pending_click is None and self._alt_press is None:
+            return
+        self._maybe_drag = False
+        self._pending_click = self._alt_press = None
+        self._pill = None
+        self._swallow_release = True
+        self.viewport().setCursor(self._idle_cursor())
+        self.viewport().update()
+
     def _hotspot_at(self, vp: QtCore.QPoint) -> bool:
         """The element window's hot spot marker is under viewport point ``vp``
         (CtDraw: within 2 px of it at 1:1; here a constant few screen px --

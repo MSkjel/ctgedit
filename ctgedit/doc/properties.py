@@ -1366,7 +1366,7 @@ class PropertyEdits:
         return taken
 
     def set_text(self, index: int, text: str) -> bool:
-        """Set a text caption (Text body lpstrs) or button caption (TEXT bag).
+        """Set a text caption (Text body lpstrs) or button caption (TEXT bag), as typed.
         Line breaks are stored CRLF (:func:`crlf_text`); the extent is
         re-measured (``_body_edit``)."""
         guard_text(text)
@@ -1382,6 +1382,20 @@ class PropertyEdits:
             return ok
 
         return bool(self._body_edit("text", index, mutate))
+
+    def caption(self, index: int) -> str:
+        """The caption of a text or a button as the page stores it, its '@( )' included: what
+        an editor of it starts from, whatever View > Labels shows. '' for a button that
+        shows a symbol."""
+        tc = self.parsed.page.objects[index].type_code
+        if tc == 0x05:
+            text = self.text_display(index).static
+        elif tc == 0x1001:
+            text = self.object_properties(index).get("TEXT") or ""
+            text = "" if text.startswith("#") else text
+        else:
+            text = self.page.objects[index].style.text or ""
+        return text.replace("\r\n", "\n").replace("\r", "\n")
 
     # -- Appearance > Display Value (format.dspval) -------------------------------
     def text_caption(self, index: int) -> Optional[str]:

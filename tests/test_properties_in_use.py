@@ -281,3 +281,83 @@ def test_another_page_shown_keeps_what_is_typed(win, tmp_path, fx_page):
     win.doc_tabs.setCurrentIndex(1)
     _pump()
     assert doc.object_name(i) == "Part1"
+
+
+# -- typed, then the tab closes ------------------------------------------------------------------
+def _typed_on_a_saved_page(win):
+    i = _new(win)
+    win.doc.save()
+    assert not win.doc.dirty
+    _type(win, "__AN_NAME__", "Part1")
+    return win.doc, i
+
+
+def _x_button(win):
+    bar = win.doc_tabs
+    _click(bar.tabButton(bar.currentIndex(), QtWidgets.QTabBar.RightSide).button)
+
+
+def _middle_button(win):
+    bar = win.doc_tabs
+    at = bar.tabRect(bar.currentIndex()).center()
+    QTest.mouseClick(bar, QtCore.Qt.MiddleButton, QtCore.Qt.NoModifier, at)
+
+
+@pytest.mark.parametrize(
+    "close", [_x_button, _middle_button, lambda win: win.close_all_tabs()], ids=["x", "middle", "close all"]
+)
+def test_a_tab_closed_while_a_value_is_typed_asks_to_save_it(win, monkeypatch, close):
+    doc, i = _typed_on_a_saved_page(win)
+    asked = []
+    monkeypatch.setattr(win, "_ask_save_on_close", lambda d, *a, **k: asked.append(d))  # (Cancel)
+    close(win)
+    _pump()
+    assert asked == [doc] and win.doc is doc
+    assert doc.object_name(i) == "Part1"
+
+
+def test_save_in_that_question_writes_what_is_typed(win, monkeypatch):
+    from ctgedit.editing import EditableDocument
+    from ctgedit.ui.messages import SAVE
+
+    doc, i = _typed_on_a_saved_page(win)
+    monkeypatch.setattr(win, "_ask_save_on_close", lambda *a, **k: SAVE)
+    _x_button(win)
+    _pump()
+    assert win.doc is None
+    assert EditableDocument.open(doc.path).object_name(i) == "Part1"
+
+
+# -- the colour picker goes with its object --------------------------------------------------------
+@pytest.mark.parametrize("dropper", [False, True], ids=["open", "eye dropper"])
+def test_a_colour_picker_whose_object_goes_picks_nothing(win, dropper):
+    """The object is undone while its colour picker is open: the picker ends, nothing is
+    picked, and the panel goes on following the page."""
+    from ctgedit.ui.colour_picker import ColourPicker
+    from ctgedit.ui.panels.properties_widgets import PanelSwatch
+
+    one = _new(win)
+    _new(win, box=(200, 420, 260, 460))
+    before = win.doc.page.objects[one].style.fill_colour
+    stuck = []
+
+    def undo():
+        if dropper:
+            ColourPicker.last_opened.start_dropper()
+        win.act_undo.trigger()
+
+    QtCore.QTimer.singleShot(0, undo)
+    end = QtCore.QTimer(singleShot=True, interval=4000)
+    end.timeout.connect(lambda: (stuck.append(True), QtWidgets.QApplication.exit()))
+    end.start()
+    _click(win.props.section("Appearance").findChildren(PanelSwatch)[0])
+    end.stop()
+    _pump()
+    assert not stuck and not win.props._hold.held()
+    assert QtWidgets.QWidget.mouseGrabber() is None and QtWidgets.QWidget.keyboardGrabber() is None
+    assert win.doc.page.objects[one].style.fill_colour == before
+    win._set_selection([one])
+    win.doc.set_object_name(one, "Part7")
+    win._refresh()
+    _pump()
+    assert _field(win, "__AN_NAME__").text() == "Part7"

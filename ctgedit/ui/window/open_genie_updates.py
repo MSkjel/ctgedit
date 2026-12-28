@@ -215,6 +215,22 @@ class OpenGenieUpdates:
             jobs.gate = self._genie_may_land
         return jobs
 
+    def _parameters_pending(self, doc) -> list:
+        """The big genies of ``doc`` whose parameters (their dialog's OK) are still being
+        applied, by name: they count as unsaved changes."""
+        jobs = self.__dict__.get("_genie_jobs")
+        return [j.names[0] for j in jobs.parameters(doc)] if jobs is not None else []
+
+    def _land_parameters(self, doc) -> bool:
+        """Apply them now: ``doc`` is saved, compiled or moved to another window. False when
+        some could not be applied (said)."""
+        if doc is None or not self._parameters_pending(doc):
+            return True
+        from ..busy import wait_cursor
+
+        with wait_cursor():
+            return self._genie_jobs.land_parameters(doc)
+
     def _genie_may_land(self, doc, waited: float = 0.0) -> bool:
         """Should a finished genie update wait because the user is busy?"""
         if doc is not None and doc is self.__dict__.get("_saving_doc"):
@@ -228,11 +244,7 @@ class OpenGenieUpdates:
             return False
         if waited < REDO_WAIT_S and self._user_can_redo(doc):
             return False
-        if doc is self.doc:
-            view = getattr(self, "view", None)
-            if view is not None and view.busy():
-                return False
-        return True
+        return doc is not self.doc or not self.page_in_use()
 
     @staticmethod
     def _user_can_redo(doc) -> bool:

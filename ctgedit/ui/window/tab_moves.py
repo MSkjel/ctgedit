@@ -131,8 +131,9 @@ class TabMoves:
             return
         doc = entry["doc"]
         if doc is self.doc:
-            self._flush_text_edit()
+            self._finish_editing()
             self._stash_current()
+        self._land_parameters(doc)
         k = self._entry_index(entry)
         # ('stale': drawn again when shown, from the files as they are)
         moved = {

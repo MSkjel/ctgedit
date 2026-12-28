@@ -15,6 +15,12 @@ class TextEditMixin:
     # ------------------------------------------------------------ in-place text
     # (typed line breaks reach the page CRLF, as CtDraw stores them:
     # editing.crlf_text in set_text / create_object)
+    def _finish_editing(self) -> None:
+        """The tab shown closes: a drag ends, and what is typed is stored."""
+        self.view.end_drag()
+        self._store_typing()  # (the tab's X takes no focus from the field typed in)
+        self._flush_text_edit()
+
     def _inplace_refusal(self, index: int):
         """Why the object's caption cannot be edited in place, or None."""
         from ...model.document import ObjectKind
@@ -96,7 +102,7 @@ class TextEditMixin:
             "index": index,
             "doc": self.doc,
             "po": self.doc.parsed.page.objects[index],
-            "orig": str(obj.style.text or ""),
+            "orig": self.doc.caption(index),
         }
         return self.view.begin_text_edit(QtCore.QPointF(g.x, g.y), target["orig"], font, target)
 

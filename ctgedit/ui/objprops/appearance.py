@@ -878,7 +878,7 @@ class GeneralEditor:
             self.button_section.sync()
         elif tc == _TEXT_TC:
             self.font_section = _FontSection(self)
-            self.font_section.build(form, st, stored, st.text or "", False)
+            self.font_section.build(form, st, stored, doc.caption(i), False)
             self.font_section.box_visible = lambda on: None
         else:
             line = _LineSection(self)
@@ -1010,7 +1010,7 @@ class GeneralEditor:
             if self.button_section is not None:
                 caption = (stored["button"] or {}).get("caption", "")
             else:
-                caption = st.text or ""
+                caption = doc.caption(i)
             self.font_section.load(
                 st, stored, caption, set_caption=getattr(s, "_caption_owner", None) is None
             )

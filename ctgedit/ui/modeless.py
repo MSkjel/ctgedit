@@ -7,6 +7,7 @@ from ..infra.logsetup import note_exception as _note_exc
 from ..infra.paths import path_key
 
 import contextlib
+import weakref
 from typing import Callable, List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -70,6 +71,54 @@ def commit_typing(dlg) -> bool:
     marked = bool(w.property("ctgInvalid"))
     w.interpretText()
     return marked or not w.property("ctgInvalid")
+
+
+class FollowedRecord:
+    """An object of ``doc`` that work beside the editor comes back to (a genie whose parameters
+    are applied in the worker, a control whose own window is up): :meth:`place` is where it is
+    then. The window asks after each change of the page (:func:`follow_records`)."""
+
+    _all: "weakref.WeakSet" = weakref.WeakSet()
+
+    def __init__(self, doc, index: int):
+        self.doc, self.index = doc, index
+        self.record = doc.parsed.page.objects[index]
+        #: it was removed: an Undo alone brings it back, not another object with its number
+        self.gone = False
+        FollowedRecord._all.add(self)
+
+    def place(self) -> Optional[int]:
+        """Its index now, None when it was removed. A record put in its place (its library was
+        updated, an element read again) is followed."""
+        objs = self.doc.parsed.page.objects
+        i = self.index
+        if not (0 <= i < len(objs) and objs[i] is self.record):
+            i = next((k for k, po in enumerate(objs) if po is self.record), None)
+        if i is None and not self.gone:
+            i = successor_index(objs, self.record, self.index)
+        self.gone = i is None
+        if i is not None:
+            self.index, self.record = i, objs[i]
+        return i
+
+
+def follow_records(doc) -> None:
+    """``doc`` changed: its followed records look where they are."""
+    for r in list(FollowedRecord._all):
+        if r.doc is doc:
+            r.place()
+
+
+class _PendingParameters:
+    """A genie dialog's OK still being applied to ``doc``, among its windows with values not
+    applied yet: its page's Save applies it."""
+
+    def __init__(self, win, doc):
+        self.apply = lambda: win._land_parameters(doc)
+
+    @staticmethod
+    def focusWidget():  # noqa: N802 -- Qt naming
+        return None
 
 
 def _rebind(fn, old, new):
@@ -502,6 +551,7 @@ class ModelessMixin:
         doc = getattr(self, "doc", None)
         if doc is None or getattr(doc, "parsed", None) is None or getattr(doc.parsed, "page", None) is None:
             return
+        follow_records(doc)
         dk = doc_key(doc)
         objs = _records(doc)
         serial = getattr(doc, "derive_serial", 0)
@@ -772,8 +822,11 @@ class ModelessMixin:
 
     def _pending_windows(self, doc) -> list:
         """(window, name) of the windows of ``doc`` with typed values not
-        applied yet."""
-        out = []
+        applied yet, and of the genie parameters still being applied to it."""
+        out = [
+            (_PendingParameters(self, doc), "the parameters of %s" % name)
+            for name in self._parameters_pending(doc)
+        ]
         for dlg in self._page_windows(doc):
             commit_typing(dlg)
             if has_pending(dlg):

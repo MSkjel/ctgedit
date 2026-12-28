@@ -70,6 +70,7 @@ class NodeEditing:
     def _delete_command(self) -> None:
         """Delete / '-': the selected NODES when nodes of a line, pipe or
         polygon are selected, else the selected objects (help 1172187)."""
+        self.view.end_drag()
         ns = self.view.node_selection() if self.doc is not None else None
         if ns:
             self._delete_nodes(*ns)
@@ -539,6 +540,7 @@ class NodeEditing:
         # an open in-place text edit is stored FIRST, so Undo takes back the
         # typing (Redo brings it back) -- stored after the undo it would land
         # on the undone page and wipe the redo history
+        self.view.end_drag()
         if self.doc is not None:
             self._flush_text_edit()
         if self.doc and self.doc.can_undo():
@@ -572,6 +574,7 @@ class NodeEditing:
         later steps undone, or the undone ones redone up to it."""
         if self.doc is None:
             return
+        self.view.end_drag()
         self._flush_text_edit()
         doc = self.doc
         moved = 0
@@ -589,6 +592,7 @@ class NodeEditing:
             self._update_actions()
 
     def redo(self) -> None:
+        self.view.end_drag()
         if self.doc is not None and self._flush_text_edit():
             self._refresh()  # the typing is the newest step now
             return

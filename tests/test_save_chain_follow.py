@@ -363,6 +363,7 @@ def test_an_answer_composed_with_old_settings_is_asked_again(monkeypatch):
             task = None
             template = False
             bindings = None
+            genie = None
 
             def done(self):
                 return True

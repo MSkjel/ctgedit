@@ -502,7 +502,7 @@ class AutoChanges:
             self._template_job_landed(doc, names, n)
             return
         if job is not None and getattr(job, "bindings", None) is not None:
-            self._genie_form_job_landed(doc, names, n)
+            self._genie_form_job_landed(doc, names, n, job.genie.gone)
             return
         if n is None or n < 0:
             self._genie_job_failed(doc, names)
@@ -579,8 +579,8 @@ class AutoChanges:
             self._refresh(keep_sel=all(h[0] for h in held), rebuild_tree=any(h[1] for h in held), units=units)
             self._update_actions()
 
-    def _genie_form_job_landed(self, doc, names, n) -> None:
-        """A genie dialog's OK that ran in the worker landed."""
+    def _genie_form_job_landed(self, doc, names, n, gone: bool = False) -> None:
+        """A genie dialog's OK that ran in the worker landed (``gone``: its genie was removed)."""
         from ..notify import notify, open_log_action
 
         if n and n > 0:
@@ -590,6 +590,12 @@ class AutoChanges:
                 self._update_actions()
             self._update_title()
             notify(self, "Updated the parameters of %s." % names[0], "success")
+        elif gone:
+            notify(
+                self,
+                "%s was removed from the page, so its parameters were not applied." % names[0],
+                "warning",
+            )
         elif n is None or n < 0:
             notify(
                 self,

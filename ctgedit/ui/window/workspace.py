@@ -248,6 +248,7 @@ class WorkspaceTools:
             return False
         if self._flush_text_edit():  # an open in-place text edit is saved too
             self._refresh()
+        self._land_parameters(self.doc)
         from ..notify import notify
         from ..dialog.history_versions import VERSION_SAVE_TEXT, is_version
 
@@ -354,6 +355,7 @@ class WorkspaceTools:
             return False
         if self._flush_text_edit():
             self._refresh()
+        self._land_parameters(self.doc)
         if isinstance(self.doc, ElementDocument):
             ok = self._save_element_as()
             if ok:
@@ -573,6 +575,7 @@ class WorkspaceTools:
         pdir, page_path = target
         if self._outside_install(pdir, "compiled"):
             return False
+        self._land_parameters(self.doc)
         if self.doc is not None and self.doc.dirty and not self.save():
             # the compiler reads the project on disk: compiling now would
             # build (and Run would start) the OLD version of this page

@@ -57,6 +57,11 @@ class ViewState:
                     moves.pop(page.root_of(i), None)
         return moves
 
+    def page_in_use(self) -> bool:
+        """The user is in the middle of something on the page shown, on the canvas or in the
+        Properties panel: a background change of the page waits until it is done."""
+        return self.view.busy() or self.props.in_use()
+
     def _refresh(self, keep_sel: bool = True, rebuild_tree: bool = True, units=(), select=None) -> None:
         """Show the document's current model, rebuilding only what changed. ``select()``: the
         objects to select on the page as it is now (None: the selection stays), asked before
@@ -67,6 +72,12 @@ class ViewState:
         if hold is not None:
             hold.append((keep_sel, rebuild_tree, tuple(units)))  # (one refresh at the end)
             return
+        shown = getattr(self.scene, "shown", None)
+        if shown and (
+            shown[0] is not self.doc
+            or shown[1:] != (getattr(self.doc, "derive_serial", 0), getattr(self.doc, "touch_serial", 0))
+        ):
+            self.view.end_drag(changed=True)
         # the scene rebuild would delete an open in-place editor: store it first
         # (a text it PLACES is a new object: the tree must show it)
         if self._flush_text_edit():

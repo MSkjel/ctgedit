@@ -11,6 +11,7 @@ import re
 from typing import List, Optional, Tuple
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from shiboken6 import isValid
 
 from ..format import colourpalette as CP
 from ..format import colourtools as T
@@ -825,6 +826,8 @@ class ColourPicker(QtWidgets.QFrame):
         pair = edit_favourites(
             parent, self._current, self._dir, flash=self._flash, transparent=self._transparent
         )
+        if not isValid(self):
+            return  # (it went with its swatch meanwhile)
         if pair is not None and self._allowed_pair(pair):
             self.pick_pair(*pair)
         else:
@@ -878,9 +881,12 @@ def choose_colour(
     )
     loop = QtCore.QEventLoop()
     picker.finished.connect(loop.quit)
+    picker.destroyed.connect(loop.quit)
     picker.open_under(anchor, focus_entry=focus_entry)
     if picker.isVisible() or picker._busy:
         loop.exec()
+    if not isValid(picker):
+        return None  # (it went with its swatch: the panel shows another object now)
     result = picker.result
     picker.deleteLater()
     return result

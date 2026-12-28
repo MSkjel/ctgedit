@@ -123,11 +123,11 @@ class DiskChanges:
             if not changed or ui_state(doc).disk_asked == stamp:
                 continue
             if mode == "always" and not doc.dirty:
-                if busy or (doc is self.doc and self.view.busy()) or self._pending_windows(doc):
+                if busy or (doc is self.doc and self.page_in_use()) or self._pending_windows(doc):
                     # (reloaded once the dialog is closed, or the user has finished on the
-                    # page: an in-place edit or arrow-key moves not committed yet would go
-                    # with the version thrown away; values typed in a window of the page and
-                    # not applied too)
+                    # page: an in-place edit, arrow-key moves or a value typed in Properties
+                    # not stored yet would go with the version thrown away; values typed in
+                    # a window of the page and not applied too)
                     later.add(doc.path)
                     continue
                 if self.revert_document(doc, ask=False):
@@ -203,7 +203,7 @@ class DiskChanges:
             self._flush_text_edit()
         if (
             ask
-            and doc.dirty
+            and (doc.dirty or self._parameters_pending(doc))
             and not self._confirm(
                 "Revert to Saved",
                 "Discard your unsaved changes to %s?" % name,

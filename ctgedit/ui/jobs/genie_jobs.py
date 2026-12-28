@@ -16,6 +16,7 @@ from ...infra import logsetup
 
 #: (a worker started with another one is out of date)
 from ...infra.workers import environment_signature
+from ..modeless import FollowedRecord
 
 log = logsetup.get("genies")
 
@@ -129,8 +130,9 @@ class GenieJob:
         #: the update left a genie as stored (its library unreadable then, a composition
         #: that failed): the tab tries again on its next open or switch
         self.unfinished = False
-        #: a genie dialog's OK ({"index", "values"}) instead of a library update
+        #: a genie dialog's OK ({"index", "values"}) instead of a library update, and its genie
         self.bindings = bindings
+        self.genie = FollowedRecord(doc, bindings["index"]) if bindings is not None else None
         #: the page's template applied again (the open of a stale page) instead
         self.template = template
         self.label = label
@@ -185,6 +187,8 @@ class GenieJob:
 
         folder = data_dir("genieupdate")
         self.attempts += 1
+        if self.genie is not None:
+            self.bindings["index"] = self.genie.index
         # (an element tab: the genies nested in it, ElementDocument.nested_update_request)
         element = self.doc.nested_update_request() if _is_element(self.doc) else None
         data = self.doc.serialize()
@@ -620,6 +624,10 @@ class GenieJobs(QtCore.QObject):
     def submit_bindings(self, doc, index: int, values: dict, name: str) -> None:
         """A genie dialog's OK on a big genie: its re-composition in the worker, the
         answer one undo step 'genie parameters'."""
+        for j in self.parameters(doc):
+            if j in self._queue and j.genie.place() == index:
+                j.bindings["values"].update(values)  # (the dialog's OK again, before it started)
+                return
         job = GenieJob(
             doc, {}, [name], bindings={"index": int(index), "values": dict(values)}, label="genie parameters"
         )
@@ -627,6 +635,44 @@ class GenieJobs(QtCore.QObject):
         self._queue.insert(0, job)
         self._start_more()
         self._timer.start()
+
+    def parameters(self, doc) -> List[GenieJob]:
+        """``doc``'s jobs of a genie dialog's OK that have not landed, in the order they land."""
+        now = [j for j in self._jobs.values() if j.doc is doc] + [
+            r[0] for r in self._ready if r[0].doc is doc
+        ]
+        return [j for j in now + [j for j in self._queue if j.doc is doc] if j.bindings is not None]
+
+    def land_parameters(self, doc) -> bool:
+        """Apply what the OK of ``doc``'s genie dialogs still has to change, here and now (the
+        page is saved, closed or moved). False when one could not be applied."""
+        ok = True
+        for job in self.parameters(doc):
+            self._queue = [j for j in self._queue if j is not job]
+            self._ready = [r for r in self._ready if r[0] is not job]
+            if self._jobs.get(id(doc)) is job:
+                del self._jobs[id(doc)]
+                self._drop_running(job)
+            n = -1
+            top = job.below = undo_top(doc)
+            i = job.genie.place()
+            if i is not None:
+                try:
+                    n = int(doc.set_genie_bindings(i, job.bindings["values"], dialog=True))
+                except Exception:  # noqa: BLE001 -- the window says it
+                    logsetup.note_exception("genie_jobs.land_parameters")
+            job.stepped = undo_top(doc) is not top
+            ok = ok and (n >= 0 or job.genie.gone)
+            self._end(job, n)
+        self._start_more()
+        return ok
+
+    def _end(self, job: GenieJob, n: int) -> None:
+        """``job`` is over: ``n`` ranges replaced, -1 when it failed or its genie is gone."""
+        from . import tasks
+
+        self.finished.emit(job.doc, job.names, n, job)
+        tasks.end(job.task, ok=n >= 0, tell=self._tell(job))
 
     def _begin_task(self, job: GenieJob) -> None:
         """The job's background task (the status bar's tasks button; Cancel stops it)."""
@@ -804,14 +850,14 @@ class GenieJobs(QtCore.QObject):
             self._queue.remove(job)
             if not any(j.doc is job.doc for j in self._queue):
                 self._front.pop(id(job.doc), None)
+            if job.genie is not None and job.genie.place() is None:
+                self._end(job, -1)
+                continue
             try:
                 job.start(worker)
             except Exception:  # noqa: BLE001 -- e.g. the data folder is not writable
                 logsetup.note_exception("genie_jobs.start")
-                self.finished.emit(job.doc, job.names, -1, job)
-                from . import tasks
-
-                tasks.end(job.task, ok=False, tell=self._tell(job))
+                self._end(job, -1)
                 continue
             self._jobs[id(job.doc)] = job
             self.last_started = job  # (the window's status line reads its kind)
@@ -842,8 +888,6 @@ class GenieJobs(QtCore.QObject):
             return True
 
     def _poll(self) -> None:
-        from . import tasks
-
         self._prune_dead()
         for key, job in list(self._jobs.items()):
             if not job.done():
@@ -863,6 +907,9 @@ class GenieJobs(QtCore.QObject):
             if not self._may_land(job.doc, time.monotonic() - t0):
                 waiting.append((job, ans, t0))
                 continue
+            if job.genie is not None and job.genie.place() is None:
+                self._end(job, -1)
+                continue
             n = -1
             top = undo_top(job.doc)
             job.changed_on_disk = bool(ans.get("changed_on_disk"))
@@ -881,8 +928,7 @@ class GenieJobs(QtCore.QObject):
                     self._queue.insert(0, job)
                     continue
                 n = -1
-            self.finished.emit(job.doc, job.names, n, job)
-            tasks.end(job.task, ok=n >= 0, tell=self._tell(job))
+            self._end(job, n)
         self._ready = waiting
         self._start_more()
         self._note_busy()

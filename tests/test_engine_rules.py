@@ -383,16 +383,18 @@ def test_new_text_is_a_plain_caption():
     assert PR.lang_strings([lab]) == ["Hello"]
 
 
-def test_text_edit_keeps_the_caption_form():
-    lab = factory.create_object("text", rect=(10, 10, 90, 30), text="@(Hello)")
-    assert writer.set_object_text(lab, "Bye")
-    assert lab.raw_properties()["TXT_OFF"] == "@(Bye)"  # existing label kept
-    plain = factory.create_object("text", rect=(10, 10, 90, 30), text="Hello")
-    assert writer.set_object_text(plain, "Bye")
-    assert plain.raw_properties()["TXT_OFF"] == "Bye"
-    assert writer.set_object_text(plain, "Hi", label=True)  # asked for a label
-    assert plain.raw_properties()["TXT_OFF"] == "@(Hi)"
-    assert G.parse_text_tail(plain)["text"] == "@(Hi)"
+@pytest.mark.parametrize("before", ["Hello", "@(Hello)"])
+@pytest.mark.parametrize("typed", ["Bye", "@(Bye)", "@(Level) 1", "Level @(high)"])
+def test_a_text_edit_stores_the_caption_as_typed(before, typed):
+    po = factory.create_object("text", rect=(10, 10, 90, 30), text=before)
+    assert writer.set_object_text(po, typed)
+    assert po.raw_properties()["TXT_OFF"] == typed
+    assert G.parse_text_tail(po)["text"] == typed
+    # the page's language strings are those of a text drawn with that caption
+    from ctgedit.io import pgregister as PR
+
+    new = factory.create_object("text", rect=(10, 10, 90, 30), text=typed)
+    assert PR.lang_strings([po]) == PR.lang_strings([new])
 
 
 def test_number_expression_writes_a_dynamic_row():

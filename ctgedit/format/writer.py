@@ -771,51 +771,41 @@ def set_text_caption(po: PageObject, new_text: str) -> bool:
     return True
 
 
-def set_object_text(po: PageObject, new_text: str, label: bool | None = None) -> bool:
-    """Rewrite a text object's display string."""
-    already = new_text.startswith("@(") and new_text.endswith(")")
-    if label and not already:
-        new_text = "@(%s)" % new_text
-    if not po.text_exprs:
-        return set_plain_caption(po, new_text)
-    targets = {e.encode(CODEC, "replace") for e in po.text_exprs}
-    wrapped = new_text if (already or label is not None) else "@(%s)" % new_text
-    repl = wrapped.encode(CODEC, "replace")
-    body = po.body_raw
-    # the bag mirrors (TXT_OFF/TXT_ON) are rewritten through the bag writer
-    # below, which keeps each entry's size word in step
-    in_bag = []
-    for bag in po.bags:
-        s0 = bag.offset - po.body_offset
-        in_bag.append((s0, s0 + bag.consumed))
-    out = bytearray()
-    i = 0
-    n = len(body)
-    changed = False
-    while i < n:
-        if any(a <= i < b for a, b in in_bag):
-            out.append(body[i])
-            i += 1
-            continue
-        if i + 2 <= n:
-            (ln,) = struct.unpack_from("<H", body, i)
-            if 2 <= ln <= 1024 and i + 2 + ln <= n and body[i + 2 : i + 2 + ln] in targets:
-                out += struct.pack("<H", len(repl)) + repl
-                i += 2 + ln
-                changed = True
-                continue
-        out.append(body[i])
-        i += 1
-    if not changed:
+def set_object_text(po: PageObject, new_text: str) -> bool:
+    """Rewrite a text's caption as it was typed (a label only with its own ``@( )``), with
+    the keys that repeat it."""
+    from . import geometry as G
+
+    props = po.raw_properties()
+    if (props.get("TXTMODE") or "").strip() in ("3", "4"):
         return False
-    po.body_raw = bytes(out)
-    refresh_object_bags(po)
-    for key in ("TXT_OFF", "TXT_ON"):
-        for bag in po.bags:
-            if any(k == key for k, _ in bag.pairs):
-                set_object_property(po, key, wrapped)
-                break
-    rebuild_text_strings(po)
+    tail = G.parse_text_tail(po)
+    if tail is None:
+        # a member of a symbol or a page template: its string section ends the record
+        old = props.get("TXT_OFF")
+        section = text_string_section(po, "")
+        if not old or not po.body_raw.endswith(section):
+            return False
+    else:
+        old = tail["text"]
+        enc = new_text.encode(CODEC, "replace")
+        body = po.body_raw
+        po.body_raw = body[: tail["s_text"]] + struct.pack("<H", len(enc)) + enc + body[tail["s_face"] :]
+        refresh_object_bags(po)
+    mirrors = [
+        k
+        for k, v in props.items()
+        if v == old and (k in ("TXT_OFF", "TXT_ON") or k.startswith(("ARRAY_", "STATE_")))
+    ]
+    if old == "" or not mirrors:
+        mirrors = ["TXT_OFF"]
+    for key in mirrors:
+        ensure_object_property(po, key, new_text)
+    if tail is None:
+        po.body_raw = po.body_raw[: -len(section)] + text_string_section(po, "")
+        refresh_object_bags(po)
+    else:
+        rebuild_text_strings(po)
     return True
 
 
@@ -888,34 +878,6 @@ def sync_button_caption(po: PageObject) -> bool:
         return False
     po.body_raw = po.body_raw[:o] + struct.pack("<H", len(enc)) + enc + po.body_raw[o + 2 + n :]
     refresh_object_bags(po)
-    return True
-
-
-def set_plain_caption(po: PageObject, new_text: str) -> bool:
-    """Rewrite a plain (non-``@()``) text caption."""
-    from . import geometry as G
-
-    props = po.raw_properties()
-    if (props.get("TXTMODE") or "").strip() in ("3", "4"):
-        return False
-    tail = G.parse_text_tail(po)
-    if tail is None:
-        return False
-    old = tail["text"]
-    enc = new_text.encode(CODEC, "replace")
-    body = po.body_raw
-    po.body_raw = body[: tail["s_text"]] + struct.pack("<H", len(enc)) + enc + body[tail["s_face"] :]
-    refresh_object_bags(po)
-    mirrors = [
-        k
-        for k, v in props.items()
-        if v == old and (k in ("TXT_OFF", "TXT_ON") or k.startswith(("ARRAY_", "STATE_")))
-    ]
-    if old == "" or not mirrors:
-        mirrors = ["TXT_OFF"]
-    for key in mirrors:
-        ensure_object_property(po, key, new_text)
-    rebuild_text_strings(po)
     return True
 
 

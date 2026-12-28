@@ -129,7 +129,7 @@ class TabMenu:
         entries = [e for e in entries if any(e is d for d in self._docs)]
         if not entries:
             return True
-        self._flush_text_edit()
+        self._finish_editing()
         unsaved = [(e, self._pending_windows(e["doc"])) for e in entries]
         unsaved = [(e, p) for e, p in unsaved if e["doc"].dirty or p]
         if len(unsaved) >= 2:

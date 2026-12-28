@@ -141,6 +141,8 @@ class Commands:
         for win in editor_windows():
             if win._flush_text_edit():
                 win._refresh()
+            for e in list(win._docs):
+                win._land_parameters(e["doc"])
             todo += [(win, e["doc"]) for e in list(win._docs) if e["doc"].dirty]
         prog = (
             JobProgress(
@@ -221,7 +223,7 @@ class Commands:
         CtDraw's Run tests the same status)."""
         if self.doc is None:
             return False
-        if self.doc.dirty:
+        if self.doc.dirty or self._parameters_pending(self.doc):
             return True
         from ...io import projectcit
 

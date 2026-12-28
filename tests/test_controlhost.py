@@ -204,3 +204,130 @@ def test_control_properties_stores_what_the_control_returns(fx_install, fake_hos
     fake_host.edit = "cancel"
     assert AXP.edit_control(dlg) is False and len(doc._undo) == n + 1
     dlg.reject()
+
+
+# -- the page changes while the control's window is up ----------------------------------------
+class _OpenControl:
+    """Three controls on a page, the window of the middle one up; :meth:`ok` is its OK."""
+
+    def __init__(self, fx_install, fake_host, monkeypatch):
+        import threading
+
+        from ctgedit.ui.main_window import MainWindow
+        from ctgedit.ui.objprops import activex as AXP
+
+        page = os.path.join(fx_install.project("FxMain"), "FxControls.ctg")
+        shutil.copy2(fx_install.page("FxShapes"), page)
+        self.win = w = MainWindow()
+        w.open_document(page)
+        self.doc = doc = w.doc
+        self.ids = [doc.create_object("activex", rect=(x, 400, x + 80, 460)) for x in (20, 140, 260)]
+        doc.save()
+        w._refresh()
+        w.resize(1400, 1000)
+        w.show()
+        w._set_selection([self.ids[1]])
+        self.sheet = w.object_properties(self.ids[1])
+        self.sizes = self.now()
+        self.told, self.answers = [], []
+        monkeypatch.setattr(AXP, "warn", lambda _p, _t, text: self.told.append(text))
+        pressed = threading.Event()
+
+        def run(args, timeout):
+            pressed.wait(30)
+            return fake_host(args, timeout)
+
+        monkeypatch.setattr(H, "_run", run)
+        self._edit, self._pressed = AXP.edit_control, pressed
+
+    def now(self):
+        """{the control's x: the size of its state}"""
+        objs = self.doc.page.objects
+        return {
+            objs[i].geometry.x: len(self.doc.control_state(i)[1])
+            for i, o in enumerate(self.doc.objects)
+            if o.type_code == 0x0D
+        }
+
+    def while_up(self, fn):
+        """``fn()`` while the control's window is up, then its OK."""
+        button = QtWidgets.QPushButton(self.sheet)
+
+        def step():
+            try:
+                fn()
+                for _ in range(4):
+                    QtWidgets.QApplication.processEvents()
+            finally:
+                self._pressed.set()
+
+        QtCore.QTimer.singleShot(0, step)
+        self.answers.append(self._edit(self.sheet, button))
+
+    def delete(self, i):
+        self.win._set_selection([i])
+        self.win.act_del.trigger()
+
+
+@pytest.fixture
+def control(fx_install, fake_host, monkeypatch):
+    from test_canvas_select_ux import _close
+
+    _app()
+    c = _OpenControl(fx_install, fake_host, monkeypatch)
+    yield c
+    _close(c.win)
+
+
+def test_the_settings_follow_the_control_when_an_earlier_object_goes(control):
+    control.while_up(lambda: control.delete(control.ids[0]))
+    want = {140: control.sizes[140] + 512, 260: control.sizes[260]}
+    assert control.now() == want and control.answers == [True] and not control.told
+
+
+def test_the_settings_are_stored_when_the_sheet_has_closed(control):
+    from ctgedit.ui.modeless import alive
+
+    def close():
+        control.win._drop_modeless(control.sheet)
+        control.sheet.deleteLater()
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+        assert not alive(control.sheet)
+
+    control.while_up(close)
+    assert control.now() == {**control.sizes, 140: control.sizes[140] + 512}
+    assert control.answers == [True] and control.doc.dirty and not control.told
+
+
+def test_a_control_removed_meanwhile_is_said_and_no_other_takes_its_settings(control):
+    from ctgedit.format.geometry import get_handle
+
+    def remove():
+        number = get_handle(control.doc.objects[control.ids[1]])
+        control.delete(control.ids[1])
+        # (a new one, with the same state, gets the number of the control removed)
+        i = control.doc.create_object("activex", rect=(380, 400, 460, 460))
+        control.win._refresh()
+        assert get_handle(control.doc.objects[i]) == number
+
+    control.while_up(remove)
+    sizes = dict(control.sizes)
+    sizes[380] = sizes.pop(140)
+    assert control.now() == sizes
+    assert control.answers == [False]
+    assert control.told == ["The control was removed from the page, so its settings were not stored."]
+
+
+def test_an_undone_delete_takes_the_settings(control):
+    def there_and_back():
+        control.delete(control.ids[1])
+        control.win.act_undo.trigger()
+
+    control.while_up(there_and_back)
+    assert control.now() == {**control.sizes, 140: control.sizes[140] + 512} and not control.told
+
+
+def test_a_page_closed_meanwhile_is_said(control):
+    control.while_up(control.win.close_current_document)
+    assert control.answers == [False] and control.win.doc is None
+    assert control.told == ["The page was closed, so the settings of its control were not stored."]

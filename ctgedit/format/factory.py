@@ -658,16 +658,14 @@ def _new_texts(po: PageObject, kind: str, rect, text: Optional[str]) -> None:
     """The new object's caption, display value and text strings."""
     if text is not None and kind != "number":
         if po.type_code == 0x05:
-            # stored as typed: a plain caption, a translatable label only when
-            # the user wrote '@(...)'
-            writer.set_object_text(po, text, label=False)
+            writer.set_object_text(po, text)
         else:
             writer.ensure_object_property(po, "TEXT", text)
     if kind == "number":
         # a numeric display value: TXTMODE 3 + the expression in TXT_STR
         # ('(expr):format', or a bare tag = the tag's own format), as CtDraw
         # writes it (no TXT_A / FORMAT); the caption is CtDraw's '####.#' placeholder
-        writer.set_plain_caption(po, "####.#")  # plain, not @(...)
+        writer.set_object_text(po, "####.#")
         writer.ensure_object_property(po, "TXTMODE", "3")
         writer.ensure_object_property(po, "TXT_STR", text or "")
     if po.type_code == 0x05:

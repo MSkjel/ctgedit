@@ -1657,16 +1657,10 @@ class ElementDocument(EditableDocument):
 
     def set_text(self, index: int, text: str) -> bool:
         """A genie-element text / button caption is its TEMPLATE (TXT_OFF /
-        TEXT, may carry %params%; a wrapped '@(...)' caption stays wrapped)."""
+        TEXT, may carry %params%)."""
         text = crlf_text(text)
         if self._template_record(index):
-            from .format.genie_place import decode
-
-            po = self.parsed.page.objects[index]
-            key = "TXT_OFF" if po.type_code == 0x05 else "TEXT"
-            old = decode(po).entries[0][2].get(key) or ""
-            if old.startswith("@(") and old.endswith(")") and not text.startswith("@("):
-                text = "@(%s)" % text
+            key = "TXT_OFF" if self.parsed.page.objects[index].type_code == 0x05 else "TEXT"
             return self.set_member_property(index, key, text)
         return super().set_text(index, text)
 

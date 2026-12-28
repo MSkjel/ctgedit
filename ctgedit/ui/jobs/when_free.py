@@ -12,15 +12,15 @@ POLL_MS = 200
 
 
 def user_busy() -> bool:
-    """A dialog is open, or something goes on on the canvas of an editor window (a text
-    typed in place, a drag, a shape half drawn)."""
+    """A dialog is open, or something goes on in an editor window: on the canvas (a text typed
+    in place, a drag, a shape half drawn) or in the Properties panel (a value being typed)."""
     from ..main_window_base import editor_windows
 
     if QtWidgets.QApplication.activeModalWidget() is not None:
         return True
     for w in editor_windows():
         with contextlib.suppress(RuntimeError):  # (a window being destroyed)
-            if w.view.busy():
+            if w.page_in_use():
                 return True
     return False
 

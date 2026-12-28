@@ -76,12 +76,16 @@ def build_general(sheet, page):
 
 def edit_control(sheet, button=None) -> bool:
     """Run the control host's property window for the sheet's control and store what it
-    returns. The editor keeps painting while the window is up; True when the page changed."""
+    returns, in the control where it is by then. The editor works on while the window is up;
+    True when the page changed."""
     import threading
 
     from ...backend import controlhost
+    from ..editor.notices import window_of
+    from ..modeless import FollowedRecord, alive
 
     doc, i = sheet._doc, sheet._index
+    control, win = FollowedRecord(doc, i), window_of(doc)
     found = doc.control_state(i)
     if found is None:
         warn(sheet, "Control Properties", "This control has no saved settings to edit.")
@@ -107,24 +111,34 @@ def edit_control(sheet, button=None) -> bool:
     timer.start(100)
     loop.exec()
     timer.stop()
-    if button is not None:
-        button.setEnabled(True)
+    # (the sheet may have closed, its object or its page gone, while the window was up)
+    changed, why, new = False, "", result.get("state")
+    now = window_of(doc)
     if "error" in result:
-        warn(sheet, "Control Properties", "The control could not be shown: %s" % result["error"])
-        return False
-    new = result.get("state")
-    if new is None:
-        return False
-    try:
-        changed = doc.set_control_state(i, new)
-    except ValueError as e:
-        warn(sheet, "Control Properties", str(e))
-        return False
-    if changed:
+        why = "The control could not be shown: %s" % result["error"]
+    elif new is not None and win is not None and now is None:
+        why = "The page was closed, so the settings of its control were not stored."
+    elif new is not None:
+        i = control.place()
+        if i is None:
+            why = "The control was removed from the page, so its settings were not stored."
+        else:
+            try:
+                changed = doc.set_control_state(i, new)
+            except ValueError as e:
+                why = str(e)
+    shown = alive(sheet) and not getattr(sheet, "_ctg_dropped", False)
+    if alive(button):
+        button.setEnabled(True)
+    if changed and shown:
         sheet.changed = True
-        applied = getattr(sheet, "applied", None)
-        if applied is not None:
-            applied.emit()
+        sheet.applied.emit()
+    elif changed and now is not None:
+        if now.doc is doc:
+            now._refresh()
+        now._update_title()
+    if why:
+        warn(sheet if shown else now or (win if alive(win) else None), "Control Properties", why)
     return changed
 
 

@@ -29,7 +29,11 @@ class ProjectTools:
             if w is not self:
                 with contextlib.suppress(RuntimeError):  # a window being destroyed
                     open_in.append((w, w._tabs_of(kind, path, element)))
-        if any(w._docs[k]["doc"].dirty for w, tabs in open_in for k in tabs):
+        if any(
+            w._docs[k]["doc"].dirty or w._parameters_pending(w._docs[k]["doc"])
+            for w, tabs in open_in
+            for k in tabs
+        ):
             what = element if kind != "page" else os.path.basename(path)
             from ..messages import confirm
 

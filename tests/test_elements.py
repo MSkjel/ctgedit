@@ -148,8 +148,9 @@ def test_genie_element_edits_the_template_bag(libdir):
     assert d.is_genie_element()
     i = next(k for k, o in enumerate(d.objects) if o.type_code == 0x05)
     assert d.object_properties(i)["TXT_OFF"] == "@(%Description%)"
-    assert d.set_text(i, "%Label% units")
-    assert d.object_properties(i)["TXT_OFF"] == "@(%Label% units)"  # stays wrapped
+    assert d.caption(i) == "@(%Description%)"  # what an editor of it starts from
+    assert d.set_text(i, "@(%Label% units)")
+    assert d.object_properties(i)["TXT_OFF"] == "@(%Label% units)"
     d.save()
     params = declared_params(load_element(lib, "fx_value"))
     assert "Label" in params
