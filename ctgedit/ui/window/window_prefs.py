@@ -205,12 +205,12 @@ class WindowPrefs:
         """Restore geometry, dock layout, view settings and optionally the last file."""
         st = self._settings()
         geo = st.value("win/geometry")
-        if geo is not None:
+        if isinstance(geo, QtCore.QByteArray):
             self.restoreGeometry(geo)
         self._end_focus_mode()
         self._sync_start_layout()  # (first: the layout is restored once, with a page)
         state = st.value("win/state")
-        if state is not None:
+        if isinstance(state, QtCore.QByteArray):
             self._layout_kept = True
             self.set_layout(state)
         # (the grid, snap, guideline and smart guide toggles: every window reads them when it
@@ -442,6 +442,9 @@ class WindowPrefs:
         # a page whose save fails keeps the window open -- but the other pages
         # are still asked, so one read-only / locked page never costs their edits
         self._finish_editing()
+        if self._last_shown() and not self._may_stop_run():
+            e.ignore()
+            return
         # two or more unsaved pages: one Save Changes list (save_changes.SaveChangesDialog)
         dirty = [(en, self._pending_windows(en["doc"])) for en in self._docs]
         dirty = [(en, p) for en, p in dirty if en["doc"].dirty or p]
@@ -495,6 +498,24 @@ class WindowPrefs:
             return
         self._finish_close(e)
 
+    def _last_shown(self) -> bool:
+        """No other editor window is shown: ctgedit closes with this one."""
+        return not any(w.isVisible() for w in editor_windows() if w is not self)
+
+    def _may_stop_run(self) -> bool:
+        """A run that changes the project's files stops when ctgedit closes: asked first."""
+        from ..jobs.update_run import UpdatePagesRun
+        from ..messages import confirm
+
+        run = UpdatePagesRun.ends_with_editor()
+        return not run or confirm(
+            self,
+            "Close ctgedit",
+            run,
+            "Stop and Close",
+            detail="If you close now, it stops after the file it is on. The rest is not changed.",
+        )
+
     def _finish_close(self, e: QtGui.QCloseEvent) -> None:
         """The window closes (every unsaved page was saved or discarded): the views of its
         tabs are kept for the next open, the session is written, its windows go."""
@@ -502,9 +523,12 @@ class WindowPrefs:
             self._remember_all_views()
         # only the last window writes the session (a closing child must not
         # clobber the layout still open elsewhere)
-        if len([w for w in editor_windows() if w.isVisible()]) <= 1:
+        if self._last_shown():
+            from ..jobs.update_run import UpdatePagesRun
+
             with contextlib.suppress(Exception):
                 self.save_prefs()
+            UpdatePagesRun.stop_for_close()
         if self in editor_windows():
             main_window_class().instances.remove(self)
         # its windows go with it (another editor window may keep the program
@@ -570,6 +594,11 @@ class WindowPrefs:
             if t is not None:
                 with contextlib.suppress(RuntimeError):
                     t.stop()
+        stays = next((w for w in editor_windows() if w is not self and w.isVisible()), None)
+        if stays is not None:
+            # (the project tables of pages saved here are in use: written from there)
+            for doc in self.__dict__.get("_table_waits") or ():
+                stays._tables_later(doc)
         self._idle_docs, self._after_run_docs, self._table_waits = [], [], []
         # (and those waiting for the running chain's answer to name them, or whose reload
         # of what its helper wrote waits for the user: files._when_chain_names,

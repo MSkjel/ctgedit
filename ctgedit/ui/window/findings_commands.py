@@ -13,6 +13,7 @@ from ...infra.logsetup import note_exception as _note_exc
 from ..main_window_base import ElementDocument, editor_windows
 from ..notify import say
 from ..prefs.keymap import menu_path
+from .open_tabs import window_with
 from .texts import CHECK_AGAIN, NO_LONGER_ON_PAGE, OPEN_PAGE_FIRST
 
 
@@ -27,7 +28,7 @@ class FindingsCommands:
 
         project = ProjectSource(
             self,
-            documents=self.open_documents,
+            documents=self.all_open_documents,
             open_page=self.open_shown,
             goto=self._goto_project_finding,
             replaced=self._find_replaced,
@@ -371,12 +372,22 @@ class FindingsCommands:
 
     def _goto_project_finding(self, doc, index: int, row: dict) -> None:
         """A row of Check Project: its page's tab, its object and field."""
+        win = window_with(doc, first=self)
+        if win is not None and win is not self:
+            win.bring_to_front()
+            win._goto_project_finding(doc, index, row)
+            return
         index, field = self._where_set(doc, index, row.get("field") or "", bool(row.get("given")))
         self._find_goto(doc, index)
         if index >= 0 and self.doc is doc:
             self._reveal_field(field)
 
     def _project_finding_properties(self, doc, index: int, row: dict) -> None:
+        win = window_with(doc, first=self)
+        if win is not None and win is not self:
+            win.bring_to_front()
+            win._project_finding_properties(doc, index, row)
+            return
         index, field = self._where_set(doc, index, row.get("field") or "", bool(row.get("given")))
         if index >= 0:
             self._find_goto(doc, index)

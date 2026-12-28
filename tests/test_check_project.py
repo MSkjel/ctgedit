@@ -2,6 +2,7 @@
 Replace References."""
 
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -307,6 +308,43 @@ def test_closing_the_window_during_replace_references_tells_the_result(fx_instal
     (text, level, k) = told[-1]
     assert text.startswith("Replace References: 2 references") and level == "warning"
     assert "Saved: FxGenies, FxShapes." in k["detail"]
+
+
+def test_replace_references_leaves_a_page_opened_meanwhile(fx_install, monkeypatch):
+    """A page opened while the closed pages are changed keeps its file (its tab may have
+    changes by then), and is named."""
+    _app()
+    from ctgedit.ui import notify as N
+
+    monkeypatch.setattr(N, "notify", lambda *a, **k: None)
+    edit = {"page": fx_install.page("FxGenies"), "name": "FxGenies", "an": 5, "field": "CMD", "file": ""}
+    edit.update(
+        project="FxMain",
+        index=4,
+        subject="FxOld",
+        object="AN 5",
+        level="error",
+        code="page",
+        message="",
+        line=1,
+        column=1,
+    )
+    opened = []
+    panel, dlg = project_panel(
+        fx_install.project("FxMain"), renames={"FxOld": "FxNew"}, documents=lambda: opened
+    )
+    jobs = []
+    monkeypatch.setattr(dlg._helper, "run", lambda job, **k: jobs.append(job) or True)
+    try:
+        dlg.take({"rows": [edit], "checked": 1, "pages": 1})
+        assert dlg.replace_references() and not jobs[0]._skip()
+        opened.append(SimpleNamespace(path=edit["page"]))
+        assert jobs[0]._skip() == [edit["page"]]
+        dlg.check = lambda: False
+        dlg._replace_done({"skipped_open": ["FxGenies"]})
+        assert "Left (opened in the editor meanwhile): FxGenies." in dlg._status.text()
+    finally:
+        dlg.close()
 
 
 CI = 'FUNCTION GoOld()\r\n\t_PageDisplay("FxOld"); Message("FxOld", "FxOld", 0);\r\nEND\r\n'

@@ -42,6 +42,12 @@ def all_tabs(first=None):
             yield w, e
 
 
+def window_with(doc, first=None):
+    """The editor window that has the document ``doc`` in a tab, ``first`` looked at first;
+    None when it is in none."""
+    return next((w for w, e in all_tabs(first) if e["doc"] is doc), None)
+
+
 def page_tab_showing(path: str, first=None):
     """(window, tab entry) of the tab that shows the page ``path`` itself (not a library
     element, not an earlier version of it), ``first``'s tabs looked at first; None."""

@@ -139,6 +139,7 @@ class Commands:
         failed, warned = [], []
         todo = []
         for win in editor_windows():
+            win._store_typing()
             if win._flush_text_edit():
                 win._refresh()
             for e in list(win._docs):

@@ -124,7 +124,7 @@ class StyleStore(QtCore.QObject):
 
         try:
             raw = app_settings().value(STYLES_KEY, "[]")
-            items = json.loads(raw) if isinstance(raw, str) else list(raw or ())
+            items = list(json.loads(raw) if isinstance(raw, str) else raw or ())
         except Exception:  # noqa: BLE001  # swallow-ok: a damaged list is an empty one
             items = []
         return _styles_from(items)

@@ -425,14 +425,11 @@ class VersionCommands:
         if self._raise_modeless(self._modeless_for("pagehistory")):
             return
         dlg = PageHistoryDialog(doc, self)
-        dlg.versionRequested.connect(self._version_requested)
+        # (in the window its page is in now: a tab that moves takes this window along)
+        dlg.versionRequested.connect(lambda what, v: dlg._ctg_host._version_requested(doc, what, v))
         self._show_modeless(dlg, ("pagehistory", doc_key(doc)), scope="page", title="Page History")
 
-    def _version_requested(self, what: str, v) -> None:
-        dlg = self.sender()
-        doc = getattr(dlg, "doc", None) or self.doc
-        if doc is None:
-            return
+    def _version_requested(self, doc, what: str, v) -> None:
         if doc is not self.doc:
             self.set_document(doc)
         if what == "open":

@@ -386,6 +386,8 @@ class ProjectReplaceRun(QtCore.QObject):
         self.failed_open: List[str] = []
         self.found: dict = {}
         self._editor_file = ""
+        #: the backup folder of what the helper changes ('' before it does)
+        self._backup = ""
         #: the result text and the helper's answer (tests read them)
         self.result_text = ""
         self.answer: dict = {}
@@ -407,12 +409,13 @@ class ProjectReplaceRun(QtCore.QObject):
             data_dir("replacegenie"),
             label=label,
             tell=False,
+            writes=self.writes if req.get("mode") == "apply" else "",
             skip_paths=lambda: [d.path for _w, d in open_page_docs(self.dirs)],
         )
 
         def finished(res):
             self.job = None
-            if res.get("error"):
+            if res.get("error") and req.get("mode") != "apply":
                 self._end()
                 self.result_text = "%s failed: %s" % (label, res["error"])
                 self._tell(self.result_text, "error")
@@ -582,6 +585,7 @@ class ProjectReplaceRun(QtCore.QObject):
             return
         from ...infra import backups
 
+        self._backup = backups.new_folder("replace-genie")
         req = dict(
             self._base(),
             mode="apply",
@@ -595,7 +599,7 @@ class ProjectReplaceRun(QtCore.QObject):
             skip_elements=[[d.path, getattr(d, "element_name", "")] for _w, d in open_els],
             builder_open=builder_open_pages(),
             editor_file=self._write_editor_file(),
-            backup=backups.new_folder("replace-genie"),
+            backup=self._backup,
         )
         if not self._run(req, "Replacing %s" % _names_of(self.old), self._applied):
             self._end()
@@ -717,7 +721,11 @@ class ProjectReplaceRun(QtCore.QObject):
             text += " Left (not registered in their project): %s." % name_list(res["chain_unregistered"], 8)
         if res.get("open_in_builder"):
             text += " Left (open in the Graphics Builder): %s." % name_list(res["open_in_builder"], 8)
-        if res.get("stopped"):
+        if res.get("error"):
+            # (what it did until then: the open tabs, and what the helper saved)
+            why = "Stopped by an error: %s. " % str(res["error"]).rstrip(".")
+            head, text = why + head, why + text
+        elif res.get("stopped"):
             head, text = "Stopped. " + head, "Stopped. " + text
         self.result_text = text
         from ...infra import logsetup
@@ -733,16 +741,16 @@ class ProjectReplaceRun(QtCore.QObject):
             chain_pages,
             self.changed_open,
             failed,
-            res.get("backup"),
+            self._backup,
         )
         from .. import messages
 
         folder = []
-        if (upd or saved) and res.get("backup"):
-            folder.append(messages.open_folder_action("Open Backup Folder", res["backup"]))
+        if (upd or saved) and self._backup:
+            folder.append(messages.open_folder_action("Open Backup Folder", self._backup))
         self._tell(
             head,
-            "warning" if failed or left or res.get("stopped") else "success",
+            "error" if res.get("error") else "warning" if failed or left or res.get("stopped") else "success",
             actions=[
                 (
                     "Show Results",

@@ -574,11 +574,13 @@ def test_the_task_names_its_step_and_stops_estimating_on_cancel(app, monkeypatch
             self.finished.emit({"stopped": True})
             return True
 
+    real = update_run.UpdatePagesRun
     monkeypatch.setattr(update_run, "UpdatePagesRun", Run)
     w, _shown = _window(app, monkeypatch)
     try:
         rep = w._update_pages_in_worker({"dirs": []})
     finally:
+        monkeypatch.setattr(update_run, "UpdatePagesRun", real)
         _close(w)
     assert rep.stopped
     assert said[0] == "Update Pages: checking the pages, about 2 min left…"
@@ -606,6 +608,7 @@ def test_update_users_waits_for_update_pages(app, monkeypatch):
         monkeypatch.setattr(UpdatePagesRun, "active", object())
         assert w._update_element_users(usage, confirm=False) is None
     finally:
+        monkeypatch.setattr(UpdatePagesRun, "active", None)
         _close(w)
     assert len(told) == 2 and all("Update Pages is running" in t for t in told)
 

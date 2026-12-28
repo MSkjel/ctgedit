@@ -228,3 +228,17 @@ def test_revert_to_saved_asks_before_they_go(win, monkeypatch):
     monkeypatch.setattr(win, "_confirm", lambda title, *_a: asked.append(title))  # (Cancel)
     win.revert_document()
     assert asked == ["Revert to Saved"] and win.doc is doc
+
+
+def test_they_land_when_the_worker_dies(win, said):
+    """What was typed in the dialog is not lost: the job runs again in a new worker."""
+    jobs = win._genie_job_runner()
+
+    def start():
+        _ok(win, _roots(win.doc)[1], "NEW")
+        (job,) = jobs._jobs.values()
+        job.worker.proc.kill()
+
+    _in_loop(start)
+    assert _spin_until(lambda: said and not jobs.busy())
+    assert _values(win.doc)[500] == "NEW" and said[-1] == "Updated the parameters of %s.%s." % KEY

@@ -45,6 +45,7 @@ def rename(req: dict, progress=None, skip_now=None) -> dict:
     (io.project.rename_pages). Answers the renames done, the projects that failed and the
     links and table entries changed."""
     from ..io.project import RenameStopped, rename_pages
+    from .batchjob import note_saved
 
     by_dir: dict = {}
     for d, old, new in req.get("pairs") or ():
@@ -76,7 +77,8 @@ def rename(req: dict, progress=None, skip_now=None) -> dict:
         except Exception as e:  # noqa: BLE001  # swallow-ok: said as a failure, the other projects go on
             ans["failed"].append("%s: %s" % (project, e))
             continue
-        ans["done"] += [[d, o, n] for o, n in rep["renamed"]]
+        for o, n in rep["renamed"]:
+            note_saved(req, ans, done=[d, o, n])
         ans["changed"] += [list(x) for x in rep["links"] + rep["names"]]
         ans["errors"] += rep["errors"]
     return ans

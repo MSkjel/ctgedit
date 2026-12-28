@@ -14,6 +14,7 @@ from ..main_window_base import (
 from ..messages import warn
 from ..notify import say
 from ..prefs.keymap import menu_path
+from .open_tabs import window_with
 from .texts import NO_LONGER_ON_PAGE, lock_hint
 
 
@@ -463,7 +464,7 @@ class ArrangeCommands:
                 self.doc,
                 self,
                 replace_mode=replace_mode,
-                documents=self.open_documents,
+                documents=self.all_open_documents,
                 current=lambda: self.doc,
                 template_editable=lambda: self._break_lock or not self._template_locked(),
                 break_lock=lambda: self._break_lock,
@@ -489,14 +490,19 @@ class ArrangeCommands:
         return dlg
 
     def _find_goto(self, doc, index: int) -> None:
-        """Show a Find hit: its page (switching tabs), its object selected
-        exactly (a genie member too, as Go to Object does)."""
+        """Show a Find hit: its page (switching tabs, in the editor window that has it), its
+        object selected exactly (a genie member too, as Go to Object does)."""
         if doc is not self.doc:
-            # (documents compare by identity: a dataclass == compares fields;
-            # the tabs as they are -- a hit's page is open, the restored tabs
-            # not shown yet need not be read for this)
-            if not any(e["doc"] is doc for e in self._docs):
+            win = window_with(doc, first=self)
+            if win is None:
                 say(self, "That page is closed. Open it again to see the match.", "warning")
+                return
+            if win is not self:
+                # (the keyboard stays where it is: Find goes on to the next match)
+                if win.isMinimized():
+                    win.showNormal()
+                win.raise_()
+                win._find_goto(doc, index)
                 return
             self.set_document(doc)
         if not 0 <= index < len(self.doc.page.objects):
@@ -506,19 +512,25 @@ class ArrangeCommands:
         self._goto_preview(index)
 
     def _find_replaced(self, docs) -> None:
-        """Replacements changed ``docs``: redraw the page shown; the windows
+        """Replacements changed ``docs``: redraw the pages shown; the windows
         of their objects and pages re-read them (those of pages not shown
         when their tab is shown again)."""
-        self._mark_modeless_reason(docs, "replace")
-        self._sync_modeless("replace")
-        self._refresh()
-        self._update_actions()
+        changed = [(window_with(d, first=self), d) for d in docs]
+        changed = [(w, d) for w, d in changed if w is not None]
+        for w, d in changed:
+            w._mark_modeless_reason([d], "replace")
+        self._follow_tabs_changed(changed)
 
     def _find_properties(self, doc, index: int, hit) -> None:
         """'Properties…' on a Find row: the properties holding its field -- a
         genie's parameters for a genie parameter or a genie member's field
         its parameter sets, the Page Properties for a page field, else the
         object's sheet on the page that edits the field."""
+        win = window_with(doc, first=self)
+        if win is not None and win is not self:
+            win.bring_to_front()
+            win._find_properties(doc, index, hit)
+            return
         self._find_goto(doc, index)
         if self.doc is not doc:
             return

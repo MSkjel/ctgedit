@@ -551,9 +551,6 @@ class RenamePagesDialog(QtWidgets.QDialog):
         failed = list(res.get("failed") or ()) + list(res.get("errors") or ())
         if res.get("error"):
             failed.append(str(res["error"]))
-            from ...format import journal
-
-            journal.recover_stale()  # (a helper that died: its half of a rename goes back)
         if self._moved is not None:
             self._moved(
                 [(os.path.join(d, o + ".ctg"), os.path.join(d, n + ".ctg")) for d, o, n in done], held

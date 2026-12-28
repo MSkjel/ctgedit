@@ -1,6 +1,7 @@
 """Window basics: settings, shortcuts, narrow windows, unsaved edits."""
 
 import os
+import sys
 
 import pytest
 
@@ -48,6 +49,30 @@ def test_settings_go_to_the_test_ini():
     st = app_settings()
     assert st.format() == QtCore.QSettings.Format.IniFormat
     assert st.fileName().endswith("ctgedit_settings.ini")
+
+
+@pytest.mark.parametrize("value", ["oops", "5", "[5]"])
+def test_the_window_starts_whatever_the_settings_hold(monkeypatch, value):
+    _app()
+    from ctgedit.ui.main_window import MainWindow
+    from ctgedit.ui.prefs.settings import SETTINGS_KEYS, app_settings
+
+    st = app_settings()
+    for key in SETTINGS_KEYS:
+        st.setValue(key, value)
+    failed = []
+    monkeypatch.setattr(sys, "excepthook", lambda *a: failed.append(a[1]))
+    # (the pages it was to open are none)
+    monkeypatch.setattr(MainWindow, "report_open_failures", lambda *a, **k: None)
+    w = MainWindow()
+    try:
+        w.restore_session(reopen=True, defer=True)
+        w.show()
+        for _ in range(20):
+            QtWidgets.QApplication.processEvents()
+        assert w.isVisible() and not failed
+    finally:
+        w.close()
 
 
 def test_no_ambiguous_window_shortcuts(win):

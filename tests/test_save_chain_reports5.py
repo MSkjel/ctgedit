@@ -17,6 +17,7 @@ if HERE not in sys.path:
 
 
 def _drop_win(w):
+    from ctgedit.ui.jobs.update_run import UpdatePagesRun
     from ctgedit.ui.main_window import MainWindow
 
     for ent in list(getattr(w, "_docs", ())):
@@ -24,6 +25,7 @@ def _drop_win(w):
             ent["doc"].dirty = False
     if w in MainWindow.instances:
         MainWindow.instances.remove(w)
+    UpdatePagesRun.reset()  # (a run the test made up)
     w.close()
     w.deleteLater()
 

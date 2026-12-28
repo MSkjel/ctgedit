@@ -258,6 +258,18 @@ class TabMoves:
                 self._open_pending_now(e)
         return [e["doc"] for e in self._docs]
 
+    def all_open_documents(self) -> list:
+        """The documents of the tabs of every editor window, this one's first; no earlier
+        versions (one is not its page, which may be closed)."""
+        from ..dialog.history_versions import is_version
+
+        out = self.open_documents()
+        for w in editor_windows():
+            if w is not self:
+                with contextlib.suppress(RuntimeError):  # (a window being destroyed)
+                    out += w.open_documents()
+        return [d for d in out if not is_version(d)]
+
     def _open_pending_now(self, entry: dict) -> bool:
         """Open a restored tab's page in the background (its tab stays where
         it is): its damage notice and open checks at once, as restore_session

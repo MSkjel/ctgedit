@@ -15,6 +15,7 @@ from ..main_window_base import (
     QtCore,
     contextlib,
     editing_mod,
+    editor_windows,
     os,
     ui_state,
 )
@@ -1043,10 +1044,11 @@ class AutoChanges:
     def _page_saved(self) -> None:
         """What shows the difference from the save follows it: Changes, the marks, History and
         Find's list of a Replace All."""
-        find = self.__dict__.get("_find_dlg")
-        if find is not None:
-            with contextlib.suppress(RuntimeError):
-                find.pages_saved()
+        for w in editor_windows():
+            with contextlib.suppress(RuntimeError):  # (a window being destroyed)
+                find = w.__dict__.get("_find_dlg")
+                if find is not None:
+                    find.pages_saved()
         if self.__dict__.get("_refresh_hold") is not None:
             return  # (a tab not shown: _save_document refreshes the one shown)
         self._changes_refresh()

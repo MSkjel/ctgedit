@@ -479,6 +479,7 @@ class WorkspaceTools:
             dirs = {folder_key(self.doc.path)}
         out = []
         for win in editor_windows():
+            win._store_typing()
             for e in list(win._docs):
                 d = e["doc"]
                 if d is self.doc or not getattr(d, "dirty", False):

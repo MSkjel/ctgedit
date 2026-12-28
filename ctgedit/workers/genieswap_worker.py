@@ -325,7 +325,7 @@ def apply(req: dict, progress=None, skip_now=None) -> dict:
                 thumbnail_for=headless_thumb.element_thumbnail,
             )
             libraries_changed()
-            out["elements_updated"].append(label)
+            batchjob.note_saved(req, out, elements_updated=label)
             out["changed"] += done
             saved.append(e)
         except ElementChangedMeanwhile:
@@ -402,7 +402,7 @@ def _chain(req: dict, saved: List[dict], out: dict) -> None:
         ):
             for v in a.get(k) or ():
                 if v not in out[dst]:
-                    out[dst].append(v)
+                    batchjob.note_saved(req, out, **{dst: v})
         # (what the editor's end of the chain needs: the tabs it saved from their clean
         # state, the libraries and pages it wrote; LibraryCommands._after_chain_saves)
         ca = out.setdefault("chain_answer", {})

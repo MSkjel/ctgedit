@@ -119,6 +119,30 @@ class UpdatePagesRun(QtCore.QObject):
         return ""
 
     @classmethod
+    def ends_with_editor(cls) -> str:
+        """The run that changes a project's files and stops when ctgedit closes, as a sentence
+        ('' when there is none; a compile goes on without ctgedit)."""
+        if cls.users_busy:
+            return "The library genies and pages that use %s are being updated." % cls.users_busy
+        if cls.active is not None or cls.chain_busy:
+            return "Update Pages is running."
+        job = next((j for j in cls.writers if j.writing() and not getattr(j, "outlives", False)), None)
+        return "%s is running." % job.writes if job is not None else ""
+
+    @classmethod
+    def stop_for_close(cls, seconds: float = 30) -> None:
+        """Stop that run after the file it is on, and wait for it: a helper ends with ctgedit,
+        in the middle of a page too."""
+        from ...infra import workers
+        from . import tasks
+
+        if cls.ends_with_editor():
+            for t in tasks.running():
+                if t.kind in ("users", "update-pages") or t.kind.startswith("helper:"):
+                    tasks.cancel(t.token)
+            workers.wait_for("pages", seconds)
+
+    @classmethod
     def following_tabs_message(cls, then: str) -> str:
         """'Update Pages is bringing the open tabs up to date.' and ``then``: the run that
         holds :attr:`tabs_following`."""

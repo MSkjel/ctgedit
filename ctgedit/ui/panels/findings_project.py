@@ -574,6 +574,7 @@ class ProjectSource(Source):
             CW.command,
             req,
             data_dir("check"),
+            skip_paths=lambda: [d.path for d in self._documents() or ()],
             label="Replace References",
             writes="Replace References",
         )
@@ -608,10 +609,12 @@ class ProjectSource(Source):
         replaced += int(res.get("replaced") or 0)
         read_only += int(res.get("read_only") or 0)
         problems = problems + list(res.get("problems") or ())
-        parts = [
-            "%d reference%s given the new name%s."
-            % (replaced, "" if replaced == 1 else "s", "" if replaced == 1 else "s")
-        ]
+        parts = []
+        if replaced or not res.get("updated"):  # (a run that failed gives the pages only)
+            parts.append(
+                "%d reference%s given the new name%s."
+                % (replaced, "" if replaced == 1 else "s", "" if replaced == 1 else "s")
+            )
         if read_only:
             parts.append("%d cannot be changed here: change them in their genie." % read_only)
         if res.get("updated"):
@@ -621,11 +624,14 @@ class ProjectSource(Source):
             )
         if res.get("failed"):
             parts.append("Could not change: %s." % "; ".join(res["failed"][:3]))
+        if res.get("skipped_open"):
+            parts.append("Left (opened in the editor meanwhile): %s." % ", ".join(res["skipped_open"]))
         if res.get("open_in_builder"):
             parts.append("Left (open in the Graphics Builder): %s." % ", ".join(res["open_in_builder"]))
         parts.extend(problems[:3])
         if res.get("error"):
-            parts.append("The closed pages could not be changed: %s" % res["error"])
+            what = "other closed pages" if res.get("updated") else "closed pages"
+            parts.append("The %s could not be changed: %s" % (what, res["error"]))
         if res.get("stopped"):
             parts.append("Stopped before every page was changed. Click Check Again to list what is left.")
         said = " ".join(parts)

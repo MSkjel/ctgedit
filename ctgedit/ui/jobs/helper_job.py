@@ -9,11 +9,12 @@ import contextlib
 import json
 import os
 import tempfile
+import time
 from typing import Callable, List, Optional
 
 from PySide6 import QtCore, QtWidgets
 
-from ...workers.batchjob import read_records
+from ...workers.batchjob import finish_unfinished, read_records, saved_before_end
 
 #: ms between looks at a helper's progress
 POLL_MS = 300
@@ -43,7 +44,8 @@ class HelperJob(QtCore.QObject):
         idle: bool = False,
     ):
         """``writes``: the name of a job that writes pages, libraries or tables (the other
-        runs wait for it: UpdatePagesRun.writers). ``reads``: it writes none, so Stop ends its
+        runs wait for it: UpdatePagesRun.writers); the answer of one that failed has what it
+        saved before (batchjob.saved_before_end). ``reads``: it writes none, so Stop ends its
         process when it does not stop at once; the answer is then {'format', 'stopped'} and
         what it streamed. ``idle``: a job that reads, ended when another helper starts
         (infra/workers.start)."""
@@ -57,13 +59,14 @@ class HelperJob(QtCore.QObject):
         self.label = label
         self._proc = None
         self._timer = None
+        self._began = 0.0
         self._files: dict = {}
         self._paths: List[str] = []
         self.stopping = False
         #: shown as a background task in the status bar (ui/jobs/tasks.py; HelperJobs shows one
         #: task for its parts)
         self._show_task = task
-        self._stream, self._tell = stream, tell
+        self._stream, self._tell = stream or bool(writes), tell
         self.task: Optional[int] = None
         #: the records read so far (:meth:`new_records`); the last ones are read at the end,
         #: before the files go, and wait in ``_unread`` for the next look
@@ -91,6 +94,7 @@ class HelperJob(QtCore.QObject):
                 json.dump(dict(self._request, **self._files), fh)
             self._answer = base + ".answer.json"
             self._paths = [req, self._answer] + list(self._files.values())
+            self._began = time.time()
             self._proc = workers.start(self._command(req, self._answer), idle=self._idle)
             if not self._idle:
                 workers.track("pages", self._proc)
@@ -194,6 +198,8 @@ class HelperJob(QtCore.QObject):
             # (read before the files go: the records of a helper that died are all there is)
             res["streamed"] = read_records(self._files.get("records_file", ""))
             self._unread += self._tail.take([self._files.get("records_file", "")])
+            if self.writes and res.get("error"):
+                res = {**saved_before_end(finish_unfinished(res["streamed"], self._began)), **res}
         for x in self._paths:
             with contextlib.suppress(OSError):
                 os.remove(x)
@@ -338,9 +344,10 @@ def builder_open_pages() -> List[list]:
 
 def open_documents(dirs, elements: bool = False) -> list:
     """(window, document) of the pages (``elements`` False) or library elements (True) of
-    these project folders open in an editor window."""
+    these project folders open in an editor window (an earlier version is not its page)."""
     from .. import main_window as MW
     from ...editing import ElementDocument
+    from ..dialog.history_versions import is_version
 
     want = {path_key(d) for d in dirs}
     out = []
@@ -353,6 +360,7 @@ def open_documents(dirs, elements: bool = False) -> list:
                 or not path
                 or not hasattr(d, "parsed")
                 or isinstance(d, ElementDocument) != elements
+                or is_version(d)
             ):
                 continue
             if folder_key(path) in want:

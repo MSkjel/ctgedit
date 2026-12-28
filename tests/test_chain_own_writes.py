@@ -514,7 +514,9 @@ def test_a_page_reload_that_waits_lets_a_closed_window_go(fx_install, win2, monk
     assert ref() is None, "the closed window let its document go"
 
 
-def test_a_window_closed_while_its_tab_waits_for_the_chain_lets_it_go(fx_install, win2, tmp_path):
+def test_a_window_closed_while_its_tab_waits_for_the_chain_lets_it_go(
+    fx_install, win2, tmp_path, monkeypatch
+):
     """A tab of a closed window that waited for the running chain's answer to name it
     (files._when_chain_names): its timer stops with the window, and the window keeps
     nothing of it, as of the tabs that waited for the user or for a run's end
@@ -530,6 +532,7 @@ def test_a_window_closed_while_its_tab_waits_for_the_chain_lets_it_go(fx_install
     win2._chain_writes_waiting()[id(tab)] = (lambda: tab, {})
     timer = win2.__dict__.get("_chain_named_timer")
     assert timer is not None and timer.isActive()
+    monkeypatch.setattr("ctgedit.ui.messages.confirm", lambda *a, **k: True)  # (stop the run)
     win2.close()
     assert win2 not in MainWindow.instances
     assert not timer.isActive(), "its timer stops with the window"

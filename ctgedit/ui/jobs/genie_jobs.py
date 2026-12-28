@@ -222,7 +222,7 @@ class GenieJob:
             with open(self.ans, encoding="utf-8") as fh:
                 return json.load(fh)
         except OSError, ValueError:
-            return {"error": "the worker gave no answer (it ended)"}
+            return {"error": "the worker gave no answer (it ended)", "died": True}
 
     def cleanup(self) -> None:
         for p in (self.req, self.req + ".page", self.ans):
@@ -898,6 +898,11 @@ class GenieJobs(QtCore.QObject):
             if job.env is not None and job.env != environment_signature() and job.attempts < 3:
                 # (composed with settings changed since it was sent: asked again, in a
                 # worker with the settings as they are)
+                job.urgent = True
+                self._queue.insert(0, job)
+                continue
+            if ans.get("died") and job.attempts < 3:
+                log.warning("genie worker: it ended while it worked, starting a new one")
                 job.urgent = True
                 self._queue.insert(0, job)
                 continue

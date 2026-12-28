@@ -53,6 +53,44 @@ def append_record(path: str, record) -> None:
         fh.write(json.dumps({"record": record}) + "\n")
 
 
+def saved_before_end(records: List[dict]) -> dict:
+    """The keys of :func:`batch_answer` with what a run saved, from its records
+    (:func:`read_records`): of a helper that died or failed there is nothing else."""
+    out: dict = {}
+    for r in records:
+        rec = r.get("record")
+        for key, saved in rec.items() if isinstance(rec, dict) else ():
+            out.setdefault(key, []).append(saved)
+    return out
+
+
+def finish_unfinished(records: List[dict], since: float) -> List[dict]:
+    """Finish what a helper started at ``since`` was writing when it died: its open table
+    updates are undone, a page it had written gets its project rows. The run's ``records``
+    with that page."""
+    from ..format import journal
+    from ..format.fileio import content_tag
+    from ..infra import logsetup
+    from ..infra.paths import is_this_process
+    from ..io import pendingrows
+
+    out = list(records)
+    try:
+        journal.recover_stale()
+        for m in pendingrows.listing():
+            if float(m.get("time") or 0) < since or is_this_process(int(m["pid"]), int(m["started"] or 0)):
+                continue
+            path, name = str(m["page"]), page_name(m["page"])
+            saved = {"project": os.path.dirname(path), "page": name, "tag": content_tag(path)}
+            rec = {"record": {"updated": name, "saved": saved}}
+            if rec not in out:
+                out.append(rec)
+            pendingrows.finish(path)
+    except OSError:  # (a table in use: the start of ctgedit tells of the page)
+        logsetup.note_exception("batchjob.finish_unfinished")
+    return out
+
+
 def helper_main(argv, option: str, fmt: str, dispatch: Callable, memo: bool = False) -> int:
     """``ctgedit <option> <request.json> <answer.json>``: ``dispatch(req, progress,
     skip_now)`` gives the answer (genie_worker.progress_and_skip from the request's files;
@@ -153,6 +191,15 @@ def batch_answer(fmt: str, backup: Optional[str] = None, **more) -> dict:
     return out
 
 
+def note_saved(req: dict, out: dict, **saved) -> None:
+    """Add what was just saved to the lists of the answer ``out``, and to the run's records:
+    they stay when the run does not get to its answer (:func:`saved_before_end`)."""
+    for key, value in saved.items():
+        out.setdefault(key, []).append(value)
+    if req.get("records_file"):
+        append_record(req["records_file"], saved)
+
+
 def edit_pages(
     pages, edit: Callable, out: dict, *, req: dict, kind: str, progress=None, skip_now=None
 ) -> List[Tuple[str, object]]:
@@ -186,9 +233,9 @@ def edit_pages(
             doc.save(batch=True, backup=(backup, kind) if backup else None)
             from ..format.fileio import content_tag
 
-            out.setdefault("updated", []).append(name)
-            out.setdefault("saved", []).append(
-                {"project": os.path.dirname(os.path.abspath(path)), "page": name, "tag": content_tag(path)}
+            folder = os.path.dirname(os.path.abspath(path))
+            note_saved(
+                req, out, updated=name, saved={"project": folder, "page": name, "tag": content_tag(path)}
             )
             done.append((name, result))
         except LockCancelled:

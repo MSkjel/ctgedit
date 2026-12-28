@@ -370,7 +370,7 @@ class FormatPainter:
 
             _help.set_help(self._toolbox, "the-window#the-drawing-toolbox")
             geo = app_settings().value("view/toolbox_geometry")
-            if geo is not None:
+            if isinstance(geo, QtCore.QByteArray):
                 self._toolbox.restoreGeometry(geo)
             else:
                 # beside the canvas's top-left corner

@@ -812,8 +812,7 @@ class FindReplaceDialog(QtWidgets.QDialog):
         except Exception:  # noqa: BLE001
             _note_exc("find_dialog._targets")
             docs = []
-        docs = [d for d in docs if d is not cur]
-        out = ([cur] if cur is not None else []) + docs
+        out = sorted(docs, key=lambda d: d is not cur)  # (the page shown first)
         if self._rb_project.isChecked():
             dirs = {path_key(d) for d in self.project_folders()}
             out = [d for d in out if getattr(d, "path", "") and folder_key(d.path) in dirs]
@@ -2051,8 +2050,14 @@ class FindReplaceDialog(QtWidgets.QDialog):
         if res.get("error"):
             # (the pages saved before it failed can still be put back)
             self._remember_replace([], backup, saved)
-            self._helper.say("Replace All in the closed pages failed: %s" % res["error"], failed=True)
-            self._helper.show_log(True)
+            said = "Replace All in the closed pages failed: %s." % str(res["error"]).rstrip(".")
+            if upd:
+                self._key = self._closed_key = None  # (the list is of the pages before it)
+                self._b_backup.setVisible(os.path.isdir(self._backup_folder))
+                said += " Before that it saved %s, each backed up first. The open pages were not changed." % (
+                    plural(len(upd), "closed page")
+                )
+            self._helper.say(said, failed=True)
             return
         stopped = bool(res.get("stopped") or self._replace_stopped)
         left, left_rows = [], []
@@ -2162,6 +2167,10 @@ class FindReplaceDialog(QtWidgets.QDialog):
         except Exception:  # noqa: BLE001
             _note_exc("find_dialog.undo_replace_all")
             live = []
+        from .history_versions import is_version
+
+        if is_version(self._current()):
+            live.append(self._current())  # (Replace All on this page: a version shown)
         for doc, cmd in u["steps"]:
             if not any(doc is d for d in live):
                 # (its tab was closed, or holds the page opened again: another document)

@@ -110,6 +110,29 @@ def test_autosave_leaves_a_version_tab(win, hist):
         ctl.deleteLater()
 
 
+def test_a_job_for_the_project_takes_no_version_tab_for_its_page(win, hist):
+    """Find, Check Project, Replace Genie and Find Duplicate Pictures: the page of a version
+    shown is closed once its own tab is."""
+    from ctgedit.ui.dialog.find_dialog import FindReplaceDialog
+    from ctgedit.ui.jobs.helper_job import open_documents
+
+    doc, v = _a_version(win, hist)
+    folder = os.path.dirname(doc.path)
+    win.open_version_read_only(v)
+    version = win.doc
+    assert version is not doc and win.all_open_documents() == [doc]
+    assert [d for _w, d in open_documents([folder])] == [doc]
+    find = FindReplaceDialog(None, documents=win.all_open_documents, current=lambda: win.doc)
+    find._rb_page.setChecked(True)
+    assert find._targets() == [version]
+    find._rb_all.setChecked(True)
+    assert find._targets() == [doc]
+    win._close_entries([e for e in win._docs if e["doc"] is doc])
+    assert find._targets() == [] and find._open_paths() == []
+    assert not open_documents([folder])
+    find.done(0)
+
+
 def test_save_as_makes_a_version_a_page_of_its_own(win, hist, fx_project, monkeypatch):
     doc, v = _a_version(win, hist)
     win.open_version_read_only(v)

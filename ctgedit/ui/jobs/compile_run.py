@@ -16,6 +16,8 @@ class CompileRun(QtCore.QObject):
 
     #: what the other runs say they wait for
     writes = "Compile"
+    #: the compiler goes on when ctgedit closes (UpdatePagesRun.ends_with_editor)
+    outlives = True
 
     def __init__(self, window, root: str):
         super().__init__(window)

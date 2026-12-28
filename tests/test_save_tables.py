@@ -238,3 +238,37 @@ def test_discard_closes_without_them(win):
     win._try_tables()
     row = Project(pdir).page_record("FxFresh")
     assert row is not None and row["TITLE"] != "Not wanted"
+
+
+@pytest.mark.parametrize("moved", [True, False])
+def test_the_tables_follow_when_the_window_is_closed_and_another_stays(win, moved):
+    """The page moved to the other window, or closed with its own."""
+    from ctgedit.ui.main_window import MainWindow
+
+    other = MainWindow()
+    win.show()
+    other.show()
+    try:
+        _edit(win)
+        doc, table = win.doc, _table(win, "pgdynobj.DBF")
+        close = hold(table, share=1)
+        try:
+            win.answers = ["Close"]
+            win.save()
+            if moved:
+                win._move_entry_to(win._docs[0], other)
+            assert win.close()
+        finally:
+            close()
+        if getattr(other, "_table_waits", None):
+            other._try_tables()  # (its timer)
+        assert not doc.tables_wait
+        from ctgedit.format.dbf import Dbf
+
+        with Dbf(table, writable=False) as t:
+            assert any(b"FX_WAITS" in t.read(k) for k in range(t.nrec))
+    finally:
+        other._table_waits = []
+        if other in MainWindow.instances:
+            MainWindow.instances.remove(other)
+        other.hide()

@@ -18,7 +18,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from ..style import theme
 from .picture_import import size_text
 from ..messages import warn
-from ..names import plural
+from ..names import name_list, plural
 
 #: a library element name (Cicode-safe, the Graphics Builder's 31 characters)
 _ELEMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,30}$")
@@ -197,6 +197,7 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
         from ...workers import picture_worker as PW
         from ...infra.paths import data_dir
         from ..jobs.helper_job import HelperJob
+        from .menu_text import command
 
         job = HelperJob(
             self,
@@ -221,7 +222,14 @@ class DuplicatePicturesDialog(QtWidgets.QDialog):
 
         def finished(res):
             if res.get("error"):
-                self._helper.say("%s failed: %s" % (label, res["error"]), failed=True)
+                said = "%s failed: %s." % (label, str(res["error"]).rstrip("."))
+                if res.get("updated"):
+                    said += " Before that it changed %s. %s puts %s back." % (
+                        name_list(res["updated"], 8),
+                        command(self, "act_restore_backup", "Restore Backup"),
+                        "it" if len(res["updated"]) == 1 else "them",
+                    )
+                self._helper.say(said, failed=True)
             else:
                 done(res)
             self._sync_buttons()

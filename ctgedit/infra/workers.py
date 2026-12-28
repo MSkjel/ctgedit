@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from typing import List, Optional
 
 #: CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
@@ -212,6 +213,19 @@ def running_count() -> int:
             else:
                 del _RUNNING[k]
         return n
+
+
+def wait_for(kind: str, seconds: float) -> bool:
+    """Wait until the helpers of ``kind`` have ended; False when one runs on after ``seconds``."""
+    with _RUNNING_LOCK:
+        procs = list(_RUNNING.get(kind, ()))
+    end = time.monotonic() + seconds
+    try:
+        for p in procs:
+            p.wait(max(0.0, end - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        return False
+    return True
 
 
 def running_kinds() -> dict:
